@@ -1,7 +1,8 @@
 import pytest
 
+from protean import Aggregate, Event
 from protean.utils.eventing import Message
-from tests.docs.support import load_example
+from tests.docs.support import domain_from_config, load_example
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -50,6 +51,28 @@ def test_source_falls_back_to_the_domain_name_without_source_uri(orders):
     assert orders.Message.from_domain_object(orders.event).to_cloudevent()[
         "source"
     ] == ("urn:protean:myapp")
+
+
+def test_the_source_uri_in_the_config_file_sets_the_source(tmp_path):
+    domain = domain_from_config(
+        "guides/consume-state/cloudevents/source.toml", tmp_path
+    )
+
+    class Order(Aggregate):
+        customer: str
+
+    class OrderPlaced(Event, part_of=Order):
+        customer: str
+
+    domain.register(Order)
+    domain.register(OrderPlaced)
+    domain.init(traverse=False)
+    with domain.domain_context():
+        order = Order(customer="Alice")
+        order.raise_(OrderPlaced(customer="Alice"))
+        cloud_event = Message.from_domain_object(order._events[0]).to_cloudevent()
+
+    assert cloud_event["source"] == "https://orders.example.com"
 
 
 def test_consuming_maps_the_attributes_back_into_protean_metadata(orders):

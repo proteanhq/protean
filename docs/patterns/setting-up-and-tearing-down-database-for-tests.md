@@ -89,30 +89,10 @@ before you point it at a database.
 
 ## Applying the Pattern
 
-### In-Memory Only
-
-The simplest configuration. No schema management is needed because in-memory adapters have no persistent schema. In `tests/conftest.py`:
-
-```python
-# fragment
---8<-- "patterns/setting-up-and-tearing-down-database-for-tests/in_memory/conftest.py:conftest"
-```
-
-This is sufficient for most development workflows. The domain is initialized once, and `domain_context()` resets all data between tests automatically.
-
-Two tests that each expect an empty store show the reset. Whichever test runs second fails if the first test's order is still there:
-
-```python
-# fragment
---8<-- "patterns/setting-up-and-tearing-down-database-for-tests/in_memory/test_orders.py:tests"
-```
-
----
-
-### Other Setups
-
 The fixtures guide has a `conftest.py` for each of these:
 
+- [Keep every test in memory](../guides/testing/fixtures-and-patterns.md#minimal-conftestpy):
+  The in-memory adapters have no schema to manage.
 - [Pick the infrastructure per run](../guides/testing/fixtures-and-patterns.md#integration-ready-conftestpy):
   One environment variable selects the database, and can bring in a real broker
   and event store with it.
@@ -125,8 +105,8 @@ The fixtures guide has a `conftest.py` for each of these:
     once, Protean's `--protean-env` flag is simpler than manual environment
     variables. Define a `[memory]` overlay in `domain.toml` and run
     `pytest --protean-env memory`. The flag replaces a `PROTEAN_ENV` already
-    set in your shell. See [Dual-Mode Testing](dual-mode-testing.md) for the
-    full setup.
+    set in your shell. The guide's
+    [Dual-Mode Testing](../guides/testing/fixtures-and-patterns.md#dual-mode-testing) section has the steps.
 
 ---
 

@@ -48,8 +48,12 @@ class OrderShipped(Event, part_of=Order, published=True):
 # --8<-- [end:event]
 
 
+# --8<-- [start:internal_event]
 class OrderPacked(Event, part_of=Order):
     order_id: OrderId
+
+
+# --8<-- [end:internal_event]
 
 
 def ship_order(tracking_number: str) -> Order:

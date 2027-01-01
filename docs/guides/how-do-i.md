@@ -27,7 +27,7 @@ need by what you're trying to accomplish.
 | Convert a value object back into an entity instance | [Build an entity from a value object](./domain-definition/entities.md#constructing-from-value-objects) |
 | Choose between an entity and a value object     | [Choosing Element Types](../concepts/building-blocks/choosing-element-types.md) |
 | Model lookup or reference data (currencies, statuses, countries) | [Model Reference Data as Domain Concepts](../patterns/model-reference-data.md) |
-| Track created/updated timestamps and audit users (`created_by`/`updated_by`) | [Track Audit and Lifecycle Fields](../patterns/track-audit-fields.md) |
+| Track created/updated timestamps and audit users (`created_by`/`updated_by`) | [Stamp Fields on an Aggregate](./domain-behavior/message-enrichment.md#aggregate-pre-persist-enrichers) |
 | Connect entities with relationships             | [Relationships](./domain-definition/relationships.md) |
 | Add typed attributes to domain objects          | [Fields](./domain-definition/fields.md) |
 | Declare a field with an annotation and rules    | [Defining Fields](../reference/fields/defining-fields.md) |
@@ -74,7 +74,7 @@ need by what you're trying to accomplish.
 | Save an aggregate to the database               | [Persist Aggregates](./change-state/persist-aggregates.md) | All |
 | Load an aggregate by ID or query                | [Retrieve Aggregates](./change-state/retrieve-aggregates.md) | All |
 | Load an aggregate at a specific version or time | [Temporal Queries](./change-state/temporal-queries.md) | ES |
-| Expose historical state for audit or compliance | [Temporal Queries Pattern](../patterns/temporal-queries.md) | ES |
+| Expose historical state for audit or compliance | [Serve Past States from an API](./change-state/temporal-queries.md#serve-past-states-from-an-api) | ES |
 | Define a custom repository with domain queries  | [Repositories](./change-state/repositories.md) | All |
 | Query aggregates with complex filters            | [Retrieve Aggregates](./change-state/retrieve-aggregates.md) | All |
 | Paginate query results                           | [Retrieve Aggregates](./change-state/retrieve-aggregates.md) | All |
@@ -203,7 +203,7 @@ need by what you're trying to accomplish.
 | Run multiple workers with the supervisor        | [Supervisor](../reference/server/supervisor.md) |
 | Use priority lanes for event processing         | [Priority Lanes](../concepts/async-processing/priority-lanes.md) |
 | Use priority lanes for background workloads      | [Using Priority Lanes](./server/using-priority-lanes.md) |
-| Run a bulk migration with priority lanes        | [Running Data Migrations with Priority Lanes](../patterns/running-data-migrations-with-priority-lanes.md) |
+| Run a bulk migration with priority lanes        | [Run a Data Migration](./server/using-priority-lanes.md#run-a-data-migration) |
 | Move an application's events to another event store | [Move to Another Event Store](./change-state/move-event-store.md) |
 | Classify and handle errors in async handlers    | [Classify Async Processing Errors](../patterns/classify-async-processing-errors.md) |
 | Handle message processing failures              | [Error Handling](./server/error-handling.md) |
@@ -304,9 +304,9 @@ need by what you're trying to accomplish.
 | Process a command and wait for effects (sync + async) | [`process_and_wait`](./testing/integration-tests.md#driving-flows-with-process_and_wait) |
 | Catch query-cost regressions (count, over-fetch) | [Test Query Shape](./testing/query-shape-tests.md) |
 | Set up test fixtures and patterns               | [Fixtures and Patterns](./testing/fixtures-and-patterns.md) |
-| Set up databases for integration tests          | [Database Setup/Teardown](../patterns/setting-up-and-tearing-down-database-for-tests.md) |
+| Set up databases for integration tests          | [Fixtures and Patterns](./testing/fixtures-and-patterns.md) |
 | Test a full event-driven flow end-to-end        | [Test Event-Driven Flows](../patterns/testing-event-driven-flows.md) |
-| Switch test environments (memory vs real adapters) | [Dual-Mode Testing](../patterns/dual-mode-testing.md) |
+| Switch test environments (memory vs real adapters) | [Dual-Mode Testing](./testing/fixtures-and-patterns.md#dual-mode-testing) |
 | Look up pytest plugin options and markers       | [Pytest Plugin Reference](../reference/testing/pytest-plugin.md) |
 
 ## Use Specific Technologies

@@ -64,33 +64,91 @@ values:
 --8<-- "guides/domain-behavior/message-enrichment/001/domain.py:round_trip"
 ```
 
+### Use the metadata in a handler
+
+A handler reads the values from `g.message_in_context`, the message it is handling.
+The next two examples run in a domain whose event enrichers add `tenant_id`,
+`user_id` and `request_id`.
+
+This handler belongs to `Inventory` and handles an `Order` event, so it sets
+`stream_category` to the order stream:
+
+```python
+--8<-- "guides/domain-behavior/message-enrichment/004/domain.py:handler"
+```
+
+This projector records who placed each order:
+
+```python
+--8<-- "guides/domain-behavior/message-enrichment/004/domain.py:projector"
+```
+
+## Test an enricher
+
+Set the values on the domain context, raise an event, and read its extensions:
+
+```python
+--8<-- "guides/domain-behavior/message-enrichment/001/domain.py:test"
+```
+
 ## Stamp fields on an aggregate before a save {#aggregate-pre-persist-enrichers}
 
-To set a field such as `updated_by` on the aggregate itself, register an aggregate
-enricher. It changes the aggregate in place and returns nothing:
+This example keeps four audit fields on an aggregate: when it was created and last
+saved, and which user did each. [Track Audit and Lifecycle
+Fields](../../patterns/track-audit-fields.md) gives the reasons for this design.
+
+### Declare the audit fields on a base class
+
+Put the fields on an abstract aggregate, and inherit it in each aggregate that needs
+them:
 
 ```python
---8<-- "guides/domain-behavior/message-enrichment/003/domain.py:order"
-
-
---8<-- "guides/domain-behavior/message-enrichment/003/domain.py:stamp_audit"
+--8<-- "guides/domain-behavior/message-enrichment/003/domain.py:base"
 ```
+
+Protean sets both timestamps from the domain clock when it builds the article. Each
+save sets `updated_at` to the clock time again, and `created_at` keeps its first value.
+A repository load keeps the stored values.
+
+### Register an aggregate enricher
+
+An aggregate enricher sets the two user fields. It changes the aggregate in place and
+returns nothing:
+
+```python
+--8<-- "guides/domain-behavior/message-enrichment/003/domain.py:enricher"
+```
+
+The enricher sets `created_by` only when the aggregate is new. A later update never
+changes it, even when the create ran with no user. Every save sets `updated_by`.
 
 The enricher runs for every aggregate in the domain that is not event-sourced. This
-one skips an aggregate without an `updated_by` field.
-
-Put the current user on the domain context before you save:
-
-```python
---8<-- "guides/domain-behavior/message-enrichment/003/domain.py:save_as"
-```
+one skips an aggregate without an `updated_by` field. It never runs for the records
+that Protean saves for itself, such as outbox rows.
 
 Set only audit and lifecycle fields here. Change business state and raise events in
 the aggregate's own methods. The
 [`register_aggregate_enricher` reference][protean.domain.Domain.register_aggregate_enricher]
 lists the saves that run an enricher and the checks that follow it.
-[Track Audit and Lifecycle Fields](../../patterns/track-audit-fields.md) gives a
-complete audit base class.
+
+### Put the current user on the context
+
+The enricher reads `current_user` from the domain context. Set it where a request
+enters your application, such as an HTTP middleware, a command-line entry point or a
+worker:
+
+```python
+--8<-- "guides/domain-behavior/message-enrichment/003/domain.py:supply"
+```
+
+### Check a create and an update
+
+Create the article as one user and update it as another. The comments give the values
+to expect:
+
+```python
+--8<-- "guides/domain-behavior/message-enrichment/003/domain.py:round_trip"
+```
 
 ---
 

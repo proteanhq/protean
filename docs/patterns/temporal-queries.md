@@ -102,75 +102,28 @@ Design temporal query endpoints for three categories of consumers:
 
 ## Applying the Pattern
 
+[Temporal Queries](../guides/change-state/temporal-queries.md) gives the steps:
+
+- **Event position:** Use `at_version` in
+  [Load an aggregate at a version](../guides/change-state/temporal-queries.md#load-an-aggregate-at-a-version).
+- **Calendar time:** Use `as_of`, and compare a past state with the current one, in
+  [Load an aggregate at a time](../guides/change-state/temporal-queries.md#load-an-aggregate-at-a-time).
+- **Writes:** Load the latest version before a change in
+  [Change the latest version instead of a past one](../guides/change-state/temporal-queries.md#read-only-aggregates).
+- **Service:** Give audit and support teams one class to call in
+  [Write an application service for past states](../guides/change-state/temporal-queries.md#write-an-application-service-for-past-states).
+- **API:** Let those teams run the queries without an engineer in
+  [Serve past states from an API](../guides/change-state/temporal-queries.md#serve-past-states-from-an-api).
+
 ### The event-sourced aggregate
 
-A financial compliance domain with an `Account` aggregate that tracks
-identity verification and transaction limits:
+This `Account` aggregate of a financial compliance domain tracks identity verification
+and transaction limits. The last example in
+[Using temporal data for writes](#using-temporal-data-for-writes) changes it:
 
 ```python
 --8<-- "patterns/temporal-queries/001/domain.py:aggregate"
 ```
-
-### Basic temporal query with `at_version`
-
-Reconstruct the account after a specific number of events. Version 0 is
-the state after the first event. Version 1 adds the second event, etc.
-
-The examples on this page read an account with five events. The
-`record_account_history` function below writes the five events in three saves:
-
-```python
---8<-- "patterns/temporal-queries/001/domain.py:history"
-```
-
-Read the account back at its current version and at version 1:
-
-```python
---8<-- "patterns/temporal-queries/001/domain.py:at_version"
-```
-
-### Point-in-time query with `as_of`
-
-Reconstruct the account as it existed at a specific timestamp. Only events
-written on or before that moment are applied.
-
-```python
---8<-- "patterns/temporal-queries/001/domain.py:as_of"
-```
-
-!!! note "`as_of` and timezone handling"
-    Protean normalizes timezone-naive and timezone-aware timestamps before
-    comparison. Pass your `as_of` timestamp in UTC for consistent results.
-
-### Application service exposing temporal queries
-
-Wrap temporal queries in an application service that provides a clean API
-for compliance and support teams:
-
-```python
---8<-- "patterns/temporal-queries/001/domain.py:audit_service"
-```
-
-### API endpoint for audit trail
-
-Expose temporal queries through a REST API so compliance and support teams can
-run them without help from engineers:
-
-```python
---8<-- "patterns/temporal-queries/001/domain.py:api"
-```
-
-### Read-only safety
-
-You can pass a temporal aggregate to serializers, API layers and reporting
-tools, because it is
-[read-only](../guides/change-state/temporal-queries.md#read-only-aggregates).
-
-### Identity map bypass
-
-You can compare the current and a past version in one Unit of Work, because a
-temporal query
-[bypasses the identity map](../concepts/architecture/event-sourcing.md#past-states).
 
 ---
 

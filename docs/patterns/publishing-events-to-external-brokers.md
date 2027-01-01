@@ -87,63 +87,27 @@ handles delivery semantics from that point.
 
 ---
 
-## How Protean Supports It
+## Applying the Pattern
 
-### Configuration
+[Dispatching Published Events to External Brokers](../guides/server/external-event-dispatch.md) gives the steps:
 
-Turn on the outbox and add the external broker(s) to its configuration:
+- **Events:** Mark the events of your public contract in
+  [Mark events as published](../guides/server/external-event-dispatch.md#1-mark-events-as-published).
+- **Configuration:** Name the brokers in
+  [Configure the external broker](../guides/server/external-event-dispatch.md#2-configure-the-external-broker).
+- **Server:** Run one outbox processor per broker in
+  [Start the server](../guides/server/external-event-dispatch.md#4-start-the-server).
+- **Consumer:** Translate the event into a command in
+  [Read the event in the consuming domain](../guides/server/external-event-dispatch.md#read-the-event-in-the-consuming-domain).
+- **Several partners:** Send one event to more than one broker in
+  [Multiple external brokers](../guides/server/external-event-dispatch.md#multiple-external-brokers).
 
-```toml
---8<-- "patterns/publishing-events-to-external-brokers/partner_broker.toml"
-```
+---
 
-If your domain already uses stream subscriptions, the outbox is already on and
-`external_brokers` is the only new setting. No code changes to aggregates,
-events, or handlers.
+## External Message Envelope
 
-### What Happens at Commit Time
-
-When a Unit of Work commits an aggregate that raised a `published=True` event:
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                   Database Transaction                       │
-│                                                             │
-│  ┌─────────────┐  ┌──────────────────────────────────────┐  │
-│  │ Aggregate   │  │ Outbox Table                         │  │
-│  │ mutation    │  │                                      │  │
-│  │ (orders)    │  │  Row 1: target_broker = "default"    │  │
-│  │             │  │  Row 2: target_broker = "partner"    │  │
-│  └─────────────┘  └──────────────────────────────────────┘  │
-│                                                             │
-│  Both written in the same transaction                       │
-└─────────────────────────────────────────────────────────────┘
-```
-
-For a non-published event, only the internal row (Row 1) is created.
-
-### Outbox Processing
-
-The Engine creates separate `OutboxProcessor` instances for each broker:
-
-```
-Internal Processor                    External Processor
-─────────────────                    ──────────────────
-Polls: target_broker = "default"     Polls: target_broker = "partner_events"
-Publishes to: default (Redis)        Publishes to: partner_events (Redis)
-Envelope: full internal metadata     Envelope: stripped external metadata
-Priority lanes: yes                  Priority lanes: no (external only)
-Trace event: outbox.published        Trace event: outbox.external_published
-```
-
-Each processor runs independently. If the external broker is down, the
-external row retries on its own schedule while internal processing continues
-uninterrupted.
-
-### External Message Envelope
-
-The external envelope strips internal-only fields while preserving everything
-an external consumer needs:
+The guide shows [an external message](../guides/server/external-event-dispatch.md#what-the-external-consumer-receives).
+Protean keeps or removes each field for the reason in this table:
 
 | Field | Kept | Stripped | Why |
 |-------|------|---------|-----|
@@ -167,52 +131,6 @@ an external consumer needs:
 | `envelope.checksum` | | Yes | Internal integrity check |
 | `extensions.*` | Yes | | User-provided enrichments |
 | `envelope.specversion` | Yes (hardcoded `"1.0"`) | | Protocol version |
-
----
-
-## Applying the Pattern
-
-### Step 1: Mark events as published
-
-```python
---8<-- "patterns/publishing-events-to-external-brokers/002/domain.py:events"
-```
-
-Only `OrderShipped` will be dispatched to external brokers.
-`OrderNoteAdded` flows only through the internal broker.
-
-### Step 2: Configure external brokers
-
-```toml
---8<-- "patterns/publishing-events-to-external-brokers/two_external_brokers.toml"
-```
-
-With this configuration, `OrderShipped` creates three outbox rows:
-
-1. `target_broker = "default"`: Internal event handlers, projectors
-2. `target_broker = "fulfillment_broker"`: Fulfillment bounded context
-3. `target_broker = "analytics_broker"`: Analytics pipeline
-
-### Step 3: Start the server
-
-```bash
-protean server --domain=my_domain
-```
-
-The Engine automatically creates outbox processors for each broker. No
-additional flags or commands needed.
-
-### Step 4: Consume on the other side
-
-In the consuming bounded context, use a subscriber to receive the event:
-
-```python
---8<-- "patterns/publishing-events-to-external-brokers/003/domain.py:subscriber"
-```
-
-The subscriber acts as an anti-corruption layer, translating the external
-event into a domain command. The consuming domain never depends on the
-producing domain's internal event classes.
 
 ---
 

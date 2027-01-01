@@ -1,0 +1,3 @@
+[tool.coverage.run]
+source = ["myapp"]
+omit = ["myapp/__init__.py", "myapp/config.py"]

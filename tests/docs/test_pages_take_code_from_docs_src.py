@@ -160,7 +160,6 @@ PAGES = (
     "patterns/testing-domain-logic-in-isolation.md",
     "patterns/testing-event-driven-flows.md",
     "patterns/thin-handlers-rich-domain.md",
-    "patterns/track-audit-fields.md",
     "patterns/validation-layering.md",
     "project/contributing/telemetry.md",
     "project/contributing/testing.md",
@@ -405,8 +404,24 @@ GUIDE_TOML_INCLUDES = {
     "guides/compose-a-domain/schema-migrations.md": [
         "guides/compose-a-domain/schema-migrations/two_providers.toml",
     ],
+    "guides/consume-state/cloudevents.md": [
+        "guides/consume-state/cloudevents/source.toml",
+    ],
     "guides/multi-domain-applications.md": [
         "guides/multi-domain-applications/catalogue.toml",
+    ],
+    "guides/server/external-event-dispatch.md": [
+        "guides/server/external-event-dispatch/partner_broker.toml",
+        "guides/server/external-event-dispatch/two_external_brokers.toml",
+    ],
+    "guides/server/using-priority-lanes.md": [
+        "guides/server/using-priority-lanes/domain.toml",
+        "guides/server/using-priority-lanes/production_only.toml",
+    ],
+    "guides/testing/fixtures-and-patterns.md": [
+        "guides/testing/fixtures-and-patterns/coverage.toml",
+        "guides/testing/fixtures-and-patterns/dual_mode/domain.toml",
+        "guides/testing/fixtures-and-patterns/warnings_as_errors.toml",
     ],
     "guides/write-an-adapter/broker.md": [
         "guides/write-an-adapter/broker/domain.toml",
@@ -424,15 +439,8 @@ GUIDE_TOML_INCLUDES = {
         "guides/write-an-adapter/event-store/domain.toml",
         "guides/write-an-adapter/event-store/entry-points.toml",
     ],
-    "patterns/dual-mode-testing.md": [
-        "patterns/dual-mode-testing/domain.toml",
-    ],
     "patterns/eventual-consistency-in-uis.md": [
         "patterns/eventual-consistency-in-uis/sync.toml",
-    ],
-    "patterns/publishing-events-to-external-brokers.md": [
-        "patterns/publishing-events-to-external-brokers/partner_broker.toml",
-        "patterns/publishing-events-to-external-brokers/two_external_brokers.toml",
     ],
     "tutorials/bookshelf/11-testing.md": [
         "guides/getting-started/tutorial/pyproject_pytest.toml",

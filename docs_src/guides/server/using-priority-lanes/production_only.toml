@@ -1,0 +1,8 @@
+# Development: disabled by default
+[server.priority_lanes]
+enabled = false
+
+# Production: enabled
+[production.server.priority_lanes]
+enabled = true
+threshold = 0

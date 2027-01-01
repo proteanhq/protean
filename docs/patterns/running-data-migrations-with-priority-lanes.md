@@ -83,70 +83,16 @@ values.
 
 ## Applying the Pattern
 
-### A Complete Migration Script
+[Using Priority Lanes](../guides/server/using-priority-lanes.md) gives the steps:
 
-The script works on this `Customer` aggregate. Priority lanes are switched on
-in the domain's configuration:
-
-```python
---8<-- "patterns/running-data-migrations-with-priority-lanes/001/domain.py:model"
-```
-
-Here is a migration script that backfills a `loyalty_tier` field on existing
-customer records. The script wraps all `domain.process()` calls inside a
-`processing_priority(Priority.LOW)` context manager. The script reads customers
-one page at a time, because a query returns at most 100 records
-unless you set a limit.
-
-```python
---8<-- "patterns/running-data-migrations-with-priority-lanes/001/domain.py:script"
-```
-
-### Running the Script
-
-Run a dry run first to verify the migration logic:
-
-```bash
-python migrate_loyalty_tiers.py --dry-run
-```
-
-Then run the migration while production is running:
-
-```bash
-python migrate_loyalty_tiers.py
-```
-
-### Key Points
-
-1. **`processing_priority(Priority.LOW)`** wraps all `domain.process()` calls.
-   Every event produced inside the block is tagged with `priority=-50` in the
-   outbox record.
-
-2. **The OutboxProcessor** reads these outbox records and checks
-   `message.priority < threshold`. With the threshold at 0 in this domain, the
-   events are published to `identity::customer:backfill` instead of
-   `identity::customer`.
-
-3. **The StreamSubscription** first does a non-blocking read on
-   `identity::customer` (primary). Only when the primary stream is empty does
-   it read `identity::customer:backfill`, in one blocking read that waits on
-   both streams. Production events are always processed first.
-
-4. **No handler changes needed**: A projector processes events identically
-   regardless of which lane they arrived on.
-
-### Monitoring During the Migration
-
-Watch the consumer groups of `identity::customer` and
-`identity::customer:backfill` to track progress. [Verify That Routing
-Works](../guides/server/using-priority-lanes.md#verify-that-routing-works) has the
-commands, what `lag` and `pending` mean, and how to tell that every event
-succeeded.
-
-If you are running the [Observatory](../reference/server/observability.md),
-`outbox.published` traces show each migration event as it is published. Their
-`stream` field is the stream category (`identity::customer`), not the backfill
-stream, so use `XINFO GROUPS` to confirm which lane the events went to.
+- **Configuration:** Turn the lanes on and give the outbox a durable database in
+  [Enable Priority Lanes](../guides/server/using-priority-lanes.md#enable-priority-lanes).
+- **Script:** Backfill a field on every customer in
+  [Write the migration script](../guides/server/using-priority-lanes.md#write-the-migration-script).
+- **Run:** Do a dry run, then the real run, in
+  [Run the script](../guides/server/using-priority-lanes.md#run-the-script).
+- **Monitoring:** Follow the lag of both streams in
+  [Verify That Routing Works](../guides/server/using-priority-lanes.md#verify-that-routing-works).
 
 ---
 

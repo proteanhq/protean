@@ -1,0 +1,10 @@
+# domain.toml
+command_processing = "sync"
+
+[server]
+default_subscription_type = "stream"
+
+[server.priority_lanes]
+enabled = true
+threshold = 0              # Priority < 0 goes to backfill
+backfill_suffix = "backfill"

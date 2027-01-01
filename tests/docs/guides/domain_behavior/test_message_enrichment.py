@@ -1,10 +1,18 @@
+import asyncio
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 
+from protean import Aggregate
+from protean.server import Engine
+from protean.utils.globals import g
 from tests.docs.support import load_example
+from tests.shared import FrozenClock
 
 pytestmark = pytest.mark.no_test_domain
+
+BUILT_AT = datetime(2026, 3, 1, 9, 30, tzinfo=UTC)
 
 REQUEST = {
     "current_user": SimpleNamespace(id="u-123"),
@@ -83,19 +91,157 @@ def test_later_enrichers_win_on_a_shared_key():
     }
 
 
-def test_the_aggregate_enricher_stamps_the_audit_fields_on_save():
-    example = load_example("guides/domain-behavior/message-enrichment/003/domain.py")
+def test_the_displayed_enricher_test_passes(enrichers):
+    enrichers.test_events_carry_the_tenant()
+
+
+@pytest.fixture
+def placed_order():
+    example = load_example("guides/domain-behavior/message-enrichment/004/domain.py")
     with example.domain.domain_context():
-        order = example.Order(description="Two books")
-        example.save_as_alice(order)
+        g.tenant_id = "acme"
+        g.user_id = "user-42"
+        g.request_id = "req-1"
+        example.domain.repository_for(example.Inventory).add(
+            example.Inventory(product_id="prod-1")
+        )
+        order = example.Order(items=[{"product_id": "prod-1", "quantity": 2}])
+        order.place()
+        example.domain.repository_for(example.Order).add(order)
+        [message] = example.domain.event_store.read(f"saasapp::order-{order.order_id}")
+        yield example, order, message
 
-    with example.domain.domain_context(current_user="bob"):
-        repo = example.domain.repository_for(example.Order)
-        saved = repo.get(order.id)
-        assert (saved.created_by, saved.updated_by) == ("alice", "alice")
 
-        saved.description = "Three books"
-        repo.add(saved)
-        updated = repo.get(order.id)
+def _handle(example, handler_cls, message):
+    engine = Engine(domain=example.domain, test_mode=True)
+    assert asyncio.run(engine.handle_message(handler_cls, message)) is True
 
-    assert (updated.created_by, updated.updated_by) == ("alice", "bob")
+
+def test_the_stored_event_carries_the_enriched_extensions(placed_order):
+    _, _, message = placed_order
+
+    assert message.metadata.extensions == {
+        "tenant_id": "acme",
+        "user_id": "user-42",
+        "request_id": "req-1",
+    }
+    assert "tenant_id" not in message.data
+
+
+def test_the_inventory_handler_reserves_stock_for_the_tenant(placed_order):
+    example, order, message = placed_order
+
+    _handle(example, example.InventoryEventHandler, message)
+
+    inventory = example.domain.repository_for(example.Inventory).get("prod-1")
+    assert inventory.reservations == [
+        {"order_id": order.order_id, "quantity": 2, "tenant_id": "acme"}
+    ]
+    assert example.InventoryEventHandler.meta_.stream_category == "saasapp::order"
+
+
+def test_the_audit_projector_records_who_placed_the_order(placed_order):
+    example, order, message = placed_order
+
+    _handle(example, example.OrderAuditProjector, message)
+
+    audit = example.domain.repository_for(example.OrderAuditProjection).get(
+        order.order_id
+    )
+    assert (audit.action, audit.performed_by, audit.request_id, audit.tenant_id) == (
+        "placed",
+        "user-42",
+        "req-1",
+        "acme",
+    )
+    assert audit.timestamp == message.metadata.headers.time
+
+
+@pytest.fixture
+def audited():
+    module = load_example("guides/domain-behavior/message-enrichment/003/domain.py")
+    with module.domain.domain_context():
+        yield module
+
+
+def test_an_unsaved_article_has_no_audit_values(audited):
+    audited.domain.clock = FrozenClock(BUILT_AT)
+    article = audited.Article(title="Draft", body="...")
+
+    assert article.created_at == BUILT_AT
+    assert article.updated_at == BUILT_AT
+    assert article.created_by is None
+    assert article.updated_by is None
+
+
+def test_saving_in_a_context_stamps_the_acting_user(audited):
+    audited.publish_hello()
+
+    articles = audited.domain.repository_for(audited.Article).query.all().items
+    assert len(articles) == 1
+    (article,) = articles
+    assert article.title == "Hello"
+    assert article.created_by == "alice"
+    assert article.updated_by == "alice"
+    assert article.created_at is not None
+    assert article.updated_at is not None
+
+
+def test_create_stamps_both_timestamps_and_users(audited):
+    stored, _ = audited.create_then_update()
+
+    assert stored.title == "Draft"
+    assert stored.created_at is not None
+    assert stored.updated_at is not None
+    assert stored.created_by == "alice"
+    assert stored.updated_by == "alice"
+
+
+def test_update_keeps_the_creation_values_and_refreshes_the_update_values(audited):
+    stored, final = audited.create_then_update()
+
+    assert final.title == "Published"
+    assert final.created_at == stored.created_at
+    assert final.created_by == "alice"
+    assert final.updated_at > stored.updated_at
+    assert final.updated_by == "bob"
+
+
+def test_saving_without_a_user_leaves_the_audit_users_empty(audited):
+    repo = audited.domain.repository_for(audited.Article)
+    article = audited.Article(title="Anonymous", body="...")
+    repo.add(article)
+
+    stored = repo.get(article.article_id)
+    assert stored.created_by is None
+    assert stored.updated_by is None
+    assert stored.created_at is not None
+
+
+def test_a_later_update_does_not_claim_an_anonymous_create(audited):
+    repo = audited.domain.repository_for(audited.Article)
+    article = audited.Article(title="Anonymous", body="...")
+    repo.add(article)
+
+    with audited.domain.domain_context(current_user="bob"):
+        repo = audited.domain.repository_for(audited.Article)
+        stored = repo.get(article.article_id)
+        stored.title = "Edited"
+        repo.add(stored)
+
+    final = audited.domain.repository_for(audited.Article).get(article.article_id)
+    assert final.created_by is None
+    assert final.updated_by == "bob"
+
+
+def test_the_enricher_skips_an_aggregate_without_audit_fields(audited):
+    class Note(Aggregate):
+        text: str
+
+    audited.domain.register(Note)
+    audited.domain.init(traverse=False)
+    note = Note(text="No audit fields")
+
+    audited.stamp_audit_user(note)
+
+    assert not hasattr(note, "updated_by")

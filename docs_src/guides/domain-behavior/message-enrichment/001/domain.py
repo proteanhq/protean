@@ -116,4 +116,17 @@ def round_trip(event):
 
 # --8<-- [end:round_trip]
 
+
+# --8<-- [start:test]
+def test_events_carry_the_tenant():
+    with domain.domain_context(tenant_id="acme-corp"):
+        user = User(email="jane@example.com")
+        user.register()
+
+    extensions = user._events[0]._metadata.extensions
+    assert extensions["tenant_id"] == "acme-corp"
+
+
+# --8<-- [end:test]
+
 domain.init()

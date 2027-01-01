@@ -4,8 +4,9 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from enum import Enum
 
-from protean import Aggregate, ApplicationService, Domain, Event, apply
+from protean import Aggregate, Domain, Event, apply
 from protean.fields import auto
+from protean.utils.globals import current_domain
 
 compliance = Domain(name="Compliance")
 
@@ -132,10 +133,6 @@ class Account(Aggregate, event_sourced=True):
 # --8<-- [end:aggregate]
 
 
-# --8<-- [start:history]
-from protean.utils.globals import current_domain
-
-
 def record_account_history(account_id: str = "acct-1001") -> None:
     repo = current_domain.repository_for(Account)
 
@@ -156,150 +153,12 @@ def record_account_history(account_id: str = "acct-1001") -> None:
     repo.add(account)
 
 
-# --8<-- [end:history]
-
-
-# --8<-- [start:at_version]
+# --8<-- [start:restore]
 from typing import cast
 
 from protean import EventSourcedRepository
 
 
-def inspect_account_at_version_1() -> None:
-    # Account history: v0=Opened, v1=Verified, v2=LimitRaised(50k),
-    #                  v3=LimitRaised(100k), v4=Suspended
-    repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
-
-    # Current state
-    account_now = repo.get("acct-1001")
-    assert account_now.status == "suspended"
-    assert account_now._version == 4
-
-    # State at version 1: just verified, limit still at default
-    account_v1 = repo.get("acct-1001", at_version=1)
-    assert account_v1.verification_status is VerificationStatus.VERIFIED
-    assert account_v1.daily_transaction_limit == 1000.00
-    assert account_v1.status == "active"
-    assert account_v1._version == 1
-
-
-# --8<-- [end:at_version]
-
-
-# --8<-- [start:as_of]
-def account_at_quarter_end(quarter_end: datetime) -> Account:
-    # For example: datetime(2025, 12, 31, 23, 59, 59, tzinfo=UTC)
-    repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
-    account_at_quarter = repo.get("acct-1001", as_of=quarter_end)
-
-    print(f"Verification: {account_at_quarter.verification_status.value}")
-    print(f"Limit: {account_at_quarter.daily_transaction_limit}")
-    print(f"Version at that time: {account_at_quarter._version}")
-    return account_at_quarter
-
-
-# --8<-- [end:as_of]
-
-
-# --8<-- [start:audit_service]
-from protean import use_case
-from protean.utils.reflection import attributes
-
-
-class AccountAuditService(ApplicationService, part_of=Account):
-    @use_case
-    def get_account_at_version(self, account_id: str, version: int) -> Account:
-        """Reconstruct an account at a specific event version."""
-        repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
-        return repo.get(account_id, at_version=version)
-
-    @use_case
-    def get_account_as_of(self, account_id: str, timestamp: datetime) -> Account:
-        """Reconstruct an account as of a specific date and time."""
-        repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
-        return repo.get(account_id, as_of=timestamp)
-
-    @use_case
-    def compare_account_versions(
-        self, account_id: str, version_a: int, version_b: int
-    ) -> dict:
-        """Compare an account's state at two different versions."""
-        repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
-        account_a = repo.get(account_id, at_version=version_a)
-        account_b = repo.get(account_id, at_version=version_b)
-
-        changes = {}
-        for field_name in attributes(account_a):
-            val_a = getattr(account_a, field_name, None)
-            val_b = getattr(account_b, field_name, None)
-            if val_a != val_b:
-                changes[field_name] = {"version_a": val_a, "version_b": val_b}
-
-        return {
-            "account_id": account_id,
-            "version_a": version_a,
-            "version_b": version_b,
-            "changes": changes,
-        }
-
-
-# --8<-- [end:audit_service]
-
-
-# --8<-- [start:api]
-from fastapi import FastAPI, HTTPException, Query
-
-from protean.exceptions import ObjectNotFoundError
-from protean.integrations.fastapi import DomainContextMiddleware
-
-app = FastAPI()
-app.add_middleware(DomainContextMiddleware, route_domain_map={"/": compliance})
-
-
-@app.get("/accounts/{account_id}/at-version/{version}")
-async def get_account_at_version(account_id: str, version: int):
-    try:
-        account = AccountAuditService().get_account_at_version(account_id, version)
-    except ObjectNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    return {
-        "account_id": account.account_id,
-        "verification_status": account.verification_status,
-        "daily_transaction_limit": account.daily_transaction_limit,
-        "version": account._version,
-        "is_temporal": account._is_temporal,
-    }
-
-
-@app.get("/accounts/{account_id}/as-of")
-async def get_account_as_of(
-    account_id: str,
-    timestamp: str = Query(..., description="ISO-8601 timestamp"),
-):
-    try:
-        as_of = datetime.fromisoformat(timestamp)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-    try:
-        account = AccountAuditService().get_account_as_of(account_id, as_of)
-    except ObjectNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    return {
-        "account_id": account.account_id,
-        "verification_status": account.verification_status,
-        "daily_transaction_limit": account.daily_transaction_limit,
-        "version": account._version,
-        "is_temporal": account._is_temporal,
-    }
-
-
-# --8<-- [end:api]
-
-
-# --8<-- [start:restore]
 # Correct: model the reversal as a new event
 def restore_transaction_limit(account_id: str, version: int) -> None:
     repo = cast(EventSourcedRepository, current_domain.repository_for(Account))

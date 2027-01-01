@@ -229,7 +229,7 @@ tests/
 
     No test code or fixture changes needed. The flag replaces a `PROTEAN_ENV`
     already set in your shell. See the
-    [Dual-Mode Testing](../../patterns/dual-mode-testing.md) pattern for the
+    [Dual-Mode Testing](./fixtures-and-patterns.md#dual-mode-testing) for the
     complete setup.
 
 To switch one adapter at a time, pick it from an environment variable. See

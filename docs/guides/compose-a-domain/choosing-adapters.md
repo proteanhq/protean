@@ -29,7 +29,7 @@ structure `domain.toml`.
 3. Write your test suite against the memory adapters.
 4. Name the production adapters in `domain.toml` when you deploy.
 
-[Dual-Mode Testing](../../patterns/dual-mode-testing.md) shows how to run the
+[Dual-Mode Testing](../testing/fixtures-and-patterns.md#dual-mode-testing) shows how to run the
 same tests on the memory adapters and on real infrastructure.
 
 ## Pick a database
@@ -206,14 +206,14 @@ what each cache supports.
   `PROTEAN_ENV` set in your shell, or the `test` overlay.
 
 To find these differences before a deployment, run the test suite in both modes
-[in CI](../../patterns/dual-mode-testing.md#step-4-add-a-ci-fast-lane).
+[in CI](../testing/fixtures-and-patterns.md#add-a-ci-fast-lane).
 
 ## See also
 
 - [Configure for Production](./production-configuration.md): TOML patterns, environment overlays, secrets.
 - [Adapters Reference](../../reference/adapters/index.md): Every built-in adapter, with its capabilities and options.
 - [Ports & Adapters](../../concepts/ports-and-adapters/index.md): Why Protean is structured this way.
-- [Dual-Mode Testing](../../patterns/dual-mode-testing.md): Running the same suite against memory and real adapters.
+- [Dual-Mode Testing](../../patterns/dual-mode-testing.md): Why to run the same suite against memory and real adapters.
 - [Using the Outbox](../server/outbox.md): Reliable event publishing over the broker port.
 - [Event Store Setup](../change-state/event-store-setup.md): Detailed event store configuration and operations.
 - [Write an Adapter](../write-an-adapter/index.md): Add an adapter to Protean for a port the built-in adapters don't cover.

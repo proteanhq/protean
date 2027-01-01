@@ -1,118 +1,69 @@
-import datetime
-from typing import Any
+from protean import Aggregate, Domain, Event
+from protean.fields import auto
+from protean.utils.globals import g
 
-from protean import (
-    Aggregate,
-    Domain,
-    Event,
-    EventHandler,
-    Projection,
-    Projector,
-    handle,
-)
-from protean.fields import auto, field
-from protean.utils.globals import current_domain, g
+domain = Domain(name="Billing")
 
-domain = Domain(name="SaasApp")
+# --8<-- [start:feature_flags]
+ENABLED_FLAGS = {"new_pricing_model"}
+
+
+def is_feature_enabled(name: str) -> bool:
+    return name in ENABLED_FLAGS
 
 
 @domain.event_enricher
-def enrich_event_with_tenant(event, aggregate):
-    return {"tenant_id": getattr(g, "tenant_id", None)}
+def enrich_with_feature_flags(event, aggregate):
+    """Attach active feature flags only for events that need them."""
+    # Only enrich billing-related events
+    if event.__class__.__name__ in ("InvoiceGenerated", "PaymentProcessed"):
+        return {
+            "feature_flags": {
+                "new_pricing_model": is_feature_enabled("new_pricing_model"),
+                "tax_v2": is_feature_enabled("tax_v2"),
+            }
+        }
+    return {}
 
 
+# --8<-- [end:feature_flags]
+
+
+# --8<-- [start:tracing]
 @domain.event_enricher
-def enrich_event_with_audit(event, aggregate):
+def enrich_with_tracing(event, aggregate):
+    """Bridge domain enrichment with external distributed tracing."""
+    traceparent = getattr(g, "traceparent", None)
     return {
-        "user_id": getattr(g, "user_id", None),
-        "request_id": getattr(g, "request_id", None),
+        "trace_id": traceparent.trace_id if traceparent else None,
+        "span_id": traceparent.parent_id if traceparent else None,
     }
 
 
-type OrderId = str
+# --8<-- [end:tracing]
 
 
-class Order(Aggregate):
-    order_id: OrderId = auto(identifier=True)
-    items: list[dict[str, Any]] = field(default_factory=list)
-
-    def place(self) -> None:
-        self.raise_(OrderPlaced(order_id=self.order_id, items=self.items))
+type InvoiceId = str
 
 
-class OrderPlaced(Event, part_of=Order):
-    order_id: OrderId
-    items: list[dict[str, Any]]
+class Invoice(Aggregate):
+    invoice_id: InvoiceId = auto(identifier=True)
+    amount: float
+
+    def generate(self):
+        self.raise_(InvoiceGenerated(invoice_id=self.invoice_id, amount=self.amount))
+
+    def remind(self):
+        self.raise_(InvoiceReminderSent(invoice_id=self.invoice_id))
 
 
-# --8<-- [start:handler]
-class Inventory(Aggregate):
-    product_id: str = auto(identifier=True)
-    reservations: list[dict[str, Any]] = field(default_factory=list)
-
-    def reserve(self, order_id: str, quantity: int, tenant_id: str) -> None:
-        self.reservations = [
-            *self.reservations,
-            {"order_id": order_id, "quantity": quantity, "tenant_id": tenant_id},
-        ]
+class InvoiceGenerated(Event, part_of=Invoice):
+    invoice_id: InvoiceId
+    amount: float
 
 
-class InventoryEventHandler(
-    EventHandler,
-    part_of=Inventory,
-    stream_category="saasapp::order",
-):
-    @handle(OrderPlaced)
-    def reserve_stock(self, event: OrderPlaced):
-        # Access enriched metadata from the message in context
-        tenant_id = g.message_in_context.metadata.extensions.get("tenant_id")
+class InvoiceReminderSent(Event, part_of=Invoice):
+    invoice_id: InvoiceId
 
-        repo = current_domain.repository_for(Inventory)
-        for item in event.items:
-            inventory = repo.get(item["product_id"])
-            inventory.reserve(
-                order_id=event.order_id,
-                quantity=item["quantity"],
-                tenant_id=tenant_id,  # Pass to domain logic if needed
-            )
-            repo.add(inventory)
-
-
-# --8<-- [end:handler]
-
-
-# --8<-- [start:projector]
-class OrderAuditProjection(Projection):
-    order_id: OrderId = auto(identifier=True)
-    action: str
-    performed_by: str | None = None
-    request_id: str | None = None
-    tenant_id: str | None = None
-    timestamp: datetime.datetime | None = None
-
-
-class OrderAuditProjector(
-    Projector,
-    projector_for=OrderAuditProjection,
-    aggregates=[Order],
-):
-    @handle(OrderPlaced)
-    def on_order_placed(self, event: OrderPlaced):
-        extensions = g.message_in_context.metadata.extensions
-
-        repo = current_domain.repository_for(OrderAuditProjection)
-        repo.add(
-            OrderAuditProjection(
-                order_id=event.order_id,
-                action="placed",
-                performed_by=extensions.get("user_id", "unknown"),
-                request_id=extensions.get("request_id"),
-                tenant_id=extensions.get("tenant_id"),
-                timestamp=g.message_in_context.metadata.headers.time,
-            )
-        )
-
-
-# --8<-- [end:projector]
 
 domain.init()
