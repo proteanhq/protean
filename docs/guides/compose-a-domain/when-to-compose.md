@@ -2,80 +2,64 @@
 
 <span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span>
 
-The `Domain` class in Protean acts as a composition root. It manages external
-dependencies and injects them into objects during application startup.
+Here is where to call `domain.init()` and push the domain context in a FastAPI app, a
+Flask app, a script and the Protean server. To learn why an application composes its
+domain once, at startup, see
+[Composition root](../../concepts/ports-and-adapters/index.md#composition-root).
 
-Your domain should be composed at the start of the application lifecycle, once,
-before any request or task is handled. This means:
+[Initialize the domain](./initialize-domain.md) and
+[Activate the domain](./activate-domain.md) describe the two calls.
 
-1. **Instantiate** the `Domain` and declare its elements as classes on their
-   bases.
-2. **Initialize** the domain with `domain.init()` to activate adapters,
-   validate element registration, and resolve dependencies.
-3. **Push a domain context** before processing requests, so that
-   `current_domain` is available throughout the call stack.
+## Compose in a FastAPI app
 
-The exact integration point depends on your application framework.
+FastAPI is the recommended framework, because Protean provides its middleware and
+exception handlers.
 
-## FastAPI (recommended)
-
-Protean provides built-in middleware for FastAPI that pushes and pops the
-domain context for each request automatically. This example defines the domain
-in the same file. In a larger app you would import it from its own module
-instead:
+Call `domain.init()` when the module loads, and add `DomainContextMiddleware` to the
+app. This example defines the domain in the same file. In a larger app, import it
+from its own module:
 
 ```python
 --8<-- "guides/compose-a-domain/when-to-compose/001/domain.py:full"
 ```
 
-The middleware runs every request inside a domain context. The exception
-handlers translate `ValidationError`, `ObjectNotFoundError`, etc. into
-appropriate HTTP responses.
+The middleware pushes a domain context for each request. It pops the context when the
+app returns the response, or when the request fails. The exception handlers turn
+exceptions such as `ValidationError` and `ObjectNotFoundError` into HTTP responses.
 
 See [FastAPI Integration](../fastapi/index.md) for the full guide.
 
-## Flask
+## Compose in a Flask app
 
-For Flask, use `before_request` and `teardown_request` hooks to manage the
-domain context. Keep the context you push on Flask's `g`, so the teardown hook
-pops that same context:
+Call `domain.init()` once in `create_app()`. Push the context in a `before_request`
+hook and pop it in a `teardown_request` hook. Keep the context you push on Flask's
+`g`, so the teardown hook pops that same context:
 
 ```python hl_lines="23 28 30 35"
 --8<-- "guides/compose-a-domain/019/domain.py:full"
 ```
 
-The domain is initialized once during `create_app()`. The context is pushed
-before each request and popped when the request ends, even if it fails.
+Flask runs the teardown hook when the request ends, even if the request fails.
 
-## Console applications and scripts
+## Compose in a script
 
-In simple console applications, compose the domain in a `main` function and use
-a `with` block for the domain context:
+Call `domain.init()` in a `main` function, and do the work in a `with` block:
 
 ```python
 --8<-- "guides/compose-a-domain/when-to-compose/002/domain.py:full"
 ```
 
-## Background workers and the Protean server
+The block pops the context when it ends, even if the code inside it raises.
 
-The Protean server (`protean server`) composes the domain internally. You only
-need to point it at your domain module:
+## Point the Protean server at your domain
+
+Pass the module that holds your domain to `protean server`:
 
 ```shell
 $ protean server --domain my_app.domain
 ```
 
-The server initializes the domain, pushes a context, and runs the event
-processing loop. See [Running the Server](../server/index.md) for details.
+The server initializes the domain and pushes a context for each message, so your module
+needs neither call. It pops the context when the handler finishes or fails.
 
-## Key principles
-
-- **Compose once, early**: Call `domain.init()` at startup, not per-request.
-  Initialization activates database connections, validates element
-  registration, and is not designed to be called repeatedly.
-- **Context per request**: Each request or task should run inside its own
-  domain context (`domain.domain_context()`). The context makes
-  `current_domain` available and manages the Unit of Work lifecycle.
-- **Let the framework manage it**: Prefer framework-provided integration
-  (FastAPI middleware, Flask hooks) over manual context management. The
-  framework integration cleans up each context, even when an exception occurs.
+See [Run the Server](../server/index.md) for the other ways to name the domain.

@@ -9,9 +9,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from mypy import api as mypy_api
 
 from tests.ext.test_typed_dispatch import _parse_pyright_report
+from tests.support.mypy_process import run_mypy
 
 FIXTURE = Path(__file__).parent / "fixtures" / "field_transitions.py"
 _MYPY_CONFIG = Path(__file__).parent / "mypy_plugin_test_config.ini"
@@ -33,7 +33,7 @@ _WRONG_FROZEN_TARGET_LINE = _fixture_line("WrongFrozenTarget")
 
 
 def _mypy_error_lines() -> list[int]:
-    result = mypy_api.run(
+    result = run_mypy(
         [
             "--config-file",
             str(_MYPY_CONFIG),

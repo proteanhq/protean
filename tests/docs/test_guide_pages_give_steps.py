@@ -25,6 +25,8 @@ PAGES = {
     "guides/change-state/snapshots.md": "concepts/architecture/event-sourcing.md",
     "guides/change-state/temporal-queries.md": "concepts/architecture/event-sourcing.md",
     "guides/change-state/unit-of-work.md": "concepts/foundations/changing-state.md",
+    "guides/compose-a-domain/choosing-adapters.md": "concepts/ports-and-adapters/index.md",
+    "guides/compose-a-domain/when-to-compose.md": "concepts/ports-and-adapters/index.md",
     "guides/consume-state/cloudevents.md": "concepts/building-blocks/events.md",
     "guides/consume-state/event-handlers.md": "concepts/building-blocks/event-handlers.md",
     "guides/consume-state/event-upcasting.md": "concepts/building-blocks/events.md",

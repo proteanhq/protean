@@ -31,6 +31,8 @@ and prototyping.
 
 - **No external dependencies**
 - All data is lost on process restart
+- Each process has its own store, so `protean server` cannot read events that a
+  separate web process wrote
 - Full interface compliance, same API as production event stores
 
 ### Message DB

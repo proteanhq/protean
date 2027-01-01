@@ -4,7 +4,6 @@ Each test copies fixtures into ``tmp_path``, because the plugin reads the domain
 config file and looks for child entities from the folder of mypy's config file.
 """
 
-import gc
 import os
 import re
 import shutil
@@ -13,13 +12,13 @@ import sys
 from pathlib import Path
 
 import pytest
-from mypy import api as mypy_api
 from mypy.options import Options
 
 from protean.ext._mypy_identity import DomainIdentity, read_domain_identity
 from protean.ext._mypy_parents import ParentModules
 from protean.utils import IdentityType
 from tests.ext.test_class_form_no_plugin import _pyright_results
+from tests.support.mypy_process import run_mypy
 
 _FIXTURES = Path(__file__).parent / "fixtures" / "plugin_checks"
 _SHOP = _FIXTURES / "shop"
@@ -61,12 +60,9 @@ class Project:
     def run_mypy(self, *arguments: str, cache: bool = False) -> list[str]:
         """Run mypy from the working directory, and return each line that it prints."""
         cache_dir = str(self.root / ".cache") if cache else "/dev/null"
-        stdout, stderr, status = mypy_api.run(
+        stdout, stderr, status = run_mypy(
             ["--cache-dir", cache_dir, "--no-error-summary", *arguments]
         )
-        # mypy moves each build to the oldest generation, which Python seldom
-        # collects, so the builds of earlier runs would fill the memory.
-        gc.collect()
         assert status in (0, 1), stdout + stderr
         assert stderr == ""
         return _readable(stdout, self.root)

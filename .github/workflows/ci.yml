@@ -4,18 +4,19 @@ name: CI
 #
 # - A PR runs lint, mypy, the DX pack, CORE on every stable Python, and the
 #   `Adapters` job: Postgres and Redis on every PR, plus each adapter the PR
-#   touches (tests/adapters.toml). The `Coverage` job combines the CORE 3.15 leg
-#   and the adapter legs into one Codecov upload, which `codecov/patch` gates.
+#   touches (tests/adapters.toml). Each CORE leg runs as two halves on two
+#   runners. The `Coverage` job combines both CORE 3.15 halves and the adapter
+#   legs into one Codecov upload, which `codecov/patch` gates.
 # - A push to main or a release branch runs CORE the same way, and every
 #   adapter's service tests on 3.15 (`Python 3.15 Full`). The `Coverage` job
-#   combines the two 3.15 legs, uploads the result and enforces the project
+#   combines the 3.15 legs, uploads the result and enforces the project
 #   floor. A red run on main opens or updates its `ci-failure` issue.
 # - Every job that does not test a named older Python takes its version from
 #   .python-version.
 # - nightly.yml runs the full suite on every Python.
 # - docs.yml publishes the docs on every push to main.
 # - Every run builds the docs in strict mode in the `Docs lane`, and each
-#   `Python X Tests` leg fails when that build fails.
+#   `Python X Tests` check fails when that build fails.
 # - A docs-only PR runs the `Docs lane` in place of the test suite: the strict
 #   docs build, the tests that read the docs or the source text, and the test
 #   files the PR changes. It runs the adapter legs only when it changes a test
@@ -76,7 +77,7 @@ jobs:
 
   # Builds the docs in strict mode on every run. A change to code can break the
   # build too, because mkdocstrings renders docstrings from src/. The
-  # `Python X Tests` legs fail when this job fails, so a broken page blocks the
+  # `Python X Tests` checks fail when this job fails, so a broken page blocks the
   # merge. On a docs-only PR it also runs the docs tests in place of the test
   # suite: every test file that names docs/, mkdocs.yml, changes/, the skill pack
   # or src/, reads a docstring, or loads pages through tests/support/snippets.py,
@@ -166,17 +167,27 @@ jobs:
         # the same run cover the rest. CORE on 3.14 at the locked versions, and
         # the full suite on every Python, run nightly (nightly.yml).
         #
+        # Each CORE leg is split in two by test file, because the whole suite can
+        # take longer than the time limit on a slow runner. The full leg has no
+        # `shard`.
+        #
         # A leg with no `python-version` follows .python-version.
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"python-version":"3.12","full":false,"resolution":"highest"},{"python-version":"3.13","full":false,"resolution":"highest"},{"python-version":"3.14","full":false,"resolution":"lowest-direct"},{"full":false,"resolution":"highest","test-args":"-c PR --no-adapters","coverage-artifact":"coverage-core"}]' || '[{"python-version":"3.12","full":false,"resolution":"highest"},{"python-version":"3.13","full":false,"resolution":"highest"},{"python-version":"3.14","full":false,"resolution":"lowest-direct"},{"full":false,"resolution":"highest","test-args":"-c PR --no-adapters","coverage-artifact":"coverage-core"},{"full":true,"resolution":"highest","test-args":"-c FULL --no-core","coverage-artifact":"coverage-full"}]') }}
-    # Check names are branch-protection contexts: `Python X Tests` for a CORE
-    # leg and `Python X Full` for the full adapter leg. The "3.15" below names
-    # the legs that follow .python-version. Change it when that file moves to a
-    # new minor version: tests/test_ci_python_versions.py fails until it does.
-    name: ${{ format('Python {0} {1}', matrix.python-version || '3.15', matrix.full && 'Full' || 'Tests') }}
+        shard: [1, 2]
+        leg:
+          - {python-version: "3.12", full: false, resolution: highest}
+          - {python-version: "3.13", full: false, resolution: highest}
+          - {python-version: "3.14", full: false, resolution: lowest-direct}
+          - {full: false, resolution: highest, test-args: "-c PR --no-adapters", coverage-artifact: coverage-core}
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[]' || '[{"leg":{"full":true,"resolution":"highest","test-args":"-c FULL --no-core","coverage-artifact":"coverage-full"}}]') }}
+    # `Python X Tests (1/2)` for half of a CORE leg and `Python X Full` for the
+    # full adapter leg. The "3.15" below names the legs that follow
+    # .python-version. Change it, here and in `tests-gate`, when that file moves
+    # to a new minor version: tests/test_ci_python_versions.py fails until it does.
+    name: ${{ format('Python {0} {1}', matrix.leg.python-version || '3.15', matrix.shard && format('Tests ({0}/2)', matrix.shard) || 'Full') }}
 
     steps:
-      # On a docs-only PR each leg runs no tests, and the last step reports the
-      # docs lane's result under the leg's own required check name.
+      # On a docs-only PR each leg runs no tests, and `tests-gate` reports the
+      # docs lane's result.
       - if: needs.changes.outputs.docs-only != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -185,20 +196,35 @@ jobs:
       - if: needs.changes.outputs.docs-only != 'true'
         uses: ./.github/actions/test-suite
         with:
-          python-version: ${{ matrix.python-version }}
-          full: ${{ matrix.full }}
-          resolution: ${{ matrix.resolution }}
-          test-args: ${{ matrix.test-args }}
-          coverage-artifact: ${{ matrix.coverage-artifact }}
+          python-version: ${{ matrix.leg.python-version }}
+          full: ${{ matrix.leg.full }}
+          resolution: ${{ matrix.leg.resolution }}
+          test-args: ${{ matrix.leg.test-args }} ${{ matrix.shard && format('--shard {0}/2', matrix.shard) }}
+          coverage-artifact: ${{ matrix.leg.coverage-artifact && format('{0}{1}', matrix.leg.coverage-artifact, matrix.shard && format('-{0}', matrix.shard)) }}
 
-      # Runs after a test failure too, so the leg reports both results.
-      - name: Docs lane result
-        if: ${{ !cancelled() }}
+  # The required checks for the CORE legs, one for each Python. GitHub gives one
+  # result for all the legs of a matrix job, so every check here fails when any
+  # leg or the docs lane does not pass, and the failed leg's own name shows
+  # which one. `always()` makes the checks report on a cancelled run too: GitHub
+  # counts a skipped required check as passed.
+  tests-gate:
+    needs: [changes, docs-lane, test]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14", "3.15"]
+    name: Python ${{ matrix.python }} Tests
+    steps:
+      - name: Check the test legs and the docs lane
         env:
           DOCS_LANE: ${{ needs.docs-lane.result }}
+          LEGS: ${{ needs.test.result }}
         run: |
-          echo "Docs lane: $DOCS_LANE"
-          [ "$DOCS_LANE" = "success" ]
+          echo "Docs lane: $DOCS_LANE, test legs: $LEGS"
+          [ "$DOCS_LANE" = "success" ] && [ "$LEGS" = "success" ]
 
   # Picks the PR's adapter legs from tests/adapters.toml and the files the PR
   # changed: every `pr` adapter, plus each `touched` adapter whose paths changed.
@@ -287,8 +313,8 @@ jobs:
           echo "Select adapters: $SELECT, adapter legs: $LEGS"
           [ "$SELECT" = "success" ] && [ "$LEGS" = "success" ]
 
-  # Combines the CORE 3.15 leg's coverage with that of every adapter leg on a PR,
-  # or of `Python 3.15 Full` on a push, and uploads it once. One upload means
+  # Combines the coverage of both CORE 3.15 halves with that of every adapter leg
+  # on a PR, or of `Python 3.15 Full` on a push, and uploads it once. One upload means
   # Codecov never computes `codecov/patch` on a partial report. Runs when a leg
   # failed too, so partial coverage is visible.
   coverage:

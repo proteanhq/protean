@@ -13,7 +13,8 @@ from functools import lru_cache
 from pathlib import Path
 
 import pytest
-from mypy import api as mypy_api
+
+from tests.support.mypy_process import run_mypy
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 _STRICT_CONFIG = Path(__file__).parent / "mypy_plugin_strict_config.ini"
@@ -55,7 +56,7 @@ Findings = dict[int, list[str]]
 @lru_cache(maxsize=2)
 def _run_mypy(config: Path = _STRICT_CONFIG) -> dict[str, tuple[Findings, Findings]]:
     """Return the reveals and errors of one strict mypy run, for each fixture."""
-    result = mypy_api.run(
+    result = run_mypy(
         [
             "--config-file",
             str(config),
