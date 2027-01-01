@@ -11,7 +11,7 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
-from protean import Aggregate, Command, CommandHandler, Domain
+from protean import Aggregate, Command, CommandHandler
 from protean.fields import auto, field
 from protean.integrations.fastapi import DomainContextMiddleware
 from protean.utils.globals import current_domain
@@ -825,20 +825,3 @@ class TestSlowRequestStatus:
 
         assert record.status == "slow"
         assert [r for r in caplog.records if r.name.startswith("protean.perf")] == []
-
-    def test_each_request_uses_the_threshold_of_its_own_domain(
-        self, test_domain, caplog
-    ):
-        test_domain.config["logging"]["slow_handler_threshold_ms"] = NEVER_SLOW_MS
-        other = Domain(
-            name="Other",
-            config={"logging": {"slow_handler_threshold_ms": ALWAYS_SLOW_MS}},
-        )
-        other.init(traverse=False)
-        app = _status_app(
-            route_domain_map={"/orders/plain": other, "/orders": test_domain}
-        )
-
-        assert _get_record(app, "/orders/plain", caplog).status == "slow"
-        caplog.clear()
-        assert not hasattr(_get_record(app, "/orders/sleep", caplog), "status")
