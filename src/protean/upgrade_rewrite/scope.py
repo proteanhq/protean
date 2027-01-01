@@ -52,7 +52,7 @@ class Scope:
         self.project = project
         self._bindings: dict[ast.AST, set[str]] = {}
         self._binders: dict[ast.AST, dict[str, list[ast.stmt]]] = {}
-        self._declared: dict[ast.AST, dict[str, ast.Global | ast.Nonlocal]] = {}
+        self._globals: dict[ast.AST, set[str]] = {}
         # The results that ``forms``, ``field_types`` and ``field_defaults`` compute
         # from the whole scanned module. Each is ``None`` until first asked for.
         self.forms: ModuleForms | None = None
@@ -505,7 +505,7 @@ class Scope:
         A name fails when a function that holds ``at`` and not ``cls`` binds it,
         when the scope of ``cls`` binds it only from ``cls`` on, or when that scope
         binds it again between ``cls`` and ``at``. ``shadowed_names`` returns the
-        names that fail because of a class body, a type parameter, ``global`` or ``nonlocal``.
+        names that fail because of a class body, a type parameter or a nested scope.
         """
         class_functions = self.enclosing_functions(cls)
         home = class_functions[0] if class_functions else self.source.tree
@@ -523,8 +523,9 @@ class Scope:
         """Return the names in ``expr`` at ``at`` that can mean something else in the class statement ``cls``.
 
         The class body directly around ``at`` can bind such a name, one of the two
-        places can read a type parameter that the other does not, or a ``global`` or
-        ``nonlocal`` around ``at`` can skip or replace the value that ``cls`` reads.
+        places can read a type parameter that the other does not, a ``global`` around
+        ``at`` can skip the value that ``cls`` reads, or a nested scope anywhere in the
+        module can replace it.
         """
         around = self._scope_around(at)
         class_body = around if isinstance(around, ast.ClassDef) else None
@@ -534,7 +535,7 @@ class Scope:
             body = None if nested else class_body
             if (
                 self._owners_differ(node.id, cls, at, body)
-                or self._class_body_rebinds(node.id, cls, at)
+                or node.id in self._bound_from_inside
                 or (body is not None and self._read_in_body(node.id, body, at))
             ):
                 names.append(node.id)
@@ -560,15 +561,6 @@ class Scope:
             cls, at
         )
 
-    def _class_body_rebinds(self, name: str, cls: ast.ClassDef, at: ast.stmt) -> bool:
-        """Return whether a class body that holds ``at`` and not ``cls`` binds ``name`` in a scope around that body."""
-        around_class = set(self._parents(cls))
-        return any(
-            name in self._declarations(body) and name in self._binders_in(body)
-            for body in self._parents(at)
-            if isinstance(body, ast.ClassDef) and body not in around_class
-        )
-
     def _owner(self, name: str, around: Iterable[ast.AST]) -> ast.AST:
         """Return the function or type parameter that gives ``name`` its value, or the module.
 
@@ -590,18 +582,14 @@ class Scope:
 
     def _is_global(self, name: str, scope: ast.AST) -> bool:
         """Return whether ``scope`` itself declares ``name`` with ``global``."""
-        return isinstance(self._declarations(scope).get(name), ast.Global)
-
-    def _declarations(self, scope: ast.AST) -> dict[str, ast.Global | ast.Nonlocal]:
-        """Return the ``global`` or ``nonlocal`` statement of ``scope`` itself that declares each name."""
-        if scope not in self._declared:
-            self._declared[scope] = {
-                name: node
+        if scope not in self._globals:
+            self._globals[scope] = {
+                declared
                 for node in _walk_scope(scope)
-                if isinstance(node, (ast.Global, ast.Nonlocal))
-                for name in node.names
+                if isinstance(node, ast.Global)
+                for declared in node.names
             }
-        return self._declared[scope]
+        return name in self._globals[scope]
 
     def _functions_between(self, cls: ast.ClassDef, at: ast.stmt) -> list[ast.AST]:
         """Return the functions that hold ``at`` and not ``cls``, innermost first."""
@@ -740,6 +728,12 @@ def outer_names(
     nested = nested or isinstance(node, (ast.Lambda, *_COMPREHENSIONS))
     for child in inside:
         yield from outer_names(child, bound | own, nested=nested)
+
+
+def type_params_read(expr: ast.expr, cls: ast.ClassDef) -> list[str]:
+    """Return the names in ``expr`` that are type parameters of ``cls``."""
+    type_params = {each.name for each in cls.type_params}  # type: ignore[attr-defined]
+    return [node.id for node, _ in outer_names(expr) if node.id in type_params]
 
 
 def _walruses(node: ast.AST) -> Iterator[ast.NamedExpr]:

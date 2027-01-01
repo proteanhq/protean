@@ -1776,9 +1776,12 @@ it was:
   name. The `global` statement is in the class body directly around the call, or in a
   function that holds the call and not the class statement. A lambda or comprehension
   skips the `global` of a class body, so its names do not count for that body.
-- A call in a class body that declares a name `global` or `nonlocal` and also binds it,
-  when an option reads the name and the class statement is outside that class body. The
-  same holds for a call in a class or function inside that class body.
+- A call whose options read a name that any function or class body in the module binds
+  through `global` or `nonlocal`, or that a generator expression binds with `:=`. The name
+  can have another value at the call than at the class statement.
+- A decorator whose options read a name that is also a type parameter of the class. The
+  decorator reads the value outside the class, and the class statement reads the type
+  parameter.
 - A decorator or call that passes `internal`, `auto_generated` or `framework`, such as
   `test_domain.register(Order, internal=True)`. A class statement has no keyword for
   them. Drop an argument that is `False`. In 0.19, `register()` raises `TypeError` for

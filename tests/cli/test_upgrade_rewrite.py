@@ -1378,6 +1378,10 @@ class TestUnsafeRewrites:
             "global_bound_in_outer_class_body",
             "nonlocal_bound_in_class_body",
             "nonlocal_bound_in_outer_class_body",
+            "global_bound_around_both",
+            "global_bound_between",
+            "nonlocal_bound_between",
+            "global_bound_by_function_between",
         ],
     )
     def test_option_whose_value_a_declaration_changes_is_left(self, tmp_path, name):
@@ -1435,17 +1439,35 @@ class TestUnsafeRewrites:
         assert "class Order(Aggregate, stream_category=stream):" in text
         assert "domain.aggregate(" not in text
 
-    def test_option_moves_when_a_class_body_around_both_binds_the_global(
-        self, tmp_path
-    ):
-        path = self._module(tmp_path, "global_bound_around_both")
+    def test_decorator_option_with_the_name_of_a_type_parameter_is_left(self, tmp_path):
+        path = self._module(tmp_path, "type_param_of_decorated_class")
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        assert (
+            "the options name `T`, which the class statement of Order cannot read with "
+            "this value. The decorator and the class statement can read different values "
+            "for `T`."
+        ) in result.stdout
+        assert "with the value it has at the decorator." in result.stdout
+        assert path.read_bytes() == before
+
+    def test_decorator_option_that_reads_no_type_parameter_moves(self, tmp_path):
+        path = self._module(tmp_path, "type_param_of_decorated_class")
+        text = path.read_text()
+        assert text.count("str(T)") == 1
+        path.write_text(text.replace("str(T)", "max(T for T in ['m'])"))
 
         result = _upgrade(path)
 
         assert result.exit_code == 0, result.stdout
         text = path.read_text()
-        assert "class Order(Aggregate, stream_category=stream):" in text
-        assert "domain.aggregate(" not in text
+        assert (
+            "class Order[T](Aggregate, stream_category=max(T for T in ['m'])):" in text
+        )
+        assert "@domain.aggregate" not in text
 
     def test_option_whose_lambda_skips_the_global_of_the_class_body_moves(
         self, tmp_path

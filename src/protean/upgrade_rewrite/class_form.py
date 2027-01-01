@@ -46,7 +46,7 @@ from protean.upgrade_rewrite.imports import (
 )
 from protean.upgrade_rewrite.module_moves import ModuleMoves
 from protean.upgrade_rewrite.project import Project
-from protean.upgrade_rewrite.scope import FUNCTIONS, Scope, last_name
+from protean.upgrade_rewrite.scope import FUNCTIONS, Scope, last_name, type_params_read
 from protean.upgrade_rewrite.source import COMPOUND, Edit, SourceFile
 
 
@@ -459,17 +459,20 @@ class _Rewriter:
         return {cls: [form.node for form in forms] for cls, forms in by_class.items()}
 
     def _late_reason(self, form: Form) -> str | None:
-        """Return why the class statement cannot read the options of a call, or ``None`` when it can."""
+        """Return why the class statement cannot read the options of ``form``, or ``None`` when it can."""
         cls, at = form.class_node, form.node
-        if form.is_decorator or cls is None:
-            return None
-        assert isinstance(at, ast.stmt)
+        assert cls is not None
         values = [keyword.value for keyword in form.options]
+        if form.is_decorator:
+            # A decorator runs outside the type parameters of its class.
+            hidden = [n for v in values for n in type_params_read(v, cls)]
+            return left_late(form, [], hidden) if hidden else None
+        assert isinstance(at, ast.stmt)
         shadowed = [n for v in values for n in self.scope.shadowed_names(v, cls, at)]
         late = [n for v in values for n in self.scope.late_names(v, cls, at)]
         if not shadowed and not late:
             return None
-        return left_late(form.class_name, late, shadowed)
+        return left_late(form, late, shadowed)
 
     @staticmethod
     def _conflicts(class_node: ast.ClassDef, form: Form) -> bool:

@@ -379,20 +379,22 @@ def _is_false(value: ast.expr) -> bool:
     return isinstance(value, ast.Constant) and value.value is False
 
 
-def left_late(name: str, late: list[str], shadowed: list[str]) -> str:
-    """Return why the command leaves a call whose options name what the class statement cannot read.
+def left_late(form: Form, late: list[str], shadowed: list[str]) -> str:
+    """Return why the command leaves a call or decorator whose options name what the class statement cannot read.
 
-    ``shadowed`` holds the names that can have another value at the call than in the class statement.
+    ``shadowed`` holds the names that can have another value there than in the class statement.
     """
+    name = form.class_name
+    place = "decorator" if form.is_decorator else "call"
     reason = (
         f"Left unchanged: the options name {_quoted([*shadowed, *late])}, which the "
         f"class statement of {name} cannot read with this value."
     )
     if shadowed:
         return (
-            f"{reason} The call and the class statement can read different values for "
+            f"{reason} The {place} and the class statement can read different values for "
             f"{_quoted(shadowed)}. Move the options to the class statement of {name}, "
-            "and replace each of these names with the value it has at the call."
+            f"and replace each of these names with the value it has at the {place}."
         )
     return (
         f"{reason} Bind each name before {name} and move the options to its class "
