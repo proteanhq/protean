@@ -928,6 +928,23 @@ class TestReplacementInAListIsCheckedAndReportedAsStored:
             repo.get(crate.id)
         assert error.value.messages == {"boxes": ["needs a note"]}
 
+    def test_identity_removed_from_a_box_saved_later_is_refused(self):
+        repo = current_domain.repository_for(Crate)
+        crate = Crate(boxes=[Box(), Box(marks=[Mark(notes=[Note(name="n1")])])])
+        repo.add(crate)
+        crate = repo.get(crate.id)
+        # The save reaches the boxes in this order, so the old row still exists.
+        target, source = sorted(crate.boxes, key=lambda box: len(box.marks))
+        crate.boxes = [target, source]
+
+        [moved] = source.marks
+        source.marks.remove(moved)
+        target.marks.append(Mark(id=moved.id, name="m2"))
+
+        with pytest.raises(ValidationError, match="already present"):
+            repo.add(crate)
+        assert (_stored_names(Mark), _stored_names(Note)) == (["m"], ["n1"])
+
     def test_identity_removed_from_another_box_is_checked_under_a_replacement(self):
         repo = current_domain.repository_for(Crate)
         boxes = [

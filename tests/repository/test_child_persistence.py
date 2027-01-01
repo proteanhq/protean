@@ -334,6 +334,28 @@ class TestHasManyWriteCount:
 
         assert [held is last for held in wagon.spare] == [True]
 
+    @pytest.mark.parametrize(
+        "source, target",
+        [("fitted", "spare"), ("spare", "fitted"), ("steering", "spare")],
+    )
+    def test_a_new_object_with_the_identity_of_a_child_of_another_field_is_refused(
+        self, test_domain, source, target
+    ):
+        wagon_repo = test_domain.repository_for(Wagon)
+        wheel = Wheel(name="stored")
+        single = source == "steering"
+        wagon = Wagon(**{source: wheel if single else [wheel]})
+        wagon_repo.add(wagon)
+
+        wagon = wagon_repo.get(wagon.id)
+        setattr(wagon, source, None if single else [])
+        getattr(wagon, target).append(Wheel(id=wheel.id, name="new"))
+
+        with pytest.raises(ValidationError, match="already present"):
+            wagon_repo.add(wagon)
+
+        assert _load_wheel(wheel.id).name == "stored"
+
     def test_two_added_children_given_one_identity_are_refused(self, test_domain):
         """The save raises, and drops neither child in silence."""
         crate_repo = test_domain.repository_for(Crate)

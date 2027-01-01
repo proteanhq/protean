@@ -428,7 +428,10 @@ Until the save, a child entity field that you leave out of the new object shows 
 
 For a new object in one of the last two rows of the table, and for each new entity enclosed in it, the save discards your edits to these entities. Before it writes a row, it checks the invariants without them, and raises `ValidationError` when one fails. To keep the entities and your edits, call `clear()` on the child list of the new object and then `extend()` with the entities, or assign them to its single child fields.
 
-The save does not make this check when a list field of a stored object gets a new object with the identity of a child removed from another field or another parent object. When an invariant fails without these entities, the save can still succeed, and the next `get()` raises `ValidationError`.
+The save does not make this check when a list field of a stored object gets a new object with the identity of a child removed from another place. The result depends on that place:
+
+- **Another field of the same parent object:** The save raises `ValidationError`, because the stored child still has its row.
+- **Another parent object:** The save raises the same error when it reaches the new parent first. When it reaches the old parent first, it deletes the stored child and its enclosed entities, and then stores the new object. If an invariant fails without these entities, the next `get()` raises `ValidationError`.
 
 The [aggregates page](../../concepts/building-blocks/aggregates.md#aggregates-save-their-entities-with-them) covers copies, and the [relationships guide](../../guides/domain-definition/relationships.md#entities-saved-under-another-parent) covers children saved under another parent.
 
