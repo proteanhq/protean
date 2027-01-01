@@ -187,11 +187,7 @@ The IR also records a `via` on the parent's field, and `ir diff` lists a changed
 `via` as a changed attribute that is neither safe nor breaking.
 When only one IR has a model, the check compares it with the attribute that the
 other IR records for the link in
-[`links`](../ir-specification.md#field-attributes). An IR written before v0.5.0 of
-the IR schema has no `links`. The check then reads the name
-`<parent>_<identifier>`, and can report a break although the column stays the
-same. When the other IR records several links to the parent, the check assumes
-that the older IR had those links too.
+[`links`](../ir-specification.md#field-attributes).
 
 A new stored name does not change an Avro schema, which holds the field's own
 name. So `stored_name_changed` lowers the Avro verdict only when the field is

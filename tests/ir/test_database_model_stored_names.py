@@ -2161,26 +2161,38 @@ class TestTheLinksOfAGeneratedReference:
         assert "Field 'product_line' changes" in message
         assert "from 'product_line_id' to 'ref'" in message
 
+    @pytest.mark.parametrize("second", [None, "deputy_id"], ids=["plain", "via"])
+    def test_a_second_link_leaves_a_renamed_via_link_in_place(self, second):
+        columns = {"chief_id": "ref"}
+        left = _holding_ir({"parts": "chief_id"}, columns=columns)
+        right = _holding_ir({"parts": "chief_id", "spares": second}, columns=columns)
+
+        assert _stored_name_changes(left, right) == []
+        assert _stored_name_changes(right, left) == []
+
+    def test_a_via_added_to_or_dropped_from_the_only_link_is_reported(self):
+        without_via = _holding_ir({"parts": None})
+        with_via = _holding_ir({"parts": "chief_id"})
+
+        (added,) = _stored_name_changes(without_via, with_via)
+        (dropped,) = _stored_name_changes(with_via, without_via)
+
+        assert "from 'product_id' to 'chief_id'" in added
+        assert "from 'chief_id' to 'product_id'" in dropped
+
 
 @pytest.mark.no_test_domain
 class TestAnIRThatRecordsNoLinks:
     @pytest.mark.parametrize(
-        ("holders", "declared", "stored_names"),
+        ("holders", "stored_names"),
         [
-            ({"parts": None}, (), {"product_sku": "product_id"}),
-            ({"parts": "chief_id"}, (), {"product_sku": "chief_id"}),
-            ({"parts": _HasMany("Part")}, (), None),
-            ({"parts": None, "spares": _HasMany("Part")}, (), None),
-            ({"parts": None, "spares": "chief_id"}, (), None),
-            (
-                {"parts": None, "spares": _HasMany("Part", via="product_sku")},
-                ("product_sku",),
-                None,
-            ),
+            ({"parts": None}, {"product_sku": "product_id"}),
+            ({"parts": "chief_id"}, {"product_sku": "chief_id"}),
+            ({"parts": _HasMany("Part")}, None),
         ],
     )
-    def test_an_unchanged_domain_has_no_change(self, holders, declared, stored_names):
-        current = _holding_ir(holders, declared=declared)
+    def test_an_unchanged_domain_has_no_change(self, holders, stored_names):
+        current = _holding_ir(holders)
         older = _without_links(current)
         entry = _model_entry(older, "PartModel")
         entry.pop("stored_names", None)
@@ -2190,12 +2202,34 @@ class TestAnIRThatRecordsNoLinks:
         assert _stored_name_changes(older, current) == []
         assert _stored_name_changes(current, older) == []
 
-    def test_a_rename_of_one_of_two_links_is_reported_once(self):
-        holders = {"parts": None, "spares": _HasMany("Part")}
-        older = _without_links(_holding_ir(holders))
+    def test_a_reference_has_only_the_link_named_for_the_parent_identifier(self):
+        older = _without_links(_holding_ir({"parts": _HasMany("Part")}))
+        newer = _holding_ir({"parts": None})
 
-        (message,) = _stored_name_changes(
-            older, _holding_ir(holders, columns={"product_id": "ref"})
-        )
+        (forward,) = _stored_name_changes(older, newer)
+        (backward,) = _stored_name_changes(newer, older)
 
-        assert "from 'product_id' to 'ref'" in message
+        assert "from 'product_sku' to 'product_id'" in forward
+        assert "from 'product_id' to 'product_sku'" in backward
+
+    def test_a_second_link_leaves_a_renamed_via_link_in_place(self):
+        columns = {"chief_id": "ref"}
+        older = _without_links(_holding_ir({"parts": "chief_id"}, columns=columns))
+        newer = _holding_ir({"parts": "chief_id", "spares": None}, columns=columns)
+        assert _model_entry(older, "PartModel")["stored_names"] == {
+            "product_sku": "ref"
+        }
+
+        assert _stored_name_changes(older, newer) == []
+        assert _stored_name_changes(newer, older) == []
+
+    @pytest.mark.parametrize("second", [None, "deputy_id"], ids=["plain", "via"])
+    def test_an_ir_at_an_older_schema_compares_no_stored_names(self, second):
+        columns = {"chief_id": "ref"}
+        older = _without_links(_holding_ir({"parts": "chief_id"}, columns=columns))
+        older["ir_version"] = "0.3.0"
+        del _model_entry(older, "PartModel")["stored_names"]
+        newer = _holding_ir({"parts": "chief_id", "spares": second}, columns=columns)
+
+        assert _stored_name_changes(older, newer) == []
+        assert _stored_name_changes(newer, older) == []
