@@ -1222,6 +1222,40 @@ class TestRemovedElementDeprecationGrace:
         ):
             _run(left, right, "2.3")
 
+    @pytest.mark.parametrize("placed", [True, False], ids=["in_cluster", "unplaced"])
+    def test_removed_value_object_that_a_saved_field_names_is_refused(self, placed):
+        fields = {"old": {"kind": "value_object", "target": "app.Old"}}
+        entry = {"app.Old": "x"}
+        cluster = _make_cluster(
+            "Order", fields=fields, value_objects=entry if placed else None
+        )
+        left = _minimal_ir(clusters={"app.Order": cluster})
+        if not placed:
+            left["value_objects"] = entry
+        right = _minimal_ir(clusters={"app.Order": _make_cluster("Order", fields)})
+        left["ir_version"] = right["ir_version"] = "0.5.0"
+        with pytest.raises(
+            ConfigurationError, match="The entry of VALUE_OBJECT 'app.Old'"
+        ):
+            _run(left, right, "2.3")
+
+    @pytest.mark.parametrize(
+        ("section", "key", "element_type"),
+        [
+            ("clusters", "aggregate", "AGGREGATE"),
+            ("projections", "projection", "PROJECTION"),
+        ],
+    )
+    def test_removed_parent_that_is_not_an_object_is_refused(
+        self, section, key, element_type
+    ):
+        left = _minimal_ir(**{section: {"app.Old": {key: "x"}}})
+        diff = {section: {"removed": {"app.Old": {}}}}
+        with pytest.raises(
+            ConfigurationError, match=f"The entry of {element_type} 'app.Old'"
+        ):
+            classify_changes(diff, left, _minimal_ir(), "2.3")
+
     @pytest.mark.parametrize("current_version", [None, "2.2", "2.3"])
     def test_removing_a_deprecated_handler_is_never_breaking(self, current_version):
         handler = {"element_type": "EVENT_HANDLER", "deprecated": _DUE}

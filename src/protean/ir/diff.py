@@ -1593,14 +1593,15 @@ def classify_changes(
     Raises:
         ConfigurationError: A ``deprecated`` block in either IR is malformed,
             or *current_version* is not a string, as in :func:`diff_ir`. Also
-            raised when the entry of a removed element other than an aggregate
-            is not an object.
+            raised when the entry of a classified element in *left_ir* is not
+            an object.
         ValueError: The shared types of either IR cannot be resolved, as in
             :func:`~protean.ir.shared_types.resolve_shared_types`.
     """
     _check_current_version(current_version)
     _check_deprecations(left_ir, "left")
     _check_deprecations(right_ir, "right")
+    _check_classified_entries(left_ir)
     left_ir, right_ir = resolve_shared_types(left_ir), resolve_shared_types(right_ir)
 
     report = CompatibilityReport()
@@ -2508,6 +2509,37 @@ def _persisted_fqns(ir: dict[str, Any]) -> frozenset[str]:
     return frozenset(fqns)
 
 
+def _check_classified_entries(left_ir: Mapping[str, Any]) -> None:
+    """Raise ``ConfigurationError`` unless every classified element's entry is an object.
+
+    Only a hand-edited IR file holds any other entry. The check covers the whole
+    IR, because building the comparison and comparing stored names read entries
+    before their removal is rated.
+    """
+    entries: list[tuple[str, str, object]] = []
+    for fqn, cluster in _as_mapping(left_ir.get("clusters")).items():
+        cluster = _as_mapping(cluster)
+        entries.append(("AGGREGATE", fqn, cluster.get("aggregate", {})))
+        for section in _PERSISTED_CLUSTER_SUBSECTIONS:
+            element_type = _SECTION_TO_ELEMENT_TYPE[section]
+            for child_fqn, entry in _as_mapping(cluster.get(section)).items():
+                entries.append((element_type, child_fqn, entry))
+    for fqn, group in _as_mapping(left_ir.get("projections")).items():
+        group = _as_mapping(group)
+        entries.append(("PROJECTION", fqn, group.get("projection", {})))
+        for child_fqn, entry in _as_mapping(group.get("database_models")).items():
+            entries.append(("DATABASE_MODEL", child_fqn, entry))
+    for fqn, entry in _as_mapping(left_ir.get("value_objects")).items():
+        entries.append(("VALUE_OBJECT", fqn, entry))
+
+    for element_type, fqn, entry in entries:
+        if not isinstance(entry, Mapping):
+            raise ConfigurationError(
+                f"The entry of {element_type} '{fqn}' in the left IR is {entry!r}, "
+                "which is not an object."
+            )
+
+
 def _models_by_element(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Return the database models of each element, keyed by the element's FQN.
 
@@ -2599,7 +2631,7 @@ def _with_fact_event_deprecations(
             **event,
             "fields": _with_deprecations(event.get("fields", {}), declared, elements),
         }
-        if _as_mapping(event).get("is_fact_event") and event.get("auto_generated")
+        if event.get("is_fact_event") and event.get("auto_generated")
         else event
         for fqn, event in cluster.get("events", {}).items()
     }
@@ -2705,7 +2737,7 @@ def _classify_removed_children(
     A generated event gets no entry, because nobody can deprecate it.
     """
     for fqn, entry in sorted(children.items()):
-        if not _as_mapping(entry).get("auto_generated"):
+        if not entry.get("auto_generated"):
             _record_change(
                 report, _element_removal_change(fqn, entry, element_type, comparison)
             )
@@ -2721,15 +2753,7 @@ def _element_removal_change(
 
     An element that the right IR still holds in another section is breaking at
     every version, because it was moved and ``deprecated`` covers only a removal.
-
-    Raises:
-        ConfigurationError: *entry* is not an object.
     """
-    if not isinstance(entry, Mapping):
-        raise ConfigurationError(
-            f"The entry of {element_type} '{fqn}' in the left IR is {entry!r}, "
-            "which is not an object."
-        )
     deprecated: Any = entry.get("deprecated")
     current_version = comparison.current_version
     moved = fqn in comparison.right_fqns
