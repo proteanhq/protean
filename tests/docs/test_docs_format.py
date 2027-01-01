@@ -257,7 +257,17 @@ def test_a_bash_or_sh_fence_is_reported(fence, fixed):
 
 
 @pytest.mark.parametrize(
-    "tag", ["shell", "console", "shell-session", "text", "{ .bash }", ".sh"]
+    "tag",
+    [
+        "shell",
+        "console",
+        "shell-session",
+        "text",
+        "{ .bash }",
+        ".sh",
+        "sh.session",
+        "bash+extra",
+    ],
 )
 def test_another_fence_tag_is_accepted(tag):
     assert shell_tags(f"```{tag}\n```bash\n```\n") == []
@@ -272,6 +282,8 @@ def test_another_fence_tag_is_accepted(tag):
         ("!!!note", "!!! note"),
         ("???note", "??? note"),
         ('    ???+note "Title"', '    ???+ note "Title"'),
+        ("> !!!note", "> !!! note"),
+        ("    > > ???note", "    > > ??? note"),
     ],
 )
 def test_a_marker_with_no_space_is_reported(marker, fixed):
@@ -300,6 +312,11 @@ def test_a_marker_with_a_space_or_inside_a_fence_is_accepted():
         ("!!! note\n    four\nnone\n", 3),
         ("    !!! note\n    none\n", 2),
         ("!!! note\n   ```text\n   a\n   ```\n", 2),
+        ("> !!! note\n>    three\n", 2),
+        ("> !!! note\n> none\n", 2),
+        ("> !!! note\n>\n>   two\n", 3),
+        ("> > !!! note\n> >   two\n", 2),
+        ("    > !!! note\n    >    three\n", 2),
     ],
 )
 def test_a_body_at_the_wrong_indent_is_reported(text, line):
@@ -315,6 +332,10 @@ def test_a_body_at_the_wrong_indent_is_reported(text, line):
         '!!! note "Title only"',
         '??? example "x"\n\n    ```python\n  x = 1\n    ```\n\nAfter\n',
         "    !!! note\n        four\n\n    After\n",
+        "> !!! note\n>     four\n>\n>     > quote\n>\n> After\n",
+        "> !!! note\n>     four\n\n  After\n",
+        "> !!! note\n\n    code\n",
+        "> > !!! note\n> >     four\n>\n> After\n",
     ],
 )
 def test_a_body_of_four_spaces_or_no_body_is_accepted(text):
@@ -343,6 +364,7 @@ def test_another_block_quote_is_accepted():
         '!!!tip "Title"\n    Text\n',
         "???note\n    Text\n",
         "???+note\n    Text\n",
+        "> !!!note\n>     Text\n",
     ],
 )
 def test_a_fence_or_marker_fix_keeps_the_html(text):
@@ -364,6 +386,17 @@ def test_a_pathway_class_without_the_tag_prefix_is_reported(name):
 
     [fault] = pathway_classes(text.format(name))
     assert fault.fixed == text.format(f"tag-{name}")
+    assert pathway_classes(fault.fixed) == []
+
+
+@pytest.mark.parametrize("name", ["cqrs", "es", "ddd"])
+@pytest.mark.parametrize(
+    "attributes", ["{{ .{} }}", "{{.{}}}", "{{: .{} }}", "{{:.{}}}"]
+)
+def test_a_pathway_class_in_an_attribute_list_is_reported(attributes, name):
+    [fault] = pathway_classes("Text " + attributes.format(f"pathway-{name}"))
+
+    assert fault.fixed == "Text " + attributes.format(f"pathway-tag-{name}")
     assert pathway_classes(fault.fixed) == []
 
 

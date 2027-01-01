@@ -150,11 +150,6 @@ class Line:
     text: str
     kind: str
 
-    @property
-    def indent(self) -> int:
-        text = self.text.expandtabs(4)
-        return len(text) - len(text.lstrip())
-
 
 def _front_matter_length(lines: list[str]) -> int:
     if lines and lines[0] == "---" and "---" in lines[1:]:
@@ -277,7 +272,7 @@ def untagged_fences(text: str) -> list[Fault]:
     return [fault for fault in faults if fault]
 
 
-_SHELL_TAG = re.compile(r"^([\s>]*(?:`{3,}|~{3,})\s*)(bash|sh)(?![\w-])")
+_SHELL_TAG = re.compile(r"^([\s>]*(?:`{3,}|~{3,})\s*)(bash|sh)(?!\S)")
 
 
 def shell_tags(text: str) -> list[Fault]:
@@ -299,8 +294,9 @@ def shell_tags(text: str) -> list[Fault]:
 
 # --- Admonitions -------------------------------------------------------------
 
-_TIGHT_MARKER = re.compile(r"^(\s*(?:!!!|\?\?\?\+?))(?=[A-Za-z])")
-_MARKER = re.compile(r"^\s*(?:!!!|\?\?\?\+?)\s*[A-Za-z]")
+_TIGHT_MARKER = re.compile(r"^([\s>]*(?:!!!|\?\?\?\+?))(?=[A-Za-z])")
+_MARKER = re.compile(r"^(?P<prefix>[\s>]*)(?:!!!|\?\?\?\+?)\s*[A-Za-z]")
+_QUOTE_MARK = re.compile(r" *> ?")
 
 
 def admonition_markers(text: str) -> list[Fault]:
@@ -316,19 +312,38 @@ def admonition_markers(text: str) -> list[Fault]:
     ]
 
 
-def _body_fault(marker: Line, following: Iterable[Line]) -> Fault | None:
+def _unquote(text: str, levels: int) -> tuple[int, str]:
+    """Return how many quote marks, up to `levels`, open `text`, and the rest of it."""
+    text = text.expandtabs(4)
+    for removed in range(levels):
+        mark = _QUOTE_MARK.match(text)
+        if mark is None:
+            return removed, text
+        text = text[mark.end() :]
+    return levels, text
+
+
+def _indent(text: str) -> int:
+    return len(text) - len(text.lstrip())
+
+
+def _body_fault(marker: re.Match[str], following: Iterable[Line]) -> Fault | None:
     """Return the first body line at the wrong indent.
 
     The rule takes a line that follows with no blank line as meant for the body,
     although Python-Markdown renders it outside the box when its indent is too
     small. After a blank line, a line indented no deeper than the marker ends the
-    body. Lines inside a fence are not checked.
+    body, and so does a line outside the marker's block quote. The indent is counted
+    after the quote marks of the marker. Lines inside a fence are not checked.
     """
-    previous, first = marker, True
+    levels = marker["prefix"].count(">")
+    _, previous = _unquote(marker.string, levels)
+    marker_indent, first = _indent(previous), True
     for line in following:
-        if line.text.strip() and line.kind != "code":
-            depth = line.indent - marker.indent
-            if depth <= 0 and not previous.text.strip():
+        quoted, text = _unquote(line.text, levels)
+        if text.strip() and line.kind != "code":
+            depth = _indent(text) - marker_indent
+            if (depth <= 0 or quoted < levels) and not previous.strip():
                 return None
             if depth < 4 or (first and depth != 4):
                 return Fault(
@@ -337,7 +352,7 @@ def _body_fault(marker: Line, following: Iterable[Line]) -> Fault | None:
                     "and it needs 4",
                 )
             first = False
-        previous = line
+        previous = text
     return None
 
 
@@ -348,9 +363,9 @@ def admonition_bodies(text: str) -> list[Fault]:
     """
     lines = page_lines(text)
     faults = [
-        _body_fault(line, lines[position + 1 :])
+        _body_fault(marker, lines[position + 1 :])
         for position, line in enumerate(lines)
-        if line.kind == "text" and _MARKER.match(line.text)
+        if line.kind == "text" and (marker := _MARKER.match(line.text))
     ]
     return [fault for fault in faults if fault]
 
@@ -369,7 +384,10 @@ def quoted_notes(text: str) -> list[Fault]:
 
 # --- Pathway tags ------------------------------------------------------------
 
-_PATHWAY_CLASS = re.compile(r"(?<=[\"'\s])pathway-(?=(?:cqrs|es|ddd)[\"'\s])")
+# The class stands in a `class` attribute, or after the dot of an attribute list.
+_PATHWAY_CLASS = re.compile(
+    r"(?:(?<=[\"'\s])|(?<=[\s{:]\.))pathway-(?=(?:cqrs|es|ddd)[\"'\s}])"
+)
 
 
 def pathway_classes(text: str) -> list[Fault]:
