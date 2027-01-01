@@ -2,16 +2,17 @@
 # Flask example
 from flask import Flask, g
 
+from protean import Domain
+
 # --8<-- [end:flask-imports]
 # isort: split
 
-from protean import Domain
 from protean.domain.context import has_domain_context
 from protean.utils.globals import current_domain
 
+# --8<-- [start:flask]
 domain = Domain(name="Ordering")
 
-# --8<-- [start:flask]
 app = Flask(__name__)
 
 
@@ -23,7 +24,7 @@ def push_domain_context() -> None:
 
 
 @app.teardown_request
-def pop_domain_context(exc: Exception | None) -> None:
+def pop_domain_context(exc: BaseException | None) -> None:
     if hasattr(g, "domain_ctx"):
         g.domain_ctx.pop(exc)
 

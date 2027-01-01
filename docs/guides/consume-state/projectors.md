@@ -197,7 +197,7 @@ first records, up to the limit.
 
 Here two projectors fill two projections from one aggregate:
 
-```python hl_lines="64-72 75-82 85-117 120-150"
+```python hl_lines="68-76 79-86 89-121 124-154"
 --8<-- "guides/consume-state/002/domain.py:full"
 ```
 

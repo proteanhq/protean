@@ -27,7 +27,7 @@ def test_handle_error_alerts_ops_with_the_failing_message(caplog):
     assert example.alerts, "handle_error was not called"
     for failure, message in example.alerts:
         assert isinstance(failure, example.ExternalServiceUnavailable)
-        assert message.data["order_id"] == order.id
+        assert message.data["order_id"] == order.order_id
         assert message.data["sku"] == "SKU-1"
     assert (
         "OrderEventHandler failed: ExternalServiceUnavailable: warehouse API timed out"

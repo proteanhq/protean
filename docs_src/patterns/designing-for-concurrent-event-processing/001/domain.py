@@ -35,6 +35,9 @@ class HubspotAssociationChanged(Event, part_of=Client):
 
 
 # --8<-- [start:single_handler]
+from typing import cast
+
+
 class HubspotClientHandler(EventHandler, part_of=Client):
     @handle(HubspotClientCreated)
     def on_created(self, event: HubspotClientCreated):
@@ -44,7 +47,7 @@ class HubspotClientHandler(EventHandler, part_of=Client):
 
     @handle(HubspotAssociationChanged)
     def on_association_changed(self, event: HubspotAssociationChanged):
-        repo = current_domain.repository_for(Client)
+        repo = cast(ClientRepository, current_domain.repository_for(Client))
         client = repo.get_by_hubspot_id(event.hubspot_id)
         # No "find or create": the Client was created by on_created,
         # which ran first because events are ordered within a handler

@@ -11,9 +11,9 @@ class Profile(ValueObject):
 
 
 profile = Profile(name="Alice", nickname="Ali")
-updated = profile.replace(nickname=None)
+cleared = profile.replace(nickname=None)
 
-assert updated.nickname is None  # explicitly set to None
+assert cleared.nickname is None  # explicitly set to None
 # --8<-- [end:replace]
 
 domain.init()

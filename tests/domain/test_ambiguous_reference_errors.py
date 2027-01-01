@@ -385,7 +385,8 @@ def test_unresolved_references_raise_once_the_names_are_qualified(test_domain):
     assert exc.value.code is None
     assert str(exc.value) == (
         "{'element': 'Unresolved references in domain `Test`: "
-        "`Ledger.entries` references `Entry` via a child list'}"
+        "`Ledger.entries` references `Entry` via a child list. Register the class that "
+        "each reference names, or correct the name.'}"
     )
 
 

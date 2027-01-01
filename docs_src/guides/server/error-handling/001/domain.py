@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Event, EventHandler, current_domain, handle
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(name="Shop")
 
@@ -9,17 +9,33 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+class Warehouse:
+    """Stands in for the client of the warehouse API."""
+
+    def __init__(self) -> None:
+        self.online = True
+        self.reserved: list[str] = []
+
+
+warehouse = Warehouse()
+alerts: list = []
+
+
 class ExternalServiceUnavailable(Exception):
     """The warehouse API did not answer."""
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     sku: str = field(max_length=20)
     quantity: int
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     sku: str = field(max_length=20)
     quantity: int
 
@@ -39,16 +55,6 @@ def alert_ops_team(failure, message):
 
 
 # --8<-- [end:model]
-
-
-class Warehouse:
-    def __init__(self) -> None:
-        self.online = True
-        self.reserved: list[str] = []
-
-
-warehouse = Warehouse()
-alerts: list = []
 
 
 # --8<-- [start:handler]
@@ -84,7 +90,7 @@ def _each(exc):
 
 def place_order(sku: str, quantity: int) -> Order:
     order = Order(sku=sku, quantity=quantity)
-    order.raise_(OrderPlaced(order_id=order.id, sku=sku, quantity=quantity))
+    order.raise_(OrderPlaced(order_id=order.order_id, sku=sku, quantity=quantity))
     current_domain.repository_for(Order).add(order)
     return order
 

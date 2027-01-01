@@ -1,7 +1,11 @@
 from typing import Any
 
 from protean import Aggregate, Command, CommandHandler, Domain, Entity, Event, handle
+
+# --8<-- [start:model_imports]
 from protean.exceptions import ValidationError
+
+# --8<-- [end:model_imports]
 from protean.fields import auto, field
 from protean.utils.globals import g
 

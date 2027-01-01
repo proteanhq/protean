@@ -13,9 +13,11 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
+
+type OrderId = str
 
 
 class OrderStatus(Enum):
@@ -26,6 +28,7 @@ class OrderStatus(Enum):
 
 
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     items: list["OrderItem"] = field(default_factory=list)
     status: OrderStatus = OrderStatus.PENDING
@@ -47,7 +50,7 @@ class Order(Aggregate):
         self.status = OrderStatus.CONFIRMED
         self.raise_(
             OrderConfirmed(
-                order_id=self.id,
+                order_id=self.order_id,
                 items=[
                     {"product_id": item.product_id, "quantity": item.quantity}
                     for item in self.items
@@ -58,14 +61,14 @@ class Order(Aggregate):
 
 
 class OrderConfirmed(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     items: list[dict[str, Any]] = field(default_factory=list)
     confirmed_at: datetime
 
 
 class OrderItem(Entity, part_of=Order):
     product_id: str
-    quantity: int | None = None
+    quantity: int
     price: float | None = None
 
 
@@ -82,7 +85,7 @@ class StockReserved(Event, part_of="Inventory"):
 
 class Inventory(Aggregate):
     product_id: str
-    quantity: int | None = None
+    quantity: int
     warehouse: Warehouse | None = None
 
     def reserve_stock(self, quantity: int):

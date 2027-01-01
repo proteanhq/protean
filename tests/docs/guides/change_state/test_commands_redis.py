@@ -26,7 +26,7 @@ def example():
 
 def saved_ids(module):
     return [
-        order.id
+        order.order_id
         for order in module.domain.repository_for(module.Order).query.all().items
     ]
 

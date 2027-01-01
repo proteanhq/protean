@@ -5,9 +5,13 @@ from protean.utils.globals import current_domain
 domain = Domain(name="Shipping")
 
 
+# --8<-- [start:shipment]
 class Shipment(Aggregate):
     order_id: str
     items: list[str] = field(default_factory=list)
+
+
+# --8<-- [end:shipment]
 
 
 # --8<-- [start:subscriber]

@@ -96,10 +96,14 @@ class Order(Aggregate):
 # --8<-- [end:order_aggregate]
 
 
+type OrderItemId = str
+
+
 class OrderItem(Entity, part_of=Order):
+    order_item_id: OrderItemId = auto(identifier=True)
     book_title: str = field(max_length=200)
     quantity: int
-    unit_price: Money | None = None
+    unit_price: Money
 
 
 # --8<-- [start:order_events]
@@ -284,6 +288,8 @@ if __name__ == "__main__":
                 unit_price_amount=12.99,
             )
         )
+        # process() returns None when Protean defers the command
+        assert order_id is not None
 
         # Confirm the order — triggers OrderConfirmed event
         print("Confirming order...")

@@ -158,7 +158,11 @@ def test_the_latest_snapshot_overwrites_the_profile(customers):
         (
             {
                 "phone": "555-0100",
-                "shipping_address": {"street": "1 Main St", "city": "London"},
+                "shipping_address": {
+                    "street": "1 Main St",
+                    "city": "London",
+                    "zip_code": "N1",
+                },
             },
             True,
             True,

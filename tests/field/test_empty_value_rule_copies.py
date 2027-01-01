@@ -45,6 +45,7 @@ from tests.field.empty_value_quoted_note import (
     QuotedMaybeNote,
     QuotedNote,
 )
+from tests.support.empty_value_texts import ITEM_FIX, VALUE_FIX
 
 
 class TestFactEventCopies:
@@ -113,12 +114,15 @@ class TestACopyKeepsTheSourceFloor:
 
     _VALID = {"body": "b", "code": "abc", "slots": ["a"], "meta": {"a": 1}}
     _EMPTY = [
-        ({"body": ""}, "String should have at least 1 character"),
+        ({"body": ""}, f"String should have at least 1 character{VALUE_FIX}"),
         ({"code": "x"}, "String should have at least 3 characters"),
-        ({"slots": []}, "List should have at least 1 item after validation, not 0"),
+        (
+            {"slots": []},
+            f"List should have at least 1 item after validation, not 0{VALUE_FIX}",
+        ),
         (
             {"meta": {}},
-            "Dictionary should have at least 1 item after validation, not 0",
+            f"Dictionary should have at least 1 item after validation, not 0{VALUE_FIX}",
         ),
     ]
 
@@ -190,13 +194,22 @@ class TestACopyKeepsTheFloorOfAMixinField:
     @pytest.mark.parametrize(
         "change, message",
         [
-            ({"body": ""}, "String should have at least 1 character"),
-            ({"slots": []}, "List should have at least 1 item after validation, not 0"),
-            ({"slots": [""]}, "item 0: String should have at least 1 character"),
-            ({"tags": [""]}, "item 0: String should have at least 1 character"),
+            ({"body": ""}, f"String should have at least 1 character{VALUE_FIX}"),
+            (
+                {"slots": []},
+                f"List should have at least 1 item after validation, not 0{VALUE_FIX}",
+            ),
+            (
+                {"slots": [""]},
+                f"item 0: String should have at least 1 character{ITEM_FIX}",
+            ),
+            (
+                {"tags": [""]},
+                f"item 0: String should have at least 1 character{ITEM_FIX}",
+            ),
             (
                 {"meta": {}},
-                "Dictionary should have at least 1 item after validation, not 0",
+                f"Dictionary should have at least 1 item after validation, not 0{VALUE_FIX}",
             ),
         ],
         ids=["body", "slots", "slot-item", "tag-item", "meta"],
@@ -376,7 +389,9 @@ class TestPostponedAnnotations:
             FutureMaybeOrder(**{**self.NONE_VALUES, name: []})
 
         assert exc.value.messages == {
-            name: ["List should have at least 1 item after validation, not 0"]
+            name: [
+                f"List should have at least 1 item after validation, not 0{VALUE_FIX}"
+            ]
         }
 
     def test_an_optional_list_or_item_of_a_class_declared_later_holds_none(
@@ -549,7 +564,9 @@ class TestPostponedAnnotations:
             mixed_order_cls(**{**valid, name: []})
 
         assert exc.value.messages == {
-            name: ["List should have at least 1 item after validation, not 0"]
+            name: [
+                f"List should have at least 1 item after validation, not 0{VALUE_FIX}"
+            ]
         }
 
     def test_a_mixin_list_of_a_class_declared_later_holds_accepted_values(
@@ -603,7 +620,9 @@ class TestPostponedAnnotations:
             FutureMixedGroups(**{**valid, name: empty})
 
         assert exc.value.messages == {
-            name: [f"{kind} should have at least 1 item after validation, not 0"]
+            name: [
+                f"{kind} should have at least 1 item after validation, not 0{VALUE_FIX}"
+            ]
         }
         assert FutureMixedGroups(**valid).unique == {"a"}
 
@@ -619,4 +638,6 @@ def test_a_set_item_error_names_the_item_by_value_under_any_hash_seed(seed):
         check=True,
     )
 
-    assert result.stdout.strip() == "item '': String should have at least 1 character"
+    assert result.stdout.strip() == (
+        f"item '': String should have at least 1 character{ITEM_FIX}"
+    )

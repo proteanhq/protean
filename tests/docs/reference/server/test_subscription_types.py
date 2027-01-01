@@ -74,7 +74,7 @@ def test_event_store_config_example_builds_an_event_store_subscription(example, 
     # The last ``OrderEventHandler`` on the page is the one left registered, so
     # the engine itself built this subscription.
     subscription = engine.subscriptions[
-        f"{example.EventStoreHandler.__module__}.OrderEventHandler"
+        f"{example.EventStoreHandler.__module__}.EventStoreHandler"
     ]
 
     assert subscription.handler is example.EventStoreHandler
@@ -104,7 +104,7 @@ def test_position_is_stored_as_a_read_message_on_the_position_stream(example, en
         example.place_order(total)
     engine.run()
 
-    handler_name = f"{example.EventStoreHandler.__module__}.OrderEventHandler"
+    handler_name = f"{example.EventStoreHandler.__module__}.EventStoreHandler"
     stream_category = STREAM
     records = example.domain.event_store._adapter.get_stream_messages(
         f"position-{handler_name}-{stream_category}"

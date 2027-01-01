@@ -88,13 +88,15 @@ def test_setting_and_removing_the_default_address():
 
     domain.process(
         addresses.SetDefaultAddress(
-            customer_id=customer.customer_id, address_id=address.id
+            customer_id=customer.customer_id, address_id=address.address_id
         )
     )
-    assert repo.get(customer.customer_id).default_address_id == address.id
+    assert repo.get(customer.customer_id).default_address_id == address.address_id
 
     domain.process(
-        addresses.RemoveAddress(customer_id=customer.customer_id, address_id=address.id)
+        addresses.RemoveAddress(
+            customer_id=customer.customer_id, address_id=address.address_id
+        )
     )
     customer = repo.get(customer.customer_id)
     assert customer.addresses == []

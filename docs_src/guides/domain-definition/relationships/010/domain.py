@@ -36,6 +36,8 @@ with domain.domain_context():
 
     # From child to parent
     item = order.items[0]
-    parent = item.order  # The Order object
-    parent_id = item.order_id  # The Order's ID value
+    # The Order object
+    parent = item.order  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
+    # The Order's ID value
+    parent_id = item.order_id  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
 # --8<-- [end:usage]

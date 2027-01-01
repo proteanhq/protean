@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Event, EventHandler, current_domain, handle
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(
     name="Library",
@@ -23,6 +23,8 @@ domain = Domain(
     },
 )
 
+# --8<-- [start:page_oncall]
+# myapp/alerts.py
 sent_alerts: list[dict] = []
 
 
@@ -30,8 +32,6 @@ def send_pagerduty_event(summary: str, severity: str) -> None:
     sent_alerts.append({"summary": summary, "severity": severity})
 
 
-# --8<-- [start:page_oncall]
-# myapp/alerts.py
 def page_oncall(dlq_stream: str, depth: int, threshold: int) -> None:
     send_pagerduty_event(
         summary=f"DLQ {dlq_stream} has {depth} entries (threshold {threshold})",
@@ -43,12 +43,16 @@ def page_oncall(dlq_stream: str, depth: int, threshold: int) -> None:
 
 
 # --8<-- [start:handler]
+type BookId = str
+
+
 class Book(Aggregate):
+    book_id: BookId = auto(identifier=True)
     isbn: str | None = field(max_length=13, default=None)
 
 
 class BookAdded(Event, part_of=Book):
-    book_id: str
+    book_id: BookId
     isbn: str | None = field(max_length=13, default=None)
 
 
@@ -62,7 +66,7 @@ def shelf_label(isbn: str) -> str:
 class CatalogHandler(EventHandler, part_of=Book):
     @handle(BookAdded)
     def on_book_added(self, event: BookAdded) -> None:
-        shelf_labels[event.book_id] = shelf_label(event.isbn)
+        shelf_labels[event.book_id] = shelf_label(event.isbn)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
 
 
 # --8<-- [end:handler]
@@ -70,7 +74,7 @@ class CatalogHandler(EventHandler, part_of=Book):
 
 def add_book(isbn: str | None) -> Book:
     book = Book(isbn=isbn)
-    book.raise_(BookAdded(book_id=book.id, isbn=isbn))
+    book.raise_(BookAdded(book_id=book.book_id, isbn=isbn))
     current_domain.repository_for(Book).add(book)
     return book
 

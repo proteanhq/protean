@@ -3,7 +3,7 @@ from protean import Domain, Subscriber
 domain = Domain(name="Partners")
 
 # --8<-- [start:subscriber]
-received = []
+received: list[dict] = []
 
 
 class ExternalEventSubscriber(Subscriber, broker="default", stream="external_events"):

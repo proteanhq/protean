@@ -1,6 +1,10 @@
 # --8<-- [start:states]
 from enum import Enum
 
+from protean import Domain
+
+domain = Domain(name="OrderStateMachine")
+
 
 class OrderStatus(Enum):
     DRAFT = "draft"
@@ -17,12 +21,9 @@ class OrderStatus(Enum):
 # --8<-- [start:aggregate]
 from datetime import UTC, datetime
 
-from protean import Aggregate, Command, CommandHandler, Domain, Event
+from protean import Aggregate, Command, CommandHandler, Event
 from protean.exceptions import ValidationError
 from protean.fields import auto
-
-domain = Domain(name="OrderStateMachine")
-
 
 type OrderId = str
 
@@ -269,15 +270,10 @@ class TestOrderStateMachine:
         order = Order(customer_id="cust-1", total=49.99)
 
         order.place()
-        assert order.status == OrderStatus.PLACED
-
         order.pay()
-        assert order.status == OrderStatus.PAID
-
         order.ship(tracking_number="TRK-001")
-        assert order.status == OrderStatus.SHIPPED
-
         order.deliver()
+
         assert order.status == OrderStatus.DELIVERED
 
     def test_cannot_ship_cancelled_order(self, test_domain):

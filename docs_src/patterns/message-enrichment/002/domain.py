@@ -6,6 +6,15 @@ from uuid import uuid4
 from protean.utils.globals import g
 
 
+# A stand-in token format, "<tenant>:<user>", in place of a real auth library.
+def decode_tenant_from_token(token: str) -> str:
+    return token.split(":")[0]
+
+
+def decode_user_from_token(token: str) -> str:
+    return token.split(":")[1]
+
+
 class TenantContextMiddleware:
     """Extract tenant_id from the auth token and store it in g."""
 
@@ -28,12 +37,3 @@ class TenantContextMiddleware:
 
 
 # --8<-- [end:middleware]
-
-
-# A stand-in token format, "<tenant>:<user>", in place of a real auth library.
-def decode_tenant_from_token(token: str) -> str:
-    return token.split(":")[0]
-
-
-def decode_user_from_token(token: str) -> str:
-    return token.split(":")[1]

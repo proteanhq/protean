@@ -13,6 +13,10 @@ from protean.exceptions import ValidationError
 from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
+type BookId = str
+type CustomerId = str
+type OrderId = str
+
 
 class Money(ValueObject):
     amount: float
@@ -23,7 +27,7 @@ domain.register(Money)
 
 
 class OrderItemVO(ValueObject):
-    book_id: str
+    book_id: BookId
     quantity: int = field(min_value=1)
 
 
@@ -31,7 +35,11 @@ domain.register(OrderItemVO)
 
 
 # --8<-- [start:user]
+type UserId = str
+
+
 class User(Aggregate):
+    user_id: UserId = auto(identifier=True)
     name: str = field(max_length=100)
     email: str | None = field(max_length=254, default=None)
     status: str = field(max_length=20, default="INACTIVE")
@@ -49,7 +57,7 @@ domain.register(User)
 
 
 class UserRegistered(Event, part_of=User):
-    user_id: str
+    user_id: UserId
     email: str
     name: str
 
@@ -85,7 +93,7 @@ domain.register(WelcomeNotifier)
 
 
 class BookAdded(Event, part_of="Book"):
-    book_id: str
+    book_id: BookId
     title: str
     price: float
 
@@ -94,6 +102,7 @@ domain.register(BookAdded)
 
 
 class Book(Aggregate):
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     price: Money | None = None
@@ -101,7 +110,7 @@ class Book(Aggregate):
     @classmethod
     def add(cls, title, author, price):
         book = cls(title=title, author=author, price=price)
-        book.raise_(BookAdded(book_id=book.id, title=title, price=price.amount))
+        book.raise_(BookAdded(book_id=book.book_id, title=title, price=price.amount))
         return book
 
 
@@ -109,7 +118,7 @@ domain.register(Book)
 
 
 class Inventory(Aggregate):
-    book_id: str
+    book_id: BookId
     title: str | None = field(max_length=200, default=None)
     quantity: int = field(min_value=0, default=0)
 
@@ -129,8 +138,9 @@ domain.register(InventoryRepository)
 
 
 class Customer(Aggregate):
+    customer_id: CustomerId = auto(identifier=True)
     name: str = field(max_length=100)
-    order_history: list[str] = field(default_factory=list)
+    order_history: list[OrderId] = field(default_factory=list)
 
     def record_order(self, order_id):
         self.order_history = [*self.order_history, order_id]
@@ -140,8 +150,8 @@ domain.register(Customer)
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
-    customer_id: str
+    order_id: OrderId
+    customer_id: CustomerId
     items: list[OrderItemVO] = field(default_factory=list)
 
 
@@ -149,7 +159,8 @@ domain.register(OrderPlaced)
 
 
 class Order(Aggregate):
-    customer_id: str
+    order_id: OrderId = auto(identifier=True)
+    customer_id: CustomerId
     items: list[OrderItemVO] = field(default_factory=list)
     total: float | None = None
     status: str = field(max_length=20, default="PENDING")
@@ -160,7 +171,7 @@ class Order(Aggregate):
             customer_id=customer_id, items=items, total=total, status="CONFIRMED"
         )
         order.raise_(
-            OrderPlaced(order_id=order.id, customer_id=customer_id, items=items)
+            OrderPlaced(order_id=order.order_id, customer_id=customer_id, items=items)
         )
         return order
 
@@ -175,7 +186,7 @@ class StockKeeper(EventHandler, part_of=Order):
     def remove_ordered_copies(self, event: OrderPlaced):
         repo = current_domain.repository_for(Inventory)
         for item in event.items:
-            inventory = repo.find_by_book(item.book_id)
+            inventory = repo.find_by(book_id=item.book_id)
             inventory.remove(item.quantity)
             repo.add(inventory)
 
@@ -198,7 +209,7 @@ domain.register(OrderHistoryRecorder)
 
 
 class BookCatalog(Projection):
-    book_id: str = auto(identifier=True)
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     price: float | None = None
     copies_sold: int = 0

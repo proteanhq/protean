@@ -13,7 +13,7 @@ Subclass `EventHandler`, and name the aggregate that raises the event in `part_o
 a method for the event, and decorate it with `@handle`. To change another aggregate, issue
 a command from the method. Here an `Order` ships, and the stock in `Inventory` goes down:
 
-```python hl_lines="40-41 63-69 78-79 81"
+```python hl_lines="45-46 69-75 84-85 87"
 --8<-- "guides/consume-state/001/domain.py:full"
 ```
 
@@ -37,26 +37,26 @@ Ship an order, and the stock goes down by the quantity of the order:
 In [1]: order = Order(book_id="book-1", quantity=10, total_amount=100)
 
 In [2]: domain.repository_for(Order).add(order)
-Out[2]: <Order: Order object (id: 635014d2-0471-49d9-bcdc-cc7f180d166f)>
+Out[2]: <Order: Order object (order_id: 635014d2-0471-49d9-bcdc-cc7f180d166f)>
 
 In [3]: inventory = Inventory(book_id="book-1", in_stock=100)
 
 In [4]: domain.repository_for(Inventory).add(inventory)
-Out[4]: <Inventory: Inventory object (id: 79380336-c485-463a-af8d-6508e28eed13)>
+Out[4]: <Inventory: Inventory object (inventory_id: 79380336-c485-463a-af8d-6508e28eed13)>
 
 In [5]: order.ship_order()
 
 In [6]: domain.repository_for(Order).add(order)
-Out[6]: <Order: Order object (id: 635014d2-0471-49d9-bcdc-cc7f180d166f)>
+Out[6]: <Order: Order object (order_id: 635014d2-0471-49d9-bcdc-cc7f180d166f)>
 
-In [7]: stock = domain.repository_for(Inventory).get(inventory.id)
+In [7]: stock = domain.repository_for(Inventory).get(inventory.inventory_id)
 
 In [8]: stock.to_dict()
 Out[8]: {
+ 'inventory_id': '79380336-c485-463a-af8d-6508e28eed13',
  'book_id': 'book-1',
  'in_stock': 90,
  'applied_order_ids': ['635014d2-0471-49d9-bcdc-cc7f180d166f'],
- 'id': '79380336-c485-463a-af8d-6508e28eed13',
  '_version': 1
  }
 ```

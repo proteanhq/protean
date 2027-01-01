@@ -36,7 +36,7 @@ def test_get_returns_the_aggregate_that_add_stored(custom):
         person = custom.Person(name="John Doe", email="john.doe@example.com")
         repo.add(person)
 
-        found = repo.get(person.id)
+        found = repo.get(person.person_id)
 
         assert found == person
         assert found.name == "John Doe"
@@ -59,7 +59,7 @@ def test_find_by_email_returns_the_matching_person(custom):
 
         found = repo.find_by_email("john.doe@example.com")
 
-        assert found.id == john.id
+        assert found.person_id == john.person_id
         assert found.name == "John Doe"
 
 
@@ -156,7 +156,7 @@ def test_the_default_repository_gets_what_add_stored(default_repository):
     person = Person(name="John Doe", email="john.doe@example.com")
     repo.add(person)
 
-    assert repo.get(person.id) == person
+    assert repo.get(person.person_id) == person
     assert repo.get_or_none("nonexistent-id") is None
     assert repo.find_by(email="john.doe@example.com") == person
     assert repo.exists(Q(email="john.doe@example.com")) is True
@@ -170,7 +170,11 @@ def querying():
         repo = module.domain.repository_for(module.Person)
         repo.add(
             module.Person(
-                id="ann", name="Ann", email="ann@example.com", age=30, country="CA"
+                person_id="ann",
+                name="Ann",
+                email="ann@example.com",
+                age=30,
+                country="CA",
             )
         )
         repo.add(module.Person(name="Bob", email="bob@example.com", age=40))
@@ -267,7 +271,7 @@ def entry_point():
 
 
 def test_repository_for_adds_and_gets_the_person(entry_point):
-    assert entry_point.person.id == "42"
+    assert entry_point.person.person_id == "42"
     assert entry_point.person.name == "John Doe"
     # get() returns the stored record. It builds no new object.
     assert entry_point.person.state_.is_persisted
@@ -285,29 +289,31 @@ def test_dao_delete_removes_the_stored_record(entry_point):
 def event_sourced():
     module = load_example("guides/change-state/repositories/005/domain.py")
     with module.domain.domain_context():
-        repo = module.domain.repository_for(module.Account)
-        repo.add(module.Account.open("acc-1", 100.0))
-        account = repo.get("acc-1")
-        account.deposit(50.0)
-        repo.add(account)
+        repo = module.domain.repository_for(module.Order)
+        order = module.Order.place("order-1", customer="Alice")
+        order.add_item("pen", quantity=1)
+        repo.add(order)
+        order = repo.get("order-1")
+        order.add_item("ink", quantity=2)
+        repo.add(order)
         yield module
 
 
 def test_event_sourced_get_or_none_returns_the_latest_state(event_sourced):
-    assert event_sourced.balance_or_zero("acc-1") == 150.0
+    assert event_sourced.items_or_zero("order-1") == 3
 
 
 def test_event_sourced_get_or_none_returns_none_for_an_unknown_id(event_sourced):
-    assert event_sourced.balance_or_zero("unknown") == 0.0
+    assert event_sourced.items_or_zero("unknown") == 0
 
 
 def test_event_sourced_get_or_none_with_at_version(event_sourced):
-    assert event_sourced.balance_at_version("acc-1", 0) == 100.0
-    assert event_sourced.balance_at_version("acc-1", 5) is None
+    assert event_sourced.items_at_version("order-1", 1) == 1
+    assert event_sourced.items_at_version("order-1", 5) is None
 
 
 def test_event_sourced_get_or_none_with_as_of(event_sourced):
     now = datetime.now(UTC)
 
-    assert event_sourced.balance_as_of("acc-1", now + timedelta(hours=1)) == 150.0
-    assert event_sourced.balance_as_of("acc-1", now - timedelta(days=1)) is None
+    assert event_sourced.items_as_of("order-1", now + timedelta(hours=1)) == 3
+    assert event_sourced.items_as_of("order-1", now - timedelta(days=1)) is None

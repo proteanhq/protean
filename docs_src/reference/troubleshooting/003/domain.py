@@ -7,23 +7,28 @@ from protean import (
     current_domain,
     handle,
 )
+from protean.fields import auto
 
 domain = Domain(name="Sales")
 domain.config["command_processing"] = "sync"
 domain.config["event_processing"] = "sync"
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     status: str = "new"
 
     def place(self):
         self.status = "placed"
-        self.raise_(OrderPlaced(order_id=self.id))
+        self.raise_(OrderPlaced(order_id=self.order_id))
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
 class PlaceOrder(Command, part_of=Order):

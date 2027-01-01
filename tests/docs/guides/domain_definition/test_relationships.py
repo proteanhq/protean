@@ -186,8 +186,8 @@ def test_the_annotation_and_the_invariant_check_the_order_items():
 def test_order_loads_its_customer_by_identity():
     example = load_example("guides/domain-definition/relationships/008/domain.py")
 
-    assert example.order.customer_id == example.jane.id
-    assert example.customer.id == example.jane.id
+    assert example.order.customer_id == example.jane.customer_id
+    assert example.customer.customer_id == example.jane.customer_id
     assert example.customer.email.address == "jane@example.com"
 
 

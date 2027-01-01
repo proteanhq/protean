@@ -27,16 +27,6 @@ class ChargeCard(Command, part_of=Order):
     order_id: str
 
 
-# The deadline each ReserveStock command carried, in the order they ran.
-reservation_deadlines = []
-
-
-class StockCommandHandler(CommandHandler, part_of=Order):
-    @handle(ReserveStock)
-    def reserve(self, command: ReserveStock):
-        reservation_deadlines.append(command._metadata.headers.deadline)
-
-
 # --8<-- [start:set_deadline]
 from datetime import UTC, datetime, timedelta
 
@@ -56,6 +46,16 @@ def charge_within_timeout():
 
 
 # --8<-- [end:set_deadline]
+
+
+# The deadline each ReserveStock command carried, in the order they ran.
+reservation_deadlines: list[datetime | None] = []
+
+
+class StockCommandHandler(CommandHandler, part_of=Order):
+    @handle(ReserveStock)
+    def reserve(self, command: ReserveStock):
+        reservation_deadlines.append(command._metadata.headers.deadline)
 
 
 # --8<-- [start:read_deadline]

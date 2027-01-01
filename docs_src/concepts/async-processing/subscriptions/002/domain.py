@@ -16,7 +16,7 @@ class OrderEventHandler(EventHandler, part_of=Order):
 
 
 # --8<-- [start:custom_category]
-report = []
+report: list[dict] = []
 
 
 class OrderReportHandler(EventHandler, part_of=Order, stream_category="all_orders"):

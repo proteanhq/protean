@@ -8,6 +8,12 @@ and `repository.add()` open one without any code from you. To learn what a UoW
 commits and what a rollback undoes, see
 [Changing State](../../concepts/foundations/changing-state.md#a-unit-of-work-commits-the-changes-together).
 
+The examples on this page use this `Order` aggregate:
+
+```python
+--8<-- "guides/change-state/unit-of-work/001/domain.py:order"
+```
+
 ## Open a Unit of Work by hand
 
 Open one in a script, a data migration, a shell session or a test that needs

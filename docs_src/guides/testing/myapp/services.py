@@ -9,7 +9,7 @@ class UserApplicationServices(ApplicationService, part_of=User):
     def register_user(self, email, name):
         user = User(email=email, name=name)
         current_domain.repository_for(User).add(user)
-        return user.id
+        return user.user_id
 
     @use_case
     def activate_user(self, user_id):

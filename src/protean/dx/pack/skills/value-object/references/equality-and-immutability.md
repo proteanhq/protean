@@ -170,7 +170,7 @@ with pytest.raises(IncorrectUsageError):
         street: str | None = field(max_length=200, default=None)
 ```
 
-A field with `auto()` and no `identifier=True` raises `IncorrectUsageError` too: ``Value Objects have no identity, so they cannot contain `auto()` (field 'id')``.
+A field with `auto()` and no `identifier=True` raises `IncorrectUsageError` too: ``Value Objects have no identity, so they cannot contain `auto()` (field 'id'). Use `field(default_factory=...)`.``
 
 ### Value Objects Cannot Be Unique
 

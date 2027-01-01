@@ -3,10 +3,10 @@ from protean import Domain
 domain = Domain(name="Tooling")
 
 
+# --8<-- [start:close]
 def do_the_work() -> None: ...
 
 
-# --8<-- [start:close]
 def run_tool():
     try:
         with domain.domain_context():

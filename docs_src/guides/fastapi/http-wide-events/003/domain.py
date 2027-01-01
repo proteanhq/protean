@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from protean import Aggregate, Command, CommandHandler, handle
 from protean.utils.globals import current_domain
 from protean.utils.logging import bind_event_context
 
@@ -13,7 +14,7 @@ from protean.utils.logging import bind_event_context
 
 from fastapi import FastAPI
 
-from protean import Aggregate, Command, CommandHandler, Domain, handle
+from protean import Domain
 from protean.integrations.fastapi import DomainContextMiddleware
 
 domain = Domain(
@@ -22,6 +23,7 @@ domain = Domain(
 )
 
 
+# --8<-- [start:elements]
 class Order(Aggregate):
     customer_id: str
     book_id: str
@@ -37,6 +39,9 @@ class PlaceOrderHandler(CommandHandler, part_of=Order):
     def place_order(self, command: PlaceOrder) -> None:
         order = Order(customer_id=command.customer_id, book_id=command.book_id)
         current_domain.repository_for(Order).add(order)
+
+
+# --8<-- [end:elements]
 
 
 # --8<-- [start:context]

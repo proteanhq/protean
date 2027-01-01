@@ -80,6 +80,9 @@ the behavior of events written before the field existed:
 
 ```python
 --8<-- "patterns/event-versioning-and-evolution/002/domain.py:before"
+```
+
+```python
 --8<-- "patterns/event-versioning-and-evolution/003/domain.py:after"
 ```
 
@@ -134,6 +137,9 @@ name with `renamed_from` to make the rename backward-compatible instead:
 
 ```python
 --8<-- "patterns/event-versioning-and-evolution/004/domain.py:before"
+```
+
+```python
 --8<-- "patterns/event-versioning-and-evolution/005/domain.py:after"
 ```
 
@@ -380,6 +386,7 @@ manually, either with separate handlers for each version or tolerant-reader
 patterns:
 
 ```python
+--8<-- "patterns/event-versioning-and-evolution/013/domain.py:events"
 --8<-- "patterns/event-versioning-and-evolution/013/domain.py:aggregate"
 ```
 

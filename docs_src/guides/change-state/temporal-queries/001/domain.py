@@ -1,30 +1,40 @@
 # --8<-- [start:aggregate]
 from datetime import UTC, datetime
+from typing import cast
 
-from protean import Aggregate, Domain, Event, UnitOfWork, apply
+from protean import (
+    Aggregate,
+    Domain,
+    Event,
+    EventSourcedRepository,
+    UnitOfWork,
+    apply,
+)
 from protean.fields import auto
 
 domain = Domain(name="Shop")
 
+type OrderId = str
+
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer: str
 
 
 class ItemAdded(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     product: str
     quantity: int
 
 
 class Order(Aggregate, event_sourced=True):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer: str
     item_count: int = 0
 
     @classmethod
-    def place(cls, order_id: str, customer: str) -> "Order":
+    def place(cls, order_id: OrderId, customer: str) -> "Order":
         order = cls(order_id=order_id, customer=customer)
         order.raise_(OrderPlaced(order_id=order_id, customer=customer))
         return order
@@ -50,7 +60,7 @@ domain.init()
 
 # --8<-- [start:history]
 with domain.domain_context():
-    repo = domain.repository_for(Order)
+    repo = cast(EventSourcedRepository, domain.repository_for(Order))
 
     # Versions 0 to 3: the order is placed and three items are added
     order = Order.place("order-123", customer="Alice")
@@ -69,7 +79,7 @@ with domain.domain_context():
 
 # --8<-- [start:at_version]
 with domain.domain_context():
-    repo = domain.repository_for(Order)
+    repo = cast(EventSourcedRepository, domain.repository_for(Order))
 
     # State after the 6th event (version 5)
     order_v5 = repo.get("order-123", at_version=5)
@@ -83,7 +93,7 @@ assert order_v5._is_temporal is True
 
 # --8<-- [start:as_of]
 with domain.domain_context():
-    repo = domain.repository_for(Order)
+    repo = cast(EventSourcedRepository, domain.repository_for(Order))
 
     # The order as it stood at `cutoff`, before the last three items.
     # `cutoff` can be any datetime, for example
@@ -93,7 +103,7 @@ with domain.domain_context():
 
 # --8<-- [start:identity_map]
 with domain.domain_context():
-    repo = domain.repository_for(Order)
+    repo = cast(EventSourcedRepository, domain.repository_for(Order))
 
     with UnitOfWork():
         current = repo.get("order-123")

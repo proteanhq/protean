@@ -252,7 +252,7 @@ def _validate_vo_fieldspec(name: str, value: FieldSpec) -> None:
 def _refuse_vo_auto(name: str) -> None:
     raise IncorrectUsageError(
         f"Value Objects have no identity, so they cannot contain `auto()` "
-        f"(field '{name}')"
+        f"(field '{name}'). Use `field(default_factory=...)`."
     )
 
 
@@ -266,7 +266,7 @@ def _refuse_vo_frozen(name: str) -> None:
 def _refuse_vo_transitions(name: str) -> None:
     raise IncorrectUsageError(
         f"Value Objects are immutable and cannot have status "
-        f"fields with transitions (field '{name}')"
+        f"fields with transitions. Remove `transitions` (field '{name}')"
     )
 
 

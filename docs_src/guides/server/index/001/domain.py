@@ -3,7 +3,7 @@ from protean.fields import auto
 
 domain = Domain(name="Orders")
 
-placed_orders = []
+placed_orders: list[str] = []
 
 
 class Order(Aggregate):

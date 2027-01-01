@@ -19,8 +19,8 @@ domain = Domain(name="EncapsulateStateChangesOrders")
 
 class OrderItem(Entity, part_of="Order"):
     product_id: str
-    quantity: int | None = field(min_value=1, default=None)
-    unit_price: float | None = None
+    quantity: int = field(min_value=1)
+    unit_price: float
 
 
 type OrderId = str
@@ -149,17 +149,10 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 # --8<-- [end:after]
 
+# --8<-- [start:tests]
 import pytest
 
 
-@pytest.fixture
-def test_domain():
-    domain.init()
-    with domain.domain_context():
-        yield domain
-
-
-# --8<-- [start:tests]
 class TestOrderShipping:
     def test_shipping_a_paid_order(self, test_domain):
         order = Order(
@@ -199,5 +192,13 @@ class TestOrderShipping:
 
 
 # --8<-- [end:tests]
+
+
+@pytest.fixture
+def test_domain():
+    domain.init()
+    with domain.domain_context():
+        yield domain
+
 
 domain.init()

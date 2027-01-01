@@ -15,6 +15,8 @@ name: CI
 # - A scheduled run tests nothing when `main` has no commit since the last
 #   finished run (scripts/plan_main_run.py). Start one by hand to test `main`
 #   at once, for example before a release.
+# - Every run checks the docs examples with mypy and pyright, with no plugin
+#   (`Type-check the docs examples`).
 # - Every job that does not test a named older Python takes its version from
 #   .python-version.
 # - nightly.yml runs the full suite on every Python.
@@ -443,7 +445,7 @@ jobs:
   # that counts as red too. `cancelled()` is true only when the whole run was
   # cancelled by hand, and that is not reported.
   report-main-failure:
-    needs: [changes, test, coverage, mypy, lint, dx-pack]
+    needs: [changes, test, coverage, mypy, typecheck-docs, lint, dx-pack]
     if: ${{ !cancelled() && (failure() || contains(needs.*.result, 'cancelled')) && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -494,6 +496,34 @@ jobs:
 
       - name: Mypy
         run: uv run mypy src/protean
+
+  # Runs on a docs-only PR too, because the examples are in docs/ and docs_src/.
+  typecheck-docs:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    name: Type-check the docs examples
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+
+      - name: Install dependencies
+        run: uv sync --all-extras --all-groups
+
+      - name: mypy and pyright over the docs examples
+        run: uv run python scripts/typecheck_docs.py
 
   lint:
     needs: changes

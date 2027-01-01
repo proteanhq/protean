@@ -58,16 +58,16 @@ def test_an_entity_event_carries_the_owning_aggregate_id(library):
     hold = library.Hold(book_id="book-1")
     patron = library.Patron(name="Jane", holds=[hold])
 
-    patron.cancel_hold(hold.id)
+    patron.cancel_hold(hold.hold_id)
 
     assert hold.status == "CANCELLED"
     assert len(patron._events) == 1
     event = patron._events[0]
     assert isinstance(event, library.HoldCanceled)
     assert (event.hold_id, event.book_id, event.patron_id) == (
-        hold.id,
+        hold.hold_id,
         "book-1",
-        patron.id,
+        patron.patron_id,
     )
 
 

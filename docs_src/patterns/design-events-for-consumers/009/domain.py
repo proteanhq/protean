@@ -9,6 +9,19 @@ from protean.utils.globals import current_domain
 domain = Domain(name="Fulfillment")
 
 
+class Shipment(Aggregate):
+    shipment_id: str = auto(identifier=True)
+    order_id: str
+    customer_id: str
+    items: list[Any] = field(default_factory=list)
+
+
+class CreateShipment(Command, part_of=Shipment):
+    order_id: str
+    customer_id: str
+    items: list[Any] = field(default_factory=list)
+
+
 class OrderEventsSubscriber(Subscriber, stream="orders"):
     def __call__(self, payload: dict):
         # The subscriber can act entirely from the event data
@@ -28,19 +41,6 @@ class OrderEventsSubscriber(Subscriber, stream="orders"):
 
 domain.config["command_processing"] = "sync"
 domain.config["message_processing"] = "sync"
-
-
-class Shipment(Aggregate):
-    shipment_id: str = auto(identifier=True)
-    order_id: str
-    customer_id: str
-    items: list[Any] = field(default_factory=list)
-
-
-class CreateShipment(Command, part_of=Shipment):
-    order_id: str
-    customer_id: str
-    items: list[Any] = field(default_factory=list)
 
 
 class ShipmentCommandHandler(CommandHandler, part_of=Shipment):

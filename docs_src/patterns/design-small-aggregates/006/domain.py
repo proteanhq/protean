@@ -11,7 +11,6 @@ from protean import (
     ValueObject,
     handle,
 )
-from protean.exceptions import ValidationError
 from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
@@ -26,6 +25,8 @@ class Money(ValueObject):
 
 
 # --8<-- [start:events]
+from protean.exceptions import ValidationError
+
 type OrderId = str
 
 
@@ -41,7 +42,7 @@ class Order(Aggregate):
     customer_id: str
     items: list["OrderItem"] = field(via="order_order_id", default_factory=list)
     status: str = "draft"
-    total: Money | None = None
+    total: Money
 
     def place(self):
         if self.status != "draft":

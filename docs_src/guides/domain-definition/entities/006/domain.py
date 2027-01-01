@@ -28,6 +28,8 @@ with domain.domain_context():
 with domain.domain_context():
     # Access parent aggregate from entity
     order_item = order.items[0]
-    parent_order = order_item.order  # Order object
-    order_id = order_item.order_id  # Order's ID value
+    # The Order object
+    parent_order = order_item.order  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
+    # The Order's ID value
+    order_id = order_item.order_id  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
 # --8<-- [end:navigation]

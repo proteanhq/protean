@@ -6,68 +6,79 @@ from protean import Aggregate, Command, CommandHandler, Event, EventHandler, han
 
 # --8<-- [start:multiple-handlers]
 from protean import Domain, current_domain
+from protean.fields import auto
 
 domain = Domain(name="Bookshop")
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
 
 
+type OrderId = str
+type InventoryId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     book_id: str
     quantity: int
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     book_id: str
     quantity: int
 
 
 class OrderCancelled(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     book_id: str
     quantity: int
 
 
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     book_id: str
     quantity: int
     status: str = "PLACED"
 
     def place(self):
         self.raise_(
-            OrderPlaced(order_id=self.id, book_id=self.book_id, quantity=self.quantity)
+            OrderPlaced(
+                order_id=self.order_id, book_id=self.book_id, quantity=self.quantity
+            )
         )
 
     def ship(self):
         self.status = "SHIPPED"
         self.raise_(
-            OrderShipped(order_id=self.id, book_id=self.book_id, quantity=self.quantity)
+            OrderShipped(
+                order_id=self.order_id, book_id=self.book_id, quantity=self.quantity
+            )
         )
 
     def cancel(self):
         self.status = "CANCELLED"
         self.raise_(
             OrderCancelled(
-                order_id=self.id, book_id=self.book_id, quantity=self.quantity
+                order_id=self.order_id, book_id=self.book_id, quantity=self.quantity
             )
         )
 
 
 class ReduceStock(Command, part_of="Inventory"):
-    order_id: str
+    order_id: OrderId
     book_id: str
     quantity: int
 
 
 class RestoreStock(Command, part_of="Inventory"):
-    order_id: str
+    order_id: OrderId
     book_id: str
     quantity: int
 
 
 class Inventory(Aggregate):
+    inventory_id: InventoryId = auto(identifier=True)
     book_id: str
     in_stock: int
 

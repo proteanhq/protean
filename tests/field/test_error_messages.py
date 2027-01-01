@@ -10,6 +10,7 @@ from pydantic_core import PydanticCustomError, PydanticKnownError
 from protean import Aggregate
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import FieldSpec, field
+from tests.support.empty_value_texts import VALUE_FIX
 
 
 def check(value: str) -> None:
@@ -444,7 +445,7 @@ class TestRequired:
 
     def test_an_empty_string_without_a_text_keeps_the_default(self):
         assert messages(Building, **{**BUILDING, "plain_nickname": ""}) == {
-            "plain_nickname": ["String should have at least 1 character"]
+            "plain_nickname": [f"String should have at least 1 character{VALUE_FIX}"]
         }
 
     def test_an_empty_list(self):

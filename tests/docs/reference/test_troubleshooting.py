@@ -16,6 +16,7 @@ from protean import (
 from protean.domain.context import has_domain_context
 from protean.exceptions import ValidationError
 from tests.docs.support import load_example
+from tests.support.empty_value_texts import VALUE_FIX
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -106,11 +107,11 @@ class TestEventHandlerDoesNotFire:
 
         (event,) = order._events
         assert isinstance(event, sales.OrderPlaced)
-        assert event.order_id == order.id
+        assert event.order_id == order.order_id
 
     def test_creating_the_event_without_raising_it_records_nothing(self, sales):
         order = sales.Order(customer_id="cust-1")
-        sales.OrderPlaced(order_id=order.id)
+        sales.OrderPlaced(order_id=order.order_id)
 
         assert order._events == []
 
@@ -167,7 +168,9 @@ class TestEventHandlerDoesNotFire:
 
             (order,) = orders.query.all().items
             assert order.status == "placed"
-            summary = module.domain.repository_for(module.OrderSummary).get(order.id)
+            summary = module.domain.repository_for(module.OrderSummary).get(
+                order.order_id
+            )
             assert summary.status == "placed"
 
 
@@ -232,7 +235,7 @@ class TestProjectionIsEmptyOrStale:
     def test_the_projector_writes_a_summary_for_each_placed_order(self, sales):
         order = place_order(sales)
 
-        summary = sales.domain.repository_for(sales.OrderSummary).get(order.id)
+        summary = sales.domain.repository_for(sales.OrderSummary).get(order.order_id)
         assert summary.status == "placed"
 
     def test_setting_up_the_database_leaves_the_domain_usable(self, sales):
@@ -255,7 +258,7 @@ class TestAggregateValidationErrors:
 
         assert capsys.readouterr().out.strip() == str(
             {
-                "customer_id": ["String should have at least 1 character"],
+                "customer_id": [f"String should have at least 1 character{VALUE_FIX}"],
                 "total": ["Input should be greater than or equal to 0"],
             }
         )

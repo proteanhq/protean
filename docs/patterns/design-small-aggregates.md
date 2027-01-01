@@ -264,6 +264,7 @@ Split it. The command handler changes only the Order. An event handler on
 product, and `Inventory`'s command handler does the write:
 
 ```python
+--8<-- "patterns/design-small-aggregates/007/domain.py:order"
 --8<-- "patterns/design-small-aggregates/007/domain.py:split"
 ```
 

@@ -21,7 +21,7 @@ def example(monkeypatch):
 
 
 def test_message_is_read_and_acknowledged(example):
-    assert example.message == {"type": "user.created", "user_id": "123"}
+    assert example.message.payload == {"type": "user.created", "user_id": "123"}
     assert example.acknowledged is True
     client = redis.Redis.from_url(REDIS_URL)
     assert client.xpending("user-events", "welcome-mailer")["pending"] == 0

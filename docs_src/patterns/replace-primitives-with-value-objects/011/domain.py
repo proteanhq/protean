@@ -1,10 +1,12 @@
 from protean import Aggregate, Domain, invariant
-from protean.exceptions import ValidationError
 
 domain = Domain(name="ValidationOnUser")
 
 
 # --8<-- [start:user]
+from protean.exceptions import ValidationError
+
+
 class User(Aggregate):
     email: str
     phone: str | None = None

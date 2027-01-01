@@ -38,7 +38,7 @@ def test_publish_raises_event():
 
     assert len(book._events) == 1
     assert isinstance(book._events[0], BookPublished)
-    assert book._events[0].book_id == book.id
+    assert book._events[0].book_id == book.book_id
 
 
 # --8<-- [end:event_raising]

@@ -6,7 +6,6 @@ from protean import (
     UnitOfWork,
     current_domain,
 )
-from protean.exceptions import ExpectedVersionError
 from protean.fields import auto
 
 domain = Domain(name="OptimisticConcurrencyPreferences")
@@ -39,9 +38,6 @@ class UserPreferences(Aggregate):
         )
 
 
-# --8<-- [end:aggregate]
-
-
 class ThemeUpdated(Event, part_of=UserPreferences):
     user_id: str
     theme: str
@@ -52,13 +48,19 @@ class NotificationsToggled(Event, part_of=UserPreferences):
     enabled: bool
 
 
+# --8<-- [end:aggregate]
+
+
 # --8<-- [start:service]
+from protean.exceptions import ExpectedVersionError
+
 MAX_RETRIES = 3
 
 
 class PreferencesService(ApplicationService, part_of=UserPreferences):
     def update_theme(self, user_id: str, theme: str) -> UserPreferences:
-        for attempt in range(MAX_RETRIES):
+        attempt = 1
+        while True:
             try:
                 # Each attempt is its own transaction. A conflict can surface
                 # when the unit of work commits, so the except clause must
@@ -70,8 +72,9 @@ class PreferencesService(ApplicationService, part_of=UserPreferences):
                     repo.add(prefs)
                 return prefs
             except ExpectedVersionError:
-                if attempt == MAX_RETRIES - 1:
+                if attempt == MAX_RETRIES:
                     raise
+                attempt += 1
 
 
 # --8<-- [end:service]

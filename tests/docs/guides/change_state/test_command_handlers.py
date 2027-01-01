@@ -92,7 +92,7 @@ def failing_attempts(monkeypatch):
 
 def test_publish_article_command_publishes_the_draft(publishing):
     repo = publishing.publishing.repository_for(publishing.Article)
-    repo.add(publishing.Article(article_id="1", status="DRAFT"))
+    repo.add(publishing.Article(article_id="1", status=publishing.ArticleStatus.DRAFT))
     command = publishing.PublishArticle(article_id="1")
 
     publishing.publishing.process(command, asynchronous=False)
@@ -104,7 +104,7 @@ def test_publish_article_command_publishes_the_draft(publishing):
 
 def test_publish_article_handler_raises_article_published(publishing):
     repo = publishing.publishing.repository_for(publishing.Article)
-    repo.add(publishing.Article(article_id="2", status="DRAFT"))
+    repo.add(publishing.Article(article_id="2", status=publishing.ArticleStatus.DRAFT))
 
     publishing.publishing.process(
         publishing.PublishArticle(article_id="2"), asynchronous=False

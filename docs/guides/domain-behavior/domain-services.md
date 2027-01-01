@@ -119,7 +119,7 @@ time can both pass its check.
 This service has two `pre` and two `post` invariants. It confirms the order, and
 the `OrderConfirmed` event lists each ordered product and quantity:
 
-```python hl_lines="98-142"
+```python hl_lines="101-145"
 --8<-- "guides/domain-behavior/006/domain.py:full"
 ```
 

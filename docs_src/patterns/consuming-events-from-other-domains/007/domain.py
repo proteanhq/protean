@@ -1,12 +1,8 @@
-import logging
 from typing import Any
 
 from protean import Aggregate, Command, CommandHandler, Domain, Subscriber, handle
-from protean.exceptions import ValidationError
 from protean.fields import auto, field
 from protean.utils.globals import current_domain
-
-logger = logging.getLogger(__name__)
 
 domain = Domain(name="Fulfillment")
 domain.config["command_processing"] = "sync"
@@ -37,6 +33,13 @@ class ShipmentCommandHandler(CommandHandler, part_of=Shipment):
 
 
 # --8<-- [start:subscriber]
+import logging
+
+from protean.exceptions import ValidationError
+
+logger = logging.getLogger(__name__)
+
+
 class OrderEventsSubscriber(Subscriber, stream="orders"):
     def __call__(self, payload: dict) -> None:
         if payload.get("type") != "OrderPlaced":
@@ -45,6 +48,12 @@ class OrderEventsSubscriber(Subscriber, stream="orders"):
         # Validate the external data before trusting it
         if not payload.get("order_id"):
             logger.warning("Received OrderPlaced without order_id, skipping")
+            return
+
+        if not payload.get("customer_id"):
+            logger.warning(
+                f"Received OrderPlaced without customer_id for {payload['order_id']}"
+            )
             return
 
         if not payload.get("items"):
@@ -57,7 +66,7 @@ class OrderEventsSubscriber(Subscriber, stream="orders"):
             current_domain.process(
                 CreateShipment(
                     order_id=payload["order_id"],
-                    customer_id=payload.get("customer_id"),
+                    customer_id=payload["customer_id"],
                     items=payload["items"],
                 )
             )

@@ -198,6 +198,7 @@ events match what consumers expect:
 ### Publisher-Side Contract Test
 
 ```python
+--8<-- "patterns/sharing-event-classes-across-domains/002/domain.py:publisher"
 --8<-- "patterns/sharing-event-classes-across-domains/002/domain.py:publisher_test"
 ```
 

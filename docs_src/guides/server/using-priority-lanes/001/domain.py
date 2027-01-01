@@ -30,18 +30,25 @@ domain = Domain(
 )
 
 
+# --8<-- [start:update_customer]
+type CustomerId = str
+
+
 class Customer(Aggregate):
-    customer_id: str = auto(identifier=True)
+    customer_id: CustomerId = auto(identifier=True)
     loyalty_tier: str = "BRONZE"
 
 
-class LoyaltyTierChanged(Event, part_of=Customer):
-    customer_id: str
+class UpdateCustomer(Command, part_of=Customer):
+    customer_id: CustomerId = field(identifier=True)
     loyalty_tier: str
 
 
-class UpdateCustomer(Command, part_of=Customer):
-    customer_id: str = field(identifier=True)
+# --8<-- [end:update_customer]
+
+
+class LoyaltyTierChanged(Event, part_of=Customer):
+    customer_id: CustomerId
     loyalty_tier: str
 
 
@@ -59,16 +66,23 @@ class CustomerCommandHandler(CommandHandler, part_of=Customer):
         current_domain.repository_for(Customer).add(customer)
 
 
+# --8<-- [start:reindex_product]
+type ProductId = str
+
+
 class Product(Aggregate):
-    product_id: str = auto(identifier=True)
-
-
-class ProductReindexed(Event, part_of=Product):
-    product_id: str
+    product_id: ProductId = auto(identifier=True)
 
 
 class ReindexProduct(Command, part_of=Product):
-    product_id: str = field(identifier=True)
+    product_id: ProductId = field(identifier=True)
+
+
+# --8<-- [end:reindex_product]
+
+
+class ProductReindexed(Event, part_of=Product):
+    product_id: ProductId
 
 
 class ProductCommandHandler(CommandHandler, part_of=Product):
@@ -79,13 +93,13 @@ class ProductCommandHandler(CommandHandler, part_of=Product):
         current_domain.repository_for(Product).add(product)
 
 
+# --8<-- [start:context_manager]
 records_to_process = [
     {"id": "cust-1", "tier": "GOLD"},
     {"id": "cust-2", "tier": "SILVER"},
 ]
 
 
-# --8<-- [start:context_manager]
 def backfill_loyalty_tiers():
     with processing_priority(Priority.LOW):
         for record in records_to_process:

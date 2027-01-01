@@ -1,6 +1,5 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain
-from protean.fields import field
 
 domain = Domain()
 
@@ -30,6 +29,9 @@ def format_coupon(coupon: CouponCode) -> str:
 
 
 # --8<-- [start:field]
+from protean.fields import field
+
+
 class Order(Aggregate):
     coupon: CouponCode | None = field(
         default=None, converter=parse_coupon, serializer=format_coupon

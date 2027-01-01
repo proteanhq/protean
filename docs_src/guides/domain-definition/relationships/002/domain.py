@@ -49,6 +49,8 @@ with domain.domain_context():
 
     # From child to parent
     comment = post.comments[0]
-    post = comment.post  # Post object
-    post_id = comment.post_id  # Post's ID value
+    # The Post object
+    post = comment.post  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
+    # The Post's ID value
+    post_id = comment.post_id  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
 # --8<-- [end:navigation]

@@ -1,11 +1,13 @@
 from protean import Domain, ValueObject, invariant
-from protean.exceptions import ValidationError
 from protean.fields import field
 
 domain = Domain(name="NestedValueObjects")
 
 
 # --8<-- [start:nested]
+from protean.exceptions import ValidationError
+
+
 class GeoLocation(ValueObject):
     latitude: float
     longitude: float

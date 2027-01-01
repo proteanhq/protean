@@ -3,15 +3,15 @@ from protean import Domain
 domain = Domain(name="Access")
 
 
-class PermissionDenied(Exception):
-    pass
-
-
 # --8<-- [start:security]
 from protean.integrations.logging import (
     SECURITY_EVENT_VALIDATION_FAILED,
     log_security_event,
 )
+
+
+class PermissionDenied(Exception):
+    pass
 
 
 def check_admin_access(user, resource):

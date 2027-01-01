@@ -231,6 +231,7 @@ processes has `causation_id=None`. `Order` in this example is an event-sourced
 aggregate:
 
 ```python
+--8<-- "guides/observability/correlation-and-causation/005/domain.py:reserve"
 --8<-- "guides/observability/correlation-and-causation/005/domain.py:dsl"
 ```
 
@@ -292,6 +293,7 @@ correlation ID, the server generates a fresh UUID, so the chain within the
 consuming service is still fully traced.
 
 ```python
+--8<-- "guides/observability/correlation-and-causation/003/domain.py:confirm_payment"
 --8<-- "guides/observability/correlation-and-causation/003/domain.py:payments"
 ```
 
@@ -303,6 +305,7 @@ call. This prevents the second command from losing the original correlation
 chain:
 
 ```python
+--8<-- "guides/observability/correlation-and-causation/003/domain.py:notify_warehouse"
 --8<-- "guides/observability/correlation-and-causation/003/domain.py:fulfillment"
 ```
 

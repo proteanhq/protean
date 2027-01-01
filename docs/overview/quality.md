@@ -223,7 +223,8 @@ missing pre-commit hook, a `--no-verify`, or a web edit:
 
 1. **Lint**: `ruff check`, `ruff format --check` and the cognitive
    complexity check, the same checks as the pre-commit hook.
-2. **Type check**: `mypy --strict` over `src/protean`.
+2. **Type check**: `mypy --strict` over `src/protean`, and mypy and pyright with
+   no plugin over the docs examples.
 3. **Test suite**: the in-memory core suite (`protean test`) on every supported
    Python version, and the `Adapters` check: PostgreSQL and Redis always, plus
    each adapter whose files the pull request changes (`tests/adapters.toml`).
@@ -300,7 +301,7 @@ you change these figures.
 | Practice | Tool |
 |---|---|
 | Linting & formatting | Ruff (pre-commit + CI) |
-| Type checking | mypy (with custom Protean plugin) |
+| Type checking | mypy with the Protean plugin over the framework, and mypy and pyright with no plugin over the docs examples |
 | Test framework | pytest (with pytest-asyncio) |
 | Coverage | coverage.py + Codecov |
 | Complexity analysis | Radon, complexipy (pre-commit + CI) |

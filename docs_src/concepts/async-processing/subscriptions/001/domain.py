@@ -4,7 +4,7 @@ domain = Domain(name="ecommerce")
 
 
 # --8<-- [start:subscriber]
-external_orders = []
+external_orders: list[dict] = []
 
 
 class ExternalOrderSubscriber(Subscriber, broker="default", stream="external_orders"):

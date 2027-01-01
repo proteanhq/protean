@@ -1,11 +1,13 @@
 from protean import Aggregate, Domain, ValueObject, invariant
-from protean.exceptions import ValidationError
 from protean.fields import auto, field
 
 domain = Domain(name="ValidationOnValueObjects")
 
 
 # --8<-- [start:value_objects]
+from protean.exceptions import ValidationError
+
+
 class Email(ValueObject):
     address: str = field(max_length=254)
 

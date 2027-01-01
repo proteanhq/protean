@@ -1,3 +1,5 @@
+# ruff: noqa: F811
+# The page shows the test as a separate module, so it imports ValidationError again.
 from typing import Any
 
 from protean import (
@@ -12,15 +14,27 @@ from protean import (
     invariant,
     use_case,
 )
-from protean.exceptions import InvalidStateError
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 
 
+# --8<-- [start:order]
+from protean.exceptions import InvalidStateError, ValidationError
+
+type OrderId = str
+
+
+class OrderItem(Entity, part_of="Order"):
+    product_id: str
+    quantity: int = field(min_value=1, default=1)
+    price: float = field(min_value=0.0, default=0.0)
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
-    items: list["OrderItem"] = field(default_factory=list)
+    items: list[OrderItem] = field(default_factory=list)
     status: str = "draft"
 
     @invariant.post
@@ -34,14 +48,15 @@ class Order(Aggregate):
         self.status = "placed"
 
 
-class OrderItem(Entity, part_of=Order):
-    product_id: str
-    quantity: int = field(min_value=1, default=1)
-    price: float = field(min_value=0.0, default=0.0)
+# --8<-- [end:order]
 
 
+# --8<-- [start:customer]
 class Customer(Aggregate):
     email: str = field(max_length=254)
+
+
+# --8<-- [end:customer]
 
 
 # --8<-- [start:handler]
@@ -71,7 +86,7 @@ class OrderService(ApplicationService, part_of=Order):
         order = Order(customer_id=customer_id, items=items)
         order.place()
         current_domain.repository_for(Order).add(order)
-        return order.id
+        return order.order_id
 
 
 # --8<-- [end:service]

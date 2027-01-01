@@ -43,6 +43,7 @@ with domain.domain_context():
         name="Alice",
         billing_address=Address(street="123 Main", city="NYC", zip_code="10001"),
     )
+assert customer.billing_address is not None
 customer.billing_address.city  # "NYC"
 # Customer(name="Alice", billing_address_city="NYC") raises a ValidationError:
 #   {"billing_address_city": ["Pass billing_address=Address(...) instead"]}
@@ -55,8 +56,9 @@ customer.billing_address = Address(street="456 Oak", city="LA", zip_code="90001"
 
 # --8<-- [start:reference_access]
 with domain.domain_context():
-    line_item = LineItem(description="Pens", order_id="ord-1")
-line_item.order_id  # "ord-1"
+    line_item = LineItem(description="Pens", order_id="ord-1")  # type: ignore[call-arg]  # pyright: ignore[reportCallIssue]
+# "ord-1"
+line_item.order_id  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
 line_item.order_id = "ord-2"  # Updates the link, marks the entity as changed
 # --8<-- [end:reference_access]
 

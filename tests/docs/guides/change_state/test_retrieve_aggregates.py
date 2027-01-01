@@ -354,7 +354,7 @@ def orders():
 
 
 def ids(results):
-    return sorted(order.id for order in results)
+    return sorted(order.order_id for order in results)
 
 
 class TestComposableQueryFunctions:
@@ -382,7 +382,7 @@ class TestSpecifications:
 
     def test_is_satisfied_by_matches_the_same_orders_in_memory(self, orders):
         with orders.domain.domain_context():
-            by_id = {order.id: order for order in orders.repo.query.all().items}
+            by_id = {order.order_id: order for order in orders.repo.query.all().items}
         assert sorted(by_id) == ["A", "B", "C", "D", "E"]
         critical = orders.OverdueOrders(grace_days=3) & orders.HighValueOrders(
             min_amount=5000

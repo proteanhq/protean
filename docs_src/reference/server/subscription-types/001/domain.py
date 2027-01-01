@@ -13,22 +13,24 @@ domain = Domain(name="Shop")
 
 
 # --8<-- [start:model]
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     total: float
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     total: float
 
 
 # --8<-- [end:model]
 
 
-# Each example below reuses the name the page gives it, so a later one replaces
-# the earlier one in the registry. The aliases keep each class for the tests.
 # --8<-- [start:retries]
-class OrderEventHandler(
+class RetryingHandler(
     EventHandler,
     part_of=Order,
     subscription_type="stream",
@@ -40,19 +42,19 @@ class OrderEventHandler(
 
 
 # --8<-- [end:retries]
-RetryingHandler = OrderEventHandler
 
 
 # --8<-- [start:origin_filter]
-class OrderEventHandler(EventHandler, part_of=Order, source_stream="manage_order"): ...
+class OriginFilteredHandler(
+    EventHandler, part_of=Order, source_stream="manage_order"
+): ...
 
 
 # --8<-- [end:origin_filter]
-OriginFilteredHandler = OrderEventHandler
 
 
 # --8<-- [start:stream_config]
-class OrderEventHandler(
+class StreamHandler(
     EventHandler,
     part_of=Order,
     subscription_type="stream",
@@ -67,21 +69,19 @@ class OrderEventHandler(
 
 
 # --8<-- [end:stream_config]
-StreamHandler = OrderEventHandler
 
 
 # --8<-- [start:stream_profile]
-class OrderEventHandler(
+class ProductionHandler(
     EventHandler, part_of=Order, subscription_profile="production"
 ): ...
 
 
 # --8<-- [end:stream_profile]
-ProductionHandler = OrderEventHandler
 
 
 # --8<-- [start:event_store_config]
-class OrderEventHandler(
+class EventStoreHandler(
     EventHandler,
     part_of=Order,
     subscription_type="event_store",
@@ -94,12 +94,11 @@ class OrderEventHandler(
 
 
 # --8<-- [end:event_store_config]
-EventStoreHandler = OrderEventHandler
 
 
 # --8<-- [start:projection_profile]
 class OrderSummary(Projection):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     total: float | None = None
 
 
@@ -116,7 +115,7 @@ class OrderProjector(
 
 def place_order(total: float) -> Order:
     order = Order(total=total)
-    order.raise_(OrderPlaced(order_id=order.id, total=total))
+    order.raise_(OrderPlaced(order_id=order.order_id, total=total))
     current_domain.repository_for(Order).add(order)
     return order
 

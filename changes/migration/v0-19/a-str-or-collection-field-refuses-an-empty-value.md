@@ -37,11 +37,11 @@ class Note(Aggregate):
 
 
 Note(body="", slots=[])
-# ValidationError: {'body': ['String should have at least 1 character'],
-#                   'slots': ['List should have at least 1 item after validation, not 0']}
+# ValidationError: {'body': ['String should have at least 1 character. To accept an empty value, set `min_length=0` on the field'],
+#                   'slots': ['List should have at least 1 item after validation, not 0. To accept an empty value, set `min_length=0` on the field']}
 
 Note(body="Call back", slots=["09:00", ""])
-# ValidationError: {'slots': ['item 1: String should have at least 1 character']}
+# ValidationError: {'slots': ['item 1: String should have at least 1 character. To accept an empty item, set `min_length=0` in a shared type for the items']}
 
 
 class Member(Aggregate):

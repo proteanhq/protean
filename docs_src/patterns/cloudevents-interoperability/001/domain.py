@@ -1,6 +1,7 @@
 from protean import Aggregate, Domain, Event, EventHandler
 
 
+# --8<-- [start:producer]
 class KafkaProducer:
     """Stands in for a Kafka client and keeps what it was asked to send."""
 
@@ -12,6 +13,8 @@ class KafkaProducer:
 
 
 kafka_producer = KafkaProducer()
+# --8<-- [end:producer]
+
 
 domain = Domain(name="Orders")
 domain.config["event_processing"] = "sync"

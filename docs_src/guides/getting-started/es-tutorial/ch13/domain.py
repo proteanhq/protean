@@ -7,6 +7,7 @@ they represent a historical snapshot and cannot raise new events.
 """
 
 from datetime import UTC, datetime
+from typing import cast
 
 from protean import (
     Aggregate,
@@ -14,6 +15,7 @@ from protean import (
     CommandHandler,
     Domain,
     Event,
+    EventSourcedRepository,
     apply,
     handle,
     invariant,
@@ -195,7 +197,7 @@ domain.init()
 
 # --8<-- [start:at_version]
 def account_at_version(account_id: str, version: int) -> Account:
-    repo = current_domain.repository_for(Account)
+    repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
 
     # What was the state after the given event?
     account = repo.get(account_id, at_version=version)
@@ -206,7 +208,7 @@ def account_at_version(account_id: str, version: int) -> Account:
 # --8<-- [end:at_version]
 # --8<-- [start:as_of]
 def account_as_of(account_id: str, moment: datetime) -> Account:
-    repo = current_domain.repository_for(Account)
+    repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
 
     account = repo.get(account_id, as_of=moment)
     print(f"Balance on {moment:%B %d}: ${account.balance:.2f}")
@@ -245,6 +247,7 @@ if __name__ == "__main__":
                 opening_deposit=1000.00,
             )
         )
+        assert account_id is not None
         print(f"Account opened: {account_id}")
 
         # Event 1: DepositMade   -> balance $1500

@@ -203,6 +203,23 @@ value objects that accepts `[]`. `items: list[OrderItem]` declares a list of
 child entities. See
 [Child entity annotations](association-fields.md#child-entity-annotations).
 
+When an empty value is shorter than the default minimum length of 1, the error
+message names the fix:
+
+- **An empty field value:** the message says to set `min_length=0` on the field.
+- **An empty item of a list or set:** the message says to set `min_length=0` in a
+  shared type for the items.
+
+The message leaves out the fix in these cases:
+
+- The field is an identifier.
+- The `field()` of the value sets `min_length`. For an item, this is the
+  `field()` in the shared type. The `min_length` of the list or set counts items,
+  so it does not change the error of an item.
+- An [`error_messages`](arguments.md#error_messages) text for the failed check
+  replaces the whole message.
+- The `field()` of the value sets `choices`. The message then lists the choices.
+
 An error that Pydantic reports on a list or set item names the item at the
 start of its message. A list item is named by its position, as in
 `item 1: String should have at least 1 character`. A set item is named by its

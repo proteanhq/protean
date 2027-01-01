@@ -37,7 +37,7 @@ domain.init()
 # --8<-- [start:can_transition_to]
 with domain.domain_context():
     order = Order()
-    order.status = "PLACED"
+    order.status = OrderStatus.PLACED
 
 order.can_transition_to("status", OrderStatus.SHIPPED)  # False
 order.can_transition_to("status", OrderStatus.CONFIRMED)  # True

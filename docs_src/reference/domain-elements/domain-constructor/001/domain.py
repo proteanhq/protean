@@ -3,7 +3,7 @@ from protean import Domain
 
 domain = Domain(
     root_path=None,
-    name=None,
+    name="",
     config=None,
     identity_function=None,
 )

@@ -12,7 +12,7 @@ own domain, [write an event handler](./event-handlers.md).
 Subclass `Subscriber`, and name the broker stream in `stream`. Write a `__call__` method
 that takes the payload:
 
-```python hl_lines="21-30"
+```python hl_lines="25-34"
 --8<-- "guides/consume-state/003/domain.py:full"
 ```
 
@@ -42,6 +42,7 @@ Check the fields and their types before you use them. In Python, `bool` is a sub
 `int`, so refuse `True` and `False` before you check for a number:
 
 ```python
+--8<-- "guides/consume-state/subscribers/003/domain.py:command"
 --8<-- "guides/consume-state/subscribers/003/domain.py:subscriber"
 ```
 
@@ -51,6 +52,7 @@ Set `idempotent=True`. Protean then records each message it processed, and skips
 message when it arrives again:
 
 ```python
+--8<-- "guides/consume-state/subscribers/005/domain.py:shipment"
 --8<-- "guides/consume-state/subscribers/005/domain.py:subscriber"
 ```
 
@@ -145,6 +147,7 @@ subscriber keeps its own list of the messages it processed:
 
 ```python
 --8<-- "guides/consume-state/subscribers/004/domain.py:imports"
+--8<-- "guides/consume-state/subscribers/004/domain.py:elements"
 --8<-- "guides/consume-state/subscribers/004/domain.py:subscriber"
 ```
 
@@ -161,7 +164,7 @@ shows how to trace a message across services.
 
 Here two subscribers process messages from a payment gateway and a shipping provider:
 
-```python hl_lines="23-46 49-62"
+```python hl_lines="27-50 53-66"
 --8<-- "guides/consume-state/004/domain.py:full"
 ```
 

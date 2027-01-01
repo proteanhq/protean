@@ -11,7 +11,7 @@ layer, and test them. To learn what an application service is for, see
 Subclass `ApplicationService`, and name its aggregate in `part_of`. The option is
 required and names one aggregate:
 
-```python hl_lines="36 38 45"
+```python hl_lines="40 42 49"
 --8<-- "guides/change-state/008/domain.py:full"
 ```
 

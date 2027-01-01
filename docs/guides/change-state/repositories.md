@@ -36,7 +36,7 @@ Write a custom repository when a query deserves a name from the language of your
 domain, combines several conditions, or needs SQL of its own. Subclass `Repository`,
 and name the aggregate in `part_of`:
 
-```python hl_lines="14"
+```python hl_lines="18"
 --8<-- "guides/change-state/004/domain.py:full"
 ```
 
@@ -52,10 +52,10 @@ In [2]: repo
 Out[2]: <__main__.CustomPersonRepository object at 0x1079af290>
 
 In [3]: repo.add(Person(name="John Doe", email="john.doe@example.com"))
-Out[3]: <Person: Person object (id: 9ba6a890-e783-455e-9a6b-a0a16c0514df)>
+Out[3]: <Person: Person object (person_id: 9ba6a890-e783-455e-9a6b-a0a16c0514df)>
 
 In [4]: repo.find_by_email("john.doe@example.com")
-Out[4]: <Person: Person object (id: 9ba6a890-e783-455e-9a6b-a0a16c0514df)>
+Out[4]: <Person: Person object (person_id: 9ba6a890-e783-455e-9a6b-a0a16c0514df)>
 ```
 
 For an event-sourced aggregate, subclass `EventSourcedRepository` instead. A
@@ -66,7 +66,7 @@ For an event-sourced aggregate, subclass `EventSourcedRepository` instead. A
 Write one method for each question that the domain asks. Name the method after the
 question: `adults` is a better name than `filter_by_age_gte_18`.
 
-```python hl_lines="14-25"
+```python hl_lines="18-29"
 --8<-- "guides/change-state/009/domain.py:full"
 ```
 
@@ -77,10 +77,10 @@ question: `adults` is a better name than `filter_by_age_gte_18`.
 In [1]: repo = domain.repository_for(Person)
 
 In [2]: repo.adults()
-Out[2]: [<Person: Person object (id: ...)>, ...]
+Out[2]: [<Person: Person object (person_id: ...)>, ...]
 
 In [3]: repo.by_country("CA")
-Out[3]: [<Person: Person object (id: ...)>]
+Out[3]: [<Person: Person object (person_id: ...)>]
 ```
 
 Inside a method, start from one of these:

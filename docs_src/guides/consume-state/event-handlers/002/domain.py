@@ -1,29 +1,33 @@
 from typing import Any
 
 from protean import Aggregate, Domain, Event, EventHandler, current_domain, handle
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(name="Orders")
 domain.config["event_processing"] = "sync"
 
 
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     quantity: int
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
 
 
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     quantity: int
 
     def place(self):
-        self.raise_(OrderPlaced(order_id=self.id, quantity=self.quantity))
+        self.raise_(OrderPlaced(order_id=self.order_id, quantity=self.quantity))
 
     def ship(self):
-        self.raise_(OrderShipped(order_id=self.id))
+        self.raise_(OrderShipped(order_id=self.order_id))
 
 
 # --8<-- [start:audit]

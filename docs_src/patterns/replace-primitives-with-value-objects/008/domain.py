@@ -1,13 +1,15 @@
 import datetime
 
 from protean import Aggregate, Domain, ValueObject, invariant
-from protean.exceptions import ValidationError
 from protean.fields import auto
 
 domain = Domain(name="DateRangeValueObject")
 
 
 # --8<-- [start:date_range]
+from protean.exceptions import ValidationError
+
+
 class DateRange(ValueObject):
     start_date: datetime.date
     end_date: datetime.date

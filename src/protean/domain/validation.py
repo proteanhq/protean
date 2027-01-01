@@ -222,6 +222,8 @@ class DomainValidator:
                 "element": (
                     f"Unresolved references in domain `{self._domain.name}`: "
                     + "; ".join(details)
+                    + ". Register the class that each reference names, or "
+                    "correct the name."
                 ),
             }
         )

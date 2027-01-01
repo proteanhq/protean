@@ -80,7 +80,9 @@ def test_each_event_carries_its_order_id_as_the_partition_key():
         second = example.place_order(20.0)
         rows = example.domain._get_outbox_repo("default").query.all().items
 
-    assert sorted(row.partition_key for row in rows) == sorted([first.id, second.id])
+    assert sorted(row.partition_key for row in rows) == sorted(
+        [first.order_id, second.order_id]
+    )
 
 
 def test_a_key_the_event_does_not_carry_fails_at_init():

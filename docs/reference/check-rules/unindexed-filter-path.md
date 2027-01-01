@@ -25,7 +25,7 @@ filtered in two methods yields two findings, each pointing at its own query.
 A query is a call to one of the repository read surfaces (`filter`, `get`,
 `find`, `find_by`, `exclude`). The rule counts the call when its receiver
 statically resolves to a registered repository or aggregate class, or is
-self-rooted (`self._dao`) inside a repository. The finding is attributed to the
+self-rooted (`self.query`) inside a repository. The finding is attributed to the
 **aggregate** (that is where the `Index()` fix and the natural suppression site
 live), names the field, and points at the call-site as
 `<element>.<method>, line N`, the enclosing element and source

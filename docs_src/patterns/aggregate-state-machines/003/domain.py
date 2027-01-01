@@ -1,4 +1,3 @@
-import datetime
 from enum import Enum
 
 from protean import Aggregate, Domain
@@ -17,6 +16,7 @@ class OrderStatus(Enum):
 
 
 # --8<-- [start:invariants]
+import datetime
 from typing import ClassVar
 
 from protean import invariant

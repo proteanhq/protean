@@ -14,12 +14,12 @@ class Document(Aggregate):
 class DocumentModel(
     DatabaseModel,
     part_of=Document,
-    indexes=[
+    indexes=(
         Index.from_sql(
             "postgresql",
             "CREATE INDEX ix_doc_data_gin ON document USING gin (data jsonb_path_ops)",
         ),
-    ],
+    ),
 ):
     pass
 

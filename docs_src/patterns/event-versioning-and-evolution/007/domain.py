@@ -14,7 +14,7 @@ type OrderId = str
 
 class Order(Aggregate):
     order_id: OrderId = auto(identifier=True)
-    customer_id: str | None = None
+    customer_id: str
 
     def place(self, items, total):
         self.raise_(

@@ -44,8 +44,12 @@ from protean.utils.reflection import (
 )
 
 UNDERSCORE_KEY_MESSAGE = "is an internal key, and from_dict does not take it"
-COMPUTED_KEY_MESSAGE = "is a `@computed` field, and from_dict does not take it"
-INIT_FALSE_KEY_MESSAGE = "is an `init=False` field, and from_dict does not take it"
+COMPUTED_KEY_MESSAGE = (
+    "is a `@computed` field, and from_dict does not take it without `rebuild=True`"
+)
+INIT_FALSE_KEY_MESSAGE = (
+    "is an `init=False` field, and from_dict does not take it without `rebuild=True`"
+)
 # No field can take this name, and every element kind refuses an undeclared key
 # at the field checks, before it links children or runs an invariant.
 _PROBE_KEY = "from_dict probe"

@@ -1,6 +1,9 @@
 import datetime
-from typing import Any
 
+# --8<-- [start:existence_guard_imports]
+from typing import Any, cast
+
+# --8<-- [end:existence_guard_imports]
 from protean import (
     Aggregate,
     Domain,
@@ -85,7 +88,7 @@ class OrderStatusEventHandler(EventHandler, part_of=Order):
 # --8<-- [start:order_stats]
 class OrderStats(Aggregate):
     stats_id: str = auto(identifier=True)
-    order_totals: dict[str, Any] | list[Any] = field(default_factory=dict)
+    order_totals: dict[str, float] = field(default_factory=dict)
     order_count: int = 0
     total_revenue: float = 0.0
 
@@ -269,7 +272,7 @@ class ShipmentRepository(Repository, part_of=Shipment):
 class ShipmentEventHandler(EventHandler, part_of=Order):
     @handle(OrderPaid)
     def create_shipment(self, event: OrderPaid):
-        repo = current_domain.repository_for(Shipment)
+        repo = cast(ShipmentRepository, current_domain.repository_for(Shipment))
 
         # Check if a shipment already exists for this order
         existing = repo.find_by_order_id(event.order_id)

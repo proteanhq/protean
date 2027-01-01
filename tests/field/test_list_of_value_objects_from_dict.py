@@ -10,7 +10,9 @@ from protean.exceptions import ValidationError
 from protean.fields import ValueObjectList, field
 
 UNDERSCORE_KEY_MESSAGE = "is an internal key, and from_dict does not take it"
-INIT_FALSE_KEY_MESSAGE = "is an `init=False` field, and from_dict does not take it"
+INIT_FALSE_KEY_MESSAGE = (
+    "is an `init=False` field, and from_dict does not take it without `rebuild=True`"
+)
 
 
 class Addr(ValueObject):

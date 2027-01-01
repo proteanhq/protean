@@ -11,7 +11,7 @@ class OrderPlaced(Event, part_of=Order):
     order_id: str
 
 
-handled_orders = []
+handled_orders: list[str] = []
 
 
 class OrderEventHandler(EventHandler, part_of=Order):
@@ -26,7 +26,7 @@ class OrderEventHandler(EventHandler, part_of=Order):
 
 
 # --8<-- [start:explicit_handler]
-report = []
+report: list[dict] = []
 
 
 class OrderReportHandler(EventHandler, part_of=Order, stream_category="all_orders"):

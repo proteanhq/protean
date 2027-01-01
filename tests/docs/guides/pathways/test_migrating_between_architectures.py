@@ -17,7 +17,7 @@ def test_ddd_service_places_the_order_with_its_items():
         order = example.OrderService().place_order(
             customer_id="cust-1", items=ITEMS, total=30.0
         )
-        saved = example.domain.repository_for(example.Order).get(order.id)
+        saved = example.domain.repository_for(example.Order).get(order.order_id)
 
     assert saved.customer_id == "cust-1"
     assert saved.total == 30.0
@@ -73,7 +73,9 @@ def test_processing_place_order_builds_the_order_summary():
         order = example.domain.repository_for(example.Order).find_by(
             customer_id="cust-7"
         )
-        summary = example.domain.repository_for(example.OrderSummary).get(order.id)
+        summary = example.domain.repository_for(example.OrderSummary).get(
+            order.order_id
+        )
 
     assert summary.customer_id == "cust-7"
     assert summary.total == 55.0
@@ -111,7 +113,9 @@ def test_projector_builds_the_order_summary_from_order_placed():
         order.place()
         example.domain.repository_for(example.Order).add(order)
 
-        summary = example.domain.repository_for(example.OrderSummary).get(order.id)
+        summary = example.domain.repository_for(example.OrderSummary).get(
+            order.order_id
+        )
 
     assert summary.customer_id == "cust-4"
     assert summary.total == 30.0
