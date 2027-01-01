@@ -20,7 +20,7 @@ class Order(Aggregate, event_sourced=True, domain=domain):
     @classmethod
     def create(cls) -> "Order":
         order = cls._create_new()
-        order.raise_(OrderCreated(order_id=str(order.id)))
+        order.raise_(OrderCreated(order_id=order.order_id))
         return order
 
     @apply

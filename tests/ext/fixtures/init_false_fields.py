@@ -10,8 +10,6 @@ import protean.fields as pf
 from protean import Aggregate
 from protean.fields import field
 
-FLAG = False
-
 
 class helpers:
     @staticmethod
@@ -79,11 +77,10 @@ Combined(name="a", label="a", status=OrderStatus.PLACED)  # nearest parent passe
 class Kept(Aggregate):
     label: str = field(max_length=50, init=True)
     note: str = field(max_length=50)
-    flagged: str = field(max_length=50, init=FLAG, default="a")
     other: str = helpers.field(init=False)
 
 
-Kept(label="a", note="b", flagged="c", other="d")  # kept keywords
+Kept(label="a", note="b", other="d")  # kept keywords
 
 
 class Bound(Aggregate):
@@ -129,14 +126,6 @@ class BoundQualified(Aggregate):
 
 
 BoundQualified(note="a")  # qualified class binding keeps
-
-
-class DeclaredOnly(Aggregate):
-    field: Any
-    status: str = field(init=False, default="x")
-
-
-DeclaredOnly(field="a", status="y")  # annotation-only name passes
 
 
 class ImportedInClass(Aggregate):

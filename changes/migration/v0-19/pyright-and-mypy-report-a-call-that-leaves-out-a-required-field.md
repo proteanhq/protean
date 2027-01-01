@@ -11,4 +11,4 @@ They also report a call that passes a field declared with `field(init=False)`.
 
 Pass the required field in the call, or give the field a default.
 Remove the argument for a field declared with `init=False`.
-The type-checking reference states [which fields each checker requires](../../reference/type-checking/index.md) and [which keywords a subclass must pass](../../reference/type-checking/index.md#element-members).
+The type-checking reference states [which fields each checker requires, and which keywords a subclass must pass](../../reference/type-checking/index.md#constructor-keywords).

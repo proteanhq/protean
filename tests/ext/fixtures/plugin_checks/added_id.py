@@ -1,0 +1,57 @@
+"""Fixture: the classes that get no added ``id``, and those that inherit one."""
+
+from protean import Aggregate, Command, Entity, Projection
+from protean.fields import auto, field
+
+
+class Order(Aggregate):
+    name: str = field(max_length=50)
+
+
+class RushOrder(Order):
+    fee: int = 0
+
+
+class Line(Entity):
+    sku: str
+
+
+class Card(Projection):
+    title: str
+
+
+class Customer(Aggregate):
+    customer_id: str = auto(identifier=True)
+    name: str = field(max_length=50)
+
+
+class Base(Aggregate, abstract=True):
+    name: str = field(max_length=50)
+
+
+class Invoice(Base):
+    id: int = field(identifier=True)
+
+
+class PlaceOrder(Command):
+    name: str
+
+
+Order(name="a")
+Order(id="o1", name="a")  # N: call-arg
+Order(id=1, name="a")  # P: arg-type  # N: call-arg
+RushOrder(id="o1", name="a")  # N: call-arg
+Line(id="l1", sku="s")  # N: call-arg
+Card(id="c1", title="t")  # N: call-arg
+reveal_type(Order(name="a").id)  # R: str  # N: attr-defined
+reveal_type(RushOrder(name="a").id)  # R: str  # N: attr-defined
+
+Customer(name="a").id  # E: attr-defined
+Customer(name="a", id="x")  # E: call-arg
+PlaceOrder(name="a", id="x")  # E: call-arg
+Invoice(id=1, name="a")
+reveal_type(Invoice(id=1, name="a").id)  # R: int
+
+
+def read_id(base: Base) -> None:
+    base.id  # N: attr-defined

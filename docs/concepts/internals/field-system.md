@@ -307,8 +307,8 @@ share carries its own. pyright reads the one on the metaclass for every kind. my
 reads the one on the base class for aggregates and entities, and the one on the
 metaclass for the other kinds.
 
-Protean also ships an optional mypy plugin. It adds the members that a class
-body does not state. See
+Protean also ships an optional mypy plugin. It adds checks for what the
+annotations do not show, such as the `id` that Protean adds. See
 [Type checking](../../reference/type-checking/index.md).
 
 ---

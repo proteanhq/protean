@@ -4,8 +4,10 @@ order: 300
 ---
 **mypy with the plugin reports `id=` beside a declared identifier**
 
-With `protean.ext.mypy_plugin` enabled, the `.id` of an aggregate or entity whose own class body declares an identifier with a name other than `id`, such as `pid: str = auto(identifier=True)`, has the type `Any`.
-In 0.18 it had the type `str`. mypy also reports `id=` as `[call-arg]`.
+With `protean.ext.mypy_plugin` enabled, mypy reports a read of `.id` as `[attr-defined]` on an aggregate, entity or projection whose identifier has another name, such as `pid: str = auto(identifier=True)`.
+The class or a parent element can declare the identifier.
+In 0.18 the read had the type `str`.
+mypy also reports `id=` as `[call-arg]`.
 In 0.18 it did not report that argument on a class with an element decorator.
 
 ---fix---

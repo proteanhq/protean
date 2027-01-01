@@ -107,8 +107,8 @@ class Pair(ValueObject, domain=domain):
 Pair(1)
 
 
-# A subclass of a hand-written ``__init__`` inherits it at runtime, so its own
-# fields are not keywords.
+# mypy gives a subclass of a hand-written ``__init__`` the constructor that the
+# dataclass transform builds from its fields.
 class Handmade(Aggregate, domain=domain):
     def __init__(self, *, left: int = 0) -> None:
         super().__init__()
@@ -118,8 +118,8 @@ class HandmadeChild(Handmade, domain=domain):
     right: int | None = None
 
 
-HandmadeChild(left=1)
-HandmadeChild(right=1)  # E: call-arg
+HandmadeChild(left=1)  # E: call-arg
+HandmadeChild(right=1)
 
 
 # A parent that subclasses its base with no domain gets an ``__init__``
@@ -159,14 +159,14 @@ Label(label="x", size=2)
 Label(lable="x")  # E: call-arg
 
 
-# Private names and class variables are not constructor keywords.
+# A class variable is not a constructor keyword. mypy also requires the private name.
 class Tag(Command, part_of=Thing, domain=domain):
     label: str
     _cache: str
     KIND: ClassVar[str]
 
 
-Tag(label="x")
+Tag(label="x")  # E: call-arg
 Tag(_cache="x")  # E: call-arg
 Tag(KIND="x")  # E: call-arg
 

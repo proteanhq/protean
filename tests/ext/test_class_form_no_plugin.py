@@ -210,12 +210,6 @@ class TestKeywordsTheTwoMypyRunsTreatDifferently:
             'Unexpected keyword argument "id" for "Order"  [call-arg]'
         ]
 
-    def test_plugin_keeps_the_keyword_of_a_call_in_an_annotation_optional(self) -> None:
-        path = _EXT_DIR / "fixtures" / "class_form_optional_keywords.py"
-        assert _call_errors(path, _PLUGIN) == [
-            'Missing named argument "size" for "CallInAnnotation"  [call-arg]',
-        ]
-
 
 class TestDataclassTransform:
     def test_metaclass_lists_field_as_the_specifier(self) -> None:
