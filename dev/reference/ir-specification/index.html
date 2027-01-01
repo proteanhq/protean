@@ -6691,11 +6691,11 @@ type, such as <code>list[float]</code>, is a <code>standard</code> field of type
 </tr>
 <tr>
 <td><code>content_types</code></td>
-<td>The sorted IR types of a collection's items or values when they can hold more than one type, such as <code>["Integer", "String"]</code> for <code>dict[str, int &#124; str]</code>. Only a field that an element inherits from a Pydantic model outside Protean can have such a type. <code>content_type</code> names the first type in the annotation (added in v0.5.0)</td>
+<td>The sorted IR types of a collection's items or values when they can hold more than one type, such as <code>["Integer", "String"]</code> for <code>dict[str, int &#124; str]</code>. A field gets such a type from a Pydantic model outside Protean that the element inherits, or from the <code>content_type</code> option, when it holds a union, such as <code>List(content_type=int &#124; str)</code>, or a <code>Literal</code> or an Enum whose values have more than one type. <code>None</code> is left out. <code>content_type</code> names the first type in the annotation, or the widest type of a <code>Literal</code> or an Enum that mixes numbers (added in v0.5.0)</td>
 </tr>
 <tr>
 <td><code>content_nullable</code></td>
-<td><code>true</code> on a collection whose item or value annotation accepts <code>None</code>, such as <code>list[str &#124; None]</code> (added in v0.5.0)</td>
+<td><code>true</code> on a collection whose item or value annotation accepts <code>None</code>, such as <code>list[str &#124; None]</code>, <code>list[Literal["a", None]]</code> or a list of an Enum with a <code>None</code> value (added in v0.5.0)</td>
 </tr>
 <tr>
 <td><code>content_choices</code>, <code>content_enum_type</code></td>

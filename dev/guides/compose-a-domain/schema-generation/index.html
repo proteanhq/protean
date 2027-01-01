@@ -5170,9 +5170,10 @@ method of the first event.</p>
 <li>JSON Schema accepts <code>null</code> for such an item or value.</li>
 <li>Avro writes the item or value type as <code>["null", &lt;type&gt;]</code>.</li>
 <li>Protobuf generation raises <code>ValueError</code>, because Protobuf cannot carry a <code>None</code>
-  item. The message names the element and the field. Remove <code>| None</code> from the item type
+  item. The message names the element and the field. Remove <code>None</code> from the item type
   to generate Protobuf schemas.</li>
 </ul>
+<p>A <code>Literal</code> that lists <code>None</code> and an Enum with a <code>None</code> value follow the same rules.</p>
 <p>The CLI reference shows <a href="../../../reference/cli/schema/#optional-fields">how each format writes these
 fields</a> and which default the Avro
 schema holds.</p>

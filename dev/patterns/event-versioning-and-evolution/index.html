@@ -3722,8 +3722,10 @@ changing the type (say <code>str</code> to <code>int</code>) is still breaking, 
 old payload's value cannot satisfy the new type. The checker reports that as a
 <code>field_type_changed</code> change. Write an upcaster to convert the old value to the
 new type. A <code>Decimal</code> field renamed with a lower or newly added <code>precision</code>, or
-a different <code>scale</code>, is breaking the same way. So is a <code>dict</code> or <code>list</code> field
-renamed with a value type that was added, changed or removed.</p>
+a different <code>scale</code>, is breaking the same way. So is a <code>list</code>, <code>set</code> or <code>dict</code>
+field renamed with a value type that was added, changed or removed. For a
+union, the checker compares the type names that the IR records, so adding or
+removing a type counts as a change when it adds or removes one of those names.</p>
 <p>When the renamed field keeps its type and gets a stricter check, such as a lower
 <code>max_length</code>, the checker reports a breaking <code>field_check_tightened</code>. An added or
 changed validator gives a breaking <code>field_validator_changed</code>. Write an upcaster

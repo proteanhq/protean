@@ -9629,8 +9629,8 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="new-in-ir-diff-value-type-changes-on-dict-and-list-fields">New in <code>ir diff</code>: value type changes on <code>dict</code> and <code>list</code> fields</strong></td>
-<td><code>ir diff</code> reports adding, changing or removing the value type of a <code>dict</code> or <code>list</code> field as a breaking <code>field_type_changed</code>. Under <code>strictness = "strict"</code>, it exits 1 and the <code>protean-check-compat</code> hook fails.</td>
-<td>Review each reported value type change. Rows stored while the field was untyped can fail to load once it is typed (<a href="../../../reference/compatibility/#dict-and-list-value-types">Dict and List value types</a>).</td>
+<td><code>ir diff</code> reports adding, changing or removing the value type of a <code>dict</code>, <code>list</code> or <code>set</code> field as a breaking <code>field_type_changed</code>. For a union, it compares every type, so <code>dict[str, int &#124; str]</code> changed to <code>dict[str, int]</code> breaks. Against a 0.18 baseline, an unchanged union also reports <code>field_type_changed</code>, because 0.18 did not record the types of a union. Under <code>strictness = "strict"</code>, it exits 1 and the <code>protean-check-compat</code> hook fails.</td>
+<td>Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>) to clear the entry for an unchanged union. Review each other reported value type change. Rows stored while the field was untyped can fail to load once it is typed (<a href="../../../reference/compatibility/#dict-and-list-value-types">Dict and List value types</a>).</td>
 </tr>
 <tr>
 <td><strong id="new-in-ir-diff-stored-name-and-none-changes-are-breaking">New in <code>ir diff</code>: stored name and <code>None</code> changes are breaking</strong></td>
@@ -9720,7 +9720,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <tr>
 <td><strong id="avro-gives-a-nullable-item-a-null-branch-and-protobuf-refuses-it">Avro gives a nullable item a <code>null</code> branch, and Protobuf refuses it</strong></td>
 <td>The Avro schema of a collection such as <code>list[str &#124; None]</code> accepts a <code>None</code> item, which no 0.18 Avro schema did. <code>protean schema generate --format protobuf</code> and <code>--format all</code> raise <code>ValueError</code> for such a field, and the message names the element and the field.</td>
-<td>Register the new generated schemas with every registry and consumer that holds the old ones. To generate Protobuf schemas, remove <code>&#124; None</code> from the item type. See <a href="../../../reference/cli/schema/#optional-fields">Optional fields</a>, and <a href="../../../reference/cli/schema/#protean-schema-generate"><code>protean schema generate</code></a> for the files that a failed run leaves.</td>
+<td>Register the new generated schemas with every registry and consumer that holds the old ones. To generate Protobuf schemas, remove <code>None</code> from the item type. See <a href="../../../reference/cli/schema/#optional-fields">Optional fields</a>, and <a href="../../../reference/cli/schema/#protean-schema-generate"><code>protean schema generate</code></a> for the files that a failed run leaves.</td>
 </tr>
 <tr>
 <td><strong id="the-ir-lists-shared-field-types-once">The IR lists shared field types once</strong></td>
@@ -9746,6 +9746,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td><strong id="the-ir-keeps-a-pydantic-gt-or-lt-bound-exclusive">The IR keeps a Pydantic <code>gt</code> or <code>lt</code> bound exclusive</strong></td>
 <td>The IR writes a Pydantic <code>gt</code> bound as <code>greater_than</code> and an <code>lt</code> bound as <code>less_than</code>, and the generated JSON Schema changes with it. <code>ResolvedField.min_value</code> and <code>max_value</code> stay <code>None</code> for them.</td>
 <td>Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>). Generate the schemas again. Read <code>ResolvedField.greater_than</code> or <code>less_than</code> for these bounds. Write <code>field(greater_than=0)</code> in place of <code>Annotated[int, Field(gt=0)]</code> (<a href="../../../reference/fields/arguments/#greater_than-and-less_than">Exclusive bounds</a>).</td>
+</tr>
+<tr>
+<td><strong id="schemas-accept-none-for-a-literal-or-an-enum-that-lists-it">Schemas accept <code>None</code> for a <code>Literal</code> or an Enum that lists it</strong></td>
+<td>JSON Schema and Avro give a <code>null</code> branch to a field typed by a <code>Literal</code> that lists <code>None</code>, such as <code>Literal["a", None]</code>, or by an Enum with a <code>None</code> value, and to the items or values of a list, set or <code>dict</code> of either. <code>protean schema generate --format protobuf</code> and <code>--format all</code> raise <code>ValueError</code> for such a list, set or <code>dict</code>. 0.18 wrote a field as a string when its type was a <code>Literal</code> with <code>None</code> first or an Enum with a <code>None</code> value. When the other values have one type, all three formats now write that type: an integer for <code>Literal[None, 3]</code>, and a float for <code>Literal[None, 1.5]</code>. In Avro, the items of a list and the values of a <code>dict</code> change from <code>string</code> to <code>["null", &lt;type&gt;]</code>, such as <code>["null", "long"]</code> for integers. 0.18 wrote a set of either as a string, and JSON Schema and Avro now write an array. Against a 0.18 baseline, <code>protean ir diff</code> reports a breaking <code>field_type_changed</code> for each field whose type changed and for each such list, set or <code>dict</code>.</td>
+<td>Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>). Update each consumer that reads a changed field, item or value as a string to read its new type or <code>null</code>. Register the new generated schemas with every registry and consumer that holds the old ones. To generate Protobuf schemas, remove <code>None</code> from the item or value type. See <a href="../../../reference/cli/schema/#optional-fields">Optional fields</a>.</td>
 </tr>
 </tbody>
 </table>

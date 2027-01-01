@@ -5194,6 +5194,18 @@ applies these rules:</p>
   <code>field_type_changed</code>. Examples are a <code>uuid.UUID</code> field that the older IR records as
   <code>String</code>, a <code>list[datetime.time]</code> field whose value type it records as <code>time</code>, and a
   field that holds a value object and that it records as <code>String</code>.</li>
+<li>The older IR records no <code>content_types</code>, and the check compares the value types
+  that each IR records. So a field whose newer entry has <code>content_types</code> reports a
+  breaking <code>field_type_changed</code>, even when its annotation did not change. Regenerate
+  the baseline to clear the entry.</li>
+<li>Protean 0.18 recorded a union in a <code>List</code> or <code>Dict</code> field as <code>Union</code>. So an
+  unchanged <code>dict[str, int &#124; str]</code> reports a breaking
+  <code>field_type_changed</code> from 'Union' to 'Integer | String'. Before Python
+  3.14, 0.18 recorded only the form <code>Union[int, str]</code>, and the IR build failed for
+  <code>int &#124; str</code>. Regenerate the baseline to clear the entry.</li>
+<li>Protean 0.18 recorded <code>set[int &#124; str]</code> as a <code>String</code> field. So the
+  unchanged field reports a breaking <code>field_type_changed</code>. Regenerate the baseline
+  to clear the entry.</li>
 <li>An identifier of type <code>Auto</code> with no <code>max_length</code> compares as one with a
   <code>max_length</code> of 36 when the newer IR records 36. This rule needs an older IR
   whose domain has the <code>identity_strategy</code> <code>uuid</code> and the <code>identity_type</code>
@@ -5263,11 +5275,14 @@ applies these rules:</p>
 </li>
 </ul>
 <p>When only the right IR is older than v0.5.0, the check compares no stored names,
-no table names, no <code>None</code> changes and no validators. It compares each type as
-recorded, so an unchanged field that the older IR records as <code>Auto</code>, <code>Text</code>,
-<code>Status</code> or <code>Identifier</code> reports a breaking <code>field_type_changed</code>. The Avro verdict
-still counts each field whose <code>null</code> branch, or that of its items or values, differs
-between the two generated schemas.
+no table names, no <code>None</code> changes and no validators. It compares the value types
+that each IR records, and the older IR records no <code>content_types</code>. An unchanged
+union that the older IR records as <code>Union</code> reports a breaking <code>field_type_changed</code>
+from 'Integer | String' to 'Union'.
+The check compares each type as recorded, so an unchanged field that the older IR
+records as <code>Auto</code>, <code>Text</code>, <code>Status</code> or <code>Identifier</code> reports a breaking
+<code>field_type_changed</code>. The Avro verdict still counts each field whose <code>null</code>
+branch, or that of its items or values, differs between the two generated schemas.
 Pass the older IR as the left one.</p>
 <h3 id="decimal-precision-and-scale">Decimal precision and scale</h3>
 <p>A <code>Decimal</code> field that stays <code>Decimal</code> is compared on its <code>precision</code> and
@@ -5330,11 +5345,13 @@ two different verdicts: the report calls it breaking, and the Avro verdict is
 <h3 id="dict-and-list-value-types">Dict and List value types</h3>
 <p>A <code>List</code>, <code>Set</code> or <code>Dict</code> field that keeps its collection type is compared on
 its value type, which the IR records as <code>content_type</code>. A collection of value
-objects is compared the same way. The check reports a breaking
-change when that name differs. Adding or changing a value type means rows
-stored before the change can fail to load. Removing one means a reader still on
-the old code can reject rows written after it. Either way, old and new code no
-longer accept the same rows.</p>
+objects is compared the same way. A field whose items or values hold more than
+one type is compared on every type that the IR records in <code>content_types</code>. The
+check reports a breaking change when <code>content_type</code> or the set of types differs.
+Typing an untyped field, or changing its value type, means rows stored before the
+change can fail to load. Removing the value type means a reader still on the old
+code can reject rows written after it. For a union, dropping a type means stored
+rows can fail to load, and adding one means the old code can reject new rows.</p>
 <table>
 <thead>
 <tr>
@@ -5364,21 +5381,47 @@ longer accept the same rows.</p>
 <td><code>list[int]</code></td>
 <td><strong>Breaking</strong> (<code>field_type_changed</code>)</td>
 </tr>
+<tr>
+<td><code>dict[str, int &#124; str]</code></td>
+<td><code>dict[str, int]</code></td>
+<td><strong>Breaking</strong> (<code>field_type_changed</code>)</td>
+</tr>
+<tr>
+<td><code>dict[str, int &#124; str]</code></td>
+<td><code>dict[str, str &#124; int]</code></td>
+<td><strong>Breaking</strong> (<code>field_type_changed</code>)</td>
+</tr>
 </tbody>
 </table>
-<p>The message names both value types: "Field 'tier_prices' value type changed
-from 'Any' to 'TierPrice'". When a
-field renamed with <code>renamed_from</code> also changes its value type, the check
-reports <code>field_type_changed</code>. On a <a href="#stored-names">saved element</a>, the report
-also holds the entry for the rename. On any other element, <code>field_type_changed</code>
-replaces <code>field_renamed</code>.</p>
-<p>The check compares only the value type's name, so a change that keeps the name
-is not reported. These changes give no entry:</p>
+<p>A reordered union breaks when its <code>content_type</code> changes. <code>content_type</code> names
+the first type in the annotation, so a reorder that keeps the first type gives no
+<code>field_type_changed</code>. For a <code>Literal</code> or an Enum that mixes numbers, it
+names the widest type, so <code>list[Literal[1, 0.5]]</code> gives <code>Float</code>. The Avro and
+Protobuf schemas take the item or value type from <code>content_type</code> alone.</p>
+<p>The message names the value types on each side: "Field 'tier_prices' value type
+changed from 'Any' to 'TierPrice'". For a union, it names <code>content_type</code> first
+and then the other types in sorted order: "Field 'tiers' value type changed
+from 'Integer | String' to 'Integer'". When a field renamed with <code>renamed_from</code>
+also changes its value type, the check reports <code>field_type_changed</code>. On a
+<a href="#stored-names">saved element</a>, the report also holds the entry for the rename. On
+any other element, <code>field_type_changed</code> replaces <code>field_renamed</code>.</p>
+<p>The check compares only the names of the value types. A change that keeps the same
+names and the same <code>content_type</code> gives no <code>field_type_changed</code>. These changes give
+no entry:</p>
 <ul>
 <li>A value object swapped for another value object with the same class name
   from a different module.</li>
 <li>A change from one <code>Enum</code> to another whose values have the same type, such as
   <code>list[Size]</code> to <code>list[Color]</code>. The IR records the value type, such as <code>String</code>.</li>
+<li>A change inside a nested collection, such as
+  <code>dict[str, list[int &#124; str]]</code> to <code>dict[str, list[int]]</code>. The IR
+  records the value type of both as <code>list</code>.</li>
+<li>A change inside a union of whole collections, such as
+  <code>dict[str, int] &#124; dict[str, str]</code> to <code>dict[str, int]</code>. The IR
+  records the value type of the first collection only.</li>
+<li>A change inside a <code>type</code> statement that names a whole collection, such as
+  <code>type Tags = list[int &#124; str]</code> to <code>type Tags = list[int]</code>. The IR
+  records no value type for a field annotated <code>Tags</code>.</li>
 </ul>
 <h3 id="published-event-contracts">Published event contracts</h3>
 <p><code>diff_ir()</code> also checks every published event in its <code>contracts</code> section and

@@ -5081,7 +5081,7 @@ nested message inside the file that uses it.</p>
 file, for example two value objects with the same class name in one cluster, or
 two value objects with the same class name that belong to no cluster.</p>
 <p><code>--format protobuf</code> and <code>--format all</code> also fail when <a href="#optional-fields">the item or value type of a
-field is a union with <code>None</code></a>, as in <code>tags: list[str | None]</code>.
+field accepts <code>None</code></a>, as in <code>tags: list[str | None]</code>.
 After this failure:</p>
 <ul>
 <li>With <code>--format protobuf</code>, <code>schemas/</code> keeps the files of the last run.</li>
@@ -5718,7 +5718,11 @@ a <code>dict[str, Address]</code> has no such branch and rejects a <code>null</c
 </code></pre></div>
 <p>Protobuf has no <code>None</code> element in a <code>repeated</code> field or a <code>map</code> value. Protobuf
 generation raises <code>ValueError</code> for such a field, and the message names the element and
-the field. Remove <code>| None</code> from the item type to generate Protobuf schemas.</p>
+the field. Remove <code>None</code> from the item type to generate Protobuf schemas.</p>
+<p>An item or value type also accepts <code>None</code> when it is a <code>Literal</code> that lists <code>None</code>,
+such as <code>list[Literal["a", None]]</code>, or an Enum with a <code>None</code> value. A field gets such a
+type from a Pydantic model that the element inherits, or from the <code>content_type</code>
+option of <code>List</code>. JSON Schema, Avro and Protobuf treat it as a union with <code>None</code>.</p>
 <p>An IR older than schema v0.5.0 does not record which items and values accept <code>None</code>.
 From such an IR, <code>protean schema generate --ir</code> writes no <code>null</code> branch for them, and
 Protobuf generation does not raise this error.</p>
