@@ -246,8 +246,9 @@ setting. When the setting is absent or cannot be read, `source` is the first of 
 values that applies:
 
 1. **A domain context is active**: `urn:protean:<domain_name>`, from the domain's name in
-   lowercase with underscores between words. A domain named `My App` gives
-   `urn:protean:my_app`.
+   lowercase, with an underscore for each run of spaces or punctuation inside the name.
+   `My App` and `My-App` give `urn:protean:my_app`. CamelCase words are not separated, so
+   `MyApp` gives `urn:protean:myapp`.
 2. **The message has a stream category that does not start with `::`**:
    `urn:protean:<domain-part>`, from the text before the first `::` in the category. A
    category with no `::` is used whole, so `user` gives `urn:protean:user`.

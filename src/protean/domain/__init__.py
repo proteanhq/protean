@@ -533,10 +533,12 @@ class Domain:
     @property
     @lru_cache
     def normalized_name(self) -> str:
-        """The domain name in lowercase, with underscores between words.
+        """The domain name in lowercase, with underscores for spaces and punctuation.
+
+        CamelCase words are not separated.
 
         Examples:
-        - `MyDomain` -> `my_domain`
+        - `MyDomain` -> `mydomain`
         - `My Domain` -> `my_domain`
         - `My-Domain` -> `my_domain`
         - `My Domain 1` -> `my_domain_1`
