@@ -1,8 +1,8 @@
 """The ``audit-domain`` skill's page on undeclared rules states what Protean does.
 
-``undeclared-rules.md`` tells an auditor which declaration holds which rule. Each
-behaviour test here covers a statement of that page. When one fails after a
-framework change, the page has to change too.
+``undeclared-rules.md`` tells an auditor which declaration holds which rule. The
+behaviour tests here cover that page's statements. When one fails after a framework
+change, check whether the page has to change too.
 """
 
 import re
@@ -14,6 +14,8 @@ import pytest
 
 from protean import (
     Aggregate,
+    Command,
+    CommandHandler,
     Entity,
     Event,
     EventHandler,
@@ -21,17 +23,26 @@ from protean import (
     Projection,
     Projector,
     Subscriber,
+    ValueObject,
     atomic_change,
     dx,
+    handle,
     invariant,
 )
 from protean.core.aggregate import apply
+from protean.core.projector import on
+from protean.domain import Domain, Processing
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
+    InsufficientDataError,
     ValidationError,
 )
 from protean.fields import auto, field
+from protean.ir.builder import IRBuilder
+from protean.utils.eventing import Message
+from protean.utils.globals import current_domain
+from protean.utils.reflection import declared_fields
 
 SKILL_DIR = Path(str(dx.pack_files())) / dx.SKILLS_DIR / "audit-domain"
 
@@ -144,6 +155,40 @@ def test_the_same_status_passes_when_it_is_its_own_target(test_domain):
     assert reminder.status == OrderStatus.PENDING
 
 
+def test_transitions_refuses_a_str_annotation(test_domain):
+    with pytest.raises(IncorrectUsageError, match="transitions"):
+
+        class Parcel(Aggregate):
+            status: str = field(
+                default="PENDING", max_length=20, transitions={"PENDING": ["PAID"]}
+            )
+
+        test_domain.register(Parcel)
+        test_domain.init(traverse=False)
+
+
+def test_an_object_can_be_created_in_any_status(test_domain):
+    test_domain.register(Ticket)
+    test_domain.init(traverse=False)
+
+    assert Ticket(status=OrderStatus.CANCELLED).status == OrderStatus.CANCELLED
+
+
+def test_atomic_change_checks_only_the_first_and_the_last_status(test_domain):
+    test_domain.register(Ticket)
+    test_domain.init(traverse=False)
+
+    ticket = Ticket(status=OrderStatus.PAID)
+    with pytest.raises(ValidationError):
+        ticket.status = OrderStatus.PENDING
+
+    with atomic_change(ticket):
+        ticket.status = OrderStatus.PENDING
+        ticket.status = OrderStatus.CANCELLED
+
+    assert ticket.status == OrderStatus.CANCELLED
+
+
 # --- An event-sourced order: transitions, frozen fields and a new invariant
 
 
@@ -156,6 +201,11 @@ class OrderPlaced(Event, part_of="Order"):
 class OrderMoved(Event, part_of="Order"):
     order_id: str
     status: str
+
+
+class ChannelCorrected(Event, part_of="Order"):
+    order_id: str
+    channel: str
 
 
 class ParcelMoved(Event, part_of="Order"):
@@ -180,6 +230,9 @@ class Order(Aggregate, event_sourced=True):
     def move(self, status: OrderStatus) -> None:
         self.raise_(OrderMoved(order_id=self.order_id, status=status.value))
 
+    def correct_channel(self, channel: str) -> None:
+        self.raise_(ChannelCorrected(order_id=self.order_id, channel=channel))
+
     def move_parcel(self, status: OrderStatus) -> None:
         self.raise_(ParcelMoved(order_id=self.order_id, status=status.value))
 
@@ -187,6 +240,11 @@ class Order(Aggregate, event_sourced=True):
     def amount_is_within_the_limit(self):
         if AMOUNT_LIMIT["value"] is not None and self.amount > AMOUNT_LIMIT["value"]:
             raise ValidationError({"amount": ["is above the limit"]})
+
+    @invariant.pre
+    def amount_was_within_the_limit(self):
+        if PRE_LIMIT["value"] is not None and self.amount > PRE_LIMIT["value"]:
+            raise ValidationError({"amount": ["was above the limit"]})
 
     @apply
     def placed(self, event: OrderPlaced) -> None:
@@ -201,6 +259,10 @@ class Order(Aggregate, event_sourced=True):
         self.status = event.status
 
     @apply
+    def channel_corrected(self, event: ChannelCorrected) -> None:
+        self.channel = event.channel
+
+    @apply
     def parcel_moved(self, event: ParcelMoved) -> None:
         self.parcels[0].status = event.status
 
@@ -211,11 +273,19 @@ class Parcel(Entity, part_of=Order):
 
 # ``None`` stands for the version of ``Order`` before the invariant was added.
 AMOUNT_LIMIT: dict[str, int | None] = {"value": None}
+PRE_LIMIT: dict[str, int | None] = {"value": None}
 
 
 @pytest.fixture
 def event_sourced_order(test_domain):
-    for element in (Order, Parcel, OrderPlaced, OrderMoved, ParcelMoved):
+    for element in (
+        Order,
+        Parcel,
+        OrderPlaced,
+        OrderMoved,
+        ChannelCorrected,
+        ParcelMoved,
+    ):
         test_domain.register(element)
     test_domain.init(traverse=False)
 
@@ -258,14 +328,14 @@ def test_an_apply_method_cannot_move_an_entity_against_its_map():
 
 
 @pytest.mark.usefixtures("event_sourced_order")
-def test_only_an_apply_method_writes_a_frozen_field():
+def test_an_apply_method_can_write_a_frozen_field():
+    assert declared_fields(Order)["channel"].frozen is True
     order = Order.place()
     assert order.channel == "web"
 
-    with pytest.raises(IncorrectUsageError):
-        order.channel = "store"
+    order.correct_channel("store")
 
-    assert order.channel == "web"
+    assert order.channel == "store"
 
 
 @pytest.mark.usefixtures("event_sourced_order")
@@ -284,6 +354,21 @@ def test_a_new_invariant_stops_a_stored_aggregate_from_loading(
     with pytest.raises(ValidationError) as exc:
         repository.get(large.order_id)
     assert exc.value.messages == {"amount": ["is above the limit"]}
+
+
+@pytest.mark.usefixtures("event_sourced_order")
+def test_a_new_pre_invariant_does_not_run_on_load(test_domain, monkeypatch):
+    repository = test_domain.repository_for(Order)
+    order = Order.place(amount=500)
+    repository.add(order)
+
+    monkeypatch.setitem(PRE_LIMIT, "value", 100)
+
+    loaded = repository.get(order.order_id)
+    assert loaded.amount == 500
+    with pytest.raises(ValidationError) as exc:
+        loaded.move(OrderStatus.PAID)
+    assert exc.value.messages == {"amount": ["was above the limit"]}
 
 
 # --- Frozen fields
@@ -306,9 +391,17 @@ class ReceiptLine(Entity, part_of=Receipt):
     sku: str = field(max_length=20)
 
 
+class Passport(Aggregate):
+    photo: "Photo" = field(frozen=True)
+
+
+class Photo(Entity, part_of=Passport):
+    url: str = field(max_length=100)
+
+
 @pytest.fixture
 def invoices(test_domain):
-    for element in (Invoice, InvoiceLine, Receipt, ReceiptLine):
+    for element in (Invoice, InvoiceLine, Receipt, ReceiptLine, Passport, Photo):
         test_domain.register(element)
     test_domain.init(traverse=False)
 
@@ -358,6 +451,18 @@ def test_a_frozen_list_refuses_an_added_and_a_removed_entity(change):
     assert receipt.lines == [line]
 
 
+@pytest.mark.usefixtures("invoices")
+def test_a_frozen_entity_field_refuses_the_removal_of_its_entity():
+    photo = Photo(url="a.png")
+    passport = Passport(photo=photo)
+
+    with pytest.raises(ValidationError) as exc:
+        passport.photo = None
+
+    assert exc.value.messages == {"photo": [FROZEN]}
+    assert passport.photo == photo
+
+
 # --- Unique fields
 
 
@@ -374,6 +479,25 @@ def test_a_state_stored_aggregate_takes_a_unique_field(test_domain):
         repository.add(Customer(email="ada@example.com"))
 
     assert "email" in exc.value.messages
+
+
+def test_a_changed_unique_field_is_not_checked_on_the_memory_database(test_domain):
+    class Customer(Aggregate):
+        email: str = field(max_length=100, unique=True)
+
+    test_domain.config["databases"]["default"] = {"provider": "memory"}
+    test_domain.register(Customer)
+    test_domain.init(traverse=False)
+    repository = test_domain.repository_for(Customer)
+    repository.add(Customer(email="ada@example.com"))
+    grace = Customer(email="grace@example.com")
+    repository.add(grace)
+
+    loaded = repository.get(grace.id)
+    loaded.email = "ada@example.com"
+    repository.add(loaded)
+
+    assert repository.get(grace.id).email == "ada@example.com"
 
 
 def test_a_unique_str_field_needs_a_max_length(test_domain):
@@ -410,26 +534,177 @@ def test_an_entity_of_an_event_sourced_aggregate_refuses_a_unique_field(test_dom
 # --- The idempotent option
 
 
+class TicketSold(Event, part_of=Ticket):
+    ticket_id: str
+
+
 class Sales(Projection):
     sales_id: str = field(identifier=True, max_length=50)
 
 
-def test_a_subscriber_and_a_projector_accept_idempotent(test_domain):
-    class PaymentSubscriber(Subscriber, stream="payments", idempotent=True):
-        def __call__(self, payload: dict) -> None:
-            pass
+class CachedSales(Projection, cache="default"):
+    sales_id: str = field(identifier=True, max_length=50)
 
-    class SalesProjector(
-        Projector, projector_for=Sales, aggregates=[Ticket], idempotent=True
+
+class SalesProjector(
+    Projector, projector_for=Sales, aggregates=[Ticket], idempotent=True
+):
+    runs: list[str] = []
+
+    @on(TicketSold)
+    def count_sale(self, event: TicketSold) -> None:
+        self.runs.append(event.ticket_id)
+
+
+class CachedSalesProjector(
+    Projector, projector_for=CachedSales, aggregates=[Ticket], idempotent=True
+):
+    runs: list[str] = []
+
+    @on(TicketSold)
+    def count_sale(self, event: TicketSold) -> None:
+        self.runs.append(event.ticket_id)
+
+
+class PaymentSubscriber(Subscriber, stream="payments", idempotent=True):
+    payments: list[int] = []
+
+    def __call__(self, payload: dict) -> None:
+        self.payments.append(payload["amount"])
+
+
+@pytest.fixture
+def idempotent_consumers(test_domain, monkeypatch):
+    monkeypatch.setattr(PaymentSubscriber, "payments", [])
+    monkeypatch.setattr(SalesProjector, "runs", [])
+    monkeypatch.setattr(CachedSalesProjector, "runs", [])
+    test_domain.config["databases"]["default"] = {"provider": "memory"}
+    for element in (
+        Ticket,
+        TicketSold,
+        Sales,
+        CachedSales,
+        SalesProjector,
+        CachedSalesProjector,
+        PaymentSubscriber,
     ):
-        pass
-
-    for element in (Ticket, Sales, PaymentSubscriber, SalesProjector):
         test_domain.register(element)
     test_domain.init(traverse=False)
+    test_domain.config["message_processing"] = Processing.SYNC.value
 
-    assert PaymentSubscriber.meta_.idempotent is True
-    assert SalesProjector.meta_.idempotent is True
+
+@pytest.mark.usefixtures("idempotent_consumers")
+def test_an_idempotent_subscriber_skips_a_second_delivery(test_domain):
+    payload = {"amount": 10, "metadata": {"headers": {"id": "payment-1"}}}
+
+    test_domain.brokers["default"].publish("payments", payload)
+    test_domain.brokers["default"].publish("payments", payload)
+
+    assert PaymentSubscriber.payments == [10]
+
+
+@pytest.mark.usefixtures("idempotent_consumers")
+def test_an_idempotent_subscriber_refuses_a_payload_without_an_id(test_domain):
+    with pytest.raises(InsufficientDataError):
+        test_domain.brokers["default"].publish("payments", {"amount": 10})
+
+    assert PaymentSubscriber.payments == []
+
+
+@pytest.mark.usefixtures("idempotent_consumers")
+@pytest.mark.parametrize(
+    "projector, runs",
+    [(SalesProjector, 1), (CachedSalesProjector, 2)],
+    ids=["database", "cache"],
+)
+def test_an_idempotent_projector_skips_a_second_delivery_only_on_a_database(
+    projector, runs
+):
+    ticket = Ticket()
+    ticket.raise_(TicketSold(ticket_id=ticket.id))
+    message = Message.from_domain_object(ticket._events[0])
+
+    projector._handle(message)
+    projector._handle(message)
+
+    assert projector.runs == [ticket.id] * runs
+
+
+class OpenLedger(Command, part_of="Ledger"):
+    ledger_id: str = field(identifier=True, max_length=50)
+
+
+class LedgerOpened(Event, part_of="Ledger"):
+    ledger_id: str
+
+
+class Ledger(Aggregate, event_sourced=True):
+    ledger_id: str = field(identifier=True, max_length=50)
+
+    @apply
+    def opened(self, event: LedgerOpened) -> None:
+        self.ledger_id = event.ledger_id
+
+
+class LedgerCommandHandler(CommandHandler, part_of=Ledger):
+    @handle(OpenLedger)
+    def open_ledger(self, command: OpenLedger) -> None:
+        ledger = Ledger._create_new(ledger_id=command.ledger_id)
+        ledger.raise_(LedgerOpened(ledger_id=command.ledger_id))
+        current_domain.repository_for(Ledger).add(ledger)
+
+
+class LedgerSubscriber(Subscriber, stream="ledgers", idempotent=True):
+    def __call__(self, payload: dict) -> None:
+        current_domain.process(
+            OpenLedger(ledger_id=payload["ledger_id"]), asynchronous=False
+        )
+
+
+def test_an_idempotent_subscriber_cannot_save_an_event_sourced_aggregate(test_domain):
+    test_domain.config["databases"]["default"] = {"provider": "memory"}
+    for element in (
+        Ledger,
+        OpenLedger,
+        LedgerOpened,
+        LedgerCommandHandler,
+        LedgerSubscriber,
+    ):
+        test_domain.register(element)
+    test_domain.init(traverse=False)
+    test_domain.config["message_processing"] = Processing.SYNC.value
+    payload = {"ledger_id": "ledger-1", "metadata": {"headers": {"id": "message-1"}}}
+
+    with pytest.raises(IncorrectUsageError, match="processed-message marker"):
+        test_domain.brokers["default"].publish("ledgers", payload)
+
+
+@pytest.mark.no_test_domain
+def test_the_ir_omits_idempotent():
+    def ir_with(idempotent: bool) -> dict:
+        class RefundSubscriber(Subscriber, stream="refunds", idempotent=idempotent):
+            def __call__(self, payload: dict) -> None:
+                pass
+
+        class TotalsProjector(
+            Projector, projector_for=Sales, aggregates=[Ticket], idempotent=idempotent
+        ):
+            pass
+
+        domain = Domain(name="Sales")
+        for element in (Ticket, Sales, RefundSubscriber, TotalsProjector):
+            domain.register(element)
+        domain.init(traverse=False)
+        assert RefundSubscriber.meta_.idempotent is idempotent
+        ir = IRBuilder(domain).build()
+        domain.close()
+        return ir
+
+    declared, undeclared = ir_with(True), ir_with(False)
+
+    assert "RefundSubscriber" in str(declared)
+    assert "TotalsProjector" in str(declared)
+    assert declared["checksum"] == undeclared["checksum"]
 
 
 def test_an_event_handler_refuses_idempotent(test_domain):
@@ -505,3 +780,139 @@ def test_a_pre_invariant_refuses_the_assignment_after_the_closing_one(test_domai
         account.closed = True
         account.reason = "Requested"
     assert (account.closed, account.reason) == (True, "Requested")
+
+
+class Shipment(Aggregate):
+    carrier: str | None = field(default=None, max_length=50)
+    legs: list["Leg"] = field(default_factory=list)
+
+    def reschedule(self, leg: "Leg", departs: int, arrives: int) -> None:
+        with atomic_change(self):
+            leg.reschedule(departs, arrives)
+
+
+class Leg(Entity, part_of=Shipment):
+    departs: int = 1
+    arrives: int = 2
+    closed: bool = False
+
+    def reschedule(self, departs: int, arrives: int) -> None:
+        self.departs = departs
+        self.arrives = arrives
+
+    @invariant.post
+    def days_are_in_order(self):
+        if self.departs > self.arrives:
+            raise ValidationError({"arrives": ["is before the departure"]})
+
+    @invariant.pre
+    def closed_leg_does_not_change(self):
+        if self.closed:
+            raise ValidationError({"_entity": ["Leg is closed"]})
+
+
+@pytest.fixture
+def shipments(test_domain):
+    test_domain.register(Shipment)
+    test_domain.register(Leg)
+    test_domain.init(traverse=False)
+
+
+@pytest.mark.usefixtures("shipments")
+def test_the_aggregate_opens_atomic_change_for_an_entity():
+    leg = Leg()
+    shipment = Shipment(legs=[leg])
+
+    with pytest.raises(ValidationError) as exc:
+        leg.reschedule(5, 6)
+    assert exc.value.messages == {"arrives": ["is before the departure"]}
+
+    shipment.reschedule(leg, 5, 6)
+    assert (leg.departs, leg.arrives) == (5, 6)
+
+
+@pytest.mark.usefixtures("shipments")
+def test_atomic_change_refuses_an_entity():
+    leg = Leg()
+    Shipment(legs=[leg])
+
+    with pytest.raises(AttributeError), atomic_change(leg):
+        pass
+
+
+@pytest.mark.usefixtures("shipments")
+def test_a_pre_invariant_on_an_entity_refuses_every_change_in_the_aggregate():
+    closed, open_leg = Leg(closed=True), Leg()
+    shipment = Shipment(legs=[closed, open_leg])
+
+    with pytest.raises(ValidationError) as exc:
+        shipment.carrier = "DHL"
+    assert exc.value.messages == {"_entity": ["Leg is closed"]}
+
+    with pytest.raises(ValidationError) as exc:
+        open_leg.arrives = 9
+    assert exc.value.messages == {"_entity": ["Leg is closed"]}
+
+
+# --- Value objects and lists
+
+
+class Card(ValueObject):
+    token: str = field(max_length=50)
+
+    @invariant.pre
+    def never_runs(self):
+        raise ValidationError({"token": ["pre invariant ran"]})
+
+
+class Wallet(Aggregate):
+    card: Card | None = None
+
+
+@pytest.fixture
+def wallets(test_domain):
+    test_domain.register(Card)
+    test_domain.register(Wallet)
+    test_domain.init(traverse=False)
+
+
+@pytest.mark.usefixtures("wallets")
+def test_a_pre_invariant_on_a_value_object_never_runs():
+    wallet = Wallet()
+
+    wallet.card = Card(token="first")
+
+    assert wallet.card.token == "first"
+
+
+@pytest.mark.usefixtures("wallets")
+def test_a_second_value_object_replaces_the_first():
+    wallet = Wallet(card=Card(token="first"))
+    wallet.card = Card(token="second")
+
+    assert wallet.card.token == "second"
+
+
+class ImportRows(Command, part_of=Ticket):
+    rows: list[str]
+
+
+class ImportAnyRows(Command, part_of=Ticket):
+    rows: list[str] = field(min_length=0)
+
+
+class ImportDefaultRows(Command, part_of=Ticket):
+    rows: list[str] = field(default_factory=list)
+
+
+def test_a_list_field_refuses_an_empty_list_unless_it_is_allowed(test_domain):
+    for element in (Ticket, ImportRows, ImportAnyRows, ImportDefaultRows):
+        test_domain.register(element)
+    test_domain.init(traverse=False)
+
+    with pytest.raises(ValidationError) as exc:
+        ImportRows(rows=[])
+    assert "rows" in exc.value.messages
+
+    assert ImportAnyRows(rows=[]).rows == []
+    assert ImportDefaultRows(rows=[]).rows == []

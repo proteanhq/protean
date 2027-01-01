@@ -105,7 +105,7 @@ Categories 5 (manual UoW), 6 (direct handler calls), 10 (missing versioning) and
 
 ## 12. Undeclared Business Rule
 
-Follow [Undeclared business rules](undeclared-rules.md). Do not grep for this category. Read each aggregate and the code that changes it, and compare the rules you find with the declarations that `protean ir show --domain=<module>` lists.
+Follow [Undeclared business rules](undeclared-rules.md). Do not grep for this category. Read each aggregate and the code that changes it, and compare the rules you find with the declarations that `protean ir show --domain=<module>` lists. Read `idempotent` on each subscriber and projector class, because `ir show` omits it.
 
 ## Severity Calibration
 

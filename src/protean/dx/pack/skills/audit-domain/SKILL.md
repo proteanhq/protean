@@ -211,7 +211,7 @@ logic without raising events.
 
 **Detect**: A business rule that the code keeps, or that a comment states, and that no invariant, field option, validator or handler option declares. Follow [Undeclared business rules](references/undeclared-rules.md).
 
-**Severity**: HIGH when a request, a message or a scheduled job can break the rule. MEDIUM when only code can break it, when two texts disagree, or when a declaration can hold it. LOW when only a test can name it
+**Severity**: HIGH when a request, a message, a scheduled job or a process that stops halfway can break the rule. MEDIUM when only code can break it, when two texts disagree, or when the rule holds today and a declaration can hold it. LOW when the rule holds today and only a test can name it
 **Fix**: [add-validation](../add-validation/SKILL.md)
 
 ## Process
@@ -233,6 +233,8 @@ src/**/
 ├── **/api*.py, **/*_api.py
 └── **/test_*.py
 ```
+
+For category 12, also read the helper functions and texts that [Undeclared business rules](references/undeclared-rules.md#find-the-rules) lists.
 
 ### Step 3: Scan each file
 

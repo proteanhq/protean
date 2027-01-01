@@ -6,7 +6,7 @@ A business rule is declared when an `@invariant`, a field option such as `min_va
 
 ## Find the rules
 
-1. Run `protean ir show --domain=<module>` and list the rules it already declares: invariants, field options, validators and handler options. A required field on a command or an event declares that the value is present. A field `rows: list[str]` also refuses an empty list. It accepts one with `field(min_length=0)` or `field(default_factory=list)`.
+1. Run `protean ir show --domain=<module>` and list the rules it already declares: invariants, field options, validators and handler options. `protean ir show` and `protean ir diff` omit `idempotent`, so read that option on each subscriber and projector class. A required field on a command or an event declares that the value is present. A field `rows: list[str]` also refuses an empty list. It accepts one with `field(min_length=0)` or `field(default_factory=list)`.
 2. For each aggregate, read its class, its entities and value objects, and every domain service, handler, subscriber, process manager, application service and helper function that changes it. Read a query or a projection only when one of these uses its result to decide something.
 3. Write each rule you find as one sentence in the domain's own words, with the file and line of the code that keeps it. Look for all of these forms:
    - a condition before a `raise`
@@ -46,21 +46,25 @@ For a repeated command or message, say which rule applies: the repeat must fail,
 | The rule is about | Declare it as |
 | --- | --- |
 | The state of one object after any change | `@invariant.post` on the aggregate, entity or value object |
-| A state in which nothing about the object may change | `@invariant.pre` |
+| A state in which nothing about the object may change | `@invariant.pre` on the aggregate |
 | The limit or format of one value | A field option such as `field(min_value=1)`, or a validator in `field(validators=[...])`. Put it on a field that every path writes. A limit on a command's field covers only that command |
-| A value that no two objects share | `field(unique=True)`. A `str` field also needs a `max_length`. Protean refuses it on an event-sourced aggregate and its entities. There, keep a check in the handler and name the rule in a test |
+| A value that no two objects share | `field(unique=True)`. A `str` field also needs a `max_length`. Protean refuses it on an event-sourced aggregate and its entities. There, keep a check in the handler and name the rule in a test. A change to a saved object has a limit, described below |
 | A value that never changes after the object is created | `field(frozen=True)`. It also refuses a first value on a field that was created as `None`. For a value that a later step sets once, keep a guard and name the rule in a test. On a field of an entity, it does not stop the removal of that entity. For that, freeze the aggregate's field that holds the entity or the list. A frozen list also refuses new entries. For a list that only grows, freeze the entity's fields and name "no entry is removed" in a test. An `@apply` method can still write a frozen field |
-| A message that must count once | `idempotent=True` on the subscriber or projector, which skips a second delivery of the same message. Event handlers and process managers have no such option. There, and for a new message about the same order, keep a check in the code and name the rule in a test |
-| Which status may follow which | `status: OrderStatus = field(default=OrderStatus.PENDING, transitions={...})`. `transitions` needs an Enum class as the annotation |
+| A message that must count once | `idempotent=True` on the subscriber or projector, which skips a second delivery of the same message. The limits are below. Event handlers and process managers have no such option. There, and for a new message about the same order, keep a check in the code and name the rule in a test |
+| Which status may follow which | `status: OrderStatus = field(default=OrderStatus.PENDING, transitions={...})`. `transitions` needs an Enum class as the annotation. It leaves two cases undeclared, described below |
 | Several aggregates in one operation | An invariant on the domain service |
 | Which method runs, or an argument it gets | No declaration. Keep the guard, and name the rule in a test |
 | How a value is worked out, or what a flow must do | No declaration, unless the result can be stated as an invariant. Name the rule in a test |
 
 - **An invariant sees the object's state only.** Do not suggest one for a rule about which method runs.
-- **`@invariant.post` runs after every field assignment.** A method that sets two fields the invariant compares needs `with atomic_change(self):` around both assignments. `@invariant.pre` needs the same: after the first assignment closes the object, the second one is refused.
-- **An invariant on an event-sourced aggregate also runs when the aggregate loads.** An aggregate whose stored events break a new invariant stops loading. Check the stored streams before you add one.
+- **`@invariant.post` runs after every field assignment.** An aggregate method that sets two fields the invariant compares needs `with atomic_change(self):` around both assignments. `@invariant.pre` needs the same: after the first assignment closes the object, the second one is refused. `atomic_change` takes an aggregate only. When an entity method sets the two fields, open the block in the aggregate method that calls it.
+- **`@invariant.pre` on an entity refuses every change in the aggregate.** One closed line of an order then blocks the order and its other lines. For a rule about one entity, keep a guard in the entity's methods and name the rule in a test. On a value object, `@invariant.pre` never runs.
+- **An `@invariant.post` on an event-sourced aggregate also runs when the aggregate loads.** It runs once, on the state after the last event. An aggregate whose final state breaks a new invariant stops loading. Check the stored streams before you add one. An `@invariant.pre` does not run on load.
+- **`transitions` leaves two cases undeclared.** An object can be created in any status. An `atomic_change` block is checked only from the status at its start to the status at its end. When the rule covers one of these cases, keep a guard for it and name it in a test.
+- **`unique=True` is checked when a new object is saved.** When a saved object's field later changes to a duplicate value, Protean checks only a value object field. For any other field, a SQL database refuses the save, and the memory and Elasticsearch databases store the duplicate. There, keep a check in the handler. Run a test of such a change on a SQL database.
+- **`idempotent=True` has limits.** A subscriber needs a message id at `metadata.headers.id` in the payload, and a payload without one fails. An idempotent subscriber cannot synchronously process a command that saves an event-sourced aggregate, unless the event store shares the database's transaction. On a projector, the option has no effect when a cache stores the projection. In each of these cases, keep a check in the code and name the rule in a test.
 - **A move to the same status** is refused on a plain assignment, unless the status is in its own target list. It passes inside `atomic_change` and in the `@apply` methods of an event-sourced aggregate. Keep the guard there when a repeat must fail, also for a move that the transition map already covers.
-- **A guard on a positive amount** fits two rows. When every path writes the amount to one field, declare `field(min_value=1)` there. Keep the guard when its error must come before the change.
+- **A guard on a positive amount** fits two rows. When every path writes the amount to one field, declare the limit there, such as `field(min_value=1)` for a whole number. Keep the guard when its error must come before the change.
 - **A partly declared rule** is undeclared for the part left over. `card: Card | None = None` limits an aggregate to one card and lets a second card replace the first. "The first card stays" needs its guard.
 
 ## Report each rule
