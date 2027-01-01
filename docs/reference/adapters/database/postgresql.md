@@ -158,10 +158,11 @@ PostgreSQL also holds these fields as `JSON`:
   `dict` or a `list` for each item**: The column is `JSON`, and the calls in the table fail
   the same way.
 - **A list of value objects**: The column is an `ARRAY` of `JSON` items. `exact` with a
-  collection and `in` raise `NotImplementedError`. `any` and `order_by` raise a database error. `gt`, `gte`, `lt`,
-  `lte`, `overlap` and `contains` raise one when PostgreSQL compares a stored list.
-  `contains` first [refuses some values](./index.md#lookups-on-list-set-and-dict-fields),
-  such as a list that holds a dict.
+  collection and `in` raise `NotImplementedError`. `any` and `order_by` raise a database
+  error. `gt`, `gte`, `lt`, `lte`, `overlap` and `contains` raise one when PostgreSQL
+  compares a stored list. `contains` first
+  [refuses some values](./index.md#lookups-on-list-set-and-dict-fields), such as a list
+  that holds a dict.
 
 ## Claims in a Unit of Work {#claims-in-a-unit-of-work}
 

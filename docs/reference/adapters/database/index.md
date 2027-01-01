@@ -368,6 +368,13 @@ The memory, PostgreSQL and Elasticsearch adapters run these lookups. SQLite, MyS
 MariaDB and SQL Server store a list or set as JSON text, and the lookups raise
 `NotImplementedError` there.
 
+On Elasticsearch, a list or set of strings maps to `text` by default. On that mapping,
+`any` and `overlap` compare the given value with single lowercase words of each item.
+`tags__any="urgent"` matches `["not urgent"]`, and `tags__any="Urgent"` misses
+`["Urgent"]`. `contains` compares whole items. The
+[Elasticsearch field mapping](./elasticsearch.md#field-mapping) lists the item types this
+applies to, and the custom model that makes `any` and `overlap` compare whole items.
+
 Some fields do not take these lookups:
 
 - **A list with no item type, such as `list[Any]`**: They raise `NotImplementedError` on
@@ -376,7 +383,8 @@ Some fields do not take these lookups:
   `dict` or a `list` for each item**: They raise `NotImplementedError` on every adapter.
 - **A list of value objects**: On PostgreSQL, they raise a database error when they
   compare a stored list. The column is an array of `JSON` items, and PostgreSQL has no
-  equality operator for `JSON`.
+  equality operator for `JSON`. On Elasticsearch, `any` and `overlap` find no row, and
+  `contains` raises `DatabaseError`. Compare the items in Python.
 
 `contains` on a list or set field raises `IncorrectUsageError` for these values:
 

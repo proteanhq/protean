@@ -45,8 +45,7 @@ These uses now raise too:
 - **A choice with a `tzinfo`**: `IncorrectUsageError`.
 - **A default with a `tzinfo`**: `IncorrectUsageError`.
   [Other rules](../../reference/fields/simple-fields.md#time-and-timedelta) apply to the
-  `default` in a `List(...)` call, to the value that a default function returns, and to a
-  field with a Pydantic validator.
+  value that a default function returns and to a field with a Pydantic validator.
 
 ### Keep the time zone in its own field
 

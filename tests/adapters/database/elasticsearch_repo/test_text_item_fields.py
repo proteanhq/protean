@@ -209,6 +209,22 @@ def test_the_other_lookups_compare_the_words_of_a_date_shaped_item(
     assert set(_ids(repository, days__lte="2026-01-01")) == {january.id, march.id}
 
 
+@pytest.mark.parametrize("lookup", ["any", "overlap"])
+def test_any_and_overlap_compare_single_lowercase_words(
+    repository_on_a_fresh_index, lookup
+):
+    repository = repository_on_a_fresh_index(Bookmark)
+    phrase = Bookmark(tags=["not urgent"])
+    capitalized = Bookmark(tags=["Urgent"])
+    repository.add(phrase)
+    repository.add(capitalized)
+
+    found = _ids(repository, **{f"tags__{lookup}": ["urgent"]})
+    assert set(found) == {phrase.id, capitalized.id}
+    assert _ids(repository, **{f"tags__{lookup}": ["Urgent"]}) == []
+    assert _ids(repository, tags__contains=["Urgent"]) == [capitalized.id]
+
+
 @pytest.mark.parametrize("with_items", [False, True])
 def test_a_sort_reads_the_text_field_and_raises(
     repository_on_a_fresh_index, with_items
