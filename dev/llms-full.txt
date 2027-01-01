@@ -7247,13 +7247,13 @@ if __name__ == "__main__":
 
 [Chapter 16: Orchestrating Multi-Step Workflows with Process Managers →](https://docs.proteanhq.com/dev/tutorials/bookshelf/16-process-managers/index.md)
 
-# Chapter 16: Orchestrating Multi-Step Workflows with Process Managers
+# Chapter 16: Orchestrating multi-step workflows with process managers
 
 Order fulfillment in a real bookstore is a multi-step process: confirm the order, reserve inventory, arrange shipping. If shipping fails (invalid address), the inventory reservation must be reversed. Order fulfillment is a long-running workflow across multiple aggregates. It must undo the earlier steps when a later step fails.
 
 A **domain service** (Chapter 13) handles synchronous, single-step cross-aggregate validation: it checks the rule before one aggregate changes. A **process manager** handles asynchronous, multi-step workflows with compensation logic.
 
-### Domain Service vs. Process Manager
+## Domain service vs. process manager
 
 |              | Domain Service                                            | Process Manager                            |
 | ------------ | --------------------------------------------------------- | ------------------------------------------ |
@@ -7262,7 +7262,7 @@ A **domain service** (Chapter 13) handles synchronous, single-step cross-aggrega
 | **Failure**  | Rejects the command, so nothing is saved                  | Issues compensating commands               |
 | **Use case** | "Check inventory before confirming"                       | "Confirm → reserve → ship → complete"      |
 
-## The Shipping Aggregate
+## The shipping aggregate
 
 First, we need a `Shipment` aggregate to represent shipments. Add it to `bookshelf/models.py`, its `ShipmentCreated` and `ShipmentFailed` events to `bookshelf/events.py`, and the `CreateShipment` command to `bookshelf/commands.py`. The Full Source below has the events and commands:
 
@@ -7292,7 +7292,7 @@ class Shipment(Aggregate):
 
 The `create_shipment` method validates the address and raises either `ShipmentCreated` or `ShipmentFailed`. The process manager reacts to these events to decide the next step.
 
-## The Process Manager
+## The process manager
 
 In Chapter 13, the `reserve_inventory` method on `OrderEventHandler` sent a `ReserveInventory` command for each title in `OrderConfirmed`. The process manager now sends those commands, so remove `reserve_inventory` from `OrderEventHandler`. Then only the process manager starts the reservation, and it also releases the stock if a later step fails. If both stay, Inventory's command handler finds the order in `reserved_order_ids` and skips the second command, so the stock is still reserved once. `OrderConfirmed` and `ReserveInventory` stay as Chapter 13 defined them. `Inventory.reserve()` now also records the quantity it took for the order in `reserved_quantities` and raises `InventoryReserved`, which tells the process manager a title is reserved. Inventory's command handler also skips an order in `released_order_ids`, so a reservation that arrives after compensation has released the order takes no stock.
 
@@ -7358,7 +7358,7 @@ class OrderFulfillmentPM(
         current_domain.process(CancelOrder(order_id=event.order_id))
 ```
 
-### Key Concepts
+### Key concepts
 
 **`stream_categories`**, The process manager subscribes to events from the `order`, `inventory`, and `shipment` streams. It sees all events from these three aggregates.
 
@@ -7373,14 +7373,14 @@ class OrderFulfillmentPM(
 
 **`end=True`**, Marks the PM instance as finished once the handler returns. Subsequent events for this `order_id` are skipped. Both the success handler and the compensation handler end the workflow.
 
-### How It Works
+### How it works
 
 1. **`OrderConfirmed`** fires → PM starts (via `start=True`), issues one `ReserveInventory` command per title.
 1. **`InventoryReserved`** fires for each title → once every title is reserved, PM issues `CreateShipment` command.
 1. **`ShipmentCreated`** fires → PM issues `CompleteOrder` command and completes (`end=True`).
 1. **`ShipmentFailed`** fires → PM issues `ReleaseInventory` and `CancelOrder` commands (compensation) and completes (`end=True`).
 
-## The Compensation Pattern
+## The compensation pattern
 
 When `ShipmentFailed` fires, the PM must undo the reservation:
 
@@ -7404,7 +7404,7 @@ Design compensating actions to be **idempotent**. If `ReleaseInventory` is proce
 
 The full source below also has the command handlers that carry out each command: reserving and releasing stock, creating the shipment, and completing or cancelling the order.
 
-## Testing the Process Manager
+## Testing the process manager
 
 Add the test to a new file, `tests/test_process_managers.py`:
 
@@ -7458,7 +7458,7 @@ def test_fulfillment_compensation():
 
 Process managers are best tested through integration tests that verify the full event chain. In sync processing mode (`domain.config["event_processing"] = "sync"`), events are processed immediately. Saving the confirmed order runs the whole chain, and the test then checks the final state of the order and the stock.
 
-## What We Built
+## What we built
 
 - A **Shipping aggregate** representing shipments with success and failure outcomes.
 - An **`OrderFulfillmentPM` process manager** that coordinates fulfillment across Order, Inventory, and Shipping.
@@ -7468,7 +7468,7 @@ Process managers are best tested through integration tests that verify the full 
 
 In the next chapter, we will explore advanced query patterns for building a rich storefront.
 
-## Full Source
+## Full source
 
 bookshelf.py after chapter 16
 
@@ -28537,7 +28537,7 @@ See also
 - [Aggregate State Machines](https://docs.proteanhq.com/dev/patterns/aggregate-state-machines/index.md): Modeling aggregate lifecycle transitions.
 - [Thin Handlers, Rich Domain](https://docs.proteanhq.com/dev/patterns/thin-handlers-rich-domain/index.md): Keeping business logic in the aggregate, not the handler.
 
-# Domain Services
+# Domain services
 
 DDD CQRS ES
 
@@ -52188,7 +52188,7 @@ def test_user_cannot_activate_without_email():
     assert "email required for activation" in str(exc.value.messages)
 ```
 
-# Integration Tests
+# Integration tests
 
 DDD CQRS ES
 
@@ -52198,7 +52198,7 @@ Like [application tests](https://docs.proteanhq.com/dev/guides/testing/applicati
 
 Integration tests are written the same way as [application tests](https://docs.proteanhq.com/dev/guides/testing/application-tests/index.md), with feature files and step definitions, but they swap in real adapters (PostgreSQL, Redis, etc.) via configuration overrides. Use pytest markers to keep them separate from your fast in-memory suite.
 
-## Configuring for Real Infrastructure
+## Configuring for real infrastructure
 
 The key difference from application tests is the domain configuration. Override your database, broker, or event store settings in `tests/integration/conftest.py` and use `DomainFixture` to manage the lifecycle. [Custom domain configuration](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#custom-domain-configuration) has the `conftest.py`. The override changes the one `domain.config` that every test shares, so run the integration folder in its own pytest run, as the commands in [Separating integration tests](#separating-integration-tests) show.
 
@@ -52214,7 +52214,7 @@ def domain_initialized():
     """The app_fixture above has already initialized the domain."""
 ```
 
-## Using Server Test Mode
+## Using server test mode
 
 For integration tests that exercise async message flows (event handlers, projectors, process managers), use the server's **test mode**. It processes all available messages and cascading events, then exits.
 
@@ -52492,11 +52492,11 @@ def test_order_ships_after_reservation():
 
 `drain` is bounded by `max_cycles` (default 5) so a never-satisfied `until` cannot hang the test. If the budget is exhausted before the condition settles, `drain` returns and emits a `UserWarning`, so an unmet expectation is never silently swallowed. An engine pass stops once nothing is left to process and takes at most about a second, so raise `max_cycles` only for flows that genuinely need more passes.
 
-## Full-Flow Feature Files
+## Full-flow feature files
 
 Integration tests exercise complete flows from command to projection, verifying that every layer works together through real infrastructure.
 
-### Command Through to Projection
+### Command through to projection
 
 ```
 # tests/integration/features/order_flow.feature
@@ -52525,7 +52525,7 @@ Feature: End-to-End Order Flow
         Then "Bob" should have 1 order in their history
 ```
 
-### Persistence Round-Trip
+### Persistence round-trip
 
 ```
 # tests/integration/features/persistence.feature
@@ -52551,7 +52551,7 @@ Feature: Persistence
         Then the reloaded book should have price 19.99
 ```
 
-## Step Definitions for Integration Tests
+## Step definitions for integration tests
 
 Step definitions are written the same way as in application tests. They import your domain and use `domain.process()` and `domain.repository_for()`:
 
@@ -52684,7 +52684,7 @@ def check_price(reloaded, price):
     assert reloaded.price.amount == price
 ```
 
-## Separating Integration Tests
+## Separating integration tests
 
 Use Gherkin tags and pytest markers to separate integration tests from fast in-memory tests:
 
@@ -52726,7 +52726,7 @@ tests/
     └── test_persistence.py
 ```
 
-## Testing with Different Adapters
+## Testing with different adapters
 
 Prefer `--protean-env` for adapter switching
 
@@ -52741,7 +52741,7 @@ No test code or fixture changes needed. The flag replaces a `PROTEAN_ENV` alread
 
 To switch one adapter at a time, pick it from an environment variable. See [Integration-Ready conftest.py](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#integration-ready-conftestpy). The feature files and step definitions run unchanged against each adapter.
 
-## Coverage Reporting
+## Coverage reporting
 
 Run your full test suite with coverage to verify you're hitting the 100% target on business logic:
 
@@ -68665,9 +68665,9 @@ Related reading
 - [Invariants](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md): Enforcing business rules with pre and post invariants.
 - [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): Broadcasting state changes as domain events.
 
-# Event Versioning and Evolution
+# Event versioning and evolution
 
-## The Problem
+## The problem
 
 Six months after launch, the business asks for a change: orders should now track a `discount_code` field. The developer adds the field to the `Order` aggregate and to the `OrderPlaced` event:
 
@@ -68704,7 +68704,7 @@ This tension produces specific failure modes:
 
 ______________________________________________________________________
 
-## The Pattern
+## The pattern
 
 Evolve event schemas **backward-compatibly** by default. When backward compatibility is impossible, use explicit versioning and transformation strategies to bridge old and new schemas.
 
@@ -68717,11 +68717,11 @@ The golden rules:
 
 ______________________________________________________________________
 
-## Backward-Compatible Changes
+## Backward-compatible changes
 
 These changes keep old events readable without an upcaster. One exception applies to events: an added field that does not sort last, or a rename that moves a field to a different place in the sorted order, moves Protobuf field numbers, and that needs a version bump (see below).
 
-### Adding Optional Fields with Defaults
+### Adding optional fields with defaults
 
 The most common evolution. Add a new field with a default value that preserves the behavior of events written before the field existed:
 
@@ -68755,7 +68755,7 @@ A new field that moves a Protobuf field number, as `channel` and `discount_code`
 - Choose defaults that preserve pre-change behavior
 - Document when the field was added (useful for consumers that reason about event history)
 
-### Adding New Event Types
+### Adding new event types
 
 When a new business operation is introduced, create a new event type:
 
@@ -68769,7 +68769,7 @@ class OrderGiftWrapped(Event, part_of=Order):
 
 Existing consumers keep working when you add a new event type. Consumers that don't handle `OrderGiftWrapped` ignore it.
 
-### Widening Field Types
+### Widening field types
 
 Changing a field's type to accept a broader range of values is safe if the serialization format is compatible:
 
@@ -68784,7 +68784,7 @@ status: str = field(choices=["pending", "shipped", "returned", "refunded"])
 
 Old events still match. New events use the expanded set of choices. Consumers should already process unknown values without failing.
 
-### Renaming a Field
+### Renaming a field
 
 Renaming a field is normally a breaking change: the old key disappears and a new one takes its place, so stored payloads no longer match. Declare the old name with `renamed_from` to make the rename backward-compatible instead:
 
@@ -68817,11 +68817,11 @@ A rename on an event that moves a Protobuf field number needs a version bump too
 
 ______________________________________________________________________
 
-## Strategies for Breaking Changes
+## Strategies for breaking changes
 
 When backward-compatible evolution isn't possible, use one of these strategies:
 
-### Strategy 1: New Event Type
+### Strategy 1: New event type
 
 The cleanest approach for significant schema changes. Create a new event type and keep the old one for historical events:
 
@@ -68917,7 +68917,7 @@ class OrderPlaced(
 
 The old class stays registered so historical events keep deserializing, while a deprecation warning and a `protean check` diagnostic flag its continued use. See the [deprecation lifecycle](https://docs.proteanhq.com/dev/reference/compatibility/#deprecation-lifecycle).
 
-### Strategy 2: Upcasting on Read
+### Strategy 2: Upcasting on read
 
 Transform old events to the new schema when they're read from the event store, before they reach the handler. This keeps handlers simple. They only see the latest schema.
 
@@ -68970,7 +68970,7 @@ Upcasting happens transparently during deserialization, between reading the raw 
 
 See the [Event Upcasting guide](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/index.md) for a complete walkthrough with real-world examples.
 
-### Strategy 3: Tolerant Reader
+### Strategy 3: Tolerant reader
 
 Design consumers to be tolerant of fields an event may not carry:
 
@@ -69008,13 +69008,13 @@ The consumer reads whatever fields are present and provides sensible defaults fo
 
 **When to use:** Consumers that don't require strict schemas (analytics, logging, monitoring). Not suitable for consumers that need precise data (financial calculations, projections).
 
-### Lenient Deserialization (read-path escape hatch)
+### Lenient deserialization (read-path escape hatch)
 
 To read old payloads that still carry fields the event no longer declares, opt into lenient deserialization for the domain or for one event. See [Read legacy payloads leniently](https://docs.proteanhq.com/dev/guides/evolving-events/#read-legacy-payloads-leniently).
 
 ______________________________________________________________________
 
-## Fact Events and Schema Evolution
+## Fact events and schema evolution
 
 Protean's `fact_events=True` auto-generates events from the aggregate's current schema. When the aggregate changes, fact events automatically reflect the new schema.
 
@@ -69055,7 +69055,7 @@ class Order(Aggregate, fact_events=True):
 
 ______________________________________________________________________
 
-## Naming Conventions for Versioned Events
+## Naming conventions for versioned events
 
 When creating new event versions, use clear naming:
 
@@ -69070,9 +69070,9 @@ A suffixed name such as `OrderPlacedV2` makes a new event type, a class that sit
 
 ______________________________________________________________________
 
-## Event Store Considerations
+## Event store considerations
 
-### Never Modify Stored Events
+### Never modify stored events
 
 Events in the store are immutable historical records. Never update, delete, or "fix" stored events. If an event was written incorrectly, handle it through upcasting or compensating events. Rewriting a whole stream during a deliberate operator migration (see [Migration Strategies](#migration-strategies)) is the one exception to this rule; a single stored event is never edited in place.
 
@@ -69089,15 +69089,15 @@ class OrderTotalCorrected(Event, part_of=Order):
     correction_reason: str
 ```
 
-### Stream Position After Schema Changes
+### Stream position after schema changes
 
 When you deploy a schema change, existing events in the stream remain unchanged. New events use the new schema. The stream contains a mix of old and new schemas. Consumers must handle both. A mixed stream is the normal result of a deployment. A deliberate operator migration (see [Migration Strategies](#migration-strategies)) is the one thing that rewrites existing events.
 
-### Snapshots and Schema Changes
+### Snapshots and schema changes
 
 Snapshots do not go through upcasters. See [Snapshots and schema changes](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#snapshots-and-schema-changes).
 
-### Replaying from the Beginning
+### Replaying from the beginning
 
 If you replay an event-sourced aggregate from the beginning of its stream, it will encounter every historical event version.
 
@@ -69150,11 +69150,11 @@ class Order(Aggregate, event_sourced=True):
 
 ______________________________________________________________________
 
-## Migration Strategies
+## Migration strategies
 
 An upcaster chain can grow long enough that maintaining it costs more than it saves. At that point, rewrite the stored events once, so no upcaster runs on every read. A one-time rewrite is the top rung of the [schema-evolution ladder](https://docs.proteanhq.com/dev/adr/0040-schema-evolution-ladder/index.md), the ordered list of evolution strategies. The copy-transform pattern and in-place transformation both rewrite the contents of an event store. That is migration work, so Protean leaves both to operators and does not build them into core.
 
-### The Copy-Transform Pattern
+### The copy-transform pattern
 
 For large schema changes, create a new stream with transformed events:
 
@@ -69166,11 +69166,11 @@ For large schema changes, create a new stream with transformed events:
 
 Copy-transform copies and transforms every event in the stream, so it is costly, but the new stream holds no events in historical schemas.
 
-### In-Place Transformation
+### In-place transformation
 
 In-place transformation rewrites the events in the existing stream to the current schema. It also retags them with the current type and version, so a rewritten event no longer goes through upcasting on read. It keeps the stream name and skips the consumer cutover that copy-transform needs. But it loses the original payloads unless you archive them first. When the old schema has no audit value and the stream name must stay stable, use in-place transformation.
 
-### The Dual-Write Transition
+### The dual-write transition
 
 During a migration period, produce both old and new event types:
 
@@ -69216,9 +69216,9 @@ Consumers migrate from `OrderPlaced` to `OrderPlacedV2` at their own pace. Once 
 
 ______________________________________________________________________
 
-## Anti-Patterns
+## Anti-patterns
 
-### Changing Field Semantics
+### Changing field semantics
 
 ```
 # fragment
@@ -69233,7 +69233,7 @@ class OrderPlaced(Event):
 
 The field name is the same, but the meaning changed. Every consumer that processes historical events will compute wrong values. Create a new field instead: `subtotal` for the tax-exclusive amount.
 
-### Removing Fields
+### Removing fields
 
 ```
 # fragment
@@ -69248,7 +69248,7 @@ class OrderPlaced(Event):
 
 Consumers that expect `customer_name` will crash. Even if no current consumer needs it, historical events in the store still carry the field. Keep the field and mark it with `deprecated=`. To remove it under lenient mode, see rule 2 in [The Pattern](#the-pattern).
 
-### Required Fields on Existing Events
+### Required fields on existing events
 
 ```
 # fragment
@@ -69262,7 +69262,7 @@ Historical events don't have `currency`, so deserialization fails. Give a new fi
 
 ______________________________________________________________________
 
-## Decision Guide
+## Decision guide
 
 This diagram shows the schema-evolution ladder:
 
@@ -73272,11 +73272,11 @@ ______________________________________________________________________
 | `position-*` streams                | Writes one new `Read` message at the new store's last global position                    |
 | `failed-*` and `recovery-*` streams | Leaves them behind. Stops the move while a failed message is not resolved or purged      |
 
-# Multi-Tenancy in Event-Driven Systems
+# Multi-tenancy in event-driven systems
 
 CQRS Event Sourcing DDD
 
-## The Problem
+## The problem
 
 Multi-tenant SaaS applications serve many customers from a single deployment. Every request, every command, every event, and every query must be scoped to a tenant. Miss one filter and you have a data leak. Forget to propagate tenant context through an async pipeline and a background handler runs without a tenant, unable to tell which tenant's data it should touch.
 
@@ -73312,7 +73312,7 @@ Schema-per-tenant and database-per-tenant are covered [later in this document](#
 
 ______________________________________________________________________
 
-## The Pattern
+## The pattern
 
 Row-level multi-tenancy in Protean uses four existing primitives wired together:
 
@@ -73350,7 +73350,7 @@ As a result, the enrichers and the server carry tenant context from the original
 
 ______________________________________________________________________
 
-## Applying the Pattern
+## Applying the pattern
 
 [Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md) gives the steps:
 
@@ -73365,9 +73365,9 @@ ______________________________________________________________________
 
 ______________________________________________________________________
 
-## Anti-Patterns
+## Anti-patterns
 
-### Putting Tenant ID in Every Event Payload
+### Putting tenant ID in every event payload
 
 ```
 # fragment
@@ -73382,7 +73382,7 @@ Every event class repeats `tenant_id`. Every `raise_()` call must populate it. T
 
 **Fix:** Use enrichers. Tenant ID belongs in `metadata.extensions`, not in the event payload.
 
-### Forgetting Tenant Filters on Queries
+### Forgetting tenant filters on queries
 
 ```
 # fragment
@@ -73399,7 +73399,7 @@ This returns the order regardless of which tenant it belongs to. In a multi-tena
 order = repo.find_by(order_id=order_id, tenant_id=g.tenant_id)
 ```
 
-### Accessing g.tenant_id Inside Aggregate Methods
+### Accessing g.tenant_id inside aggregate methods
 
 ```
 # fragment
@@ -73418,7 +73418,7 @@ The aggregate now depends on `g`, making it untestable without request context a
 
 ______________________________________________________________________
 
-## Beyond Row-Level: Schema-Per-Tenant
+## Beyond row-level: Schema-per-tenant
 
 Future Direction
 
@@ -73426,7 +73426,7 @@ Schema-per-tenant requires adapter-level features that are not yet built in Prot
 
 In schema-per-tenant isolation, all tenants share the same PostgreSQL database but each tenant's tables live in a separate schema. This provides stronger isolation than row-level. A misconfigured query cannot accidentally read another tenant's data because the schemas are physically separate.
 
-### How It Works
+### How it works
 
 PostgreSQL schemas are namespaces within a database. By setting `search_path` on a connection, all queries automatically target the correct tenant's tables:
 
@@ -73435,7 +73435,7 @@ SET search_path TO tenant_acme, public;
 -- Now "SELECT * FROM orders" reads from tenant_acme.orders
 ```
 
-### What Protean Provides Today
+### What Protean provides today
 
 The SQLAlchemy provider already supports a `schema` parameter in configuration:
 
@@ -73448,7 +73448,7 @@ schema = "public"  # Currently static
 
 This sets the `MetaData(schema=...)` on the SQLAlchemy engine. But the schema is fixed at provider initialization time. It cannot change per request.
 
-### What Would Need to Change
+### What would need to change
 
 To support schema-per-tenant, Protean would need:
 
@@ -73456,7 +73456,7 @@ To support schema-per-tenant, Protean would need:
 1. **A tenant resolver** that maps `g.tenant_id` to a schema name (or creates the schema on first access for new tenants).
 1. **Schema lifecycle management**: Creating schemas for new tenants, running migrations per schema, and cleaning up deprovisioned tenants.
 
-### Conceptual Configuration
+### Conceptual configuration
 
 ```
 [databases.default]
@@ -73468,7 +73468,7 @@ strategy = "schema"
 schema_prefix = "tenant_"  # tenant_acme, tenant_globex, etc.
 ```
 
-### When to Choose Schema-Per-Tenant
+### When to choose schema-per-tenant
 
 - Regulated industries that require demonstrable data isolation
 - Moderate tenant count (tens to low hundreds)
@@ -73477,7 +73477,7 @@ schema_prefix = "tenant_"  # tenant_acme, tenant_globex, etc.
 
 ______________________________________________________________________
 
-## Beyond Row-Level: Database-Per-Tenant
+## Beyond row-level: Database-per-tenant
 
 Future Direction
 
@@ -73485,7 +73485,7 @@ Database-per-tenant requires adapter-level features that are not yet built in Pr
 
 In database-per-tenant isolation, each tenant gets their own database instance (or at least their own logical database). This provides the strongest isolation -- separate connections, separate credentials, separate backup schedules.
 
-### How It Works
+### How it works
 
 Each tenant maps to a different connection URI. The application must route requests to the correct database based on the tenant:
 
@@ -73494,7 +73494,7 @@ tenant "acme"   → postgresql://db-acme.internal/acme_db
 tenant "globex" → postgresql://db-globex.internal/globex_db
 ```
 
-### What Would Need to Change
+### What would need to change
 
 Database-per-tenant has the same fundamental gap as schema-per-tenant: Protean's providers are created once at `domain.init()` with a fixed connection URI. To support this strategy, Protean would need:
 
@@ -73502,7 +73502,7 @@ Database-per-tenant has the same fundamental gap as schema-per-tenant: Protean's
 1. **Lazy provider creation** with connection pooling per tenant. Creating a SQLAlchemy engine per tenant is expensive. The proxy would cache and manage the lifecycle of these engines.
 1. **A tenant database resolver**: A callable that maps `g.tenant_id` to a connection URI. This is always application-specific.
 
-### Conceptual Configuration
+### Conceptual configuration
 
 ```
 [databases.default]
@@ -73516,7 +73516,7 @@ pool_size_per_tenant = 2
 max_tenants_cached = 100
 ```
 
-### When to Choose Database-Per-Tenant
+### When to choose database-per-tenant
 
 - Compliance requirements mandate physical data separation
 - Tenants have wildly different scale (dedicated resources per tenant)
@@ -73525,7 +73525,7 @@ max_tenants_cached = 100
 
 ______________________________________________________________________
 
-## Choosing a Strategy
+## Choosing a strategy
 
 | Dimension                | Row-Level                           | Schema-Per-Tenant                | Database-Per-Tenant                 |
 | ------------------------ | ----------------------------------- | -------------------------------- | ----------------------------------- |
@@ -115431,11 +115431,11 @@ For a conceptual overview, see [Async Processing](https://docs.proteanhq.com/dev
 - [**Observability**](https://docs.proteanhq.com/dev/reference/server/observability/index.md): Observatory dashboard, traces, and Prometheus metrics.
 - [**Hardening**](https://docs.proteanhq.com/dev/reference/server/hardening/index.md): Connection pools, health probes, DLQ policy, subscription profiles, OpenTelemetry metrics, shutdown, optimistic locking, hot reload.
 
-# Subscription Configuration
+# Subscription configuration
 
 Protean provides a flexible configuration system for subscriptions that allows you to configure settings at multiple levels. Configuration follows a priority hierarchy, with more specific settings overriding general ones.
 
-## Configuration Priority Hierarchy
+## Configuration priority hierarchy
 
 Configuration is resolved using this priority order (highest to lowest):
 
@@ -115447,11 +115447,11 @@ Configuration is resolved using this priority order (highest to lowest):
 1. **Profile defaults**: Defaults from the resolved profile
 1. **Hardcoded defaults**: Built-in fallback values
 
-## Configuration Profiles
+## Configuration profiles
 
 Profiles provide pre-configured settings optimized for common scenarios. Using profiles simplifies configuration while still allowing overrides.
 
-### Available Profiles
+### Available profiles
 
 | Profile      | Type        | Description                                 |
 | ------------ | ----------- | ------------------------------------------- |
@@ -115461,9 +115461,9 @@ Profiles provide pre-configured settings optimized for common scenarios. Using p
 | `debug`      | Stream      | Development and debugging                   |
 | `projection` | Event Store | Building read models                        |
 
-### Profile Defaults
+### Profile defaults
 
-#### `production` Profile
+#### `production` profile
 
 Optimized for production workloads with reliability guarantees:
 
@@ -115482,7 +115482,7 @@ Optimized for production workloads with reliability guarantees:
 }
 ```
 
-#### `fast` Profile
+#### `fast` profile
 
 Optimized for low-latency processing:
 
@@ -115501,7 +115501,7 @@ Optimized for low-latency processing:
 }
 ```
 
-#### `batch` Profile
+#### `batch` profile
 
 Optimized for high-throughput batch processing:
 
@@ -115520,7 +115520,7 @@ Optimized for high-throughput batch processing:
 }
 ```
 
-#### `debug` Profile
+#### `debug` profile
 
 Optimized for development and debugging:
 
@@ -115539,7 +115539,7 @@ Optimized for development and debugging:
 }
 ```
 
-#### `projection` Profile
+#### `projection` profile
 
 Optimized for building read models:
 
@@ -115553,7 +115553,7 @@ Optimized for building read models:
 }
 ```
 
-### Custom Profiles
+### Custom profiles
 
 When the built-in profiles don't match your workload, define your own named profiles under `[server.profiles.<name>]` in `domain.toml`. A custom profile is a set of subscription config overrides. Once defined, its name is usable anywhere a built-in name is: `default_subscription_profile`, a per-handler `profile`, or a handler's `subscription_profile` class keyword.
 
@@ -115582,11 +115582,11 @@ profile = "myfast"
 
 **Caveat for `default_subscription_profile`.** A profile named there resolves at priority 6, which is *below* the server-level defaults at priority 5 (`default_subscription_type`, `messages_per_tick`, `tick_interval`, and the `[server.stream_subscription]` / `[server.event_store_subscription]` blocks). When a server-level default sets a field, it overwrites the profile's value. Protean's built-in configuration sets most of these fields even when `domain.toml` does not. As a result, `default_subscription_profile` sets only the fields the server-level defaults leave unset, such as `circuit_breaker_threshold`. Every built-in profile has the same values as the hardcoded defaults for those fields, so a built-in profile named there changes nothing. To apply a whole profile, name it at a higher level: a per-handler `profile` (priority 4) or a handler's `subscription_profile` class keyword (priority 3). Built-in and custom profiles behave the same way here.
 
-## Configuration Options Reference
+## Configuration options reference
 
 Each default below is the value a handler gets in a domain with no `[server]` settings and no profile. One exception: `enable_dlq` defaults to true, but such a domain resolves to the `event_store` subscription type, and the engine turns `enable_dlq` off for that type.
 
-### Common Options
+### Common options
 
 | Option              | Type   | Default         | Description                                      |
 | ------------------- | ------ | --------------- | ------------------------------------------------ |
@@ -115594,7 +115594,7 @@ Each default below is the value a handler gets in a domain with no `[server]` se
 | `messages_per_tick` | int    | 100             | Messages to process per batch                    |
 | `tick_interval`     | int    | 0               | Seconds between polling cycles                   |
 
-### StreamSubscription Options
+### StreamSubscription options
 
 | Option                          | Type  | Default | Description                                                                                                                                                                                                                                                                                                                                            |
 | ------------------------------- | ----- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -115613,7 +115613,7 @@ The command handlers of one stream category share a subscription. It takes its s
 
 See [Server Hardening → Circuit breaker](https://docs.proteanhq.com/dev/reference/server/hardening/#circuit-breaker) for the state machine, the metric, and the trace events. See [Tuning subscriptions](https://docs.proteanhq.com/dev/guides/server/tuning-subscriptions/index.md) for how to choose values for the subscription options on this page.
 
-### EventStoreSubscription Options
+### EventStoreSubscription options
 
 | Option                     | Type   | Default | Description                      |
 | -------------------------- | ------ | ------- | -------------------------------- |
@@ -115633,7 +115633,7 @@ The settings below apply to every event-store subscription in the domain. Set th
 
 An event-store subscription never reads `enable_dlq`. A position that uses up its retries stays in the event store, where [`protean eventstore dlq`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore-dlq/index.md) lists it.
 
-### BrokerSubscription Options
+### BrokerSubscription options
 
 A broker subscription feeds a subscriber. Set its options under `[server.broker_subscription]` in `domain.toml`. They apply to every subscriber in the domain, and a subscriber cannot override them.
 
@@ -115643,9 +115643,9 @@ A broker subscription feeds a subscriber. Set its options under `[server.broker_
 | `retry_delay_seconds` | float | 1       | Delay between retries                                                                                   |
 | `enable_dlq`          | bool  | true    | Move a message that uses up its attempts to the dead letter queue. When `false`, the message is dropped |
 
-## Configuration Methods
+## Configuration methods
 
-### 1. Handler Class Keywords
+### 1. Handler class keywords
 
 The examples on this page use this model:
 
@@ -115700,7 +115700,7 @@ The options combine with priority:
 
 `Domain.init()` logs a warning for a `subscription_config` key that is not an option on this page. The key has no effect.
 
-### 2. Domain Configuration File
+### 2. Domain configuration file
 
 Configure in `domain.toml`:
 
@@ -115753,7 +115753,7 @@ subscription_type = "event_store"
 profile = "projection"
 ```
 
-### 3. Environment-Specific Configuration
+### 3. Environment-specific configuration
 
 Use environment sections for different deployment environments. Protean picks the section that matches `PROTEAN_ENV` and merges it into the base `[server]` settings:
 
@@ -115779,9 +115779,9 @@ messages_per_tick = 50
 
 To use a different profile per environment, name it per handler under `[server.subscriptions.<Handler>]` in the environment section. `default_subscription_profile` has a lower priority than the server-level defaults, so it sets few fields (see the [caveat](#custom-profiles)).
 
-## Configuration Examples
+## Configuration examples
 
-### Example 1: Production Event Handler
+### Example 1: Production event handler
 
 A handler with production settings and custom batch size:
 
@@ -115809,7 +115809,7 @@ Resolved configuration:
 }
 ```
 
-### Example 2: Low-Latency Handler
+### Example 2: Low-latency handler
 
 A handler optimized for fast processing:
 
@@ -115834,7 +115834,7 @@ Resolved configuration:
 }
 ```
 
-### Example 3: Projection Handler
+### Example 3: Projection handler
 
 A projector using EventStoreSubscription:
 
@@ -115859,7 +115859,7 @@ Resolved configuration:
 }
 ```
 
-### Example 4: Mixed Configuration
+### Example 4: Mixed configuration
 
 Combining domain config with handler config. The handler's server config names the profile, so the profile takes priority over the server-level defaults (see the [caveat](#custom-profiles) on `default_subscription_profile`):
 
@@ -115894,7 +115894,7 @@ Resolved configuration:
 }
 ```
 
-### Example 5: Origin Stream Filtering
+### Example 5: Origin stream filtering
 
 Filter events by their origin stream:
 
@@ -115914,11 +115914,11 @@ class UserActionNotificationHandler(
         ...
 ```
 
-## Configuration Validation
+## Configuration validation
 
 Protean validates configuration and provides helpful error messages:
 
-### Outbox / Subscription Type Conflict
+### Outbox / subscription type conflict
 
 Setting `enable_outbox = true` with `default_subscription_type = "event_store"` is a configuration error. The outbox publishes events to Redis Streams, but event-store subscriptions never read from them, resulting in a broken pipeline.
 
@@ -115932,7 +115932,7 @@ or remove enable_outbox.
 
 Setting `default_subscription_type = "stream"` automatically enables the outbox without needing to set `enable_outbox` at all.
 
-### Missing External Broker
+### Missing external broker
 
 Configuring an `external_brokers` entry that doesn't match a registered broker is a startup error. This configuration is wrong on purpose: `nonexistent_broker` is not a registered broker.
 
@@ -115946,7 +115946,7 @@ ValueError: External broker 'nonexistent_broker' configured in
 outbox.external_brokers but not found in domain broker configuration
 ```
 
-### Missing Outbox Table
+### Missing outbox table
 
 When the outbox is on, every managed database provider needs its outbox table. The server checks for it at startup and stops when it is missing. Starting the server before running `protean db setup` gives:
 
@@ -115956,7 +115956,7 @@ ConfigurationError: Outbox table not found for provider 'default'. Run
 upgrade' on a database under migrations.
 ```
 
-### Published Events Without External Brokers
+### Published events without external brokers
 
 If your domain has events with `published=True` but no `external_brokers` configured, Protean logs a warning during initialization:
 
@@ -115967,7 +115967,7 @@ in outbox settings. Published events will only be dispatched internally.
 
 This is informational, not an error. See [Dispatching Published Events to External Brokers](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/index.md) to configure external dispatch.
 
-### Invalid Subscription Type
+### Invalid subscription type
 
 ```
 # fragment
@@ -115983,7 +115983,7 @@ WARNING: Unknown subscription type 'invalid', defaulting to EVENT_STORE
 
 If a handler does not get the subscription you expect, check the log at startup.
 
-### Invalid Profile
+### Invalid profile
 
 ```
 # fragment
@@ -115998,7 +115998,7 @@ ConfigurationError: Unknown subscription profile 'nonexistent'.
 Valid profiles: batch, debug, fast, production, projection
 ```
 
-### Incompatible Options
+### Incompatible options
 
 ```
 # fragment
@@ -116015,7 +116015,7 @@ Protean logs no error here. `enable_dlq` controls the broker-side dead letter st
 
 ## Configuration guidance
 
-### 1. Use Profiles as a Starting Point
+### 1. Use profiles as a starting point
 
 Start with a profile and override specific options:
 
@@ -116032,13 +116032,13 @@ class OrderEventHandler(
     ...
 ```
 
-### 2. Configure at the Right Level
+### 2. Configure at the right level
 
 - **Handler level**: Handler-specific tuning
 - **Server config**: Domain-wide defaults
 - **Environment config**: Environment-specific overrides
 
-### 3. Use `debug` Profile in Development
+### 3. Use `debug` profile in development
 
 Name the `debug` profile on the handlers you are working on:
 
@@ -116050,7 +116050,7 @@ profile = "debug"
 
 `default_subscription_profile = "debug"` changes nothing. Protean's built-in server-level defaults set the fields that the `debug` profile changes, and the resolver applies those defaults after the profile, as the [caveat](#custom-profiles) explains.
 
-### 4. Monitor and Adjust
+### 4. Monitor and adjust
 
 Start with conservative settings and adjust based on monitoring:
 
@@ -116063,7 +116063,7 @@ subscription_config={"messages_per_tick": 10}
 subscription_config={"messages_per_tick": 100}
 ```
 
-### 5. Enable DLQ in Production
+### 5. Enable DLQ in production
 
 Always enable DLQ for production workloads to capture failed messages:
 

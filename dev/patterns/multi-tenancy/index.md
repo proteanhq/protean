@@ -1,8 +1,8 @@
-# Multi-Tenancy in Event-Driven Systems
+# Multi-tenancy in event-driven systems
 
 CQRS Event Sourcing DDD
 
-## The Problem
+## The problem
 
 Multi-tenant SaaS applications serve many customers from a single deployment. Every request, every command, every event, and every query must be scoped to a tenant. Miss one filter and you have a data leak. Forget to propagate tenant context through an async pipeline and a background handler runs without a tenant, unable to tell which tenant's data it should touch.
 
@@ -38,7 +38,7 @@ Schema-per-tenant and database-per-tenant are covered [later in this document](#
 
 ______________________________________________________________________
 
-## The Pattern
+## The pattern
 
 Row-level multi-tenancy in Protean uses four existing primitives wired together:
 
@@ -76,7 +76,7 @@ As a result, the enrichers and the server carry tenant context from the original
 
 ______________________________________________________________________
 
-## Applying the Pattern
+## Applying the pattern
 
 [Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md) gives the steps:
 
@@ -91,9 +91,9 @@ ______________________________________________________________________
 
 ______________________________________________________________________
 
-## Anti-Patterns
+## Anti-patterns
 
-### Putting Tenant ID in Every Event Payload
+### Putting tenant ID in every event payload
 
 ```
 # fragment
@@ -108,7 +108,7 @@ Every event class repeats `tenant_id`. Every `raise_()` call must populate it. T
 
 **Fix:** Use enrichers. Tenant ID belongs in `metadata.extensions`, not in the event payload.
 
-### Forgetting Tenant Filters on Queries
+### Forgetting tenant filters on queries
 
 ```
 # fragment
@@ -125,7 +125,7 @@ This returns the order regardless of which tenant it belongs to. In a multi-tena
 order = repo.find_by(order_id=order_id, tenant_id=g.tenant_id)
 ```
 
-### Accessing g.tenant_id Inside Aggregate Methods
+### Accessing g.tenant_id inside aggregate methods
 
 ```
 # fragment
@@ -144,7 +144,7 @@ The aggregate now depends on `g`, making it untestable without request context a
 
 ______________________________________________________________________
 
-## Beyond Row-Level: Schema-Per-Tenant
+## Beyond row-level: Schema-per-tenant
 
 Future Direction
 
@@ -152,7 +152,7 @@ Schema-per-tenant requires adapter-level features that are not yet built in Prot
 
 In schema-per-tenant isolation, all tenants share the same PostgreSQL database but each tenant's tables live in a separate schema. This provides stronger isolation than row-level. A misconfigured query cannot accidentally read another tenant's data because the schemas are physically separate.
 
-### How It Works
+### How it works
 
 PostgreSQL schemas are namespaces within a database. By setting `search_path` on a connection, all queries automatically target the correct tenant's tables:
 
@@ -161,7 +161,7 @@ SET search_path TO tenant_acme, public;
 -- Now "SELECT * FROM orders" reads from tenant_acme.orders
 ```
 
-### What Protean Provides Today
+### What Protean provides today
 
 The SQLAlchemy provider already supports a `schema` parameter in configuration:
 
@@ -174,7 +174,7 @@ schema = "public"  # Currently static
 
 This sets the `MetaData(schema=...)` on the SQLAlchemy engine. But the schema is fixed at provider initialization time. It cannot change per request.
 
-### What Would Need to Change
+### What would need to change
 
 To support schema-per-tenant, Protean would need:
 
@@ -182,7 +182,7 @@ To support schema-per-tenant, Protean would need:
 1. **A tenant resolver** that maps `g.tenant_id` to a schema name (or creates the schema on first access for new tenants).
 1. **Schema lifecycle management**: Creating schemas for new tenants, running migrations per schema, and cleaning up deprovisioned tenants.
 
-### Conceptual Configuration
+### Conceptual configuration
 
 ```
 [databases.default]
@@ -194,7 +194,7 @@ strategy = "schema"
 schema_prefix = "tenant_"  # tenant_acme, tenant_globex, etc.
 ```
 
-### When to Choose Schema-Per-Tenant
+### When to choose schema-per-tenant
 
 - Regulated industries that require demonstrable data isolation
 - Moderate tenant count (tens to low hundreds)
@@ -203,7 +203,7 @@ schema_prefix = "tenant_"  # tenant_acme, tenant_globex, etc.
 
 ______________________________________________________________________
 
-## Beyond Row-Level: Database-Per-Tenant
+## Beyond row-level: Database-per-tenant
 
 Future Direction
 
@@ -211,7 +211,7 @@ Database-per-tenant requires adapter-level features that are not yet built in Pr
 
 In database-per-tenant isolation, each tenant gets their own database instance (or at least their own logical database). This provides the strongest isolation -- separate connections, separate credentials, separate backup schedules.
 
-### How It Works
+### How it works
 
 Each tenant maps to a different connection URI. The application must route requests to the correct database based on the tenant:
 
@@ -220,7 +220,7 @@ tenant "acme"   → postgresql://db-acme.internal/acme_db
 tenant "globex" → postgresql://db-globex.internal/globex_db
 ```
 
-### What Would Need to Change
+### What would need to change
 
 Database-per-tenant has the same fundamental gap as schema-per-tenant: Protean's providers are created once at `domain.init()` with a fixed connection URI. To support this strategy, Protean would need:
 
@@ -228,7 +228,7 @@ Database-per-tenant has the same fundamental gap as schema-per-tenant: Protean's
 1. **Lazy provider creation** with connection pooling per tenant. Creating a SQLAlchemy engine per tenant is expensive. The proxy would cache and manage the lifecycle of these engines.
 1. **A tenant database resolver**: A callable that maps `g.tenant_id` to a connection URI. This is always application-specific.
 
-### Conceptual Configuration
+### Conceptual configuration
 
 ```
 [databases.default]
@@ -242,7 +242,7 @@ pool_size_per_tenant = 2
 max_tenants_cached = 100
 ```
 
-### When to Choose Database-Per-Tenant
+### When to choose database-per-tenant
 
 - Compliance requirements mandate physical data separation
 - Tenants have wildly different scale (dedicated resources per tenant)
@@ -251,7 +251,7 @@ max_tenants_cached = 100
 
 ______________________________________________________________________
 
-## Choosing a Strategy
+## Choosing a strategy
 
 | Dimension                | Row-Level                           | Schema-Per-Tenant                | Database-Per-Tenant                 |
 | ------------------------ | ----------------------------------- | -------------------------------- | ----------------------------------- |

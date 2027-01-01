@@ -1,6 +1,6 @@
-# Event Versioning and Evolution
+# Event versioning and evolution
 
-## The Problem
+## The problem
 
 Six months after launch, the business asks for a change: orders should now track a `discount_code` field. The developer adds the field to the `Order` aggregate and to the `OrderPlaced` event:
 
@@ -37,7 +37,7 @@ This tension produces specific failure modes:
 
 ______________________________________________________________________
 
-## The Pattern
+## The pattern
 
 Evolve event schemas **backward-compatibly** by default. When backward compatibility is impossible, use explicit versioning and transformation strategies to bridge old and new schemas.
 
@@ -50,11 +50,11 @@ The golden rules:
 
 ______________________________________________________________________
 
-## Backward-Compatible Changes
+## Backward-compatible changes
 
 These changes keep old events readable without an upcaster. One exception applies to events: an added field that does not sort last, or a rename that moves a field to a different place in the sorted order, moves Protobuf field numbers, and that needs a version bump (see below).
 
-### Adding Optional Fields with Defaults
+### Adding optional fields with defaults
 
 The most common evolution. Add a new field with a default value that preserves the behavior of events written before the field existed:
 
@@ -88,7 +88,7 @@ A new field that moves a Protobuf field number, as `channel` and `discount_code`
 - Choose defaults that preserve pre-change behavior
 - Document when the field was added (useful for consumers that reason about event history)
 
-### Adding New Event Types
+### Adding new event types
 
 When a new business operation is introduced, create a new event type:
 
@@ -102,7 +102,7 @@ class OrderGiftWrapped(Event, part_of=Order):
 
 Existing consumers keep working when you add a new event type. Consumers that don't handle `OrderGiftWrapped` ignore it.
 
-### Widening Field Types
+### Widening field types
 
 Changing a field's type to accept a broader range of values is safe if the serialization format is compatible:
 
@@ -117,7 +117,7 @@ status: str = field(choices=["pending", "shipped", "returned", "refunded"])
 
 Old events still match. New events use the expanded set of choices. Consumers should already process unknown values without failing.
 
-### Renaming a Field
+### Renaming a field
 
 Renaming a field is normally a breaking change: the old key disappears and a new one takes its place, so stored payloads no longer match. Declare the old name with `renamed_from` to make the rename backward-compatible instead:
 
@@ -150,11 +150,11 @@ A rename on an event that moves a Protobuf field number needs a version bump too
 
 ______________________________________________________________________
 
-## Strategies for Breaking Changes
+## Strategies for breaking changes
 
 When backward-compatible evolution isn't possible, use one of these strategies:
 
-### Strategy 1: New Event Type
+### Strategy 1: New event type
 
 The cleanest approach for significant schema changes. Create a new event type and keep the old one for historical events:
 
@@ -250,7 +250,7 @@ class OrderPlaced(
 
 The old class stays registered so historical events keep deserializing, while a deprecation warning and a `protean check` diagnostic flag its continued use. See the [deprecation lifecycle](https://docs.proteanhq.com/dev/reference/compatibility/#deprecation-lifecycle).
 
-### Strategy 2: Upcasting on Read
+### Strategy 2: Upcasting on read
 
 Transform old events to the new schema when they're read from the event store, before they reach the handler. This keeps handlers simple. They only see the latest schema.
 
@@ -303,7 +303,7 @@ Upcasting happens transparently during deserialization, between reading the raw 
 
 See the [Event Upcasting guide](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/index.md) for a complete walkthrough with real-world examples.
 
-### Strategy 3: Tolerant Reader
+### Strategy 3: Tolerant reader
 
 Design consumers to be tolerant of fields an event may not carry:
 
@@ -341,13 +341,13 @@ The consumer reads whatever fields are present and provides sensible defaults fo
 
 **When to use:** Consumers that don't require strict schemas (analytics, logging, monitoring). Not suitable for consumers that need precise data (financial calculations, projections).
 
-### Lenient Deserialization (read-path escape hatch)
+### Lenient deserialization (read-path escape hatch)
 
 To read old payloads that still carry fields the event no longer declares, opt into lenient deserialization for the domain or for one event. See [Read legacy payloads leniently](https://docs.proteanhq.com/dev/guides/evolving-events/#read-legacy-payloads-leniently).
 
 ______________________________________________________________________
 
-## Fact Events and Schema Evolution
+## Fact events and schema evolution
 
 Protean's `fact_events=True` auto-generates events from the aggregate's current schema. When the aggregate changes, fact events automatically reflect the new schema.
 
@@ -388,7 +388,7 @@ class Order(Aggregate, fact_events=True):
 
 ______________________________________________________________________
 
-## Naming Conventions for Versioned Events
+## Naming conventions for versioned events
 
 When creating new event versions, use clear naming:
 
@@ -403,9 +403,9 @@ A suffixed name such as `OrderPlacedV2` makes a new event type, a class that sit
 
 ______________________________________________________________________
 
-## Event Store Considerations
+## Event store considerations
 
-### Never Modify Stored Events
+### Never modify stored events
 
 Events in the store are immutable historical records. Never update, delete, or "fix" stored events. If an event was written incorrectly, handle it through upcasting or compensating events. Rewriting a whole stream during a deliberate operator migration (see [Migration Strategies](#migration-strategies)) is the one exception to this rule; a single stored event is never edited in place.
 
@@ -422,15 +422,15 @@ class OrderTotalCorrected(Event, part_of=Order):
     correction_reason: str
 ```
 
-### Stream Position After Schema Changes
+### Stream position after schema changes
 
 When you deploy a schema change, existing events in the stream remain unchanged. New events use the new schema. The stream contains a mix of old and new schemas. Consumers must handle both. A mixed stream is the normal result of a deployment. A deliberate operator migration (see [Migration Strategies](#migration-strategies)) is the one thing that rewrites existing events.
 
-### Snapshots and Schema Changes
+### Snapshots and schema changes
 
 Snapshots do not go through upcasters. See [Snapshots and schema changes](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#snapshots-and-schema-changes).
 
-### Replaying from the Beginning
+### Replaying from the beginning
 
 If you replay an event-sourced aggregate from the beginning of its stream, it will encounter every historical event version.
 
@@ -483,11 +483,11 @@ class Order(Aggregate, event_sourced=True):
 
 ______________________________________________________________________
 
-## Migration Strategies
+## Migration strategies
 
 An upcaster chain can grow long enough that maintaining it costs more than it saves. At that point, rewrite the stored events once, so no upcaster runs on every read. A one-time rewrite is the top rung of the [schema-evolution ladder](https://docs.proteanhq.com/dev/adr/0040-schema-evolution-ladder/index.md), the ordered list of evolution strategies. The copy-transform pattern and in-place transformation both rewrite the contents of an event store. That is migration work, so Protean leaves both to operators and does not build them into core.
 
-### The Copy-Transform Pattern
+### The copy-transform pattern
 
 For large schema changes, create a new stream with transformed events:
 
@@ -499,11 +499,11 @@ For large schema changes, create a new stream with transformed events:
 
 Copy-transform copies and transforms every event in the stream, so it is costly, but the new stream holds no events in historical schemas.
 
-### In-Place Transformation
+### In-place transformation
 
 In-place transformation rewrites the events in the existing stream to the current schema. It also retags them with the current type and version, so a rewritten event no longer goes through upcasting on read. It keeps the stream name and skips the consumer cutover that copy-transform needs. But it loses the original payloads unless you archive them first. When the old schema has no audit value and the stream name must stay stable, use in-place transformation.
 
-### The Dual-Write Transition
+### The dual-write transition
 
 During a migration period, produce both old and new event types:
 
@@ -549,9 +549,9 @@ Consumers migrate from `OrderPlaced` to `OrderPlacedV2` at their own pace. Once 
 
 ______________________________________________________________________
 
-## Anti-Patterns
+## Anti-patterns
 
-### Changing Field Semantics
+### Changing field semantics
 
 ```
 # fragment
@@ -566,7 +566,7 @@ class OrderPlaced(Event):
 
 The field name is the same, but the meaning changed. Every consumer that processes historical events will compute wrong values. Create a new field instead: `subtotal` for the tax-exclusive amount.
 
-### Removing Fields
+### Removing fields
 
 ```
 # fragment
@@ -581,7 +581,7 @@ class OrderPlaced(Event):
 
 Consumers that expect `customer_name` will crash. Even if no current consumer needs it, historical events in the store still carry the field. Keep the field and mark it with `deprecated=`. To remove it under lenient mode, see rule 2 in [The Pattern](#the-pattern).
 
-### Required Fields on Existing Events
+### Required fields on existing events
 
 ```
 # fragment
@@ -595,7 +595,7 @@ Historical events don't have `currency`, so deserialization fails. Give a new fi
 
 ______________________________________________________________________
 
-## Decision Guide
+## Decision guide
 
 This diagram shows the schema-evolution ladder:
 

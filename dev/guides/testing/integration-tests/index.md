@@ -1,4 +1,4 @@
-# Integration Tests
+# Integration tests
 
 DDD CQRS ES
 
@@ -8,7 +8,7 @@ Like [application tests](https://docs.proteanhq.com/dev/guides/testing/applicati
 
 Integration tests are written the same way as [application tests](https://docs.proteanhq.com/dev/guides/testing/application-tests/index.md), with feature files and step definitions, but they swap in real adapters (PostgreSQL, Redis, etc.) via configuration overrides. Use pytest markers to keep them separate from your fast in-memory suite.
 
-## Configuring for Real Infrastructure
+## Configuring for real infrastructure
 
 The key difference from application tests is the domain configuration. Override your database, broker, or event store settings in `tests/integration/conftest.py` and use `DomainFixture` to manage the lifecycle. [Custom domain configuration](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#custom-domain-configuration) has the `conftest.py`. The override changes the one `domain.config` that every test shares, so run the integration folder in its own pytest run, as the commands in [Separating integration tests](#separating-integration-tests) show.
 
@@ -24,7 +24,7 @@ def domain_initialized():
     """The app_fixture above has already initialized the domain."""
 ```
 
-## Using Server Test Mode
+## Using server test mode
 
 For integration tests that exercise async message flows (event handlers, projectors, process managers), use the server's **test mode**. It processes all available messages and cascading events, then exits.
 
@@ -302,11 +302,11 @@ def test_order_ships_after_reservation():
 
 `drain` is bounded by `max_cycles` (default 5) so a never-satisfied `until` cannot hang the test. If the budget is exhausted before the condition settles, `drain` returns and emits a `UserWarning`, so an unmet expectation is never silently swallowed. An engine pass stops once nothing is left to process and takes at most about a second, so raise `max_cycles` only for flows that genuinely need more passes.
 
-## Full-Flow Feature Files
+## Full-flow feature files
 
 Integration tests exercise complete flows from command to projection, verifying that every layer works together through real infrastructure.
 
-### Command Through to Projection
+### Command through to projection
 
 ```
 # tests/integration/features/order_flow.feature
@@ -335,7 +335,7 @@ Feature: End-to-End Order Flow
         Then "Bob" should have 1 order in their history
 ```
 
-### Persistence Round-Trip
+### Persistence round-trip
 
 ```
 # tests/integration/features/persistence.feature
@@ -361,7 +361,7 @@ Feature: Persistence
         Then the reloaded book should have price 19.99
 ```
 
-## Step Definitions for Integration Tests
+## Step definitions for integration tests
 
 Step definitions are written the same way as in application tests. They import your domain and use `domain.process()` and `domain.repository_for()`:
 
@@ -494,7 +494,7 @@ def check_price(reloaded, price):
     assert reloaded.price.amount == price
 ```
 
-## Separating Integration Tests
+## Separating integration tests
 
 Use Gherkin tags and pytest markers to separate integration tests from fast in-memory tests:
 
@@ -536,7 +536,7 @@ tests/
     └── test_persistence.py
 ```
 
-## Testing with Different Adapters
+## Testing with different adapters
 
 Prefer `--protean-env` for adapter switching
 
@@ -551,7 +551,7 @@ No test code or fixture changes needed. The flag replaces a `PROTEAN_ENV` alread
 
 To switch one adapter at a time, pick it from an environment variable. See [Integration-Ready conftest.py](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#integration-ready-conftestpy). The feature files and step definitions run unchanged against each adapter.
 
-## Coverage Reporting
+## Coverage reporting
 
 Run your full test suite with coverage to verify you're hitting the 100% target on business logic:
 

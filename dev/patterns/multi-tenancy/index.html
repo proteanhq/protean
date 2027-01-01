@@ -26,7 +26,7 @@
       <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.3">
     
     
-  <title>Multi-Tenancy - Protean</title>
+  <title>Multi-tenancy - Protean</title>
 
     
       <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
@@ -67,11 +67,11 @@
     
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Protean">
-    <meta property="og:title" content="Multi-Tenancy - Protean">
+    <meta property="og:title" content="Multi-tenancy - Protean">
     <meta property="og:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
     <meta property="og:url" content="https://docs.proteanhq.com/dev/patterns/multi-tenancy/">
     <meta name="twitter:card" content="summary">
-    <meta name="twitter:title" content="Multi-Tenancy - Protean">
+    <meta name="twitter:title" content="Multi-tenancy - Protean">
     <meta name="twitter:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
   
 
@@ -195,7 +195,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Multi-Tenancy
+              Multi-tenancy
             
           </span>
         </div>
@@ -1315,7 +1315,7 @@
   <span class="md-ellipsis">
     
   
-    Event Versioning and Evolution
+    Event versioning and evolution
   
 
     
@@ -1492,7 +1492,7 @@
   <span class="md-ellipsis">
     
   
-    Multi-Tenancy
+    Multi-tenancy
   
 
     
@@ -1510,7 +1510,7 @@
   <span class="md-ellipsis">
     
   
-    Multi-Tenancy
+    Multi-tenancy
   
 
     
@@ -1539,7 +1539,7 @@
   <a href="#the-problem" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The Problem
+        The problem
       
     </span>
   </a>
@@ -1550,7 +1550,7 @@
   <a href="#the-pattern" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The Pattern
+        The pattern
       
     </span>
   </a>
@@ -1561,7 +1561,7 @@
   <a href="#applying-the-pattern" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Applying the Pattern
+        Applying the pattern
       
     </span>
   </a>
@@ -1572,19 +1572,19 @@
   <a href="#anti-patterns" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Anti-Patterns
+        Anti-patterns
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Anti-Patterns">
+    <nav class="md-nav" aria-label="Anti-patterns">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#putting-tenant-id-in-every-event-payload" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Putting Tenant ID in Every Event Payload
+        Putting tenant ID in every event payload
       
     </span>
   </a>
@@ -1595,7 +1595,7 @@
   <a href="#forgetting-tenant-filters-on-queries" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Forgetting Tenant Filters on Queries
+        Forgetting tenant filters on queries
       
     </span>
   </a>
@@ -1606,7 +1606,7 @@
   <a href="#accessing-gtenant_id-inside-aggregate-methods" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Accessing g.tenant_id Inside Aggregate Methods
+        Accessing g.tenant_id inside aggregate methods
       
     </span>
   </a>
@@ -1622,19 +1622,19 @@
   <a href="#beyond-row-level-schema-per-tenant" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Beyond Row-Level: Schema-Per-Tenant
+        Beyond row-level: Schema-per-tenant
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Beyond Row-Level: Schema-Per-Tenant">
+    <nav class="md-nav" aria-label="Beyond row-level: Schema-per-tenant">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#how-it-works" class="md-nav__link">
     <span class="md-ellipsis">
       
-        How It Works
+        How it works
       
     </span>
   </a>
@@ -1645,7 +1645,7 @@
   <a href="#what-protean-provides-today" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What Protean Provides Today
+        What Protean provides today
       
     </span>
   </a>
@@ -1656,7 +1656,7 @@
   <a href="#what-would-need-to-change" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What Would Need to Change
+        What would need to change
       
     </span>
   </a>
@@ -1667,7 +1667,7 @@
   <a href="#conceptual-configuration" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Conceptual Configuration
+        Conceptual configuration
       
     </span>
   </a>
@@ -1678,7 +1678,7 @@
   <a href="#when-to-choose-schema-per-tenant" class="md-nav__link">
     <span class="md-ellipsis">
       
-        When to Choose Schema-Per-Tenant
+        When to choose schema-per-tenant
       
     </span>
   </a>
@@ -1694,19 +1694,19 @@
   <a href="#beyond-row-level-database-per-tenant" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Beyond Row-Level: Database-Per-Tenant
+        Beyond row-level: Database-per-tenant
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Beyond Row-Level: Database-Per-Tenant">
+    <nav class="md-nav" aria-label="Beyond row-level: Database-per-tenant">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#how-it-works_1" class="md-nav__link">
     <span class="md-ellipsis">
       
-        How It Works
+        How it works
       
     </span>
   </a>
@@ -1717,7 +1717,7 @@
   <a href="#what-would-need-to-change_1" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What Would Need to Change
+        What would need to change
       
     </span>
   </a>
@@ -1728,7 +1728,7 @@
   <a href="#conceptual-configuration_1" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Conceptual Configuration
+        Conceptual configuration
       
     </span>
   </a>
@@ -1739,7 +1739,7 @@
   <a href="#when-to-choose-database-per-tenant" class="md-nav__link">
     <span class="md-ellipsis">
       
-        When to Choose Database-Per-Tenant
+        When to choose database-per-tenant
       
     </span>
   </a>
@@ -1755,7 +1755,7 @@
   <a href="#choosing-a-strategy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Choosing a Strategy
+        Choosing a strategy
       
     </span>
   </a>
@@ -3000,7 +3000,7 @@
   <a href="#the-problem" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The Problem
+        The problem
       
     </span>
   </a>
@@ -3011,7 +3011,7 @@
   <a href="#the-pattern" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The Pattern
+        The pattern
       
     </span>
   </a>
@@ -3022,7 +3022,7 @@
   <a href="#applying-the-pattern" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Applying the Pattern
+        Applying the pattern
       
     </span>
   </a>
@@ -3033,19 +3033,19 @@
   <a href="#anti-patterns" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Anti-Patterns
+        Anti-patterns
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Anti-Patterns">
+    <nav class="md-nav" aria-label="Anti-patterns">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#putting-tenant-id-in-every-event-payload" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Putting Tenant ID in Every Event Payload
+        Putting tenant ID in every event payload
       
     </span>
   </a>
@@ -3056,7 +3056,7 @@
   <a href="#forgetting-tenant-filters-on-queries" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Forgetting Tenant Filters on Queries
+        Forgetting tenant filters on queries
       
     </span>
   </a>
@@ -3067,7 +3067,7 @@
   <a href="#accessing-gtenant_id-inside-aggregate-methods" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Accessing g.tenant_id Inside Aggregate Methods
+        Accessing g.tenant_id inside aggregate methods
       
     </span>
   </a>
@@ -3083,19 +3083,19 @@
   <a href="#beyond-row-level-schema-per-tenant" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Beyond Row-Level: Schema-Per-Tenant
+        Beyond row-level: Schema-per-tenant
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Beyond Row-Level: Schema-Per-Tenant">
+    <nav class="md-nav" aria-label="Beyond row-level: Schema-per-tenant">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#how-it-works" class="md-nav__link">
     <span class="md-ellipsis">
       
-        How It Works
+        How it works
       
     </span>
   </a>
@@ -3106,7 +3106,7 @@
   <a href="#what-protean-provides-today" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What Protean Provides Today
+        What Protean provides today
       
     </span>
   </a>
@@ -3117,7 +3117,7 @@
   <a href="#what-would-need-to-change" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What Would Need to Change
+        What would need to change
       
     </span>
   </a>
@@ -3128,7 +3128,7 @@
   <a href="#conceptual-configuration" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Conceptual Configuration
+        Conceptual configuration
       
     </span>
   </a>
@@ -3139,7 +3139,7 @@
   <a href="#when-to-choose-schema-per-tenant" class="md-nav__link">
     <span class="md-ellipsis">
       
-        When to Choose Schema-Per-Tenant
+        When to choose schema-per-tenant
       
     </span>
   </a>
@@ -3155,19 +3155,19 @@
   <a href="#beyond-row-level-database-per-tenant" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Beyond Row-Level: Database-Per-Tenant
+        Beyond row-level: Database-per-tenant
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Beyond Row-Level: Database-Per-Tenant">
+    <nav class="md-nav" aria-label="Beyond row-level: Database-per-tenant">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#how-it-works_1" class="md-nav__link">
     <span class="md-ellipsis">
       
-        How It Works
+        How it works
       
     </span>
   </a>
@@ -3178,7 +3178,7 @@
   <a href="#what-would-need-to-change_1" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What Would Need to Change
+        What would need to change
       
     </span>
   </a>
@@ -3189,7 +3189,7 @@
   <a href="#conceptual-configuration_1" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Conceptual Configuration
+        Conceptual configuration
       
     </span>
   </a>
@@ -3200,7 +3200,7 @@
   <a href="#when-to-choose-database-per-tenant" class="md-nav__link">
     <span class="md-ellipsis">
       
-        When to Choose Database-Per-Tenant
+        When to choose database-per-tenant
       
     </span>
   </a>
@@ -3216,7 +3216,7 @@
   <a href="#choosing-a-strategy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Choosing a Strategy
+        Choosing a strategy
       
     </span>
   </a>
@@ -3303,11 +3303,11 @@
   
 
 
-<h1 id="multi-tenancy-in-event-driven-systems">Multi-Tenancy in Event-Driven Systems</h1>
-<p><span class="pathway-tag pathway-cqrs">CQRS</span>
-<span class="pathway-tag pathway-es">Event Sourcing</span>
-<span class="pathway-tag pathway-ddd">DDD</span></p>
-<h2 id="the-problem">The Problem</h2>
+<h1 id="multi-tenancy-in-event-driven-systems">Multi-tenancy in event-driven systems</h1>
+<p><span class="pathway-tag pathway-tag-cqrs">CQRS</span>
+<span class="pathway-tag pathway-tag-es">Event Sourcing</span>
+<span class="pathway-tag pathway-tag-ddd">DDD</span></p>
+<h2 id="the-problem">The problem</h2>
 <p>Multi-tenant SaaS applications serve many customers from a single deployment.
 Every request, every command, every event, and every query must be scoped to a
 tenant. Miss one filter and you have a data leak. Forget to propagate tenant
@@ -3372,7 +3372,7 @@ on your aggregates. Protean's existing primitives (<code>g</code>, enrichers,
 <p>Schema-per-tenant and database-per-tenant are covered <a href="#beyond-row-level-schema-per-tenant">later in this
 document</a> as future directions.</p>
 <hr />
-<h2 id="the-pattern">The Pattern</h2>
+<h2 id="the-pattern">The pattern</h2>
 <p>Row-level multi-tenancy in Protean uses four existing primitives wired
 together:</p>
 <ol>
@@ -3412,7 +3412,7 @@ together:</p>
 original HTTP request, through the event store, to every async handler of an
 event or a command. None of these handlers has to extract it manually.</p>
 <hr />
-<h2 id="applying-the-pattern">Applying the Pattern</h2>
+<h2 id="applying-the-pattern">Applying the pattern</h2>
 <p><a href="../../guides/domain-behavior/multi-tenancy/">Isolate Tenants by Row</a> gives the steps:</p>
 <ul>
 <li><strong>Middleware:</strong> Store the tenant of each request in <code>g</code> in
@@ -3433,8 +3433,8 @@ event or a command. None of these handlers has to extract it manually.</p>
   <a href="../../guides/domain-behavior/multi-tenancy/#test-with-a-tenant">Test with a tenant</a>.</li>
 </ul>
 <hr />
-<h2 id="anti-patterns">Anti-Patterns</h2>
-<h3 id="putting-tenant-id-in-every-event-payload">Putting Tenant ID in Every Event Payload</h3>
+<h2 id="anti-patterns">Anti-patterns</h2>
+<h3 id="putting-tenant-id-in-every-event-payload">Putting tenant ID in every event payload</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Anti-pattern: tenant_id in the event's business fields</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
@@ -3446,7 +3446,7 @@ event or a command. None of these handlers has to extract it manually.</p>
 The event's schema mixes business facts with infrastructure plumbing.</p>
 <p><strong>Fix:</strong> Use enrichers. Tenant ID belongs in <code>metadata.extensions</code>, not in the
 event payload.</p>
-<h3 id="forgetting-tenant-filters-on-queries">Forgetting Tenant Filters on Queries</h3>
+<h3 id="forgetting-tenant-filters-on-queries">Forgetting tenant filters on queries</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Anti-pattern: no tenant filter → cross-tenant data leak</span>
 <span class="n">order</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order_id</span><span class="p">)</span>
@@ -3457,7 +3457,7 @@ multi-tenant system, every query must include the tenant scope.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">order</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">find_by</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">order_id</span><span class="p">,</span> <span class="n">tenant_id</span><span class="o">=</span><span class="n">g</span><span class="o">.</span><span class="n">tenant_id</span><span class="p">)</span>
 </code></pre></div>
-<h3 id="accessing-gtenant_id-inside-aggregate-methods">Accessing g.tenant_id Inside Aggregate Methods</h3>
+<h3 id="accessing-gtenant_id-inside-aggregate-methods">Accessing g.tenant_id inside aggregate methods</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Anti-pattern: aggregate knows about request context</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
@@ -3472,7 +3472,7 @@ and coupling domain logic to infrastructure.</p>
 <p><strong>Fix:</strong> Perform authorization checks in the handler or middleware, before
 calling aggregate methods. The aggregate trusts that it was loaded correctly.</p>
 <hr />
-<h2 id="beyond-row-level-schema-per-tenant">Beyond Row-Level: Schema-Per-Tenant</h2>
+<h2 id="beyond-row-level-schema-per-tenant">Beyond row-level: Schema-per-tenant</h2>
 <div class="admonition note">
 <p class="admonition-title">Future Direction</p>
 <p>Schema-per-tenant requires adapter-level features that are not yet built in
@@ -3484,14 +3484,14 @@ like. Track progress at
 but each tenant's tables live in a separate schema. This provides stronger
 isolation than row-level. A misconfigured query cannot accidentally read
 another tenant's data because the schemas are physically separate.</p>
-<h3 id="how-it-works">How It Works</h3>
+<h3 id="how-it-works">How it works</h3>
 <p>PostgreSQL schemas are namespaces within a database. By setting
 <code>search_path</code> on a connection, all queries automatically target the correct
 tenant's tables:</p>
 <div class="highlight"><pre><span></span><code><span class="k">SET</span><span class="w"> </span><span class="n">search_path</span><span class="w"> </span><span class="k">TO</span><span class="w"> </span><span class="n">tenant_acme</span><span class="p">,</span><span class="w"> </span><span class="k">public</span><span class="p">;</span>
 <span class="c1">-- Now "SELECT * FROM orders" reads from tenant_acme.orders</span>
 </code></pre></div>
-<h3 id="what-protean-provides-today">What Protean Provides Today</h3>
+<h3 id="what-protean-provides-today">What Protean provides today</h3>
 <p>The SQLAlchemy provider already supports a <code>schema</code> parameter in configuration:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[databases.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql"</span>
@@ -3500,7 +3500,7 @@ tenant's tables:</p>
 </code></pre></div>
 <p>This sets the <code>MetaData(schema=...)</code> on the SQLAlchemy engine. But the schema
 is fixed at provider initialization time. It cannot change per request.</p>
-<h3 id="what-would-need-to-change">What Would Need to Change</h3>
+<h3 id="what-would-need-to-change">What would need to change</h3>
 <p>To support schema-per-tenant, Protean would need:</p>
 <ol>
 <li>
@@ -3517,7 +3517,7 @@ is fixed at provider initialization time. It cannot change per request.</p>
    running migrations per schema, and cleaning up deprovisioned tenants.</p>
 </li>
 </ol>
-<h3 id="conceptual-configuration">Conceptual Configuration</h3>
+<h3 id="conceptual-configuration">Conceptual configuration</h3>
 <div class="highlight"><pre><span></span><code><span class="k">[databases.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql"</span>
 <span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql://localhost/saas_app"</span>
@@ -3526,7 +3526,7 @@ is fixed at provider initialization time. It cannot change per request.</p>
 <span class="n">strategy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"schema"</span>
 <span class="n">schema_prefix</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"tenant_"</span><span class="w">  </span><span class="c1"># tenant_acme, tenant_globex, etc.</span>
 </code></pre></div>
-<h3 id="when-to-choose-schema-per-tenant">When to Choose Schema-Per-Tenant</h3>
+<h3 id="when-to-choose-schema-per-tenant">When to choose schema-per-tenant</h3>
 <ul>
 <li>Regulated industries that require demonstrable data isolation</li>
 <li>Moderate tenant count (tens to low hundreds)</li>
@@ -3534,7 +3534,7 @@ is fixed at provider initialization time. It cannot change per request.</p>
 <li>PostgreSQL is the primary database</li>
 </ul>
 <hr />
-<h2 id="beyond-row-level-database-per-tenant">Beyond Row-Level: Database-Per-Tenant</h2>
+<h2 id="beyond-row-level-database-per-tenant">Beyond row-level: Database-per-tenant</h2>
 <div class="admonition note">
 <p class="admonition-title">Future Direction</p>
 <p>Database-per-tenant requires adapter-level features that are not yet built
@@ -3545,13 +3545,13 @@ like. Track progress at
 <p>In database-per-tenant isolation, each tenant gets their own database instance
 (or at least their own logical database). This provides the strongest isolation
 -- separate connections, separate credentials, separate backup schedules.</p>
-<h3 id="how-it-works_1">How It Works</h3>
+<h3 id="how-it-works_1">How it works</h3>
 <p>Each tenant maps to a different connection URI. The application must route
 requests to the correct database based on the tenant:</p>
 <div class="highlight"><pre><span></span><code>tenant "acme"   → postgresql://db-acme.internal/acme_db
 tenant "globex" → postgresql://db-globex.internal/globex_db
 </code></pre></div>
-<h3 id="what-would-need-to-change_1">What Would Need to Change</h3>
+<h3 id="what-would-need-to-change_1">What would need to change</h3>
 <p>Database-per-tenant has the same fundamental gap as schema-per-tenant: Protean's
 providers are created once at <code>domain.init()</code> with a fixed connection URI. To
 support this strategy, Protean would need:</p>
@@ -3570,7 +3570,7 @@ support this strategy, Protean would need:</p>
    connection URI. This is always application-specific.</p>
 </li>
 </ol>
-<h3 id="conceptual-configuration_1">Conceptual Configuration</h3>
+<h3 id="conceptual-configuration_1">Conceptual configuration</h3>
 <div class="highlight"><pre><span></span><code><span class="k">[databases.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql"</span>
 <span class="c1"># No database_uri here -- resolved dynamically</span>
@@ -3581,7 +3581,7 @@ support this strategy, Protean would need:</p>
 <span class="n">pool_size_per_tenant</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span>
 <span class="n">max_tenants_cached</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span>
 </code></pre></div>
-<h3 id="when-to-choose-database-per-tenant">When to Choose Database-Per-Tenant</h3>
+<h3 id="when-to-choose-database-per-tenant">When to choose database-per-tenant</h3>
 <ul>
 <li>Compliance requirements mandate physical data separation</li>
 <li>Tenants have wildly different scale (dedicated resources per tenant)</li>
@@ -3589,7 +3589,7 @@ support this strategy, Protean would need:</p>
 <li>Small number of high-value tenants (enterprise B2B)</li>
 </ul>
 <hr />
-<h2 id="choosing-a-strategy">Choosing a Strategy</h2>
+<h2 id="choosing-a-strategy">Choosing a strategy</h2>
 <table>
 <thead>
 <tr>

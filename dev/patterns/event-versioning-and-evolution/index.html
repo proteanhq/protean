@@ -26,7 +26,7 @@
       <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.3">
     
     
-  <title>Event Versioning and Evolution - Protean</title>
+  <title>Event versioning and evolution - Protean</title>
 
     
       <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
@@ -67,11 +67,11 @@
     
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Protean">
-    <meta property="og:title" content="Event Versioning and Evolution - Protean">
+    <meta property="og:title" content="Event versioning and evolution - Protean">
     <meta property="og:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
     <meta property="og:url" content="https://docs.proteanhq.com/dev/patterns/event-versioning-and-evolution/">
     <meta name="twitter:card" content="summary">
-    <meta name="twitter:title" content="Event Versioning and Evolution - Protean">
+    <meta name="twitter:title" content="Event versioning and evolution - Protean">
     <meta name="twitter:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
   
 
@@ -195,7 +195,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Event Versioning and Evolution
+              Event versioning and evolution
             
           </span>
         </div>
@@ -1324,7 +1324,7 @@
   <span class="md-ellipsis">
     
   
-    Event Versioning and Evolution
+    Event versioning and evolution
   
 
     
@@ -1342,7 +1342,7 @@
   <span class="md-ellipsis">
     
   
-    Event Versioning and Evolution
+    Event versioning and evolution
   
 
     
@@ -1371,7 +1371,7 @@
   <a href="#the-problem" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The Problem
+        The problem
       
     </span>
   </a>
@@ -1382,7 +1382,7 @@
   <a href="#the-pattern" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The Pattern
+        The pattern
       
     </span>
   </a>
@@ -1393,19 +1393,19 @@
   <a href="#backward-compatible-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Backward-Compatible Changes
+        Backward-compatible changes
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Backward-Compatible Changes">
+    <nav class="md-nav" aria-label="Backward-compatible changes">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#adding-optional-fields-with-defaults" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Adding Optional Fields with Defaults
+        Adding optional fields with defaults
       
     </span>
   </a>
@@ -1416,7 +1416,7 @@
   <a href="#adding-new-event-types" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Adding New Event Types
+        Adding new event types
       
     </span>
   </a>
@@ -1427,7 +1427,7 @@
   <a href="#widening-field-types" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Widening Field Types
+        Widening field types
       
     </span>
   </a>
@@ -1438,7 +1438,7 @@
   <a href="#renaming-a-field" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Renaming a Field
+        Renaming a field
       
     </span>
   </a>
@@ -1454,24 +1454,24 @@
   <a href="#strategies-for-breaking-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Strategies for Breaking Changes
+        Strategies for breaking changes
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Strategies for Breaking Changes">
+    <nav class="md-nav" aria-label="Strategies for breaking changes">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#strategy-1-new-event-type" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Strategy 1: New Event Type
+        Strategy 1: New event type
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Strategy 1: New Event Type">
+    <nav class="md-nav" aria-label="Strategy 1: New event type">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1494,7 +1494,7 @@
   <a href="#strategy-2-upcasting-on-read" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Strategy 2: Upcasting on Read
+        Strategy 2: Upcasting on read
       
     </span>
   </a>
@@ -1505,7 +1505,7 @@
   <a href="#strategy-3-tolerant-reader" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Strategy 3: Tolerant Reader
+        Strategy 3: Tolerant reader
       
     </span>
   </a>
@@ -1516,7 +1516,7 @@
   <a href="#lenient-deserialization-read-path-escape-hatch" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Lenient Deserialization (read-path escape hatch)
+        Lenient deserialization (read-path escape hatch)
       
     </span>
   </a>
@@ -1532,7 +1532,7 @@
   <a href="#fact-events-and-schema-evolution" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Fact Events and Schema Evolution
+        Fact events and schema evolution
       
     </span>
   </a>
@@ -1543,7 +1543,7 @@
   <a href="#naming-conventions-for-versioned-events" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Naming Conventions for Versioned Events
+        Naming conventions for versioned events
       
     </span>
   </a>
@@ -1554,19 +1554,19 @@
   <a href="#event-store-considerations" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Event Store Considerations
+        Event store considerations
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Event Store Considerations">
+    <nav class="md-nav" aria-label="Event store considerations">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#never-modify-stored-events" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Never Modify Stored Events
+        Never modify stored events
       
     </span>
   </a>
@@ -1577,7 +1577,7 @@
   <a href="#stream-position-after-schema-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Stream Position After Schema Changes
+        Stream position after schema changes
       
     </span>
   </a>
@@ -1588,7 +1588,7 @@
   <a href="#snapshots-and-schema-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Snapshots and Schema Changes
+        Snapshots and schema changes
       
     </span>
   </a>
@@ -1599,7 +1599,7 @@
   <a href="#replaying-from-the-beginning" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Replaying from the Beginning
+        Replaying from the beginning
       
     </span>
   </a>
@@ -1615,19 +1615,19 @@
   <a href="#migration-strategies" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Migration Strategies
+        Migration strategies
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Migration Strategies">
+    <nav class="md-nav" aria-label="Migration strategies">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#the-copy-transform-pattern" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The Copy-Transform Pattern
+        The copy-transform pattern
       
     </span>
   </a>
@@ -1638,7 +1638,7 @@
   <a href="#in-place-transformation" class="md-nav__link">
     <span class="md-ellipsis">
       
-        In-Place Transformation
+        In-place transformation
       
     </span>
   </a>
@@ -1649,7 +1649,7 @@
   <a href="#the-dual-write-transition" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The Dual-Write Transition
+        The dual-write transition
       
     </span>
   </a>
@@ -1665,19 +1665,19 @@
   <a href="#anti-patterns" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Anti-Patterns
+        Anti-patterns
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Anti-Patterns">
+    <nav class="md-nav" aria-label="Anti-patterns">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#changing-field-semantics" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Changing Field Semantics
+        Changing field semantics
       
     </span>
   </a>
@@ -1688,7 +1688,7 @@
   <a href="#removing-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Removing Fields
+        Removing fields
       
     </span>
   </a>
@@ -1699,7 +1699,7 @@
   <a href="#required-fields-on-existing-events" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Required Fields on Existing Events
+        Required fields on existing events
       
     </span>
   </a>
@@ -1715,7 +1715,7 @@
   <a href="#decision-guide" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Decision Guide
+        Decision guide
       
     </span>
   </a>
@@ -1896,7 +1896,7 @@
   <span class="md-ellipsis">
     
   
-    Multi-Tenancy
+    Multi-tenancy
   
 
     
@@ -3128,7 +3128,7 @@
   <a href="#the-problem" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The Problem
+        The problem
       
     </span>
   </a>
@@ -3139,7 +3139,7 @@
   <a href="#the-pattern" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The Pattern
+        The pattern
       
     </span>
   </a>
@@ -3150,19 +3150,19 @@
   <a href="#backward-compatible-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Backward-Compatible Changes
+        Backward-compatible changes
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Backward-Compatible Changes">
+    <nav class="md-nav" aria-label="Backward-compatible changes">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#adding-optional-fields-with-defaults" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Adding Optional Fields with Defaults
+        Adding optional fields with defaults
       
     </span>
   </a>
@@ -3173,7 +3173,7 @@
   <a href="#adding-new-event-types" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Adding New Event Types
+        Adding new event types
       
     </span>
   </a>
@@ -3184,7 +3184,7 @@
   <a href="#widening-field-types" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Widening Field Types
+        Widening field types
       
     </span>
   </a>
@@ -3195,7 +3195,7 @@
   <a href="#renaming-a-field" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Renaming a Field
+        Renaming a field
       
     </span>
   </a>
@@ -3211,24 +3211,24 @@
   <a href="#strategies-for-breaking-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Strategies for Breaking Changes
+        Strategies for breaking changes
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Strategies for Breaking Changes">
+    <nav class="md-nav" aria-label="Strategies for breaking changes">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#strategy-1-new-event-type" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Strategy 1: New Event Type
+        Strategy 1: New event type
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Strategy 1: New Event Type">
+    <nav class="md-nav" aria-label="Strategy 1: New event type">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -3251,7 +3251,7 @@
   <a href="#strategy-2-upcasting-on-read" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Strategy 2: Upcasting on Read
+        Strategy 2: Upcasting on read
       
     </span>
   </a>
@@ -3262,7 +3262,7 @@
   <a href="#strategy-3-tolerant-reader" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Strategy 3: Tolerant Reader
+        Strategy 3: Tolerant reader
       
     </span>
   </a>
@@ -3273,7 +3273,7 @@
   <a href="#lenient-deserialization-read-path-escape-hatch" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Lenient Deserialization (read-path escape hatch)
+        Lenient deserialization (read-path escape hatch)
       
     </span>
   </a>
@@ -3289,7 +3289,7 @@
   <a href="#fact-events-and-schema-evolution" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Fact Events and Schema Evolution
+        Fact events and schema evolution
       
     </span>
   </a>
@@ -3300,7 +3300,7 @@
   <a href="#naming-conventions-for-versioned-events" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Naming Conventions for Versioned Events
+        Naming conventions for versioned events
       
     </span>
   </a>
@@ -3311,19 +3311,19 @@
   <a href="#event-store-considerations" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Event Store Considerations
+        Event store considerations
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Event Store Considerations">
+    <nav class="md-nav" aria-label="Event store considerations">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#never-modify-stored-events" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Never Modify Stored Events
+        Never modify stored events
       
     </span>
   </a>
@@ -3334,7 +3334,7 @@
   <a href="#stream-position-after-schema-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Stream Position After Schema Changes
+        Stream position after schema changes
       
     </span>
   </a>
@@ -3345,7 +3345,7 @@
   <a href="#snapshots-and-schema-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Snapshots and Schema Changes
+        Snapshots and schema changes
       
     </span>
   </a>
@@ -3356,7 +3356,7 @@
   <a href="#replaying-from-the-beginning" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Replaying from the Beginning
+        Replaying from the beginning
       
     </span>
   </a>
@@ -3372,19 +3372,19 @@
   <a href="#migration-strategies" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Migration Strategies
+        Migration strategies
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Migration Strategies">
+    <nav class="md-nav" aria-label="Migration strategies">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#the-copy-transform-pattern" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The Copy-Transform Pattern
+        The copy-transform pattern
       
     </span>
   </a>
@@ -3395,7 +3395,7 @@
   <a href="#in-place-transformation" class="md-nav__link">
     <span class="md-ellipsis">
       
-        In-Place Transformation
+        In-place transformation
       
     </span>
   </a>
@@ -3406,7 +3406,7 @@
   <a href="#the-dual-write-transition" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The Dual-Write Transition
+        The dual-write transition
       
     </span>
   </a>
@@ -3422,19 +3422,19 @@
   <a href="#anti-patterns" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Anti-Patterns
+        Anti-patterns
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Anti-Patterns">
+    <nav class="md-nav" aria-label="Anti-patterns">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#changing-field-semantics" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Changing Field Semantics
+        Changing field semantics
       
     </span>
   </a>
@@ -3445,7 +3445,7 @@
   <a href="#removing-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Removing Fields
+        Removing fields
       
     </span>
   </a>
@@ -3456,7 +3456,7 @@
   <a href="#required-fields-on-existing-events" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Required Fields on Existing Events
+        Required fields on existing events
       
     </span>
   </a>
@@ -3472,7 +3472,7 @@
   <a href="#decision-guide" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Decision Guide
+        Decision guide
       
     </span>
   </a>
@@ -3559,8 +3559,8 @@
   
 
 
-<h1 id="event-versioning-and-evolution">Event Versioning and Evolution</h1>
-<h2 id="the-problem">The Problem</h2>
+<h1 id="event-versioning-and-evolution">Event versioning and evolution</h1>
+<h2 id="the-problem">The problem</h2>
 <p>Six months after launch, the business asks for a change: orders should now
 track a <code>discount_code</code> field. The developer adds the field to the <code>Order</code>
 aggregate and to the <code>OrderPlaced</code> event:</p>
@@ -3613,7 +3613,7 @@ domain model evolves continuously</strong>.</p>
 </li>
 </ul>
 <hr />
-<h2 id="the-pattern">The Pattern</h2>
+<h2 id="the-pattern">The pattern</h2>
 <p>Evolve event schemas <strong>backward-compatibly</strong> by default. When backward
 compatibility is impossible, use explicit versioning and transformation
 strategies to bridge old and new schemas.</p>
@@ -3634,12 +3634,12 @@ strategies to bridge old and new schemas.</p>
    the old event type and create a new one.</li>
 </ol>
 <hr />
-<h2 id="backward-compatible-changes">Backward-Compatible Changes</h2>
+<h2 id="backward-compatible-changes">Backward-compatible changes</h2>
 <p>These changes keep old events readable without an upcaster. One exception
 applies to events: an added field that does not sort last, or a rename that
 moves a field to a different place in the sorted order, moves Protobuf field
 numbers, and that needs a version bump (see below).</p>
-<h3 id="adding-optional-fields-with-defaults">Adding Optional Fields with Defaults</h3>
+<h3 id="adding-optional-fields-with-defaults">Adding optional fields with defaults</h3>
 <p>The most common evolution. Add a new field with a default value that preserves
 the behavior of events written before the field existed:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Before: original event</span>
@@ -3673,7 +3673,7 @@ that do know about them treat <code>None</code> / <code>"web"</code> as the lega
 <li>Document when the field was added (useful for consumers that reason about
   event history)</li>
 </ul>
-<h3 id="adding-new-event-types">Adding New Event Types</h3>
+<h3 id="adding-new-event-types">Adding new event types</h3>
 <p>When a new business operation is introduced, create a new event type:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># New business operation: gift wrapping</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderGiftWrapped</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
@@ -3683,7 +3683,7 @@ that do know about them treat <code>None</code> / <code>"web"</code> as the lega
 </code></pre></div>
 <p>Existing consumers keep working when you add a new event type. Consumers that
 don't handle <code>OrderGiftWrapped</code> ignore it.</p>
-<h3 id="widening-field-types">Widening Field Types</h3>
+<h3 id="widening-field-types">Widening field types</h3>
 <p>Changing a field's type to accept a broader range of values is safe if the
 serialization format is compatible:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
@@ -3695,7 +3695,7 @@ serialization format is compatible:</p>
 </code></pre></div>
 <p>Old events still match. New events use the expanded set of choices. Consumers
 should already process unknown values without failing.</p>
-<h3 id="renaming-a-field">Renaming a Field</h3>
+<h3 id="renaming-a-field">Renaming a field</h3>
 <p>Renaming a field is normally a breaking change: the old key disappears and a
 new one takes its place, so stored payloads no longer match. Declare the old
 name with <code>renamed_from</code> to make the rename backward-compatible instead:</p>
@@ -3747,9 +3747,9 @@ depends on what else the rename changes:</p>
 too. See the
 <a href="../../reference/compatibility/#breaking-change-rules"><code>field_number_changed</code> rule</a>.</p>
 <hr />
-<h2 id="strategies-for-breaking-changes">Strategies for Breaking Changes</h2>
+<h2 id="strategies-for-breaking-changes">Strategies for breaking changes</h2>
 <p>When backward-compatible evolution isn't possible, use one of these strategies:</p>
-<h3 id="strategy-1-new-event-type">Strategy 1: New Event Type</h3>
+<h3 id="strategy-1-new-event-type">Strategy 1: New event type</h3>
 <p>The cleanest approach for significant schema changes. Create a new event type
 and keep the old one for historical events:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Original event (keep for historical data)</span>
@@ -3840,7 +3840,7 @@ upcaster (Rung 2 of the schema-evolution ladder).</p>
 <p>The old class stays registered so historical events keep deserializing, while a
 deprecation warning and a <code>protean check</code> diagnostic flag its continued use. See
 the <a href="../../reference/compatibility/#deprecation-lifecycle">deprecation lifecycle</a>.</p>
-<h3 id="strategy-2-upcasting-on-read">Strategy 2: Upcasting on Read</h3>
+<h3 id="strategy-2-upcasting-on-read">Strategy 2: Upcasting on read</h3>
 <p>Transform old events to the new schema when they're read from the event store,
 before they reach the handler. This keeps handlers simple. They only see the
 latest schema.</p>
@@ -3897,7 +3897,7 @@ upcaster, unless it moves a Protobuf field number.</p>
 schemas evolve further. Each version needs an upcaster to the next.</p>
 <p>See the <a href="../../guides/consume-state/event-upcasting/">Event Upcasting guide</a> for a complete
 walkthrough with real-world examples.</p>
-<h3 id="strategy-3-tolerant-reader">Strategy 3: Tolerant Reader</h3>
+<h3 id="strategy-3-tolerant-reader">Strategy 3: Tolerant reader</h3>
 <p>Design consumers to be tolerant of fields an event may not carry:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Analytics</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
@@ -3933,12 +3933,12 @@ default-handling logic.</p>
 <p><strong>When to use:</strong> Consumers that don't require strict schemas (analytics,
 logging, monitoring). Not suitable for consumers that need precise data
 (financial calculations, projections).</p>
-<h3 id="lenient-deserialization-read-path-escape-hatch">Lenient Deserialization (read-path escape hatch)</h3>
+<h3 id="lenient-deserialization-read-path-escape-hatch">Lenient deserialization (read-path escape hatch)</h3>
 <p>To read old payloads that still carry fields the event no longer declares, opt
 into lenient deserialization for the domain or for one event. See
 <a href="../../guides/evolving-events/#read-legacy-payloads-leniently">Read legacy payloads leniently</a>.</p>
 <hr />
-<h2 id="fact-events-and-schema-evolution">Fact Events and Schema Evolution</h2>
+<h2 id="fact-events-and-schema-evolution">Fact events and schema evolution</h2>
 <p>Protean's <code>fact_events=True</code> auto-generates events from the aggregate's
 current schema. When the aggregate changes, fact events automatically reflect
 the new schema.</p>
@@ -3976,7 +3976,7 @@ the new schema.</p>
 <li>When you use fact events, give every new aggregate field a default</li>
 </ul>
 <hr />
-<h2 id="naming-conventions-for-versioned-events">Naming Conventions for Versioned Events</h2>
+<h2 id="naming-conventions-for-versioned-events">Naming conventions for versioned events</h2>
 <p>When creating new event versions, use clear naming:</p>
 <table>
 <thead>
@@ -4010,8 +4010,8 @@ string holds the class name and the version and leaves out the module. <code>dom
 <code>ConfigurationError</code> when two events or commands in a domain share a class
 name, at any versions.</p>
 <hr />
-<h2 id="event-store-considerations">Event Store Considerations</h2>
-<h3 id="never-modify-stored-events">Never Modify Stored Events</h3>
+<h2 id="event-store-considerations">Event store considerations</h2>
+<h3 id="never-modify-stored-events">Never modify stored events</h3>
 <p>Events in the store are immutable historical records. Never update, delete, or
 "fix" stored events. If an event was written incorrectly, handle it through
 upcasting or compensating events. Rewriting a whole stream during a deliberate
@@ -4028,17 +4028,17 @@ exception to this rule; a single stored event is never edited in place.</p>
     <span class="n">new_total</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">correction_reason</span><span class="p">:</span> <span class="nb">str</span>
 </code></pre></div>
-<h3 id="stream-position-after-schema-changes">Stream Position After Schema Changes</h3>
+<h3 id="stream-position-after-schema-changes">Stream position after schema changes</h3>
 <p>When you deploy a schema change, existing events in the stream remain
 unchanged. New events use the new schema. The stream contains a mix of old
 and new schemas. Consumers must handle both. A mixed stream is the normal
 result of a deployment. A deliberate operator migration (see
 <a href="#migration-strategies">Migration Strategies</a>) is the one thing that rewrites
 existing events.</p>
-<h3 id="snapshots-and-schema-changes">Snapshots and Schema Changes</h3>
+<h3 id="snapshots-and-schema-changes">Snapshots and schema changes</h3>
 <p>Snapshots do not go through upcasters. See <a href="../../guides/change-state/snapshots/#snapshots-and-schema-changes">Snapshots and schema
 changes</a>.</p>
-<h3 id="replaying-from-the-beginning">Replaying from the Beginning</h3>
+<h3 id="replaying-from-the-beginning">Replaying from the beginning</h3>
 <p>If you replay an event-sourced aggregate from the beginning of its stream,
 it will encounter every historical event version.</p>
 <p><strong>With upcasting (recommended):</strong> Register upcasters and keep a single
@@ -4087,7 +4087,7 @@ patterns:</p>
         <span class="bp">self</span><span class="o">.</span><span class="n">currency</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">currency</span>
 </code></pre></div>
 <hr />
-<h2 id="migration-strategies">Migration Strategies</h2>
+<h2 id="migration-strategies">Migration strategies</h2>
 <p>An upcaster chain can grow long enough that maintaining it costs more than it
 saves. At that point, rewrite the stored events once, so no upcaster runs on
 every read. A one-time rewrite is the top rung of the
@@ -4095,7 +4095,7 @@ every read. A one-time rewrite is the top rung of the
 list of evolution strategies. The copy-transform pattern and in-place
 transformation both rewrite the contents of an event store. That is migration
 work, so Protean leaves both to operators and does not build them into core.</p>
-<h3 id="the-copy-transform-pattern">The Copy-Transform Pattern</h3>
+<h3 id="the-copy-transform-pattern">The copy-transform pattern</h3>
 <p>For large schema changes, create a new stream with transformed events:</p>
 <ol>
 <li>Read events from the old stream</li>
@@ -4106,14 +4106,14 @@ work, so Protean leaves both to operators and does not build them into core.</p>
 </ol>
 <p>Copy-transform copies and transforms every event in the stream, so it is
 costly, but the new stream holds no events in historical schemas.</p>
-<h3 id="in-place-transformation">In-Place Transformation</h3>
+<h3 id="in-place-transformation">In-place transformation</h3>
 <p>In-place transformation rewrites the events in the existing stream to the
 current schema. It also retags them with the current type and version, so a
 rewritten event no longer goes through upcasting on read. It keeps the stream
 name and skips the consumer cutover that copy-transform needs. But it loses the
 original payloads unless you archive them first. When the old schema has no
 audit value and the stream name must stay stable, use in-place transformation.</p>
-<h3 id="the-dual-write-transition">The Dual-Write Transition</h3>
+<h3 id="the-dual-write-transition">The dual-write transition</h3>
 <p>During a migration period, produce both old and new event types:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
@@ -4156,8 +4156,8 @@ state mutation logic into <code>on_order_placed_v2</code>.</p>
 the transition period. Events in the store contain duplicated information.
 Keep the transition period short.</p>
 <hr />
-<h2 id="anti-patterns">Anti-Patterns</h2>
-<h3 id="changing-field-semantics">Changing Field Semantics</h3>
+<h2 id="anti-patterns">Anti-patterns</h2>
+<h3 id="changing-field-semantics">Changing field semantics</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Version 1: total includes tax</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">):</span>
@@ -4170,7 +4170,7 @@ Keep the transition period short.</p>
 <p>The field name is the same, but the meaning changed. Every consumer that
 processes historical events will compute wrong values. Create a new field
 instead: <code>subtotal</code> for the tax-exclusive amount.</p>
-<h3 id="removing-fields">Removing Fields</h3>
+<h3 id="removing-fields">Removing fields</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Version 1</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">):</span>
@@ -4184,7 +4184,7 @@ instead: <code>subtotal</code> for the tax-exclusive amount.</p>
 needs it, historical events in the store still carry the field. Keep the field
 and mark it with <code>deprecated=</code>. To remove it under lenient mode, see rule 2 in
 <a href="#the-pattern">The Pattern</a>.</p>
-<h3 id="required-fields-on-existing-events">Required Fields on Existing Events</h3>
+<h3 id="required-fields-on-existing-events">Required fields on existing events</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># NEVER add a required field to an existing event</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">):</span>
@@ -4195,7 +4195,7 @@ and mark it with <code>deprecated=</code>. To remove it under lenient mode, see 
 field a default, or supply the value with an upcaster when it can be computed, or
 create a new event type. The Decision Guide below lists the routes.</p>
 <hr />
-<h2 id="decision-guide">Decision Guide</h2>
+<h2 id="decision-guide">Decision guide</h2>
 <p>This diagram shows the schema-evolution ladder:</p>
 <p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../assets/diagrams/8d6e8618abe2b1da-light.svg" alt="Flowchart" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../assets/diagrams/8d6e8618abe2b1da-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
 
