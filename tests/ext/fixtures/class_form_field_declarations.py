@@ -8,7 +8,6 @@ pyright, mypy with no plugin and mypy with the plugin each read this file.
 import datetime
 import decimal
 import sys
-import uuid
 from enum import Enum
 
 from protean import (
@@ -188,7 +187,7 @@ reveal_type(GeneratedOrder(name="a").created_at)  # R: datetime
 
 
 class Tagged(Aggregate):
-    id: uuid.UUID = auto()
+    id: str = auto()
     sent_at: datetime.datetime = timestamp(
         on="save",
         error_messages={"requird": "Give a time"},  # E
@@ -236,11 +235,11 @@ PriorityOrder(name="a", level=1, cache="y")  # E
 
 
 # The third position is ``level``, after the two fields of the parent.
-class LevelledAggregate(MyAggregate):
+class LevelledValueObject(MyValueObject):
     level: int
 
 
-LevelledAggregate("a", None, "b")  # E
+LevelledValueObject("a", None, "b")  # E
 
 
 # A subclass that redeclares a required field with a default makes it optional.

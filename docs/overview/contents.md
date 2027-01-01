@@ -268,7 +268,7 @@ in detail.
 - [`protean outbox`](../reference/cli/data/outbox.md): Reconcile the outbox with the event store and release halted partition keys.
 - [`protean idempotency`](../reference/cli/data/idempotency.md): Prune consume-side idempotency markers.
 - [Data Commands](../reference/cli/data/index.md): Commands for managing databases, event stores, and data inspection.
-- [Type Checking](../reference/type-checking/index.md): What pyright and mypy check, and how to set up the optional mypy plugin.
+- [Type Checking](../reference/type-checking/index.md): What pyright and mypy check with no plugin, and the checks that the optional mypy plugin adds.
 - [Architecture Fitness Functions](../guides/architecture-fitness-functions.md): Enforce DDD architectural decisions on every commit with `protean check`.
 - [Fitness Function Catalog](../reference/fitness-functions.md): Every diagnostic rule, its rationale, and its fix.
 - [Init & Runtime Diagnostics](../reference/init-diagnostics.md): The coded exceptions raised at init and by runtime accessors, each with its rationale and fix.

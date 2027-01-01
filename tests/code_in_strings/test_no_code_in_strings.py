@@ -69,10 +69,6 @@ _ADD_PLAN_INPUT = (
     "parse-only: plan_add_slice reads the name of the variable bound to "
     "Domain(...) from domain.py with ast, and never imports it"
 )
-_MYPY_INPUT = (
-    "parse-only: mypy.api type-checks the module to exercise the plugin, and "
-    "nothing imports or runs it"
-)
 _COMPUTED_FIELD_INPUT = (
     "parse-only: protean upgrade reads the source to find @computed_field "
     "methods, and never imports it"
@@ -131,8 +127,6 @@ EXEMPT: dict[str, str] = {
         "broken on purpose: the domain sleeps past the IR timeout, so build_ir "
         "returns {}"
     ),
-    "tests/ext/test_mypy_plugin_strict.py::_CHILDREN_MODULE": _MYPY_INPUT,
-    "tests/ext/test_mypy_plugin_strict.py::_PARENTS_MODULE": _MYPY_INPUT,
     "tests/scaffold/test_add_plan.py::_write_project#1": _ADD_PLAN_INPUT,
     "tests/scaffold/test_add_plan.py::"
     "test_resolves_annotated_and_attribute_form_domain_construction#1": _ADD_PLAN_INPUT,

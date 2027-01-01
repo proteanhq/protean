@@ -1,7 +1,4 @@
-"""Fixtures are grouped into two mypy runs, one for field tests and one for class form tests.
-
-``@lru_cache`` caches each run, so mypy starts cold at most twice.
-"""
+"""Fixtures are grouped into few mypy runs, and ``@lru_cache`` keeps each run's result."""
 
 import re
 import shutil
@@ -95,10 +92,7 @@ class TestClassFields:
             "float | None",  # price: optional
             "bool",  # is_active: has default
         ]
-        # mypy reports ``[call-arg]`` errors on ``Order()`` because the plugin
-        # synthesizes no ``__init__`` for it.
-        type_errors = [e for e in errors if "[call-arg]" not in e]
-        assert not type_errors
+        assert not errors
 
 
 class TestFieldFunction:
@@ -134,27 +128,6 @@ class TestAutoFunction:
         assert not errors
 
 
-class TestMypyDebugPrints:
-    def test_debug_output_on_stderr(self) -> None:
-        import os
-        import subprocess
-
-        fixture = str(FIXTURES_DIR / "class_fields.py")
-        env = {**os.environ, "PROTEAN_MYPY_DEBUG": "1"}
-        result = subprocess.run(
-            ["mypy", *_MYPY_FLAGS, fixture],
-            capture_output=True,
-            text=True,
-            env=env,
-            check=False,
-        )
-        # The plugin prints one debug line to stderr for each call assigned to a field.
-        assert "[protean-mypy-debug]" in result.stderr
-        assert (
-            "[protean-mypy-debug]   quantity: callee=NameExpr, fullname=None"
-        ) in result.stderr
-
-
 _CLASS_KEYWORD_FIXTURE_FILES = [
     "class_keywords_valid.py",
     "class_keywords_wrong.py",
@@ -162,7 +135,6 @@ _CLASS_KEYWORD_FIXTURE_FILES = [
     "class_form_elements.py",
     "init_false_fields.py",
     "init_false_user_field.py",
-    "annotation_only_identifier.py",
 ]
 
 _NO_PLUGIN_CONFIG = Path(__file__).parent / "typed_dispatch_mypy_no_plugin_config.ini"
@@ -434,89 +406,118 @@ class TestClassFormElements:
 
     def test_no_other_line_is_reported(self) -> None:
         _notes, errors = _run_mypy_class_keywords()["class_form_elements.py"]
-        assert len(errors) == 10, errors
+        assert len([e for e in errors if e.endswith("[call-arg]")]) == 10, errors
+        assert [e.split(": error: ")[1] for e in errors if "[call-arg]" not in e] == [
+            f'"{name}" has no attribute "id"  [attr-defined]'
+            for name in ("Account", "Parcel", "Book")
+        ]
 
 
-_KINDS = [
-    "Aggregate",
-    "ApplicationService",
-    "Command",
-    "CommandHandler",
-    "DatabaseModel",
-    "DomainService",
-    "Entity",
-    "Event",
-    "EventHandler",
-    "EventSourcedRepository",
-    "ProcessManager",
-    "Projection",
-    "Projector",
-    "Query",
-    "QueryHandler",
-    "Repository",
-    "Subscriber",
-    "Upcaster",
-    "ValueObject",
+_CHECK_FIXTURES = [
+    "constructor.py",
+    "added_id.py",
+    "shared_types.py",
+    "shared_uses.py",
+    "deferred.py",
+    "other_aliases.py",
+    "choices.py",
+    "child_link.py",
 ]
+_CHECKS_DIR = FIXTURES_DIR / "plugin_checks"
+_DIAGNOSTIC = re.compile(
+    r"^(?P<file>.+\.py):(?P<line>\d+): (?P<kind>error|note): (?P<text>.*)$"
+)
+_MODULE_PREFIX = re.compile(r"\b(?:[a-z_][a-z0-9_]*\.)+(?=[A-Za-z_])")
+_NAME_END = re.compile(r" (?=$|[\],)]| \|)")
+
+# Errors as (line, code) and revealed types as (line, type), in line order.
+_Report = tuple[list[tuple[int, str]], list[tuple[int, str]]]
 
 
-def test_plugin_recognizes_every_kind(tmp_path: Path) -> None:
-    """Mypy accepts a call in an annotation only in a class with a base the plugin knows."""
-    lines = [f"from protean import {', '.join(_KINDS)}"]
-    lines.append("from protean.fields import FieldSpec")
-    for base in [*_KINDS, "object"]:
-        lines += [f"class My{base}({base}):", "    note: FieldSpec(str, max_length=5)"]
-    module = tmp_path / "kinds.py"
-    module.write_text("\n".join(lines) + "\n")
+@lru_cache(maxsize=2)
+def _check_reports(config: str) -> dict[str, _Report]:
+    """Return what one strict mypy run reports on each fixture of the optional checks."""
+    stdout, stderr, status = mypy_api.run(
+        [
+            "--config-file",
+            str(Path(__file__).parent / config),
+            "--no-incremental",
+            "--no-error-summary",
+            *(str(_CHECKS_DIR / name) for name in _CHECK_FIXTURES),
+        ]
+    )
+    assert status == 1, stdout + stderr
+    reports: dict[str, _Report] = {name: ([], []) for name in _CHECK_FIXTURES}
+    for raw in stdout.splitlines():
+        match = _DIAGNOSTIC.match(raw)
+        assert match is not None, raw
+        errors, revealed = reports[Path(match["file"]).name]
+        if match["kind"] == "error":
+            errors.append((int(match["line"]), match["text"].rpartition("[")[2][:-1]))
+        elif reveal := re.match(r'Revealed type is "(.*)"$', match["text"]):
+            # The plugin ends the full name of a shared type with a space.
+            name = _NAME_END.sub("", _MODULE_PREFIX.sub("", reveal[1]))
+            revealed.append((int(match["line"]), name))
+    return reports
 
-    stdout, _stderr, _status = mypy_api.run([*_MYPY_FLAGS, str(module)])
 
-    rejected = [line for line in stdout.splitlines() if "[valid-type]" in line]
-    assert len(rejected) == 1, stdout
-    assert f"kinds.py:{len(lines)}:" in rejected[0]
-
-
-_ANNOTATION_ONLY = "annotation_only_identifier.py"
-
-
-def _revealed_on(fixture: str, text: str) -> list[str]:
-    notes, _errors = _run_mypy_class_keywords()[fixture]
-    prefix = f"{fixture}:{_line_of(fixture, text)}:"
-    return _extract_revealed_types([n for n in notes if prefix in n])
-
-
-class TestAnnotationOnlyIdentifier:
-    """``pid: FieldSpec(str, identifier=True)`` stops the added ``id``, as the assigned form does."""
-
-    _CLASSES = [
-        f"Sub{factory}{element}"
-        for factory in ("Identifier", "Auto")
-        for element in ("Aggregate", "Entity", "Projection")
-    ] + [
-        "SubLocalAggregate",
-        "SubUnderscored",
-        "SubAssignedIdentifier",
-        "SubPlainDefault",
+def _marks(fixture: str, letter: str) -> list[tuple[int, str]]:
+    """Return each ``# <letter>: <value>`` mark of a fixture with its line."""
+    lines = (_CHECKS_DIR / fixture).read_text().splitlines()
+    return [
+        (number, mark[2:].strip())
+        for number, line in enumerate(lines, 1)
+        for mark in line.split("  # ")[1:]
+        if mark.startswith(f"{letter}: ")
     ]
-    _NO_IDENTIFIER_CLASSES = [
-        "SubPlain",
-        "SubNotIdentifier",
-    ]
 
-    @pytest.mark.parametrize("name", _CLASSES)
-    def test_id_is_not_added(self, name: str) -> None:
-        assert _revealed_on(_ANNOTATION_ONLY, f"# {name} id") == ["Any"]
-        assert _errors_on(_ANNOTATION_ONLY, f"# {name} id") == []
 
-        errors = _errors_on(_ANNOTATION_ONLY, f"# {name} call")
-        assert len(errors) == 1, errors
-        assert f'Unexpected keyword argument "id" for "{name}"' in errors[0]
-        assert errors[0].endswith("[call-arg]")
+_WITH_PLUGIN = "mypy_plugin_strict_config.ini"
+_WITHOUT_PLUGIN = "class_form_mypy_no_plugin_config.ini"
 
-    @pytest.mark.parametrize("name", _NO_IDENTIFIER_CLASSES)
-    def test_id_is_added_without_a_true_identifier(self, name: str) -> None:
-        assert _revealed_on(_ANNOTATION_ONLY, f"# {name} id") == ["str"]
-        assert _errors_on(_ANNOTATION_ONLY, f"# {name} id") == []
+
+class TestOptionalChecks:
+    """The marks in each fixture state what mypy reports.
+
+    ``# E: <code>`` marks an error that mypy reports with and without the plugin.
+    ``# P: <code>`` marks one it reports only with the plugin, and ``# N: <code>``
+    one it reports only without. ``# R: <type>`` is the type with the plugin.
+    """
+
+    @pytest.mark.parametrize("fixture", _CHECK_FIXTURES)
+    def test_errors_with_the_plugin(self, fixture: str) -> None:
+        expected = sorted(_marks(fixture, "E") + _marks(fixture, "P"))
+        assert sorted(_check_reports(_WITH_PLUGIN)[fixture][0]) == expected
+
+    @pytest.mark.parametrize("fixture", _CHECK_FIXTURES)
+    def test_errors_without_the_plugin(self, fixture: str) -> None:
+        expected = sorted(_marks(fixture, "E") + _marks(fixture, "N"))
+        assert sorted(_check_reports(_WITHOUT_PLUGIN)[fixture][0]) == expected
+
+    @pytest.mark.parametrize("fixture", _CHECK_FIXTURES)
+    def test_revealed_types_with_the_plugin(self, fixture: str) -> None:
+        assert _check_reports(_WITH_PLUGIN)[fixture][1] == _marks(fixture, "R")
+
+    def test_other_aliases_reveal_the_same_without_the_plugin(self) -> None:
+        revealed = _check_reports(_WITHOUT_PLUGIN)["other_aliases.py"][1]
+        assert len(revealed) > 0
+        assert revealed == _check_reports(_WITH_PLUGIN)["other_aliases.py"][1]
+
+    def test_each_kind_of_mark_is_found(self) -> None:
+        """A mark the parser misses would make a fixture pass with less checked."""
+        for letter in "EPNR":
+            found = [m for name in _CHECK_FIXTURES for m in _marks(name, letter)]
+            written = "".join((_CHECKS_DIR / n).read_text() for n in _CHECK_FIXTURES)
+            assert len(found) == written.count(f"# {letter}: ") > 0
+
+    def test_plain_value_for_an_annotated_local_variable_is_reported(self) -> None:
+        source = (_CHECKS_DIR / "shared_types.py").read_text().splitlines()
+        line = next(
+            n for n, text in enumerate(source, 1) if 'x: OrderId = "o1"' in text
+        )
+        assert (line, "assignment") in _check_reports(_WITH_PLUGIN)["shared_types.py"][
+            0
+        ]
 
 
 def _run_dmypy_before_and_after(
@@ -547,7 +548,7 @@ def _run_dmypy_before_and_after(
 
 
 class TestDaemonRecheck:
-    """dmypy rechecks an edited module that holds a synthesized ``__init__``."""
+    """dmypy rechecks an edited module that calls an element's constructor."""
 
     def test_second_run_after_an_edit_does_not_crash(self, tmp_path: Path) -> None:
         first, second = _run_dmypy_before_and_after(
@@ -561,30 +562,6 @@ class TestDaemonRecheck:
         assert second.stdout.splitlines()[0] == (
             'shop.py:15: error: Unexpected keyword argument "nme" for "Order"; '
             'did you mean "name"?  [call-arg]'
-        )
-
-    @pytest.mark.parametrize(
-        "after",
-        [
-            "daemon_identifier_after.py",
-            # The keyword makes the plugin read the file again after the edit.
-            "daemon_identifier_false.py",
-        ],
-    )
-    def test_id_returns_when_an_annotation_only_field_stops_being_the_identifier(
-        self, tmp_path: Path, after: str
-    ) -> None:
-        first, second = _run_dmypy_before_and_after(
-            tmp_path / "shop.py",
-            (FIXTURES_DIR / "daemon_identifier_before.py").read_text(),
-            (FIXTURES_DIR / after).read_text(),
-        )
-
-        assert _extract_revealed_types(first.stdout.splitlines()) == ["Any"], (
-            first.stdout + first.stderr
-        )
-        assert _extract_revealed_types(second.stdout.splitlines()) == ["str"], (
-            second.stdout + second.stderr
         )
 
     def test_subclass_in_another_module_follows_a_moved_default(
@@ -629,7 +606,6 @@ _INIT_FALSE_PASSING_CALLS = {
     "# identifier passes": ("Stamped", "id"),
     "# inherited identifier passes": ("StampedChild", "id"),
     "# own name passes": ("SelfNamed", "field"),
-    "# annotation-only name passes": ("DeclaredOnly", "status"),
 }
 
 
@@ -724,31 +700,6 @@ class TestInitFalseFieldsInImportCycle:
             'a.py:9: error: Unexpected keyword argument "s" for "A"  [call-arg]'
         ), stdout
         assert stdout.count(": error:") == 1, stdout
-
-
-class TestAnnotationOnlyIdentifierInImportCycle:
-    """The plugin finds the identifier in either file order.
-
-    With ``b.py`` first, mypy defers the class and runs the plugin on it twice.
-    """
-
-    @pytest.mark.parametrize("b_first", [True, False])
-    def test_id_keyword_is_reported(self, tmp_path: Path, b_first: bool) -> None:
-        # Outside ``tests``, mypy resolves the package as ``cyc``.
-        package = tmp_path / "cyc"
-        shutil.copytree(
-            FIXTURES_DIR / "cyc",
-            package,
-            ignore=shutil.ignore_patterns("__pycache__"),
-        )
-        line = _line_of("cyc/a.py", "# passes id")
-        order = ["b.py", "a.py"] if b_first else ["a.py", "b.py"]
-        stdout, _stderr, _status = mypy_api.run(
-            [*_MYPY_FLAGS, *(str(package / name) for name in order)]
-        )
-        assert (
-            f'a.py:{line}: error: Unexpected keyword argument "id" for "A"' in stdout
-        ), stdout
 
 
 @lru_cache(maxsize=1)

@@ -1,12 +1,11 @@
 # Type Checking
 
-With no plugin, pyright and mypy read the annotations and the `field()` calls in
-the body of an element class and of its parent elements. Neither checker reads
-the fields that a mixin declares. Both checkers report a constructor call that:
+Type checking a Protean domain needs no plugin. pyright and mypy read the
+annotations and the `field()` calls in the body of an element class and of its
+parent elements. Neither checker reads the fields that a mixin declares. Both
+checkers report a constructor call that:
 
-- leaves out a public name annotated with no value, such as `note: str`
-- leaves out an annotated `field()` call that passes none of `default`,
-  `default_factory` and `init=False`
+- leaves out a [required keyword](#constructor-keywords)
 - passes a value of the wrong type
 - passes an argument by position
 - passes a field declared with `field(init=False)`
@@ -31,34 +30,31 @@ two. A `field()` call that passes `transitions` gets no check of `default`,
 When a field has a `converter`, pyright takes the type of its constructor keyword
 from the converter's parameter. mypy takes it from the annotation.
 
-Protean also ships an optional **mypy plugin** for what a class body does not
-state. It handles two patterns:
+Protean also ships an optional [mypy plugin](#mypy-plugin). It adds checks for
+what the annotations do not show, such as the `id` that Protean adds.
 
-1. **Element bases**: a class that subclasses `Aggregate`, `Entity` or
-   another element base gets members at runtime that its class statement does
-   not declare. The plugin adds them during type analysis, so mypy sees the
-   added `id` and a keyword `__init__`.
-2. **Class keywords**: the plugin makes mypy check the keywords in the class
-   statement of an aggregate, entity, value object, command, event, query,
-   projection or process manager. See [Class keywords](#class-keywords).
+## Constructor keywords
 
-For the background on why this is needed, see
-[Field System Internals](../../concepts/internals/field-system.md).
+Each public name that the class body annotates is a keyword of the constructor,
+with the type of its annotation. A name annotated with `ClassVar` is not a keyword. The
+constructor requires two kinds of field:
 
-## Enabling the plugin
+- a name annotated with no value, such as `note: str`
+- an annotated `field()` call that passes none of `default`, `default_factory`
+  and `init=False`
 
-Add the plugin to `[tool.mypy]` in `pyproject.toml` (or an equivalent
-`mypy.ini` / `setup.cfg`):
+Every other keyword is optional. A field declared with `auto()` is optional too.
 
-```toml
-[tool.mypy]
-plugins = ["protean.ext.mypy_plugin"]
-```
+A subclass keeps the required keywords of its parent. To change one, redeclare
+the field with an annotation, such as `name: str = "unnamed"`. The keyword stays
+required after `name = "unnamed"`. With two parents that have the field, the first
+one decides.
 
-This entry enables both patterns. There are no further flags.
+The constructor leaves out a field declared with `field(init=False)`. A
+subclass that redeclares a parent's field with `init=False` leaves it out too.
+A checker reads `init` only as a literal `True` or `False`.
 
-Debug mode: set `PROTEAN_MYPY_DEBUG=1` to print plugin diagnostic
-traces to stderr while mypy runs.
+A class that defines its own `__init__` keeps it.
 
 ## Declaring fields for `mypy --strict`
 
@@ -96,57 +92,299 @@ name: str = field(max_length=50, default=None)   # error: None is not str
 [ADR-0050](../../adr/0050-annotation-states-the-type-field-states-the-rules.md)
 explains why the annotation states the type.
 
-## Element Members
+## Mypy plugin
 
-An element class subclasses its base in the class statement, so mypy sees the
-base's methods and properties, such as `raise_()`, `to_dict()` and `state_`,
-without the plugin. The plugin adds these members:
+The plugin adds five checks, and the [class keyword](#class-keywords) check of the
+Pydantic kinds:
 
-- `.id`: the identifier, typed `str`. The plugin adds it to an aggregate, an
-  entity or a projection that declares no identifier field. It also adds `.id`
-  when it does not detect the declared identifier, as
-  [Known Limitations](#known-limitations) describes. The
-  [class keyword](#class-keywords) `abstract=True` turns it off on all three
-  kinds. `auto_add_id_field=False` turns it off on an aggregate or an entity.
-  When the plugin detects an identifier with another name, such as `pid`, mypy
-  gives `.id` the type `Any` and reports no error on `order.id`. That read
-  raises `AttributeError` at runtime. The
-  [identity types table](../domain-elements/identity.md#identity-types)
-  shows the value it holds at runtime.
-- a keyword `__init__`
+| Check | What mypy knows with the plugin |
+| --- | --- |
+| [Added `id`](#added-id) | The type of the `id` that Protean adds |
+| [`auto()` fields](#auto-fields) | The annotations that the domain's identity type accepts |
+| [Shared types](#shared-types) | The `type` statement that a value comes from |
+| [`choices` lists](#choices-lists) | The values that the field accepts |
+| [Child links](#child-links) | The parent's identifier and the parent object on a child entity |
 
-Aggregates, entities, value objects, commands, events, projections and queries
-get a keyword `__init__` built from their Protean field declarations and their
-plain annotations. A plain annotation such
-as `note: str` or `note: str = "draft"` is a pydantic field at runtime, and it is
-accepted as a keyword of its annotated type.
+### Setup
 
-In the `__init__` that the plugin builds, two kinds of field
-are required keywords:
+Add the plugin to `[tool.mypy]` in `pyproject.toml`, or to `mypy.ini` or
+`setup.cfg`:
 
-- a public name annotated with a Python type and given no value, such as
-  `note: str`
-- an annotated `field()` call that passes none of `default`, `default_factory`
-  and `init=False`
+```toml
+[tool.mypy]
+plugins = ["protean.ext.mypy_plugin"]
+```
 
-Every other keyword is optional, including the added `id`.
+### Identity type
 
-A subclass keeps the required keywords of its parent. To change one, redeclare
-the field with an annotation, such as `name: str = "unnamed"`. The keyword stays
-required after `name = "unnamed"`. With two parents that have the field, the first
-one decides.
+The first two checks and the child link use the domain's
+[`identity_type`](../configuration/index.md#identity_type). The plugin reads the
+setting from the files that `Domain` reads: `.domain.toml`, `domain.toml`, and a
+`pyproject.toml` with a `[tool.protean]` section. It looks in two places:
 
-The `__init__` leaves out a field
-declared with `field(init=False)`, so mypy reports a call that passes it. A
-class that redeclares a parent's field with `init=False` leaves it out too,
-and so do its subclasses. With two parents, the first parent that declares
-the field decides. `init` counts only as a literal `True` or `False`. A class that defines its own
-`__init__` keeps it, because that `__init__` is the one that runs. A class that
-extends such a class keeps that `__init__` for the same reason.
+- the folder of mypy's config file and up to two folders above it, where the first
+  file found counts. A `pyproject.toml` with no `[tool.protean]` section also ends this
+  search
+- every folder below mypy's config file, except a folder whose name starts with a dot
+  and a virtual environment
 
-A mixin listed as a base stays in the class, as at runtime. A class that
-extends another element class, such as an aggregate that extends an abstract
-aggregate, keeps its parent, and its `__init__` takes the parent's fields.
+A file that sets no `identity_type` counts as `string`. The type is also `string` when
+the plugin finds no file.
+
+When the files set different identity types, the plugin gives the added `id` the type
+`Any` and skips the check of `auto()` fields. This happens in a repository with two
+domains that set different identity types.
+
+Protean can refuse a file, for example when it names an environment variable
+that is not set. The type is then `Any` as well. In a file below mypy's own folder, an
+unset variable in a top-level setting that Protean does not know, such as `database_uri`,
+has the same effect.
+
+mypy reports one error when both of these hold:
+
+- the refused file is the one that the plugin reads for mypy's own folder
+- a class that mypy checks gets the added `id` or has an `auto()` field
+
+```text
+shop.py:5: error: Cannot read the domain's identity_type from domain.toml: Environment variable UNSET_VAR is not set  [misc]
+```
+
+mypy checks the affected modules again after a config file changes. The mypy
+daemon reads the files once, so run `dmypy restart` after a change.
+
+### Added `id`
+
+Protean adds an `id` field to an aggregate, an entity or a projection that declares
+no identifier. With the plugin, mypy knows the field and accepts it as an optional
+keyword:
+
+| `identity_type` | Type of `id` |
+| --- | --- |
+| `string` | `str` |
+| `integer` | `int` |
+| `uuid` | `uuid.UUID` |
+
+```python
+# fragment
+class Order(Aggregate):
+    name: str = field(max_length=50)
+
+
+Order(name="Books").id           # str on a `string` domain
+Order(name="Books", id="o-1")
+Order(name="Books", id=1)        # error: id takes a str
+```
+
+Without the plugin, mypy and pyright report `order.id` and the keyword `id`.
+
+mypy reports a read of `id` on a class whose identifier has another name:
+
+```python
+# fragment
+class Customer(Aggregate):
+    customer_id: str = auto(identifier=True)
+
+
+Customer().id                    # error: "Customer" has no attribute "id"
+```
+
+The [class keywords](#class-keywords) `abstract=True` and
+`auto_add_id_field=False` turn the added `id` off. A subclass of an abstract class can
+then declare its own, such as `id: int = field(identifier=True)`. A read of `id` on a
+class with either keyword has the type `Any` when the class has no identifier and
+inherits no `id`.
+
+### `auto()` fields
+
+The plugin reports an `auto()` field whose annotation does not match the domain's
+identity type. At runtime, an annotation that accepts `None`, such as
+`ref: str | None = auto()`, raises `IncorrectUsageError` when Python creates the class.
+For a type in the table that does not match, `domain.init()` raises
+`ConfigurationError`.
+
+| `identity_type` | Accepted annotations |
+| --- | --- |
+| `string` | `str` |
+| `integer` | `int` |
+| `uuid` | `uuid.UUID`, `str` |
+
+An abstract class can declare an `auto()` field with any annotation in the table. The
+plugin reports the mismatch on the first concrete subclass.
+
+A [shared type](#shared-types) counts as the type it names. On a `string` domain,
+`number: int = auto()` gives this error:
+
+```text
+shop.py:6: error: "auto()" field "number" is annotated "int", and the domain's identity_type is "string". Annotate it "str"  [assignment]
+```
+
+### Shared types
+
+A shared type is a `type` statement that names one class, such as
+`type CustomerId = str` or `type Email = Annotated[str, field(max_length=254)]`.
+Without the plugin, mypy treats each one as its base type. With the plugin, a field
+annotated with a shared type has that shared type. The exception is a field whose own
+[`choices` list](#choices-lists) gives it a `Literal` type, because the `Literal` type
+replaces the shared type.
+
+mypy reports a value read from a field of one shared type when a constructor call or a
+field assignment gives the value to a field of another:
+
+```python
+# fragment
+type CustomerId = str
+type OrderId = str
+
+
+class Customer(Aggregate):
+    customer_id: CustomerId = auto(identifier=True)
+
+
+class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    customer_id: CustomerId
+
+
+def reassign(order: Order, customer: Customer) -> None:
+    order.customer_id = customer.customer_id
+    order.customer_id = "c-1"
+    order.customer_id = order.order_id    # error: OrderId is not CustomerId
+    Order(customer_id="c-1")
+    Order(customer_id=order.order_id)     # error: OrderId is not CustomerId
+```
+
+For a field that has a shared type, a constructor call, a field assignment and the
+field's default accept a plain value of the base type. mypy reports a plain value given to a variable, a return value or a function
+argument that is annotated with a shared type.
+
+```python
+# fragment
+def cancel(order_id: OrderId) -> None: ...
+
+
+cancel("o-1")             # error: str is not OrderId
+cancel(order.order_id)
+```
+
+A variable with no annotation takes the type of the field that it is read from. For a
+field that has a shared type, the variable takes the shared type. Annotate the variable with the base type to give it a plain value later:
+
+```python
+# fragment
+type Quantity = int
+
+
+class Line(Entity):
+    quantity: Quantity = 0
+
+
+def count(line: Line) -> None:
+    total = line.quantity
+    total += 1            # error: int is not Quantity
+    units: int = line.quantity
+    units += 1
+```
+
+The plugin leaves these `type` statements as mypy reads them:
+
+- a union, a `dict`, a tuple, a callable or a generic type
+- a statement that names an enum, a protocol, a `TypedDict` class, a `NamedTuple` class,
+  `object` or `bool`
+- a statement that names another shared type, such as `type BuyerId = CustomerId`, which
+  mypy reads as `CustomerId`
+- a statement inside a class or a function
+- a statement in an installed library
+
+### `choices` lists
+
+A `choices` list gives a field a `Literal` type when each of these is true:
+
+- The list is written in the `field()` call assigned to that field.
+- The list has at least one item, and each item is a `str`, `int` or `bool` literal.
+- The annotation is the type of the items, a shared type of it, or either one with
+  `| None`.
+
+mypy then reports another value in a constructor call or an assignment:
+
+```python
+# fragment
+class Shirt(Aggregate):
+    size: str = field(choices=["S", "M", "L"])
+
+
+Shirt(size="M")
+Shirt(size="XL")          # error: "XL" is not one of the choices
+```
+
+mypy also reports a variable of type `str`. Annotate the variable with
+`Literal["S", "M", "L"]`. An optional field also accepts `None`.
+
+In these cases the field keeps the type of its annotation, and mypy accepts any value of
+that type:
+
+- a list held in a name, such as `choices=SIZES`
+- an item held in a name, such as `choices=["S", SIZE_M]`
+- a union of two types, such as `int | str`
+- an annotation of another type than the items, such as `float` with `choices=[1, 2]`
+
+An [Enum](../fields/simple-fields.md) gives the report in every checker.
+
+A `choices` list inside a [shared type](#shared-types) gives no `Literal` type. mypy
+accepts a value outside the list, and Protean raises `ValidationError` at run time:
+
+```python
+# fragment
+type Size = Annotated[str, field(choices=["S", "M", "L"])]
+
+
+class Jacket(Aggregate):
+    size: Size
+
+
+Jacket(size="XL")         # no mypy error, ValidationError at run time
+```
+
+### Child links
+
+A child entity holds its parent's identifier and its parent. With the plugin, mypy
+knows both attributes:
+
+```python
+# fragment
+class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    items: list["OrderItem"] = field(default_factory=list)
+
+
+class OrderItem(Entity):
+    sku: str
+
+
+def show(item: OrderItem) -> None:
+    item.order_id         # OrderId
+    item.order            # Order
+
+
+OrderItem(sku="A1", order_id="o-1")    # error: unexpected keyword
+```
+
+The link is named `<parent>_id`, or has the name that
+[`via`](../fields/association-fields.md) gives. Its type is the annotation of the
+parent's identifier. When the parent has the added `id`, the link has the domain's
+identity type. `domain.init()` refuses a child that declares the link's name itself.
+
+When `via` is held in a name, annotate the name with `Final`, such as
+`VIA: Final = "order_ref"`. With any other name, mypy knows only the parent object.
+
+mypy and pyright report a constructor call that passes either attribute. Protean accepts
+both keywords at runtime.
+
+The parent and the child can be in two modules. The plugin finds the parent's module by
+reading the `.py` files below the folder of mypy's config file. A run that names only the
+child's file also checks the parent's module.
+
+The mypy daemon finds the parents when it starts. Run `dmypy restart` after you add a
+parent in another module.
 
 ## Class keywords
 
@@ -185,14 +423,6 @@ it does without the plugin.
 The plugin leaves keywords passed as `**opts` unchecked, because mypy's parser
 drops them.
 
-An aggregate or entity gets no `id` attribute and no `id` keyword in its
-`__init__` when its class statement holds the literal `abstract=True` or the
-literal `auto_add_id_field=False`, as at runtime. A subclass of an abstract
-class can then declare its own identifier, such as
-`id: int = field(identifier=True)`. On `class Note(Aggregate,
-auto_add_id_field=False)`, mypy reports `Note(id="x")` as an unexpected
-keyword.
-
 ## Typed framework entry points
 
 - `domain.view_for(Projection)` returns `ReadView[Projection]`, so `.get()`
@@ -230,37 +460,34 @@ cannot read the plugin. The settings combination:
 Protean's own repository ships this configuration in its
 `.vscode/settings.json` for reference.
 
-## Known Limitations
+## Known limitations
 
-- **Process manager `__init__`**: The plugin does not build the keyword
-  `__init__` of a process manager. mypy builds one from the Pydantic base, with
-  or without the plugin. That `__init__` types each keyword from the field's
-  annotation.
+- **Calls that hide their arguments:** The plugin checks no shared type in
+  `Order(**data)` or in a `cls(...)` call inside a class method.
 
-- **The added `id` without the plugin**: When an aggregate, entity or projection
-  declares no identifier, mypy without the plugin and pyright report `id=` in a
-  constructor call as an unknown keyword.
+- **Lists of a shared type:** The plugin does not compare the items of a list. A field
+  annotated `list[CustomerId]` takes `[order.order_id]` with no error. mypy infers
+  `list[OrderId]` for the variable in `ids = [order.order_id]`, and reports `ids` where a
+  `list[str]` is expected. Annotate the variable, as in
+  `ids: list[str] = [order.order_id]`.
 
-- **`abstract` and `auto_add_id_field` as a name**: The plugin reads only the
-  literal `abstract=True` or `auto_add_id_field=False` in the class statement.
-  A name or an expression in its place still adds the `id`.
+- **Comparison of two shared types:** With `strict_equality`, mypy reports
+  `order.order_id == customer.customer_id`, because the two types never overlap.
 
-- **Reserved names**: mypy and pyright do not know the names in an aggregate's
+- **Reserved names:** mypy and pyright do not know the names in an aggregate's
   `reserved` option. A retained `@apply` method that uses one, such as
   `self.items.append(...)`, needs `# type: ignore[attr-defined]` on that line
   for mypy.
 
-- **Autocomplete for added members**: The plugin adds `id` for mypy only. IDE
-  engines that do not run the plugin, such as Pylance, may not show it in
-  suggestions.
+- **Undetected identifiers:** The plugin reads only a literal `True` or `False` for
+  `identifier`, `abstract` and `auto_add_id_field`. It does not read the fields of a
+  mixin. A class whose identifier is marked `identifier=IS_KEY`, returned by a helper
+  function, or declared in a mixin, still gets the added `id` in mypy.
 
-- **Identifiers the plugin does not detect**: The plugin reads only the
-  top-level statements of the class's own body. It detects only a field call
-  with the literal `identifier=True`. When the plugin misses an identifier,
-  mypy accepts `id` on the element. At runtime, the element has no `id` unless
-  that is the identifier's name. The plugin misses these identifiers:
+- **Child links outside the project folder:** The plugin finds a parent in another
+  module only when both files are below the folder of mypy's config file, or when the
+  child's module imports the parent's. When the two files are in separate source folders,
+  list both folders in `mypy_path`.
 
-    - an identifier inherited from a parent element
-    - an identifier declared inside an `if` statement in the class body
-    - an identifier marked with a name or an expression that is true at
-      runtime, such as `identifier=IS_KEY`
+- **Editor suggestions:** An IDE engine that does not run the plugin, such as Pylance,
+  does not suggest the added `id`, the link or the parent object.

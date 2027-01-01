@@ -210,10 +210,20 @@ class TestKeywordsTheTwoMypyRunsTreatDifferently:
             'Unexpected keyword argument "id" for "Order"  [call-arg]'
         ]
 
-    def test_plugin_keeps_the_keyword_of_a_call_in_an_annotation_optional(self) -> None:
-        path = _EXT_DIR / "fixtures" / "class_form_optional_keywords.py"
+    def test_added_id_takes_a_position_after_the_parents_fields(self) -> None:
+        """The plugin adds ``id`` to ``Order``, so the third value is the ``id``."""
+        path = _EXT_DIR / "fixtures" / "class_form_added_id_position.py"
+        too_many = 'Too many positional arguments for "LevelledOrder"  [call-arg]'
         assert _call_errors(path, _PLUGIN) == [
-            'Missing named argument "size" for "CallInAnnotation"  [call-arg]',
+            too_many,
+            'Missing named argument "level" for "LevelledOrder"  [call-arg]',
+        ]
+        assert _call_errors(path, _NO_PLUGIN) == [
+            too_many,
+            (
+                'Argument 3 to "LevelledOrder" has incompatible type "str"; '
+                'expected "int"  [arg-type]'
+            ),
         ]
 
 

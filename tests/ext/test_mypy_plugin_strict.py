@@ -17,10 +17,10 @@ from mypy import api as mypy_api
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 _STRICT_CONFIG = Path(__file__).parent / "mypy_plugin_strict_config.ini"
+_NO_PLUGIN_CONFIG = Path(__file__).parent / "class_form_mypy_no_plugin_config.ini"
 
 _STRICT_FIXTURES = [
     "strict_typed_annotation.py",
-    "strict_annotation_only.py",
     "strict_dict_annotation.py",
     "strict_base_class_params.py",
     "strict_element_types.py",
@@ -52,13 +52,13 @@ def _normalize(revealed: str) -> str:
 Findings = dict[int, list[str]]
 
 
-@lru_cache(maxsize=1)
-def _run_mypy() -> dict[str, tuple[Findings, Findings]]:
+@lru_cache(maxsize=2)
+def _run_mypy(config: Path = _STRICT_CONFIG) -> dict[str, tuple[Findings, Findings]]:
     """Return the reveals and errors of one strict mypy run, for each fixture."""
     result = mypy_api.run(
         [
             "--config-file",
-            str(_STRICT_CONFIG),
+            str(config),
             "--no-incremental",
             "--show-error-codes",
             "--no-error-summary",
@@ -115,6 +115,22 @@ def test_fixture_matches_its_expectations(fixture: str) -> None:
     assert actual_errors == expected_errors
 
 
+@pytest.mark.parametrize(
+    "fixture", _STRICT_FIXTURES, ids=[name[:-3] for name in _STRICT_FIXTURES]
+)
+def test_plugin_removes_only_the_errors_about_the_added_id(fixture: str) -> None:
+    """Without the plugin, mypy does not know the ``id`` that Protean adds to a class."""
+    _, with_plugin = _run_mypy()[fixture]
+    _, without_plugin = _run_mypy(_NO_PLUGIN_CONFIG)[fixture]
+    lines = (FIXTURES_DIR / fixture).read_text(encoding="utf-8").splitlines()
+
+    assert with_plugin == {
+        line: codes
+        for line, codes in without_plugin.items()
+        if not ("attr-defined" in codes and re.search(r"\.id\b", lines[line - 1]))
+    }
+
+
 def test_sample_domain_declares_no_expected_errors() -> None:
     _, expected_errors = _expectations("strict_sample.py")
     assert expected_errors == {}
@@ -154,113 +170,3 @@ def test_sample_domain_runs() -> None:
             assert sample.Checkout(order, wallet)() is False
     finally:
         sys.modules.pop("strict_sample", None)
-
-
-_PARENTS_MODULE = """
-from protean import Aggregate
-from protean.domain import Domain
-
-domain = Domain(name="Strict")
-
-
-class Handmade(Aggregate, domain=domain):
-    def __init__(self, *, left: int = 0) -> None:
-        super().__init__()
-
-
-class Synthesized(Aggregate, abstract=True):
-    left: int | None = None
-
-
-class Transformed(Aggregate):
-    left: int | None = None
-
-
-class Other(Aggregate):
-    other: int | None = None
-"""
-
-_CHILDREN_MODULE = """
-from pkg.parents import Handmade, Other, Synthesized, Transformed, domain
-
-
-class FromHandmade(Handmade, domain=domain):
-    right: int | None = None
-
-
-class FromSynthesized(Synthesized, domain=domain):
-    right: int | None = None
-
-
-class FromTransformed(Transformed, domain=domain):
-    right: int | None = None
-
-
-FromHandmade(left=1)
-FromHandmade(right=1)
-FromSynthesized(left=1, right=2)
-FromSynthesized(lft=1)
-FromTransformed(left=1, right=2)
-FromTransformed(lft=1)
-
-
-class FromBoth(Transformed, Other, domain=domain):
-    right: int | None = None
-
-
-FromBoth(left=1, other=2, right=3)
-FromBoth(othr=2)
-"""
-
-
-def test_parent_constructors_survive_the_cache(tmp_path: Path) -> None:
-    """A parent from another module keeps its constructor kind when cached.
-
-    The second run reads ``pkg.parents`` from mypy's cache, so the flags that
-    tell a hand-written ``__init__`` from a generated one must be in it.
-    """
-    package = tmp_path / "pkg"
-    package.mkdir()
-    (package / "__init__.py").write_text("", encoding="utf-8")
-    (package / "parents.py").write_text(_PARENTS_MODULE, encoding="utf-8")
-    children = package / "children.py"
-    children.write_text(_CHILDREN_MODULE, encoding="utf-8")
-
-    def errors() -> list[str]:
-        stdout, stderr, status = mypy_api.run(
-            [
-                "--config-file",
-                str(_STRICT_CONFIG),
-                "--cache-dir",
-                str(tmp_path / ".mypy_cache"),
-                "--show-error-codes",
-                "--no-error-summary",
-                "--hide-error-context",
-                str(children),
-            ]
-        )
-        assert status in (0, 1), f"mypy exited with {status}:\n{stderr}{stdout}"
-        return [
-            match["message"]
-            for raw in stdout.splitlines()
-            if (match := _OUTPUT_LINE.match(raw)) and match["kind"] == "error"
-        ]
-
-    expected = [
-        'Unexpected keyword argument "right" for "FromHandmade"  [call-arg]',
-        (
-            'Unexpected keyword argument "lft" for "FromSynthesized"; '
-            'did you mean "left"?  [call-arg]'
-        ),
-        (
-            'Unexpected keyword argument "lft" for "FromTransformed"; '
-            'did you mean "left"?  [call-arg]'
-        ),
-        (
-            'Unexpected keyword argument "othr" for "FromBoth"; '
-            'did you mean "other"?  [call-arg]'
-        ),
-    ]
-    assert errors() == expected
-    children.write_text(_CHILDREN_MODULE + "\n", encoding="utf-8")
-    assert errors() == expected

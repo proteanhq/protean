@@ -4,8 +4,9 @@ order: 330
 ---
 **mypy with the plugin adds no `id` for `auto_add_id_field=False` or `abstract=True`**
 
-With `protean.ext.mypy_plugin` enabled, the `.id` of an aggregate or entity has the type `Any` when its class statement passes `auto_add_id_field=False` or `abstract=True`, and neither the class nor a parent element has an `id`.
+With `protean.ext.mypy_plugin` enabled, the `.id` of an aggregate or entity has the type `Any` when its class statement passes `auto_add_id_field=False` or `abstract=True`, and neither the class nor a parent element has an `id` or another identifier.
 A declared or inherited `id` keeps its type.
+mypy reports the read as `[attr-defined]` when the identifier has another name.
 In 0.18 the `.id` had the type `str` on a class that also had an element decorator.
 
 ---fix---

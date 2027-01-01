@@ -1,4 +1,7 @@
-"""Mypy plugin that types Protean field declarations and domain element classes.
+"""Mypy plugin that adds optional checks to Protean element classes.
+
+mypy reads the fields and the constructor of an element with no plugin. The plugin
+types what the annotations do not show, such as the ``id`` that Protean adds.
 
 Enable it in the mypy configuration::
 
@@ -8,94 +11,83 @@ Enable it in the mypy configuration::
 
 from __future__ import annotations
 
-import ast
-import contextlib
 import os
-import re
-import sys
-import warnings
-from collections.abc import Callable, Iterator
-from functools import lru_cache
+from collections.abc import Callable
 from pathlib import Path
-from typing import override
+from typing import Any, override
 
+from mypy.defaults import USER_CONFIG_FILES
+from mypy.errorcodes import MISC
 from mypy.nodes import (
     ARG_NAMED,
-    ARG_NAMED_OPT,
-    ARG_POS,
     MDEF,
-    ArgKind,
-    Argument,
-    AssignmentStmt,
-    Block,
     CallExpr,
-    ClassDef,
-    Decorator,
-    EllipsisExpr,
     Expression,
     ExpressionStmt,
-    FuncDef,
-    IfStmt,
     Import,
+    ImportAll,
     ImportFrom,
     MemberExpr,
+    MypyFile,
     NameExpr,
-    OverloadedFuncDef,
-    PassStmt,
-    RefExpr,
     Statement,
     SymbolTableNode,
     TempNode,
     TypeInfo,
     Var,
 )
-from mypy.plugin import ClassDefContext, FunctionContext, Plugin
-from mypy.server.trigger import make_wildcard_trigger
+from mypy.options import Options
+from mypy.plugin import (
+    AnalyzeTypeContext,
+    AttributeContext,
+    ClassDefContext,
+    FunctionSigContext,
+    MethodSigContext,
+    Plugin,
+    ReportConfigContext,
+)
+from mypy.semanal import SemanticAnalyzer
 from mypy.types import (
     AnyType,
-    CallableType,
+    FunctionLike,
     Instance,
-    NoneType,
-    RawExpressionType,
     Type,
     TypeOfAny,
     TypeType,
-    UnboundType,
-    UnionType,
 )
-from mypy.types import Type as MypyType
+from mypy.util import correct_relative_import
 
-# ``protean.fields`` exports no ``Custom``, so no importable field reaches this path.
-_CUSTOM_FIELD_NAMES: set[str] = {"protean.fields.simple.Custom"}
-
-# Maps the ``protean.fields`` path of each name in ``_CUSTOM_FIELD_NAMES`` to that name.
-_REEXPORT_MAP: dict[str, str] = {}
-
-
-def _build_reexport_map() -> None:
-    """Fill ``_REEXPORT_MAP``.
-
-    Mypy resolves a name to either import path, depending on how the user imports it.
-    """
-    for canonical in _CUSTOM_FIELD_NAMES:
-        parts = canonical.split(".")
-        if len(parts) >= 4:
-            reexported = f"{parts[0]}.{parts[1]}.{parts[-1]}"
-            _REEXPORT_MAP[reexported] = canonical
-
-
-_build_reexport_map()
-
-
-def _resolve_custom_fullname(fullname: str) -> str | None:
-    """Return the entry of ``_CUSTOM_FIELD_NAMES`` that ``fullname`` names, else ``None``."""
-    if fullname in _CUSTOM_FIELD_NAMES:
-        return fullname
-    canonical = _REEXPORT_MAP.get(fullname)
-    if canonical is not None and canonical in _CUSTOM_FIELD_NAMES:
-        return canonical
-    return None
-
+from protean.ext._mypy_access import FieldAccess, check_arguments, check_id_access
+from protean.ext._mypy_fields import (
+    SHARED_FIELD_FULLNAME,
+    add_statement,
+    any_value,
+    auto_call,
+    body_statements,
+    check_auto_annotation,
+    check_inherited_auto,
+    declared_fields,
+    remove_added_statements,
+    reset_metadata,
+    start_typing,
+    type_field,
+)
+from protean.ext._mypy_identity import DomainIdentity, read_domain_identity
+from protean.ext._mypy_links import (
+    identifier_name,
+    is_child_kind,
+    link_children,
+    link_to_parents,
+    record_children,
+    record_identifier,
+    remove_links,
+)
+from protean.ext._mypy_nominal import (
+    add_nominal_classes,
+    shared_type_hook,
+)
+from protean.ext._mypy_parents import ParentModules
+from protean.utils import IdentityType
 
 # The kind of element that each framework base declares.
 _BASE_KINDS: dict[str, str] = {
@@ -122,54 +114,8 @@ _BASE_KINDS: dict[str, str] = {
 
 _BASE_CLASS_FQNS: frozenset[str] = frozenset(_BASE_KINDS)
 
-# ``field()``, the one factory whose ``init`` the plugin reads. mypy resolves
-# each re-export, such as ``protean.fields.field``, to this name.
-_FIELD_FUNCTION_FULLNAME = "protean.fields.spec.field"
-
 # Elements of these kinds get an ``id`` field at runtime.
 _AUTO_ID_KINDS: set[str] = {"aggregate", "entity", "projection"}
-
-_DEBUG = os.environ.get("PROTEAN_MYPY_DEBUG", "") == "1"
-
-
-class ProteanPlugin(Plugin):
-    """Mypy plugin for Protean field factories and domain element classes."""
-
-    @override
-    def get_function_hook(
-        self, fullname: str
-    ) -> Callable[[FunctionContext], Type] | None:
-        if _resolve_custom_fullname(fullname) is not None:
-            return _custom_field_hook
-
-        return None
-
-    @override
-    def get_customize_class_mro_hook(
-        self, fullname: str
-    ) -> Callable[[ClassDefContext], None] | None:
-        """Return the callback that completes a class with a Protean base.
-
-        Mypy calls this hook for every class. The callback leaves a class with no
-        Protean base as it is.
-        """
-        return _customize_class_mro_callback
-
-
-def _customize_class_mro_callback(ctx: ClassDefContext) -> None:
-    """Complete a class with a Protean base, and leave any other class as it is."""
-    info = ctx.cls.info
-    kind = _detect_protean_base_class(info)
-    if kind is None:
-        return
-    add_id = not _class_form_skips_auto_id(ctx)
-    if add_id:
-        _maybe_inject_auto_id(ctx, info, kind)
-    _synthesize_init(ctx, kind, add_id=add_id)
-    _check_class_keywords(ctx)
-    # Last, because the steps above read the rejected annotations' notes.
-    _strip_rejected_field_annotations(ctx)
-
 
 # The bases whose metaclass extends Pydantic's ``ModelMetaclass``. mypy checks the
 # class keywords of the other Protean bases itself.
@@ -189,17 +135,341 @@ _PYDANTIC_BASE_FQNS: frozenset[str] = frozenset(
 # The metaclasses whose classes mypy's own ``check_init_subclass`` checks.
 _INIT_SUBCLASS_CHECKED_METACLASSES = ("builtins.type", "abc.ABCMeta")
 
+# The functions and the class whose ``identifier=True`` declares an identifier.
+_FIELD_DECLARATIONS = frozenset(
+    {
+        "protean.fields.spec.FieldSpec",
+        "protean.fields.spec.auto",
+        "protean.fields.spec.field",
+        "protean.fields.spec.timestamp",
+    }
+)
+
+_IDENTITY_CLASSES = {
+    IdentityType.STRING: "builtins.str",
+    IdentityType.INTEGER: "builtins.int",
+    IdentityType.UUID: "uuid.UUID",
+}
+
+# The priority mypy gives an ``import X`` statement at the top of a module.
+_DEPENDENCY_PRIORITY = 10
+
+
+class ProteanPlugin(Plugin):
+    """Adds the checks of Protean element classes that mypy does not make itself."""
+
+    def __init__(self, options: Options) -> None:
+        super().__init__(options)
+        self._root = _project_root(options)
+        self._parents = ParentModules(self._root, options)
+        self._access = FieldAccess()
+        self._read_identity: DomainIdentity | None = None
+        # The class that carries the report of a config file the loader refuses.
+        self._refusal_reported_on: str | None = None
+
+    @property
+    def _identity(self) -> DomainIdentity:
+        if self._read_identity is None:
+            self._read_identity = read_domain_identity(self._root)
+        return self._read_identity
+
+    @override
+    def get_customize_class_mro_hook(
+        self, fullname: str
+    ) -> Callable[[ClassDefContext], None] | None:
+        """Return the callback that runs before mypy analyses a class body.
+
+        Mypy calls this hook for every class. The callback leaves a class with no
+        Protean base as it is.
+        """
+        return self._start_class
+
+    @override
+    def get_base_class_hook(
+        self, fullname: str
+    ) -> Callable[[ClassDefContext], None] | None:
+        """Return the callback that runs after mypy has analysed a class body.
+
+        Mypy calls this hook for each base of every class that has one.
+        """
+        return self._complete_class
+
+    @override
+    def get_type_analyze_hook(
+        self, fullname: str
+    ) -> Callable[[AnalyzeTypeContext], Type] | None:
+        """Return the callback that types an annotation with a shared type."""
+        if self._modules is None:
+            return None
+        symbol = self.lookup_fully_qualified(fullname)
+        return shared_type_hook(self._modules, symbol.node if symbol else None)
+
+    @override
+    def get_function_signature_hook(
+        self, fullname: str
+    ) -> Callable[[FunctionSigContext], FunctionLike] | None:
+        """Return the callback that checks the shared types passed to a constructor.
+
+        A class inside a function has no name that mypy can look up, so its call
+        gets the callback too.
+        """
+        symbol = self.lookup_fully_qualified(fullname)
+        if symbol is None or (
+            isinstance(symbol.node, TypeInfo) and _has_fields(symbol.node)
+        ):
+            return check_arguments
+        return None
+
+    @override
+    def get_method_signature_hook(
+        self, fullname: str
+    ) -> Callable[[MethodSigContext], FunctionLike] | None:
+        """Return the callback that checks a shared type assigned to a field."""
+        if fullname == f"{SHARED_FIELD_FULLNAME}.__set__":
+            return self._access.check_assignment
+        return None
+
+    @override
+    def get_attribute_hook(
+        self, fullname: str
+    ) -> Callable[[AttributeContext], Type] | None:
+        """Return the callback that types the use of a field.
+
+        On ``id``, it reports a class whose identifier has another name.
+        """
+        owner, _, name = fullname.rpartition(".")
+        if name == "id" and owner in _BASE_CLASS_FQNS:
+            return check_id_access
+        symbol = self.lookup_fully_qualified(owner)
+        info = symbol.node if symbol else None
+        if isinstance(info, TypeInfo) and (info.is_protocol or _has_fields(info)):
+            return self._access.hook(info, name)
+        return None
+
+    @override
+    def get_additional_deps(self, file: MypyFile) -> list[tuple[int, str, int]]:
+        """Return the modules that mypy must read before *file*.
+
+        The file of a child entity does not show which module declares its parent.
+        """
+        modules = self._parent_modules(file.fullname, file.path)
+        if not _in_protean(file.fullname) and _imports_protean(file):
+            modules.append(SHARED_FIELD_FULLNAME.rpartition(".")[0])
+        return [(_DEPENDENCY_PRIORITY, module, -1) for module in modules]
+
+    @override
+    def report_config_data(self, ctx: ReportConfigContext) -> Any:
+        """Return what the types of a module depend on outside its imports.
+
+        mypy checks a cached module again when the data changes.
+        """
+        if not ctx.is_check and self._modules is not None:
+            add_nominal_classes(self._modules, ctx.id)
+        if self._identity.error is not None:
+            # A cached module would hide the report of the refused file, so the
+            # data never equals the data in the cache.
+            return {"refused": ctx.is_check}
+        return {
+            "identity": self._identity.sources,
+            "parents": self._parent_modules(ctx.id, ctx.path),
+        }
+
+    def _parent_modules(self, module: str, path: str) -> list[str]:
+        if _in_protean(module) or not _absolute(path).is_relative_to(self._root):
+            return []
+        return self._parents.of(module, path)
+
+    def _start_class(self, ctx: ClassDefContext) -> None:
+        """Record what the class statement declares, and add its ``id``."""
+        info = ctx.cls.info
+        kind = _detect_protean_base_class(info)
+        if kind is None:
+            return
+        remove_added_statements(ctx.cls)
+        remove_links(info)
+        abstract = _get_keyword_bool(ctx.cls.keywords, "abstract") is True
+        reset_metadata(info, abstract=abstract)
+        identifier = _body_identifier(ctx)
+        if identifier is not None:
+            record_identifier(info, identifier)
+        if kind in _AUTO_ID_KINDS and not _class_form_skips_auto_id(ctx):
+            self._maybe_add_id(ctx)
+        _check_class_keywords(ctx)
+
+    def _maybe_add_id(self, ctx: ClassDefContext) -> None:
+        """Declare ``id`` on a class that declares neither ``id`` nor an identifier.
+
+        ``inject_id_when_undeclared()`` adds the field at runtime.
+        """
+        info = ctx.cls.info
+        # The class body is not analysed yet when this runs, so read its statements.
+        if (
+            identifier_name(info) is not None
+            or _body_declares(ctx, "id")
+            or any(
+                "id" in entry.names
+                for entry in info.mro
+                if entry is info or entry.fullname not in _BASE_CLASS_FQNS
+            )
+        ):
+            return
+        if info.fullname in _BASE_CLASS_FQNS:
+            # A subclass may declare ``id`` with any of the identity types.
+            _add_id(info, AnyType(TypeOfAny.special_form))
+            return
+        id_type = self._identity_type(ctx)
+        id_var = _add_id(info, id_type)
+        # mypy's dataclass transform reads statements. An annotated one with a
+        # value makes ``id`` an optional keyword of the constructor.
+        body = ctx.cls.defs
+        add_statement(body, len(body.body), id_var, id_type, any_value(), ctx.cls)
+
+    def _identity_type(self, ctx: ClassDefContext) -> Type:
+        identity = self._read_identity_for(ctx)
+        named = (
+            ctx.api.named_type_or_none(_IDENTITY_CLASSES[identity], [])
+            if identity
+            else None
+        )
+        return named or AnyType(TypeOfAny.special_form)
+
+    def _read_identity_for(self, ctx: ClassDefContext) -> IdentityType | None:
+        """Return the project's identity type, and report a config file the loader refuses.
+
+        The report stands once, on the first class that needs the type and whose
+        errors mypy prints. mypy can analyse that class again, and drops the report of
+        the earlier pass.
+        """
+        error = self._identity.error
+        fullname = ctx.cls.info.fullname
+        if error is not None and self._refusal_reported_on in (None, fullname):
+            message = f"Cannot read the domain's identity_type from {error}"
+            if _report_on_class(ctx, message):
+                self._refusal_reported_on = fullname
+        return self._identity.identity_type
+
+    def _complete_class(self, ctx: ClassDefContext) -> None:
+        """Type the fields of an analysed class, and link its child entities to it."""
+        info = ctx.cls.info
+        # mypy runs this once for each base, and the first run does the work.
+        if (
+            info.fullname in _BASE_CLASS_FQNS
+            or not _has_fields(info)
+            or not start_typing(info)
+        ):
+            return
+        fields = declared_fields(ctx.cls)
+        automatic = [declared for declared in fields if auto_call(declared)]
+        identity = self._read_identity_for(ctx) if automatic else None
+        for declared in automatic:
+            if identity is not None:
+                check_auto_annotation(ctx, declared, identity)
+        check_inherited_auto(ctx, lambda: self._read_identity_for(ctx))
+        for declared in fields:
+            type_field(ctx, declared)
+        own_children = record_children(info, fields)
+
+        def find_class(fullname: str) -> TypeInfo | None:
+            if fullname in own_children:
+                return own_children[fullname]
+            symbol = self.lookup_fully_qualified(fullname)
+            return symbol.node if symbol and isinstance(symbol.node, TypeInfo) else None
+
+        link_children(ctx.api, info, find_class, self._modules_with_parents)
+        if is_child_kind(info) and self._modules is not None:
+            names = self._modules_with_parents(info.module_name)
+            trees = [self._modules[name] for name in names if name in self._modules]
+            link_to_parents(ctx.api, info, trees)
+
+    def _modules_with_parents(self, module: str) -> list[str]:
+        """Return the modules that mypy has read when it finishes *module*, and that can hold its parents.
+
+        A module that *module* imports can lie outside the project's folder.
+        """
+        tree = self._modules.get(module) if self._modules else None
+        if tree is None:
+            return [module]
+        imported = [name for name in _imported_modules(tree) if not _in_protean(name)]
+        return list(
+            dict.fromkeys([module, *self._parent_modules(module, tree.path), *imported])
+        )
+
+
+def _project_root(options: Options) -> Path:
+    """Return the folder of the project's mypy config file, or the working directory.
+
+    The config file of a user belongs to no project.
+    """
+    config = options.config_file
+    if config is None or config in USER_CONFIG_FILES:
+        return Path.cwd()
+    return _absolute(config).parent
+
+
+def _absolute(path: str) -> Path:
+    """Return the full path without ``..``, which ``Path.absolute()`` keeps."""
+    return Path(os.path.abspath(path))
+
+
+def _in_protean(module: str) -> bool:
+    return module == "protean" or module.startswith("protean.")
+
+
+def _imports_protean(file: MypyFile) -> bool:
+    return any(_in_protean(name) for name in _imported_modules(file))
+
+
+def _imported_modules(file: MypyFile) -> list[str]:
+    """Return the full name of each module that *file* imports.
+
+    Includes each name that a ``from`` import takes, because it can be a module.
+    """
+    modules = []
+    for statement in file.imports:
+        if statement.is_unreachable:
+            continue
+        if isinstance(statement, Import):
+            modules += [name for name, _ in statement.ids]
+        elif isinstance(statement, (ImportFrom, ImportAll)):
+            source, _ = correct_relative_import(
+                file.fullname,
+                statement.relative,
+                statement.id,
+                file.is_package_init_file(),
+            )
+            modules.append(source)
+            if isinstance(statement, ImportFrom):
+                modules += [f"{source}.{name}" for name, _ in statement.names]
+    return modules
+
+
+def _has_fields(info: TypeInfo) -> bool:
+    """Tell whether *info* is an element whose annotations declare fields."""
+    return any(entry.fullname in _PYDANTIC_BASE_FQNS for entry in info.mro)
+
+
+def _report_on_class(ctx: ClassDefContext, message: str) -> bool:
+    """Report *message* on a class, and tell whether mypy prints it.
+
+    The user can hide errors for a line, a file or a module.
+    """
+    assert isinstance(ctx.api, SemanticAnalyzer)
+    reported = ctx.api.errors.error_info_map
+    path = ctx.api.errors.file
+    before = len(reported.get(path, []))
+    ctx.api.fail(message, ctx.cls, serious=True, code=MISC)
+    return len(reported.get(path, [])) > before
+
 
 def _class_form_skips_auto_id(ctx: ClassDefContext) -> bool:
     """Tell whether the class header turns off the automatic ``id``.
 
-    ``maybe_inject_auto_id()`` adds no ``id`` at runtime for ``abstract=True``
+    ``inject_id_when_undeclared()`` adds no ``id`` at runtime for ``abstract=True``
     or ``auto_add_id_field=False``.
     """
-    abstract = ctx.cls.keywords.get("abstract")
-    auto_id = ctx.cls.keywords.get("auto_add_id_field")
-    return (isinstance(abstract, NameExpr) and abstract.name == "True") or (
-        isinstance(auto_id, NameExpr) and auto_id.name == "False"
+    return (
+        _get_keyword_bool(ctx.cls.keywords, "abstract") is True
+        or _get_keyword_bool(ctx.cls.keywords, "auto_add_id_field") is False
     )
 
 
@@ -290,938 +560,54 @@ def _detect_protean_base_class(info: TypeInfo) -> str | None:
     )
 
 
-def _maybe_inject_auto_id(ctx: ClassDefContext, info: TypeInfo, kind: str) -> None:
-    """Declare ``id`` on an aggregate, entity or projection that declares neither ``id`` nor an identifier.
-
-    ``maybe_inject_auto_id()`` adds the field at runtime.
-    """
-    if kind not in _AUTO_ID_KINDS:
-        return
-
-    # The class body is not analyzed yet when this hook runs, so read its
-    # statements.
-    if (
-        "id" in info.names
-        or _body_declares(ctx, "id")
-        or _body_declares_identifier(ctx)
-        or any(
-            "id" in entry.names
-            for entry in info.mro[1:]
-            if entry.fullname not in _BASE_CLASS_FQNS
-        )
-    ):
-        return
-
-    # The framework bases get ``Any``: the runtime identity is ``str``,
-    # ``int`` or ``UUID``, and a subclass may declare ``id: int``. An element
-    # gets ``str``, the common case.
-    id_type: Type
-    if info.fullname in _BASE_CLASS_FQNS:
-        id_type = AnyType(TypeOfAny.special_form)
-    else:
-        id_type = ctx.api.named_type("builtins.str", [])
+def _add_id(info: TypeInfo, id_type: Type) -> Var:
     id_var = Var("id", id_type)
     id_var.info = info
     id_var._fullname = f"{info.fullname}.id"
     id_var.is_initialized_in_class = True
-    info.names["id"] = _make_symbol_table_node(id_var)
+    info.names["id"] = SymbolTableNode(MDEF, id_var, plugin_generated=True)
+    return id_var
 
 
 def _body_declares(ctx: ClassDefContext, name: str) -> bool:
-    """Check whether the class body assigns or annotates ``name`` at top level."""
+    """Check whether the class body assigns or annotates ``name``."""
     return any(
-        isinstance(stmt, AssignmentStmt)
-        and any(
-            isinstance(lvalue, NameExpr) and lvalue.name == name
-            for lvalue in stmt.lvalues
-        )
-        for stmt in ctx.cls.defs.body
+        isinstance(target, NameExpr) and target.name == name
+        for _, stmt in body_statements(ctx.cls.defs)
+        for target in stmt.lvalues
     )
 
 
-def _body_declares_identifier(ctx: ClassDefContext) -> bool:
-    """Check whether the class body declares a field with the literal ``identifier=True``.
-
-    The call can be assigned (``pid = FieldSpec(str, identifier=True)``) or written
-    as the annotation (``pid: FieldSpec(str, identifier=True)``). An annotation call
-    counts only when the module's source file can be read and shows it.
-
-    A field assigned to a name replaces the one its annotation declares.
-    """
-    statements = [
-        stmt for stmt in ctx.cls.defs.body if isinstance(stmt, AssignmentStmt)
-    ]
-    return any(
-        isinstance(stmt.rvalue, CallExpr)
-        and _get_call_kwarg_bool(stmt.rvalue, "identifier", default=False)
-        for stmt in statements
-    ) or _annotates_identifier(ctx, statements, replaced=_assigned_field_names(ctx))
-
-
-def _assigned_field_names(ctx: ClassDefContext) -> set[str]:
-    """Return the names the class body assigns a call to a Protean field factory."""
-    return {
-        lvalue.name
-        for stmt in ctx.cls.defs.body
-        if isinstance(stmt, AssignmentStmt)
-        and isinstance(stmt.rvalue, CallExpr)
-        and isinstance(stmt.rvalue.callee, (NameExpr, MemberExpr))
-        and stmt.rvalue.callee.name in _SHORT_NAME_TO_CANONICAL
-        for lvalue in stmt.lvalues
-        if isinstance(lvalue, NameExpr)
-    }
-
-
-def _annotates_identifier(
-    ctx: ClassDefContext, statements: list[AssignmentStmt], *, replaced: set[str]
-) -> bool:
-    """Check whether an annotation in *statements* passes ``identifier=True``.
-
-    The annotation of a name in *replaced* does not count.
-    """
-    # mypy's parser drops the keyword arguments of a call in an annotation, so
-    # only the source file still holds them.
-    annotated = {
-        (stmt.line, stmt.lvalues[0].name)
-        for stmt in statements
-        if isinstance(stmt.lvalues[0], NameExpr)
-        and stmt.lvalues[0].name not in replaced
-        and _is_keyword_call_annotation(stmt)
-    }
-    if not annotated:
-        return False
-    module = ctx.api.modules.get(ctx.cls.info.module_name)
-    if module is None:
-        return False
-    path = Path(module.path)
-    try:
-        # A named pipe would block the read, because mypy already emptied it.
-        if not path.is_file():
-            return False
-        identifiers = _annotated_identifiers(path.read_bytes())
-    except (OSError, SyntaxError, RecursionError, MemoryError):
-        # ``ast.parse`` raises the last two on nesting too deep for its parser,
-        # which mypy's own parser can accept.
-        return False
-    return not annotated.isdisjoint(identifiers)
-
-
-def _is_keyword_call_annotation(stmt: AssignmentStmt) -> bool:
-    """Tell whether the annotation of *stmt* is a call with keyword arguments."""
-    # ``_strip_rejected_field_annotations`` replaces ``type``, and mypy runs the
-    # hook again on a class it defers. ``unanalyzed_type`` keeps the original.
-    annotation = stmt.unanalyzed_type
-    return (
-        isinstance(annotation, RawExpressionType)
-        and annotation.note == _KEYWORD_CALL_ANNOTATION_NOTE
-    )
-
-
-# Keyed on the content, because a path or a modification time can return an old
-# result when dmypy rechecks an edited file.
-@lru_cache(maxsize=1)
-def _annotated_identifiers(source: bytes) -> frozenset[tuple[int, str]]:
-    """Return ``(line, name)`` for each name annotated with a call that passes ``identifier=True``.
-
-    Raises ``SyntaxError`` when *source* does not parse, and ``RecursionError``
-    or ``MemoryError`` when its nesting is too deep for Python's parser.
-    """
-    with warnings.catch_warnings():
-        # Python warns about the user's own code here, such as an invalid escape.
-        warnings.simplefilter("ignore")
-        tree = ast.parse(source)
-    return frozenset(
-        (node.lineno, node.target.id)
-        for node in ast.walk(tree)
-        if isinstance(node, ast.AnnAssign)
-        # Python stores no annotation for a target in parentheses.
-        and node.simple
-        and isinstance(node.target, ast.Name)
-        and isinstance(node.annotation, ast.Call)
-        and _passes_identifier_true(node.annotation)
-    )
-
-
-def _passes_identifier_true(call: ast.Call) -> bool:
-    return any(
-        keyword.arg == "identifier"
-        and isinstance(keyword.value, ast.Constant)
-        and keyword.value.value is True
-        for keyword in call.keywords
-    )
-
-
-def _make_symbol_table_node(var: Var) -> SymbolTableNode:
-    return SymbolTableNode(MDEF, var)
-
-
-# Elements built with keyword arguments get an ``__init__`` from their fields.
-_INIT_SYNTHESIS_KINDS: set[str] = {
-    "aggregate",
-    "entity",
-    "value_object",
-    "command",
-    "event",
-    "projection",
-    "query",
-}
-
-# Where a walk up a class's MRO for user-declared parents stops.
-_FRAMEWORK_PREFIXES = ("protean.", "pydantic.", "builtins.")
-
-# ``TypeInfo.metadata`` key and flag that mark an ``__init__`` this plugin built.
-_METADATA_KEY = "protean"
-_SYNTHESIZED_INIT = "synthesized_init"
-# Metadata key for the names a class declares with ``field(init=False)``.
-_INIT_FALSE_NAMES = "init_false_names"
-# Metadata flag for an ``__init__`` whose ``id`` keyword this plugin added.
-_ID_ADDED = "id_added"
-
-# ``NameExpr.fullname`` is not resolved at MRO time, so a name in
-# ``_CUSTOM_FIELD_NAMES`` is matched on its last part.
-_SHORT_NAME_TO_CANONICAL: dict[str, str] = {}
-
-
-def _build_short_name_map() -> None:
-    for canonical in _CUSTOM_FIELD_NAMES:
-        short = canonical.rsplit(".", 1)[-1]
-        _SHORT_NAME_TO_CANONICAL[short] = canonical
-
-
-_build_short_name_map()
-
-# Mypy's note reads ``Suggestion: use Float[...] instead of Float(...)``.
-_NOTE_FIELD_RE = re.compile(r"Suggestion: use (\w+)\[")
-
-# The note mypy's parser attaches to a call with keyword arguments written in
-# an annotation. It does not name the callee. A call without keyword arguments
-# gets a "Suggestion: use X[...]" note instead, which does.
-_KEYWORD_CALL_ANNOTATION_NOTE = "Cannot use a function call in a type annotation"
-
-
-def _is_rejected_field_annotation(stmt: object) -> bool:
-    """Tell whether ``stmt`` is an annotation-only call such as ``name: FieldSpec(str, max_length=50)``.
-
-    mypy's parser turns a call in an annotation into a ``RawExpressionType``
-    with no literal value and a note. A call without keyword arguments is
-    accepted only when the note names a key of ``_SHORT_NAME_TO_CANONICAL``, so
-    ``x: str()`` keeps its ``valid-type`` error. A call with keyword
-    arguments gets a note that names no callee, so any such call counts:
-    in a Protean element a field call is the expected use of that syntax.
-    A legitimate annotation (``x: int``) or a string-literal annotation does
-    not match.
-    """
-    if not isinstance(stmt, AssignmentStmt) or len(stmt.lvalues) != 1:
-        return False
-    if not isinstance(stmt.lvalues[0], NameExpr):
-        return False
-    raw_type = stmt.type
-    if not isinstance(raw_type, RawExpressionType) or (
-        raw_type.literal_value is not None
-    ):
-        return False
-    if raw_type.note == _KEYWORD_CALL_ANNOTATION_NOTE:
-        return True
-    return _extract_field_factory_from_annotation(stmt) is not None
-
-
-def _strip_rejected_field_annotations(ctx: ClassDefContext) -> None:
-    """Drop the annotation of every annotation-only field in the class body.
-
-    Without it, mypy reports ``valid-type`` on each one when it analyzes the
-    class body, which happens after this MRO hook. The annotation becomes
-    ``Any``. ``unanalyzed_type`` keeps the original, so a re-analysis in
-    mypy's fine-grained mode sees the raw form and repeats this step.
-    """
-    for stmt in _field_statements(ctx.cls.defs):
-        if _is_rejected_field_annotation(stmt):
-            assert isinstance(stmt, AssignmentStmt)
-            stmt.type = AnyType(TypeOfAny.special_form)
-            # A Protean field is optional unless declared required, and the
-            # value is unknown here. With no right-hand side, the
-            # dataclass_transform on an explicit Protean base would make the
-            # field a required ``__init__`` argument.
-            if isinstance(stmt.rvalue, TempNode) and stmt.rvalue.no_rhs:
-                stmt.rvalue = EllipsisExpr()
-
-
-def _extract_field_factory_from_annotation(stmt: object) -> str | None:
-    """Return the ``_SHORT_NAME_TO_CANONICAL`` value for the call in an annotation.
-
-    Returns ``None`` when the annotation calls no name in that map. The name comes
-    from the note mypy's parser attaches to the annotation.
-    """
-    if not isinstance(stmt, AssignmentStmt):
-        return None
-
-    raw_type = stmt.type
-    if not isinstance(raw_type, RawExpressionType):
-        return None
-    if raw_type.note is None:
-        return None
-
-    match = _NOTE_FIELD_RE.search(raw_type.note)
-    if match is None:
-        return None
-
-    short_name = match.group(1)
-    return _SHORT_NAME_TO_CANONICAL.get(short_name)
-
-
-def _synthesize_init(ctx: ClassDefContext, kind: str, *, add_id: bool) -> None:
-    """Add an ``__init__`` built from the field declarations of the class.
-
-    An aggregate, entity or projection gets no ``id`` keyword unless it declares
-    one when ``add_id`` is false or when it marks another field as its identifier.
-    A keyword is required when ``_required_field_names`` returns its name, or when
-    a parent's generated ``__init__`` requires it and the class does not redeclare
-    it. A parent that has no ``__init__`` yet when this runs adds no keywords.
-    """
-    if kind not in _INIT_SYNTHESIS_KINDS:
-        return
-
-    info: TypeInfo = ctx.cls.info
-
-    # dmypy then builds this ``__init__`` again when a parent's fields change.
-    for parent in _user_parents(info):
-        ctx.api.add_plugin_dependency(make_wildcard_trigger(parent.fullname))
-
-    if _declares_own_init(ctx, info):
-        return
-
-    fields = _factory_fields(ctx)
-    _add_annotation_only_fields(ctx, fields)
-    _add_plain_annotation_fields(ctx, fields)
-    # An ``init=False`` field in the class body is no keyword. Its name joins
-    # ``own_names`` below, so a parent's keyword of that name is dropped too.
-    excluded = _init_false_field_names(ctx)
-    fields = [field for field in fields if field[0] not in excluded]
-
-    # Fields declared on parent elements, unless redeclared here.
-    inherited: list[tuple[str, Type]] = []
-    parent_init = _nearest_parent_init(info)
-    if parent_init is not None:
-        parent, init_sym = parent_init
-        if not _is_generated_init(parent, init_sym):
-            # A hand-written parent __init__ is the one that runs. Without an
-            # __init__ of its own, the class would get one from mypy's
-            # dataclass transform on its base, built from its fields alone.
-            info.names["__init__"] = SymbolTableNode(MDEF, init_sym.node)
-            return
-        inherited, inherited_excluded = _generated_init_keywords(info)
-        excluded |= inherited_excluded - {name for name, _ in fields}
-    own_names = {name for name, _ in fields} | excluded
-    fields = [
-        (name, field_type) for name, field_type in inherited if name not in own_names
-    ] + fields
-
-    inherited_required = _generated_init_required_names(info) - own_names
-    required = _required_field_names(ctx) | inherited_required
-
-    id_added = "id" not in own_names and _parent_id_is_added(info)
-    if add_id and kind in _AUTO_ID_KINDS and not _body_declares_identifier(ctx):
-        has_id = "id" in excluded or any(f[0] == "id" for f in fields)
-        if not has_id:
-            with contextlib.suppress(KeyError, AssertionError):
-                fields.append(("id", ctx.api.named_type("builtins.str", [])))
-                id_added = True
-    if id_added:
-        # Last, so mypy reports a positional argument as it does without the
-        # plugin. An inherited one comes before the fields of the class.
-        fields.sort(key=lambda field: field[0] == "id")
-
-    # A subclass reads these for the keywords it inherits.
-    metadata = info.metadata.setdefault(_METADATA_KEY, {})
-    metadata[_INIT_FALSE_NAMES] = sorted(excluded)
-    metadata[_ID_ADDED] = id_added
-    _install_synthesized_init(ctx, info, fields, required)
-
-
-def _field_statements(block: Block) -> Iterator[Statement]:
-    """Yield each statement of a class body, including those inside an ``if``.
-
-    Leaves out a branch that mypy finds unreachable, such as one for another
-    Python version. mypy's dataclass transform reads the same statements.
-    """
-    for stmt in block.body:
-        if not isinstance(stmt, IfStmt):
-            yield stmt
-            continue
-        branches = [*stmt.body, *([stmt.else_body] if stmt.else_body else [])]
-        for branch in branches:
-            if not branch.is_unreachable:
-                yield from _field_statements(branch)
-
-
-def _required_field_names(ctx: ClassDefContext) -> set[str]:
-    """Return the names the class body annotates with a type and gives no default.
-
-    Each has no value, or a ``field()`` call with neither ``default`` nor
-    ``default_factory``. A name annotated with a factory call, such as
-    ``note: FieldSpec(str)``, is left out. The result can hold a name that is no
-    constructor keyword, such as a ``field(init=False)`` name.
-    """
-    calls_without_default = {
-        id(call)
-        for _, call in _field_calls(ctx)
-        if not {"default", "default_factory"} & set(call.arg_names)
-    }
-    required: set[str] = set()
-    for stmt in _field_statements(ctx.cls.defs):
-        if (
-            not isinstance(stmt, AssignmentStmt)
-            or len(stmt.lvalues) != 1
-            or not isinstance(stmt.lvalues[0], NameExpr)
-        ):
-            continue
-        name = stmt.lvalues[0].name
-        annotated = stmt.unanalyzed_type is not None and not isinstance(
-            stmt.unanalyzed_type, RawExpressionType
-        )
-        no_value = isinstance(stmt.rvalue, TempNode) and stmt.rvalue.no_rhs
-        if annotated and (no_value or id(stmt.rvalue) in calls_without_default):
-            required.add(name)
-        else:
-            # A later statement for the same name replaces the earlier one.
-            required.discard(name)
-    return required
-
-
-def _init_false_field_names(ctx: ClassDefContext) -> set[str]:
-    """Return the names declared in the class body as ``field(..., init=False)``.
-
-    A non-literal ``init`` keeps the field, because the plugin cannot evaluate it.
-    """
-    return {
-        name
-        for name, call in _field_calls(ctx)
-        if not _get_call_kwarg_bool(call, "init", default=True)
-    }
-
-
-def _field_calls(ctx: ClassDefContext) -> Iterator[tuple[str, CallExpr]]:
-    """Yield the name and the call of each ``field()`` declaration in the class body."""
-    # Python evaluates each right-hand side before binding its target, so a
-    # call sees only the class names bound by the statements above it.
-    class_names: set[str] = set()
-    for stmt in _field_statements(ctx.cls.defs):
-        if (
-            isinstance(stmt, AssignmentStmt)
-            and len(stmt.lvalues) == 1
-            and isinstance(stmt.lvalues[0], NameExpr)
-            and isinstance(stmt.rvalue, CallExpr)
-            and _is_field_function(ctx, stmt.rvalue.callee, class_names)
-        ):
-            yield stmt.lvalues[0].name, stmt.rvalue
-        class_names |= _statement_bindings(stmt)
-
-
-def _statement_bindings(stmt: Statement) -> set[str]:
-    """Return the names a class-body statement binds at runtime."""
-    if isinstance(stmt, AssignmentStmt):
-        # A bare annotation such as ``field: Any`` binds nothing.
-        if isinstance(stmt.rvalue, TempNode) and stmt.rvalue.no_rhs:
-            return set()
-        return {lv.name for lv in stmt.lvalues if isinstance(lv, NameExpr)}
-    if isinstance(stmt, (FuncDef, Decorator, OverloadedFuncDef, ClassDef)):
-        return {stmt.name}
-    if isinstance(stmt, Import):
-        return {alias or name.split(".")[0] for name, alias in stmt.ids}
-    if isinstance(stmt, ImportFrom):
-        return {alias or name for name, alias in stmt.names}
-    return set()
-
-
-def _is_field_function(
-    ctx: ClassDefContext, callee: Expression, class_names: set[str]
-) -> bool:
-    """Tell whether *callee* names Protean's ``field()``, under any import.
-
-    Resolves the written name, so a user's own function named ``field`` does
-    not count, nor does a callee whose first name is in *class_names*.
-    """
-    root = callee
-    members: list[str] = []
-    while isinstance(root, MemberExpr):
-        members.insert(0, root.name)
-        root = root.expr
-    # The class body is not analyzed yet, so its own bindings are not in the
-    # scope that ``lookup_qualified`` reads.
-    if not isinstance(root, NameExpr) or root.name in class_names:
-        return False
-    written = ".".join([root.name, *members])
-    sym = ctx.api.lookup_qualified(written, callee, suppress_errors=True)
-    return (
-        sym is not None
-        and sym.node is not None
-        and sym.node.fullname == _FIELD_FUNCTION_FULLNAME
-    )
-
-
-def _declares_own_init(ctx: ClassDefContext, info: TypeInfo) -> bool:
-    """Return whether the class itself, not a parent, defines ``__init__``.
-
-    An ``__init__`` this plugin built on an earlier pass does not count.
-    """
-    synthesized = _synthesized_init_node(ctx)
-    # The class body is not analyzed yet when this hook runs, so an ``__init__``
-    # written in it shows up only as a statement, not in ``info.names``.
-    if any(
-        isinstance(stmt, (FuncDef, Decorator, OverloadedFuncDef))
-        and stmt.name == "__init__"
-        and stmt is not synthesized
-        for stmt in ctx.cls.defs.body
-    ):
-        return True
-    if "__init__" in info.names:
-        existing = info.names["__init__"]
-        # An ``__init__`` inherited from a parent is recorded on the parent's info.
-        if (
-            existing.node
-            and existing.node is not synthesized
-            and getattr(existing.node, "info", None) is info
-        ):
-            return True
-    return False
-
-
-def _synthesized_init_node(ctx: ClassDefContext) -> FuncDef | None:
-    """Return the ``__init__`` this plugin built for the class on an earlier pass.
-
-    mypy runs the hook again on a class it defers, for example in an import
-    cycle, and the ``__init__`` is rebuilt from what that pass resolves.
-    """
-    # dmypy discards the ``TypeInfo`` and its metadata before it runs the hook
-    # again, and keeps the class body. Python allows no ``def`` on the line of
-    # its class statement, so the line tells this ``__init__`` from a written one.
+def _body_identifier(ctx: ClassDefContext) -> str | None:
+    """Return the field that the class body declares with the literal ``identifier=True``."""
+    assert isinstance(ctx.api, SemanticAnalyzer)
     return next(
         (
-            stmt
-            for stmt in ctx.cls.defs.body
-            if isinstance(stmt, FuncDef)
-            and stmt.name == "__init__"
-            and stmt.line == ctx.cls.line
+            stmt.lvalues[0].name
+            for _, stmt in body_statements(ctx.cls.defs)
+            if isinstance(stmt.lvalues[0], NameExpr)
+            and isinstance(stmt.rvalue, CallExpr)
+            and _get_keyword_bool(_keywords(stmt.rvalue), "identifier")
+            and ctx.api.get_fullname_for_hook(stmt.rvalue) in _FIELD_DECLARATIONS
         ),
         None,
     )
 
 
-def _factory_fields(ctx: ClassDefContext) -> list[tuple[str, Type]]:
-    """Return ``(name, type)`` for each ``name = FieldFactory(...)`` in the class body."""
-    fields: list[tuple[str, Type]] = []
-    for stmt in _field_statements(ctx.cls.defs):
-        field = _factory_field(ctx, stmt)
-        if field is not None:
-            fields.append(field)
-    return fields
-
-
-def _factory_field(ctx: ClassDefContext, stmt: Statement) -> tuple[str, Type] | None:
-    """Return ``(name, type)`` when *stmt* assigns a known field factory, else ``None``."""
-    if not isinstance(stmt, AssignmentStmt):
-        return None
-    if len(stmt.lvalues) != 1:
-        return None
-    lvalue = stmt.lvalues[0]
-    if not isinstance(lvalue, NameExpr):
-        return None
-
-    field_name = lvalue.name
-    if field_name.startswith("_"):
-        return None
-
-    rvalue = stmt.rvalue
-    if not isinstance(rvalue, CallExpr):
-        return None
-
-    callee = rvalue.callee
-    callee_fullname = _field_factory_fullname(callee)
-
-    if _DEBUG:
-        print(
-            f"[protean-mypy-debug]   {field_name}: callee={type(callee).__name__}, "
-            f"fullname={callee_fullname}",
-            file=sys.stderr,
-        )
-
-    if callee_fullname is None:
-        return None
-
-    field_type = _resolve_field_type_for_init(callee_fullname)
-    if field_type is None:
-        return None
-    return field_name, field_type
-
-
-def _field_factory_fullname(callee: Expression) -> str | None:
-    """Return the canonical fullname of a field factory call's callee, if known."""
-    callee_fullname: str | None = None
-    if (isinstance(callee, RefExpr) and callee.fullname) or isinstance(
-        callee, MemberExpr
-    ):
-        callee_fullname = callee.fullname
-
-    # The fullname may not be resolved at MRO time.
-    if callee_fullname is None and isinstance(callee, NameExpr):
-        callee_fullname = _SHORT_NAME_TO_CANONICAL.get(callee.name)
-    return callee_fullname
-
-
-def _add_annotation_only_fields(
-    ctx: ClassDefContext, fields: list[tuple[str, Type]]
-) -> None:
-    """Append annotation-only fields such as ``name: FieldSpec(str, max_length=50)`` to *fields*."""
-    # Mypy rejected the call in the annotation at parse time and kept no Python
-    # type, so the keyword is typed ``Any``.
-    for stmt in _field_statements(ctx.cls.defs):
-        if not _is_rejected_field_annotation(stmt):
-            continue
-        assert isinstance(stmt, AssignmentStmt)
-        lvalue = stmt.lvalues[0]
-        assert isinstance(lvalue, NameExpr)
-        field_name = lvalue.name
-        if field_name.startswith("_") or any(f[0] == field_name for f in fields):
-            continue
-        fields.append((field_name, AnyType(TypeOfAny.special_form)))
-
-        if _DEBUG:
-            print(
-                f"[protean-mypy-debug]   {field_name}: annotation-only",
-                file=sys.stderr,
-            )
-
-
-def _add_plain_annotation_fields(
-    ctx: ClassDefContext, fields: list[tuple[str, Type]]
-) -> None:
-    """Append plain-annotation fields such as ``note: str`` to *fields*."""
-    # Plain annotations are pydantic fields at runtime. Mypy has not analyzed
-    # their types when this hook runs. The plugin passes the annotation as
-    # written (``unanalyzed_type``), and mypy analyzes it with the rest of the
-    # ``__init__`` signature, which sits in the class body. Semantic analysis
-    # can fill ``type`` in for an unannotated literal.
-    for stmt in _field_statements(ctx.cls.defs):
-        if (
-            not isinstance(stmt, AssignmentStmt)
-            or len(stmt.lvalues) != 1
-            or not isinstance(stmt.lvalues[0], NameExpr)
-            or stmt.unanalyzed_type is None
-            or isinstance(stmt.unanalyzed_type, RawExpressionType)
-        ):
-            continue
-        field_name = stmt.lvalues[0].name
-        if field_name.startswith("_") or any(f[0] == field_name for f in fields):
-            continue
-        if _is_class_var(ctx, stmt.unanalyzed_type):
-            continue
-        fields.append((field_name, stmt.unanalyzed_type))
-
-
-def _install_synthesized_init(
-    ctx: ClassDefContext,
-    info: TypeInfo,
-    fields: list[tuple[str, Type]],
-    required: set[str],
-) -> None:
-    """Add an ``__init__`` taking every field as a keyword to *info*.
-
-    A keyword is optional unless *required* names it.
-    """
-    # Even with no fields, the ``__init__`` makes an unknown keyword an error. A
-    # subclass also reads the parent's fields from it.
-    self_type = ctx.api.named_type(info.fullname, [])
-
-    args: list[Argument] = [Argument(Var("self", self_type), self_type, None, ARG_POS)]
-    arg_names: list[str] = ["self"]
-    arg_kinds: list[ArgKind] = [ARG_POS]
-    arg_types: list[Type] = [self_type]
-
-    for field_name, field_type in fields:
-        var = Var(field_name, field_type)
-        kind = ARG_NAMED if field_name in required else ARG_NAMED_OPT
-        args.append(Argument(var, field_type, None, kind))
-        arg_names.append(field_name)
-        arg_kinds.append(kind)
-        arg_types.append(field_type)
-
-    ret_type = NoneType()
-    signature = CallableType(
-        arg_types=arg_types,
-        arg_kinds=arg_kinds,
-        arg_names=arg_names,
-        ret_type=ret_type,
-        fallback=ctx.api.named_type("builtins.function", []),
-    )
-
-    # Passed here, the signature is also the ``unanalyzed_type`` that dmypy
-    # restores when it rechecks the function.
-    func = FuncDef("__init__", args, Block([PassStmt()]), signature)
-    func.info = info
-    func._fullname = f"{info.fullname}.__init__"
-    func.is_class = False
-    func.is_static = False
-    func.set_line(ctx.cls)
-
-    previous = _synthesized_init_node(ctx)
-    if previous is not None:
-        ctx.cls.defs.body = [stmt for stmt in ctx.cls.defs.body if stmt is not previous]
-    info.names["__init__"] = SymbolTableNode(MDEF, func)
-    # dmypy merges a rechecked module into the old tree and repoints only the
-    # nodes it finds in the tree. Outside the class body, ``func.info`` would
-    # keep the discarded ``TypeInfo`` and crash the recheck.
-    ctx.cls.defs.body.append(func)
-    # Saved in mypy's cache with the class, so a subclass checked in a later
-    # run can still tell this __init__ from a hand-written one.
-    info.metadata.setdefault(_METADATA_KEY, {})[_SYNTHESIZED_INIT] = True
-
-    if _DEBUG:
-        field_desc = ", ".join(f"{n}: {t}" for n, t in fields)
-        print(
-            f"[protean-mypy-debug] synthesized __init__ for "
-            f"{info.fullname}: ({field_desc})",
-            file=sys.stderr,
-        )
-
-
-def _is_class_var(ctx: ClassDefContext, annotation: Type) -> bool:
-    """Tell whether an unanalyzed annotation is ``ClassVar``, under any name.
-
-    Resolves the written name the way mypy's semantic analyzer does, so an
-    alias such as ``from typing import ClassVar as CV`` counts.
-    """
-    if not isinstance(annotation, UnboundType):
-        return False
-    sym = ctx.api.lookup_qualified(annotation.name, annotation, suppress_errors=True)
-    if sym is None or sym.node is None:
-        return False
-    return sym.node.fullname in ("typing.ClassVar", "typing_extensions.ClassVar")
-
-
-def _user_parents(info: TypeInfo) -> Iterator[TypeInfo]:
-    """Yield each parent of the class that comes before the framework classes."""
-    for entry in info.mro[1:]:
-        if entry.fullname.startswith(_FRAMEWORK_PREFIXES):
-            break
-        yield entry
-
-
-def _nearest_parent_init(info: TypeInfo) -> tuple[TypeInfo, SymbolTableNode] | None:
-    """Return the nearest parent below the framework classes defining ``__init__``."""
-    for entry in _user_parents(info):
-        sym = entry.names.get("__init__")
-        if sym is not None:
-            return entry, sym
-    return None
-
-
-def _is_generated_init(parent: TypeInfo, init_sym: SymbolTableNode) -> bool:
-    """Tell whether a parent's ``__init__`` was built from its fields.
-
-    This plugin flags its own ``__init__`` in the parent's metadata. mypy's
-    dataclass transform builds one for a class that subclasses a Protean base,
-    and marks the symbol ``plugin_generated``. mypy keeps both in its cache, so
-    a parent loaded from the cache is told apart from one with a hand-written
-    ``__init__`` too.
-    """
-    return init_sym.plugin_generated or bool(
-        parent.metadata.get(_METADATA_KEY, {}).get(_SYNTHESIZED_INIT)
-    )
-
-
-def _generated_init_keywords(
-    info: TypeInfo,
-) -> tuple[list[tuple[str, Type]], set[str]]:
-    """Return the keywords of every parent ``__init__`` built from fields.
-
-    Walks the MRO below the framework classes, so a class with two parents
-    takes the fields of both. The nearest parent that declares a name decides
-    it: it gives the keyword its type, or, with ``init=False``, drops it. The
-    second item holds the dropped names.
-    """
-    keywords: dict[str, Type] = {}
-    excluded: set[str] = set()
-    for entry, init_sym in _generated_parent_inits(info):
-        dropped = entry.metadata.get(_METADATA_KEY, {}).get(_INIT_FALSE_NAMES, [])
-        excluded.update(name for name in dropped if name not in keywords)
-        for name, arg_type in _init_keywords(init_sym):
-            if name not in excluded:
-                keywords.setdefault(name, arg_type)
-    return list(keywords.items()), excluded
-
-
-def _parent_id_is_added(info: TypeInfo) -> bool:
-    """Tell whether the ``id`` keyword a class inherits is one the plugin added.
-
-    The nearest parent whose ``__init__`` takes an ``id`` decides it.
-    """
-    for entry, init_sym in _generated_parent_inits(info):
-        if any(name == "id" for name, _ in _init_keywords(init_sym)):
-            return bool(entry.metadata.get(_METADATA_KEY, {}).get(_ID_ADDED))
-    return False
-
-
-def _generated_init_required_names(info: TypeInfo) -> set[str]:
-    """Return the keywords the caller must pass to a parent ``__init__`` built from fields.
-
-    The nearest parent whose ``__init__`` takes a keyword decides it, as at runtime.
-    """
-    seen: set[str] = set()
-    required: set[str] = set()
-    for _, init_sym in _generated_parent_inits(info):
-        signature = _init_signature(init_sym)
-        if signature is None:
-            continue
-        for name, kind in zip(signature.arg_names, signature.arg_kinds, strict=True):
-            if name is not None and name not in seen:
-                seen.add(name)
-                if kind == ARG_NAMED:
-                    required.add(name)
-    return required
-
-
-def _generated_parent_inits(
-    info: TypeInfo,
-) -> Iterator[tuple[TypeInfo, SymbolTableNode]]:
-    """Yield each parent below the framework classes with an ``__init__`` built from fields."""
-    for entry in _user_parents(info):
-        init_sym = entry.names.get("__init__")
-        if init_sym is not None and _is_generated_init(entry, init_sym):
-            yield entry, init_sym
-
-
-def _init_signature(init_sym: SymbolTableNode) -> CallableType | None:
-    signature = init_sym.node.type if isinstance(init_sym.node, FuncDef) else None
-    return signature if isinstance(signature, CallableType) else None
-
-
-def _init_keywords(init_sym: SymbolTableNode) -> list[tuple[str, Type]]:
-    """Return the keywords of an ``__init__`` built from fields."""
-    signature = _init_signature(init_sym)
-    if signature is None:
-        return []
-    return [
-        (name, arg_type)
-        for name, arg_type in zip(
-            signature.arg_names[1:], signature.arg_types[1:], strict=True
-        )
+def _keywords(call: CallExpr) -> dict[str, Expression]:
+    return {
+        name: arg
+        for name, arg in zip(call.arg_names, call.args, strict=True)
         if name is not None
-    ]
+    }
 
 
-def _resolve_field_type_for_init(callee_fullname: str) -> Type | None:
-    """Return the ``__init__`` parameter type for a field factory call.
-
-    Returns ``None`` when the callee is not a known field factory.
-    """
-    # A custom field takes its class as the first argument, and that reference
-    # may not be resolved at MRO time, so the __init__ parameter is Any. The
-    # attribute's own type still comes from the function hook, which runs after
-    # name resolution.
-    if _resolve_custom_fullname(callee_fullname) is not None:
-        return AnyType(TypeOfAny.special_form)
-
+def _get_keyword_bool(keywords: dict[str, Expression], name: str) -> bool | None:
+    """Return the ``True`` or ``False`` written for the keyword *name*, or ``None``."""
+    value = keywords.get(name)
+    if isinstance(value, NameExpr) and value.name in ("True", "False"):
+        return value.name == "True"
     return None
-
-
-def _get_call_kwarg_bool(call: CallExpr, name: str, *, default: bool) -> bool:
-    """Return the boolean literal passed as keyword *name*, or *default*."""
-    for i, arg_name in enumerate(call.arg_names):
-        if arg_name == name and i < len(call.args):
-            expr = call.args[i]
-            if isinstance(expr, NameExpr):
-                if expr.name == "True":
-                    return True
-                if expr.name == "False":
-                    return False
-    return default
-
-
-def _is_none_expr(expr: object) -> bool:
-    return isinstance(expr, NameExpr) and expr.name == "None"
-
-
-def _extract_first_arg_type(ctx: FunctionContext) -> MypyType | None:
-    """Return the class that the first positional argument of the call names.
-
-    Returns ``None`` when the argument is missing or unresolvable (a
-    forward-reference string, for instance).
-    """
-    if not ctx.args or not ctx.args[0]:
-        return None
-
-    first_arg_type: MypyType = ctx.arg_types[0][0]
-
-    target_type: MypyType | None = None
-    if isinstance(first_arg_type, TypeType):
-        target_type = first_arg_type.item
-    elif isinstance(first_arg_type, CallableType) and isinstance(
-        first_arg_type.ret_type, Instance
-    ):
-        # ``@dataclass_transform`` makes a class appear as a callable that
-        # returns the instance type.
-        target_type = first_arg_type.ret_type
-    elif (
-        isinstance(first_arg_type, Instance)
-        and first_arg_type.type.fullname == "builtins.type"
-        and first_arg_type.args
-    ):
-        target_type = first_arg_type.args[0]
-
-    if target_type is None or isinstance(target_type, AnyType):
-        return None
-    return target_type
-
-
-def _custom_field_hook(ctx: FunctionContext) -> Type:
-    """Return the type of a call to a name in ``_CUSTOM_FIELD_NAMES``.
-
-    The type is the class in the first argument, or the default return type when that
-    argument names no class. The class comes with ``| None`` unless the call sets
-    ``required=True``, ``identifier=True`` or a ``default`` other than ``None``.
-    """
-    target_type = _extract_first_arg_type(ctx)
-    if target_type is None:
-        return ctx.default_return_type
-
-    is_required = _get_kwarg_bool(ctx, "required", default=False)
-    is_identifier = _get_kwarg_bool(ctx, "identifier", default=False)
-    has_default = _has_default(ctx)
-
-    if not is_required and not has_default and not is_identifier:
-        return UnionType([target_type, NoneType()])
-    return target_type
-
-
-def _get_kwarg_bool(ctx: FunctionContext, name: str, *, default: bool) -> bool:
-    """Return the boolean literal passed as keyword *name*, or *default*.
-
-    ``ctx.arg_names`` holds one list per formal parameter, with the names of the
-    arguments bound to it. A ``**kwargs`` parameter collects every extra keyword.
-    """
-    for i, formal_names in enumerate(ctx.arg_names):
-        for j, arg_name in enumerate(formal_names):
-            if arg_name == name:
-                return _bool_literal(ctx.args[i][j], default=default)
-    return default
-
-
-def _bool_literal(expr: Expression, *, default: bool) -> bool:
-    """Return the value of a ``True``/``False`` literal, or *default* for anything else."""
-    if isinstance(expr, NameExpr):
-        if expr.name == "True":
-            return True
-        if expr.name == "False":
-            return False
-    return default
-
-
-def _has_default(ctx: FunctionContext) -> bool:
-    """Check whether the call passes a ``default`` other than ``None``."""
-    for i, formal_names in enumerate(ctx.arg_names):
-        for j, arg_name in enumerate(formal_names):
-            if arg_name == "default" and not _is_none_expr(ctx.args[i][j]):
-                return True
-    return False
 
 
 def plugin(version: str) -> type[Plugin]:
