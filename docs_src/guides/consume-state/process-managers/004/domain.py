@@ -17,10 +17,6 @@ class OrderPlaced(Event, part_of="Order"):
     total: float
 
 
-class ReserveInventory(Command, part_of="Order"):
-    order_id: str
-
-
 class Order(Aggregate):
     customer_id: str
     total: float
@@ -56,6 +52,10 @@ domain.register_external_event(
 
 
 # --8<-- [start:process_manager]
+class ReserveInventory(Command, part_of="Order"):
+    order_id: str
+
+
 class OrderFulfillmentPM(
     ProcessManager,
     stream_categories=[
@@ -77,7 +77,7 @@ class OrderFulfillmentPM(
         if self.status != "awaiting_payment":
             return
         self.status = "awaiting_inventory"
-        current_domain.process(ReserveInventory(order_id=self.order_id))
+        current_domain.process(ReserveInventory(order_id=event.order_id))
 
     @handle(InventoryReserved, correlate="order_id")
     def on_inventory_reserved(self, event: InventoryReserved) -> None:

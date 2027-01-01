@@ -31,10 +31,10 @@ class Order(Aggregate):
 
 class OrderPlaced(Event, part_of=Order):
     order_id: OrderId
-    customer_name: str | None = field(max_length=100, default=None)
-    subtotal: float | None = None
-    tax: float | None = None
-    shipping: float | None = None
+    customer_name: str = field(max_length=100)
+    subtotal: float
+    tax: float
+    shipping: float
 
 
 # --8<-- [start:after]

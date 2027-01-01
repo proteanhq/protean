@@ -28,7 +28,7 @@ def update_price(book, price):
 @when("the book is persisted and reloaded", target_fixture="reloaded")
 def persist_and_reload(book):
     domain.repository_for(Book).add(book)
-    return domain.repository_for(Book).get(book.id)
+    return domain.repository_for(Book).get(book.book_id)
 
 
 @then(parsers.parse('the reloaded book should have title "{title}"'))

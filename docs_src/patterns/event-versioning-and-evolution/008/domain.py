@@ -6,6 +6,12 @@ from protean.fields import auto
 domain = Domain(name="UpcastOrders")
 
 
+# --8<-- [start:import]
+
+# --8<-- [end:import]
+
+
+# --8<-- [start:upcasters]
 type OrderId = str
 
 
@@ -13,12 +19,6 @@ class Order(Aggregate):
     order_id: OrderId = auto(identifier=True)
 
 
-# --8<-- [start:import]
-
-# --8<-- [end:import]
-
-
-# --8<-- [start:upcasters]
 # Current event definition (v3)
 class OrderPlaced(Event, part_of=Order):
     __version__ = 3

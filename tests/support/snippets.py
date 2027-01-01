@@ -87,7 +87,7 @@ import sys
 import textwrap
 import tokenize
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from hooks.migration_guide import assemble
@@ -112,6 +112,17 @@ class Block:
     line: int
     source: str
     fragment: bool
+    # For a block with expanded includes, the page line of each source line.
+    lines: tuple[int, ...] | None = field(default=None, compare=False, repr=False)
+
+    def page_line(self, number: int) -> int:
+        """Return the page line of source line ``number``, counted from 1.
+
+        A line an include brought in is at the page line of its ``--8<--`` line.
+        """
+        if self.lines is None:
+            return self.line + number - 1
+        return self.lines[number - 1]
 
 
 class SnippetError(ValueError):
@@ -305,11 +316,15 @@ def include_expander(bases: Sequence[Path]) -> Callable[[Block], Block]:
     """
 
     def expand(block: Block) -> Block:
-        source = expand_includes(block.source, bases)
-        if source == block.source:
+        expanded = _expand_lines(block.source, bases)
+        if expanded is None:
             return block
         # The marker is read from the page, never from included code.
-        return replace(block, source=source)
+        return replace(
+            block,
+            source=_join(expanded),
+            lines=tuple(block.line + index for _, index in expanded),
+        )
 
     return expand
 
@@ -321,22 +336,36 @@ def expand_includes(text: str, bases: Sequence[Path]) -> str:
     ``bases`` are the folders an include path is relative to, searched in
     order. A ``--8<--`` line in any other form raises :class:`SnippetError`.
     """
-    lines = []
+    expanded = _expand_lines(text, bases)
+    return text if expanded is None else _join(expanded)
+
+
+def _join(expanded: list[tuple[str, int]]) -> str:
+    return "\n".join(line for line, _ in expanded) + "\n"
+
+
+def _expand_lines(text: str, bases: Sequence[Path]) -> list[tuple[str, int]] | None:
+    """Return each line of the expanded ``text`` with the index of its source line.
+
+    The index counts the lines of ``text`` from 0. Returns ``None`` when
+    ``text`` has no include.
+    """
+    lines: list[tuple[str, int]] = []
     changed = False
-    for line in text.splitlines():
+    for index, line in enumerate(text.splitlines()):
         match = _INCLUDE.match(line)
         if match is None:
             if _ANY_INCLUDE.match(line):
                 raise SnippetError(f"unknown include form {line.strip()!r}")
-            lines.append(line)
+            lines.append((line, index))
             continue
         changed = True
         indent = match.group("indent")
         code = read_include(match.group("spec"), bases)
-        lines.extend(indent + part if part else part for part in code.split("\n"))
-    if not changed:
-        return text
-    return "\n".join(lines) + "\n"
+        lines.extend(
+            (indent + part if part else part, index) for part in code.split("\n")
+        )
+    return lines if changed else None
 
 
 def load_blocks(

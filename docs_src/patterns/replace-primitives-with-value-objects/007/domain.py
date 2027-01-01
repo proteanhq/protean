@@ -1,11 +1,13 @@
 from protean import Aggregate, Domain, ValueObject, invariant
-from protean.exceptions import ValidationError
 from protean.fields import auto, field
 
 domain = Domain(name="AddressValueObject")
 
 
 # --8<-- [start:address]
+from protean.exceptions import ValidationError
+
+
 class Address(ValueObject):
     street: str
     city: str

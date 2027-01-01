@@ -1,10 +1,14 @@
 from protean import Aggregate, Domain, exceptions
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(name="Sales")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     total: float = 0.0
     status: str = field(choices=["PENDING", "CONFIRMED"], default="PENDING")
 

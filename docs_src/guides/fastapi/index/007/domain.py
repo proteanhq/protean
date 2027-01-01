@@ -12,12 +12,16 @@ from protean.integrations.fastapi import (
 # isort: split
 
 from protean import Aggregate, Domain
+from protean.fields import auto
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Ordering")
 
+type OrderId = str
+
 
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_name: str
 
 
@@ -49,10 +53,10 @@ register_exception_handlers(app)
 def place_order(payload: dict) -> dict:
     order = Order(customer_name=payload["customer_name"])
     current_domain.repository_for(Order).add(order)
-    return {"id": order.id}
+    return {"id": order.order_id}
 
 
 @app.get("/orders/{order_id}")
 def get_order(order_id: str) -> dict:
     order = current_domain.repository_for(Order).get(order_id)
-    return {"id": order.id, "customer_name": order.customer_name}
+    return {"id": order.order_id, "customer_name": order.customer_name}

@@ -10,10 +10,10 @@ domain = Domain(
     config={"telemetry": {"enabled": True, "exporter": "console"}},
 )
 
+# --8<-- [start:span]
 _cache = {"sku-1": "Blue mug"}
 
 
-# --8<-- [start:span]
 def cache_get(key: str) -> str:
     with domain.tracer.start_as_current_span(
         "protean.cache.get",

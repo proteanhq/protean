@@ -118,6 +118,7 @@ With enrichers handling cross-cutting metadata, the domain model carries only
 business data:
 
 ```python
+--8<-- "patterns/message-enrichment/001/domain.py:model_imports"
 --8<-- "patterns/message-enrichment/001/domain.py:model"
 ```
 

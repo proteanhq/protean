@@ -46,7 +46,7 @@ def place_order(customer, book_id, name, qty, title):
     domain.process(
         PlaceOrder.from_dict(
             {
-                "customer_id": customer.id,
+                "customer_id": customer.customer_id,
                 "items": [{"book_id": book_id, "quantity": qty}],
             }
         )
@@ -67,18 +67,18 @@ def check_projection(book_id, sold, title):
 
 @then(parsers.parse('the order status should be "{status}"'))
 def check_status(order, status):
-    assert domain.repository_for(Order).get(order.id).status == status
+    assert domain.repository_for(Order).get(order.order_id).status == status
 
 
 @then(parsers.parse('"{title}" should have {expected:d} copies in stock'))
 def check_stock(book_id, title, expected):
-    inventory = domain.repository_for(Inventory).find_by_book(book_id)
+    inventory = domain.repository_for(Inventory).find_by(book_id=book_id)
     assert inventory.quantity == expected
 
 
 @then(parsers.parse('"{name}" should have {count:d} order in their history'))
 def check_history(customer, name, count):
-    customer = domain.repository_for(Customer).get(customer.id)
+    customer = domain.repository_for(Customer).get(customer.customer_id)
     assert len(customer.order_history) == count
 
 

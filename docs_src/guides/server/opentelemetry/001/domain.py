@@ -25,13 +25,17 @@ domain = Domain(
 )
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer: str
     total: float
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer: str
     total: float
 
@@ -40,10 +44,12 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder) -> str:
         order = Order(
-            id=command.order_id, customer=command.customer, total=command.total
+            order_id=command.order_id,
+            customer=command.customer,
+            total=command.total,
         )
         domain.repository_for(Order).add(order)
-        return order.id
+        return order.order_id
 
 
 # --8<-- [start:instrument]

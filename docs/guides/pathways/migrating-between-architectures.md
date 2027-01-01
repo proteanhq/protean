@@ -56,8 +56,8 @@ handler.
 ### Step 3: Add events for side effects
 
 Move cross-aggregate coordination from service methods to domain events.
-The command handler in Step 1 calls `order.place()`, which raises
-`OrderPlaced`:
+The command handler in Step 1 calls `order.place()`. Raise `OrderPlaced` in
+that method:
 
 ```python
 # fragment
@@ -69,7 +69,7 @@ class Order(Aggregate):
         self.status = "placed"
         self.raise_(
             OrderPlaced(
-                order_id=self.id,
+                order_id=self.order_id,
                 customer_id=self.customer_id,
                 total=self.total,
                 item_count=len(self.items),
@@ -119,7 +119,9 @@ replaying events.
 --8<-- "guides/pathways/migrating-between-architectures/003/domain.py:setup"
 
 --8<-- "guides/pathways/migrating-between-architectures/003/domain.py:before"
+```
 
+```python
 --8<-- "guides/pathways/migrating-between-architectures/004/domain.py:after"
 ```
 

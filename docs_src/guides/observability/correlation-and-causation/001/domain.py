@@ -11,12 +11,16 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(name="Shipping")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     items: list[dict[str, Any]] = field(default_factory=list)
     status: str = "PLACED"
@@ -28,22 +32,22 @@ class PlaceOrder(Command, part_of=Order):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
 class ConfirmOrder(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
 class OrderConfirmed(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder) -> None:
         order = Order(customer_id=command.customer_id, items=command.items)
-        order.raise_(OrderPlaced(order_id=order.id))
+        order.raise_(OrderPlaced(order_id=order.order_id))
         current_domain.repository_for(Order).add(order)
 
     @handle(ConfirmOrder)
@@ -51,7 +55,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
         repo = current_domain.repository_for(Order)
         order = repo.get(command.order_id)
         order.status = "CONFIRMED"
-        order.raise_(OrderConfirmed(order_id=order.id))
+        order.raise_(OrderConfirmed(order_id=order.order_id))
         repo.add(order)
 
 

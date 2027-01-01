@@ -51,7 +51,7 @@ def test_the_engine_publishes_the_stripped_envelope_to_the_external_broker():
     # Only the published event leaves the bounded context.
     assert len(external) == 1
     _, message = external[0]
-    assert message["data"]["order_id"] == order.id
+    assert message["data"]["order_id"] == order.order_id
     assert message["data"]["tracking_number"] == "1Z999AA10123456784"
     assert message["metadata"]["headers"]["type"] == "MyApp.OrderShipped.v1"
     for internal_field in ("expected_version", "asynchronous", "priority"):

@@ -17,8 +17,8 @@ class OrderStatus(Enum):
 
 class Order(Aggregate):
     customer_id: str | None = None
-    order_date: date | None = None
-    total_amount: float | None = None
+    order_date: date
+    total_amount: float
     status: OrderStatus | None = None
     items: list["OrderItem"] = field(default_factory=list)
 
@@ -54,10 +54,10 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: str | None = None
-    quantity: int | None = None
-    price: float | None = None
-    subtotal: float | None = None
+    product_id: str
+    quantity: int
+    price: float
+    subtotal: float
 
     @invariant.post
     def the_quantity_must_be_a_positive_integer_and_the_subtotal_must_be_correctly_calculated(

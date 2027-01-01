@@ -31,16 +31,16 @@ def accounts():
 def test_an_item_runs_its_invariant_when_it_joins_the_order():
     example = load_example("guides/domain-behavior/invariants/002/domain.py")
     with example.domain.domain_context():
-        order = example.Order()
+        cart = example.Cart()
         with pytest.raises(ValidationError) as exc:
-            example.add_large_item(order)
+            example.add_large_item(cart)
 
-        roomy = example.Order(max_quantity=50)
+        roomy = example.Cart(max_quantity=50)
         example.add_large_item(roomy)
 
-    assert exc.value.messages == {"quantity": ["Over the order's maximum"]}
-    assert exc.value.location == "Order"
-    assert order.items == []
+    assert exc.value.messages == {"quantity": ["Over the cart's maximum"]}
+    assert exc.value.location == "Cart"
+    assert cart.items == []
     assert [item.quantity for item in roomy.items] == [50]
 
 

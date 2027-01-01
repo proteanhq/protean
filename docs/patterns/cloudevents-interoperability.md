@@ -126,6 +126,7 @@ intended:
 ### Publishing to an external Kafka topic
 
 ```python
+--8<-- "patterns/cloudevents-interoperability/001/domain.py:producer"
 --8<-- "patterns/cloudevents-interoperability/001/domain.py:publisher"
 ```
 

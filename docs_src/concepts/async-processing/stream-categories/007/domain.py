@@ -9,15 +9,12 @@ class Order(Aggregate, stream_category="customer_order"): ...
 
 
 # --8<-- [end:descriptive]
-DescriptiveOrder = Order
 
 
 # --8<-- [start:less_clear]
 # Less clear
-class Order(Aggregate, stream_category="ord"): ...
+class Invoice(Aggregate, stream_category="inv"): ...
 
 
 # --8<-- [end:less_clear]
-LessClearOrder = Order
-
 domain.init()

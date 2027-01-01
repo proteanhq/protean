@@ -125,6 +125,7 @@ domain wide events emitted by commands dispatched during the request:
 
 ```python
 --8<-- "guides/fastapi/http-wide-events/003/domain.py:imports"
+--8<-- "guides/fastapi/http-wide-events/003/domain.py:elements"
 --8<-- "guides/fastapi/http-wide-events/003/domain.py:context"
 --8<-- "guides/fastapi/http-wide-events/003/domain.py:endpoint"
 ```

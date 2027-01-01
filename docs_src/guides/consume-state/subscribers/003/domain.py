@@ -9,6 +9,7 @@ logger = logging.getLogger(__name__)
 domain = Domain(name="Payments", config={"command_processing": "sync"})
 
 
+# --8<-- [start:command]
 class Payment(Aggregate):
     order_id: str
     status: str = field(max_length=20)
@@ -19,6 +20,9 @@ class RecordPayment(Command, part_of=Payment):
     order_id: str
     status: str = field(max_length=20)
     amount: float
+
+
+# --8<-- [end:command]
 
 
 class PaymentCommandHandler(CommandHandler, part_of=Payment):

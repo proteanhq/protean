@@ -3,6 +3,7 @@ from typing import Any
 from protean import Aggregate, Domain, Event, apply
 from protean.fields import auto, field
 
+# --8<-- [start:events]
 domain = Domain(name="ReplayWithoutUpcasting")
 
 
@@ -24,6 +25,9 @@ class OrderPlacedV2(Event, part_of="Order"):
     tax: float
     total: float
     currency: str
+
+
+# --8<-- [end:events]
 
 
 # --8<-- [start:aggregate]

@@ -66,14 +66,14 @@ invariant, and the balance goes back to its previous value.
 
 You can build an entity first and add it to the aggregate later. Protean runs none of
 its invariants until it joins, so an invariant can read the parent. Here,
-`self.order` is the parent:
+`self.cart` is the parent:
 
 ```python
 --8<-- "guides/domain-behavior/invariants/002/domain.py:attach"
 ```
 
-The item stays out of `order.items`, and you can add it to another order. The
-error's `location` is `"Order"`, and its message keeps the key `quantity`.
+The item stays out of `cart.items`, and you can add it to another cart. The
+error's `location` is `"Cart"`, and its message keeps the key `quantity`.
 
 ## Change several fields together {#atomic-changes}
 

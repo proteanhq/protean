@@ -40,7 +40,7 @@ class BookAdded(Event, part_of=Book):
 class InventoryStocked(Event, part_of=Inventory):
     book_id: BookId
     title: str | None = field(max_length=200, default=None)
-    quantity: int | None = None
+    quantity: int
 
 
 # --8<-- [start:projection]

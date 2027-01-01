@@ -18,7 +18,7 @@ class Customer(Aggregate):
 
 
 class CustomerModel(DatabaseModel, part_of=Customer, database_type="sqlite"):
-    name = sa.Column("full_name")
+    name: sa.Column[str] = sa.Column("full_name")
 
 
 # --8<-- [end:rename]

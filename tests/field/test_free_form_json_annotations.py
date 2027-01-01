@@ -33,6 +33,7 @@ from protean.exceptions import ValidationError
 from protean.fields import FieldSpec, auto, field
 from protean.fields.spec import _require_json_content, _require_json_content_each
 from protean.utils.mixins import handle
+from tests.support.empty_value_texts import VALUE_FIX
 
 from .deferred_free_form_json import DeferredItem, DeferredMixin, Receipt
 
@@ -1091,7 +1092,7 @@ class TestFieldsFromAPlainMixin:
             ({}, "is required"),
             (
                 {"meta": {}},
-                "Dictionary should have at least 1 item after validation, not 0",
+                f"Dictionary should have at least 1 item after validation, not 0{VALUE_FIX}",
             ),
         ],
     )

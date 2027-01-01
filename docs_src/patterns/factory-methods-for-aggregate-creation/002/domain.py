@@ -1,5 +1,3 @@
-from datetime import datetime
-
 from protean import Aggregate, Domain, Subscriber, ValueObject, current_domain
 from protean.fields import field
 
@@ -7,6 +5,10 @@ domain = Domain(name="FactoryMethodsPayments")
 
 # Deliver broker messages to the subscriber as soon as they are published
 domain.config["message_processing"] = "sync"
+
+
+# --8<-- [start:payment]
+from datetime import datetime
 
 
 class Money(ValueObject):
@@ -20,6 +22,9 @@ class Payment(Aggregate):
     status: str = "pending"
     customer_email: str | None = None
     paid_at: datetime | None = None
+
+
+# --8<-- [end:payment]
 
 
 # --8<-- [start:factory]

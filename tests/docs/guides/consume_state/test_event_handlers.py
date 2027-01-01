@@ -56,12 +56,14 @@ def _ship_one_order(example):
 def test_shipping_an_order_reduces_the_stock_by_its_quantity(bookstore):
     order, inventory = _ship_one_order(bookstore)
 
-    stock = bookstore.domain.repository_for(bookstore.Inventory).get(inventory.id)
+    stock = bookstore.domain.repository_for(bookstore.Inventory).get(
+        inventory.inventory_id
+    )
     assert stock.to_dict() == {
         "book_id": "book-2",
         "in_stock": 90,
-        "applied_order_ids": [order.id],
-        "id": inventory.id,
+        "applied_order_ids": [order.order_id],
+        "inventory_id": inventory.inventory_id,
         "_version": 1,
     }
     assert order.status == "SHIPPED"
@@ -71,12 +73,14 @@ def test_a_repeated_reduce_stock_for_the_same_order_changes_nothing(bookstore):
     order, inventory = _ship_one_order(bookstore)
 
     bookstore.domain.process(
-        bookstore.ReduceStock(order_id=order.id, book_id="book-2", quantity=10)
+        bookstore.ReduceStock(order_id=order.order_id, book_id="book-2", quantity=10)
     )
 
-    stock = bookstore.domain.repository_for(bookstore.Inventory).get(inventory.id)
+    stock = bookstore.domain.repository_for(bookstore.Inventory).get(
+        inventory.inventory_id
+    )
     assert stock.in_stock == 90
-    assert stock.applied_order_ids == [order.id]
+    assert stock.applied_order_ids == [order.order_id]
 
 
 def test_one_handler_class_reacts_to_both_shipping_and_cancelling(bookshop):
@@ -88,11 +92,11 @@ def test_one_handler_class_reacts_to_both_shipping_and_cancelling(bookshop):
 
     order.ship()
     order_repo.add(order)
-    assert inventory_repo.get(inventory.id).in_stock == 90
+    assert inventory_repo.get(inventory.inventory_id).in_stock == 90
 
     order.cancel()
     order_repo.add(order)
-    assert inventory_repo.get(inventory.id).in_stock == 100
+    assert inventory_repo.get(inventory.inventory_id).in_stock == 100
 
 
 def test_the_any_handler_records_every_order_event(orders):
@@ -104,7 +108,7 @@ def test_the_any_handler_records_every_order_event(orders):
     entries = orders.domain.repository_for(orders.AuditEntry).query.all().items
     assert sorted(
         (entry.event_type, entry.payload["order_id"]) for entry in entries
-    ) == [("OrderPlaced", order.id), ("OrderShipped", order.id)]
+    ) == [("OrderPlaced", order.order_id), ("OrderShipped", order.order_id)]
     placed = next(entry for entry in entries if entry.event_type == "OrderPlaced")
     assert placed.payload["quantity"] == 3
 

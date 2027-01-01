@@ -1,11 +1,13 @@
 from protean import Aggregate, Domain, Entity, invariant
-from protean.exceptions import ValidationError
 from protean.fields import auto, field
 
 domain = Domain(name="SmallAggregatesEntities")
 
 
 # --8<-- [start:entities]
+from protean.exceptions import ValidationError
+
+
 class Order(Aggregate):
     order_id: str = auto(identifier=True)
     customer_id: str

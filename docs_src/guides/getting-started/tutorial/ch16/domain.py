@@ -63,10 +63,14 @@ class Order(Aggregate):
         self.status = "CANCELLED"
 
 
+type OrderItemId = str
+
+
 class OrderItem(Entity, part_of=Order):
+    order_item_id: OrderItemId = auto(identifier=True)
     book_title: str = field(max_length=200)
     quantity: int
-    unit_price: Money | None = None
+    unit_price: Money
 
 
 type InventoryId = str
@@ -79,7 +83,7 @@ class Inventory(Aggregate):
     quantity: int = 0
     reserved_order_ids: list[OrderId] = field(default_factory=list)
     # order id -> copies held for that order
-    reserved_quantities: dict[str, Any] | list[Any] = field(default_factory=dict)
+    reserved_quantities: dict[str, int] = field(default_factory=dict)
     released_order_ids: list[OrderId] = field(default_factory=list)
 
     def reserve(self, order_id: str, amount: int):
@@ -119,7 +123,7 @@ class Shipment(Aggregate):
     status: str = field(max_length=20, default="PENDING")
     tracking_number: str | None = field(max_length=50, default=None)
 
-    def create_shipment(self, address: str):
+    def create_shipment(self, address: str | None):
         """Attempt to create a shipment. May fail if address is invalid."""
         if not address or address.strip() == "":
             self.status = "FAILED"

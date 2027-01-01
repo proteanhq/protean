@@ -48,7 +48,7 @@ class TestDefiningAnApplicationService:
         )
 
         user = auth_example.auth.repository_for(auth_example.User).get(user_id)
-        assert user.id == user_id
+        assert user.user_id == user_id
         assert user.email == "jane@example.com"
         assert user.name == "Jane Doe"
         assert user.status == "INACTIVE"
@@ -98,7 +98,7 @@ class TestUseCaseDecorator:
 
         assert "customer_id" in exc_info.value.messages
         orders = repo.query.all().items
-        assert [order.id for order in orders] == [saved_id]
+        assert [order.order_id for order in orders] == [saved_id]
 
     def test_place_order_rolls_back_an_order_already_added(
         self, order_example, add_fails
@@ -125,7 +125,7 @@ class TestReturnValues:
         user = service.get_user(user_id)
 
         assert isinstance(user, return_values_example.User)
-        assert user.id == user_id
+        assert user.user_id == user_id
         assert user.email == "john@example.com"
         assert user.status == "ACTIVE"
 
@@ -168,7 +168,7 @@ class TestErrorHandling:
         assert "email" in messages
 
         users = errors_example.domain.repository_for(errors_example.User).query.all()
-        assert [(user.id, user.name) for user in users.items] == [
+        assert [(user.user_id, user.name) for user in users.items] == [
             (first_id, "John Doe")
         ]
 

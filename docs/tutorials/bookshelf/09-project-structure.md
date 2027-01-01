@@ -45,7 +45,8 @@ tests/
 
 ### Identity Types
 
-The types of the aggregates' identities go in `bookshelf/identities.py`:
+The identity types of the aggregates and of `OrderItem` go in
+`bookshelf/identities.py`:
 
 ```python
 # fragment

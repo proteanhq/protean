@@ -188,6 +188,7 @@ The sending method makes the call and reaches no repository. It hands the write
 to the `RecordDispatchResult` command with `asynchronous=True`:
 
 ```python
+--8<-- "patterns/calling-external-systems-from-handlers/005/domain.py:channel"
 --8<-- "patterns/calling-external-systems-from-handlers/005/domain.py:dispatch"
 ```
 

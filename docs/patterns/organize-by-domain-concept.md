@@ -141,8 +141,8 @@ src/identity/
     └── addresses.py   # A capability
 ```
 
-`identities.py` holds the type of the customer's identity, which the aggregate
-and the commands both use:
+`identities.py` holds the types of the customer's and the address's identities,
+which the aggregate and the commands both use:
 
 ```python
 # fragment

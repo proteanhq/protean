@@ -60,6 +60,9 @@ After:
 --8<-- "reference/migration/v0-19/007/domain.py:after"
 ```
 
+The `id` line is optional. It declares the identifier that Protean adds, so that a
+type checker finds `order.id`.
+
 To change a listed form by hand:
 
 1. Add the base class of the element kind as the last base, such as `Aggregate`.

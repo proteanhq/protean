@@ -16,6 +16,11 @@ Use `at_version` to reconstruct the aggregate after a specific event:
 --8<-- "guides/getting-started/es-tutorial/ch13/domain.py:at_version"
 ```
 
+The repository of an event-sourced aggregate is an `EventSourcedRepository`,
+and its `get()` takes `at_version` and `as_of`. `repository_for()` is annotated
+to return a `Repository`, so the `cast` tells the type checker which class it
+is.
+
 Versions are 0-indexed. `at_version=0` gives you the state after the
 first event (the creation event). `at_version=5` gives you the state
 after the sixth event.

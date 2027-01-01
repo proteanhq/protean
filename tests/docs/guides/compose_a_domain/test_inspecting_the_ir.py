@@ -28,6 +28,7 @@ def test_ir_has_the_top_level_sections_the_page_shows(example):
         "checksum",
         "domain",
         "contracts",
+        "shared_types",
         "clusters",
         "projections",
         "flows",

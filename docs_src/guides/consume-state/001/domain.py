@@ -9,27 +9,32 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
 
 
+type OrderId = str
+type InventoryId = str
+
+
 class OrderShipped(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     book_id: str
     quantity: int
     total_amount: int
 
 
 class ReduceStock(Command, part_of="Inventory"):
-    order_id: str
+    order_id: OrderId
     book_id: str
     quantity: int
 
 
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     book_id: str
     quantity: int
     total_amount: int
@@ -40,7 +45,7 @@ class Order(Aggregate):
 
         self.raise_(  # (1)
             OrderShipped(
-                order_id=self.id,
+                order_id=self.order_id,
                 book_id=self.book_id,
                 quantity=self.quantity,
                 total_amount=self.total_amount,
@@ -49,11 +54,12 @@ class Order(Aggregate):
 
 
 class Inventory(Aggregate):
+    inventory_id: InventoryId = auto(identifier=True)
     book_id: str
     in_stock: int
-    applied_order_ids: list[str] = field(default_factory=list)
+    applied_order_ids: list[OrderId] = field(default_factory=list)
 
-    def reduce_stock(self, order_id: str, quantity: int) -> None:
+    def reduce_stock(self, order_id: OrderId, quantity: int) -> None:
         self.in_stock -= quantity
         self.applied_order_ids = [*self.applied_order_ids, order_id]
 
@@ -98,11 +104,11 @@ with domain.domain_context():
     domain.repository_for(Order).add(order)
 
     # Verify that Inventory Level has been reduced
-    stock = domain.repository_for(Inventory).get(inventory.id)
+    stock = domain.repository_for(Inventory).get(inventory.inventory_id)
     print(stock.to_dict())
     assert stock.in_stock == 90
 
     # A repeated delivery of the same order leaves the stock alone
-    domain.process(ReduceStock(order_id=order.id, book_id="book-1", quantity=10))
-    assert domain.repository_for(Inventory).get(inventory.id).in_stock == 90
+    domain.process(ReduceStock(order_id=order.order_id, book_id="book-1", quantity=10))
+    assert domain.repository_for(Inventory).get(inventory.inventory_id).in_stock == 90
 # --8<-- [end:full]

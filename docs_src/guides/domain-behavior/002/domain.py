@@ -13,7 +13,7 @@ class AccountWithdrawn(Event, part_of="Account"):
 
 class Account(Aggregate):
     account_number: str = field(max_length=50, unique=True)
-    balance: float | None = None
+    balance: float
     overdraft_limit: float = 0.0
 
     @invariant.post

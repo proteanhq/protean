@@ -15,15 +15,17 @@ from protean.utils.globals import current_domain
 
 domain = Domain(name="Warehouse")
 
+type OrderId = str
+
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     product_id: str
     quantity: int
 
 
 class OrderCancelled(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
 
 
 class OrderItem(Entity, part_of="Order"):
@@ -32,6 +34,7 @@ class OrderItem(Entity, part_of="Order"):
 
 
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_id: str | None = field(max_length=50, default=None)
     status: str = field(max_length=20, default="placed")
     items: list[OrderItem] = field(default_factory=list)
@@ -42,7 +45,7 @@ class Order(Aggregate):
         for item in items:
             order.raise_(
                 OrderPlaced(
-                    order_id=order.id,
+                    order_id=order.order_id,
                     product_id=item.product_id,
                     quantity=item.quantity,
                 )
@@ -51,7 +54,7 @@ class Order(Aggregate):
 
 
 class InventoryReserved(Event, part_of="Reservation"):
-    order_id: str
+    order_id: OrderId
 
 
 class Reservation(Aggregate):
@@ -72,7 +75,7 @@ class ReservationRepository(Repository, part_of=Reservation):
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: str = field(identifier=True)
+    order_id: OrderId = field(identifier=True)
     product_id: str
     qty: int
 
@@ -83,7 +86,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
         order = Order.create(
             customer_id="anonymous",
             items=[OrderItem(product_id=command.product_id, quantity=command.qty)],
-            id=command.order_id,
+            order_id=command.order_id,
         )
         current_domain.repository_for(Order).add(order)
 

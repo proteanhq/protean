@@ -41,6 +41,9 @@ class HubspotAssociationChanged(Event, part_of=Client):
 
 
 # --8<-- [start:commands]
+from typing import cast
+
+
 class CreateClient(Command, part_of=Client):
     hubspot_id: str
     name: str
@@ -60,7 +63,7 @@ class ClientCommandHandler(CommandHandler, part_of=Client):
 
     @handle(UpdateClientContacts)
     def update_contacts(self, command: UpdateClientContacts):
-        repo = current_domain.repository_for(Client)
+        repo = cast(ClientRepository, current_domain.repository_for(Client))
         client = repo.get_by_hubspot_id(command.hubspot_id)
         client.update_contacts(command.contacts)
         repo.add(client)

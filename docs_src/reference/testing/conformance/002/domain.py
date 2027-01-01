@@ -3,11 +3,13 @@ from pathlib import Path
 
 # The Color type is the one the custom-fields guide defines. Its folder name
 # has a hyphen, so it loads by file path.
-_spec = importlib.util.spec_from_file_location(
-    "custom_fields_example",
+_path = (
     Path(__file__).parents[4]
-    / "guides/domain-definition/fields/custom-fields/001/domain.py",
+    / "guides/domain-definition/fields/custom-fields/001/domain.py"
 )
+_spec = importlib.util.spec_from_file_location("custom_fields_example", _path)
+if _spec is None or _spec.loader is None:
+    raise ImportError(f"No module at {_path}")
 _example = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_example)
 Color = _example.Color

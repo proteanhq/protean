@@ -1,3 +1,5 @@
+from typing import cast
+
 from fulfillment import (
     InventoryReserved,
     Order,
@@ -6,6 +8,7 @@ from fulfillment import (
     OrderPlaced,
     PlaceOrder,
     Reservation,
+    ReservationRepository,
     domain,
 )
 
@@ -37,7 +40,8 @@ def test_order_creates_inventory_reservation():
 
     # Assert: Verify inventory was reserved
     with domain.domain_context():
-        reservation = domain.repository_for(Reservation).get_by_order(order.id)
+        repo = cast(ReservationRepository, domain.repository_for(Reservation))
+        reservation = repo.get_by_order(order.order_id)
         assert reservation is not None
         assert reservation.quantity == 5
 
@@ -60,7 +64,7 @@ def test_order_fulfillment_flow():
     engine.run()
 
     with domain.domain_context():
-        order = domain.repository_for(Order).get(order.id)
+        order = domain.repository_for(Order).get(order.order_id)
         assert order.status == "shipped"
 
 

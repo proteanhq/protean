@@ -50,7 +50,7 @@ class Order(Aggregate):
     order_id: OrderId = auto(identifier=True)
     customer_name: str = field(max_length=150)
     customer_email: str = field(max_length=254)
-    shipping_address: Address | None = None
+    shipping_address: Address
     status: OrderStatus = OrderStatus.PENDING
     items: list["OrderItem"] = field(default_factory=list)
 
@@ -60,10 +60,14 @@ class Order(Aggregate):
 
 
 # --8<-- [start:order_item_entity]
+type OrderItemId = str
+
+
 class OrderItem(Entity, part_of=Order):
+    order_item_id: OrderItemId = auto(identifier=True)
     book_title: str = field(max_length=200)
     quantity: int
-    unit_price: Money | None = None
+    unit_price: Money
 
 
 # --8<-- [end:order_item_entity]
@@ -108,7 +112,7 @@ if __name__ == "__main__":
         print(f"Items ({len(order.items)}):")
         for item in order.items:
             print(f"  - {item.book_title} x{item.quantity} @ ${item.unit_price.amount}")
-            print(f"    Item ID: {item.id}")
+            print(f"    Item ID: {item.order_item_id}")
         # --8<-- [end:create_order]
 
         # Persist the entire aggregate (order + items together)

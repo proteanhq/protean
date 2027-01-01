@@ -57,6 +57,7 @@ the key from the command's metadata, and pass it to an external service that acc
 one:
 
 ```python
+--8<-- "guides/change-state/command-handlers/002/domain.py:stripe"
 --8<-- "guides/change-state/command-handlers/002/domain.py:handler"
 ```
 

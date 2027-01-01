@@ -36,6 +36,8 @@ def test_the_ir_excerpt_on_the_page_matches_the_example():
 
     [cluster] = example.ir["clusters"].values()
     [event] = cluster["events"].values()
+    # The page names the module ``ordering``, as its ``protean ir diff`` command does.
+    event = json.loads(json.dumps(event).replace(event["module"], "ordering"))
     assert {key: event[key] for key in shown} == shown
 
 

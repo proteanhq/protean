@@ -1,17 +1,18 @@
 # --8<-- [start:import]
-from protean import Aggregate, Command, CommandHandler, handle
-
-# --8<-- [end:import]
-# isort: split
-
-from protean import Domain
+from protean import Aggregate, Command, CommandHandler, Domain, handle
+from protean.fields import auto
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Accounts")
+# --8<-- [end:import]
 
 
 # --8<-- [start:handler]
+type AccountId = str
+
+
 class Account(Aggregate):
+    account_id: AccountId = auto(identifier=True)
     email: str
     name: str
 
@@ -23,12 +24,12 @@ class RegisterCommand(Command, part_of=Account):
 
 class AccountCommandHandler(CommandHandler, part_of=Account):
     @handle(RegisterCommand)
-    def register(self, command: RegisterCommand) -> str:
+    def register(self, command: RegisterCommand) -> AccountId:
         account = Account(email=command.email, name=command.name)
         current_domain.repository_for(Account).add(account)
 
         # Return the account ID for immediate use
-        return account.id
+        return account.account_id
 
 
 # --8<-- [end:handler]

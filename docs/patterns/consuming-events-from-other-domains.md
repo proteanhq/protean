@@ -77,6 +77,7 @@ The `Subscriber` base reads a broker stream and receives
 raw `dict` payloads from external domains:
 
 ```python
+--8<-- "patterns/consuming-events-from-other-domains/001/domain.py:model"
 --8<-- "patterns/consuming-events-from-other-domains/001/domain.py:subscriber"
 ```
 
@@ -115,6 +116,7 @@ Your domain then processes the external input through its normal command
 processing pipeline:
 
 ```python
+--8<-- "patterns/consuming-events-from-other-domains/002/domain.py:model"
 --8<-- "patterns/consuming-events-from-other-domains/002/domain.py:subscriber"
 ```
 
@@ -128,6 +130,7 @@ When the external event should trigger reactive processing across your domain
 (not a specific command), translate it into an internal domain event:
 
 ```python
+--8<-- "patterns/consuming-events-from-other-domains/003/domain.py:model"
 --8<-- "patterns/consuming-events-from-other-domains/003/domain.py:subscriber"
 ```
 
@@ -148,6 +151,7 @@ Sometimes your domain needs more context than the external event provides.
 The subscriber can enrich the data from your own domain's state:
 
 ```python
+--8<-- "patterns/consuming-events-from-other-domains/005/domain.py:customer"
 --8<-- "patterns/consuming-events-from-other-domains/005/domain.py:subscriber"
 ```
 

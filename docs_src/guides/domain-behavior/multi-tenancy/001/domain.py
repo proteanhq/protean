@@ -2,6 +2,12 @@
 # The page shows middleware.py and domain.py as separate modules, so each imports g.
 
 
+# --8<-- [start:middleware]
+# middleware.py
+
+from protean.utils.globals import g
+
+
 def decode_tenant_from_token(token: str) -> str | None:
     # Stand-in for real token verification: the token is "<tenant>:<user>".
     tenant, _, _ = token.removeprefix("Bearer ").partition(":")
@@ -11,12 +17,6 @@ def decode_tenant_from_token(token: str) -> str | None:
 def decode_user_from_token(token: str) -> str | None:
     _, _, user = token.removeprefix("Bearer ").partition(":")
     return user or None
-
-
-# --8<-- [start:middleware]
-# middleware.py
-
-from protean.utils.globals import g
 
 
 class TenantMiddleware:

@@ -10,7 +10,7 @@ for a list of them. To learn what a repository is for, see
 
 Pass the identity to the repository's `get()`:
 
-```python hl_lines="15 19"
+```python hl_lines="19 23"
 --8<-- "guides/change-state/001/domain.py:full"
 ```
 
@@ -18,7 +18,7 @@ Pass the identity to the repository's `get()`:
 
 ```shell hl_lines="1"
 In [1]: domain.repository_for(Person).get("1")
-Out[1]: <Person: Person object (id: 1)>
+Out[1]: <Person: Person object (person_id: 1)>
 ```
 
 `get()` raises `ObjectNotFoundError` when no aggregate has that identity.

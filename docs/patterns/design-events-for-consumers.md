@@ -182,6 +182,7 @@ delta events for meaningful operations, and let fact events provide a catch-all
 for projections:
 
 ```python
+--8<-- "patterns/design-events-for-consumers/003/domain.py:order_placed"
 --8<-- "patterns/design-events-for-consumers/003/domain.py:combined"
 ```
 

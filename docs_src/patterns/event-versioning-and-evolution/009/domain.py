@@ -51,10 +51,11 @@ class AnalyticsEventHandler(
             currency=currency,
         )
 
-    # --8<-- [end:handler]
-
     def _record_analytics(self, **values):
         current_domain.repository_for(Analytics).add(Analytics(**values))
+
+
+# --8<-- [end:handler]
 
 
 domain.init()

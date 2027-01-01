@@ -9,6 +9,7 @@ domain.config["command_processing"] = "sync"
 domain.config["message_processing"] = "sync"
 
 
+# --8<-- [start:model]
 type OrderId = str
 
 
@@ -27,6 +28,9 @@ class MarkOrderPaid(Command, part_of=Order):
     amount: float
     currency: str
     paid_at: datetime.datetime
+
+
+# --8<-- [end:model]
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

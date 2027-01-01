@@ -82,6 +82,7 @@ class InventoryCommandHandler(CommandHandler, part_of=Inventory):
         repo.add(inventory)
 
 
+# --8<-- [start:loyalty]
 class CustomerLoyalty(Aggregate):
     customer_id: str = auto(identifier=True)
     points: int = 0
@@ -98,6 +99,9 @@ class AwardPoints(Command, part_of=CustomerLoyalty):
     points: int
 
 
+# --8<-- [end:loyalty]
+
+
 class LoyaltyCommandHandler(CommandHandler, part_of=CustomerLoyalty):
     @handle(AwardPoints)
     def award_points(self, command: AwardPoints):
@@ -109,17 +113,21 @@ class LoyaltyCommandHandler(CommandHandler, part_of=CustomerLoyalty):
         repo.add(loyalty)
 
 
+# --8<-- [start:notification]
 class Notification(Aggregate):
     notification_id: str = auto(identifier=True, max_length=255)
     recipient_id: str
     template: str = field(max_length=50)
-    data: dict[str, Any] | list[Any] = field(default_factory=dict)
+    data: dict[str, Any] = field(default_factory=dict)
 
 
 class SendConfirmation(Command, part_of=Notification):
     order_id: OrderId
     recipient_id: str
     total: float
+
+
+# --8<-- [end:notification]
 
 
 class NotificationCommandHandler(CommandHandler, part_of=Notification):
@@ -160,7 +168,7 @@ class InventoryEventHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def reserve_inventory(self, event: OrderPlaced):
         # One ReserveStock per product, so the order id alone marks it applied
-        quantities = {}
+        quantities: dict[str, int] = {}
         for item in event.items:
             product_id = item["product_id"]
             quantities[product_id] = quantities.get(product_id, 0) + item["quantity"]

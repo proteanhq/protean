@@ -19,7 +19,7 @@ def stock_book(title, price, quantity):
     book = Book(title=title, author="Test Author", price=Money(amount=price))
     domain.repository_for(Book).add(book)
     domain.repository_for(Inventory).add(
-        Inventory(book_id=book.id, title=title, quantity=quantity)
+        Inventory(book_id=book.book_id, title=title, quantity=quantity)
     )
     return book
 
@@ -28,10 +28,10 @@ def test_the_command_does_not_accept_a_total(customer):
     book = stock_book("Dune", 15.50, 5)
 
     with pytest.raises(ValidationError) as exc:
-        PlaceOrder(
-            customer_id=customer.id,
-            items=[OrderItemVO(book_id=book.id, quantity=1)],
-            total=1.0,
+        PlaceOrder(  # type: ignore[call-arg]
+            customer_id=customer.customer_id,
+            items=[OrderItemVO(book_id=book.book_id, quantity=1)],
+            total=1.0,  # pyright: ignore[reportCallIssue]
         )
 
     assert exc.value.messages == {"total": ["Extra inputs are not permitted"]}
@@ -43,10 +43,10 @@ def test_the_order_total_is_the_sum_of_the_book_prices(customer):
 
     domain.process(
         PlaceOrder(
-            customer_id=customer.id,
+            customer_id=customer.customer_id,
             items=[
-                OrderItemVO(book_id=dune.id, quantity=2),
-                OrderItemVO(book_id=emma.id, quantity=3),
+                OrderItemVO(book_id=dune.book_id, quantity=2),
+                OrderItemVO(book_id=emma.book_id, quantity=3),
             ],
         )
     )
@@ -60,7 +60,7 @@ def test_an_unknown_book_is_rejected(customer):
     with pytest.raises(ValidationError) as exc:
         domain.process(
             PlaceOrder(
-                customer_id=customer.id,
+                customer_id=customer.customer_id,
                 items=[OrderItemVO(book_id="no-such-book", quantity=1)],
             )
         )
@@ -75,8 +75,8 @@ def test_a_quantity_above_the_stock_is_rejected(customer):
     with pytest.raises(ValidationError) as exc:
         domain.process(
             PlaceOrder(
-                customer_id=customer.id,
-                items=[OrderItemVO(book_id=book.id, quantity=2)],
+                customer_id=customer.customer_id,
+                items=[OrderItemVO(book_id=book.book_id, quantity=2)],
             )
         )
 

@@ -17,6 +17,6 @@ class Post(Aggregate):
 publishing.init()
 
 with publishing.domain_context():
-    post = Post(name="My First Post", created_on="2024-01-01")
+    post = Post(name="My First Post", created_on=datetime.date(2024, 1, 1))
     print(json.dumps(post.to_dict(), indent=4))
 # --8<-- [end:full]

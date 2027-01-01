@@ -45,7 +45,7 @@ Protean offers, with its options.
 
 An aggregate can be initialized by passing field values as key-value pairs:
 
-```python hl_lines="20"
+```python hl_lines="19"
 --8<-- "guides/domain-definition/002/domain.py:full"
 ```
 

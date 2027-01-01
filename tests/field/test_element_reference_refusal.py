@@ -1175,7 +1175,8 @@ class TestATypeStatementBesideAFieldFunction:
 
         assert exc.value.args[0] == {
             "element": "Unresolved references in domain `Test`: `Shipped.things` "
-            "has a type annotation that names undefined `Unknown`"
+            "has a type annotation that names undefined `Unknown`. Register the "
+            "class that each reference names, or correct the name."
         }
 
 

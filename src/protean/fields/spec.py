@@ -133,6 +133,7 @@ from protean.utils import (
 from protean.utils.class_form import FRAMEWORK_BUILT, MixinDeclaration
 from protean.utils.container import Element
 from protean.utils.globals import _domain_now, current_domain
+from protean.utils.reflection import _ID_FIELD_NAME
 
 if sys.version_info >= (3, 14):  # pragma: no branch
     import annotationlib
@@ -1868,7 +1869,8 @@ def timestamp(
         if keyword in refused:
             raise TypeError(
                 f"timestamp() got `{keyword}`. The time role fills the value "
-                f"from the domain clock, so the field takes no `{keyword}`."
+                f"from the domain clock, so the field takes no `{keyword}`. "
+                f"Remove `{keyword}`."
             )
     if refused:
         raise TypeError(
@@ -2454,6 +2456,42 @@ def field_text(owner: type, field_name: str, key: str) -> str | None:
     if spec is None or not spec.error_messages or key not in spec.error_messages:
         return None
     return _format_text(spec, key, spec.error_messages[key])
+
+
+def empty_value_fix(model: Any, error: Any) -> str:
+    """Return the sentence that names how a field accepts the empty value in ``error``.
+
+    For an empty list or set item, the sentence names a shared type for the items.
+
+    Returns ``""`` when ``error`` is from another check, such as a ``validators``
+    callable that raises the same Pydantic error type, for an identifier, and
+    when the ``field()`` of the value declares its own ``min_length``. The
+    ``field()`` of an item is the one in its shared type, so the ``min_length`` of
+    the list or set does not count for it.
+    """
+    loc = error["loc"]
+    if model is None or not loc or error["type"] not in _TOO_SHORT_ERRORS:
+        return ""
+    # A validator can raise Pydantic's length error types with no ``min_length``.
+    ctx = error.get("ctx", {})
+    if ctx.get(_CALLABLE_MARK):
+        return ""
+    if loc[0] == getattr(model, _ID_FIELD_NAME, None):
+        return ""
+    spec = getattr(model, "__protean_field_meta__", {}).get(loc[0])
+    if spec is not None and len(loc) > 1:
+        spec = spec._item_spec
+    # Pydantic reports the framework's floor of 1 and a declared one alike. A
+    # field that a plain mixin declares with no ``field()`` has no spec, and its
+    # floor can replace a declared 0.
+    if ctx.get("min_length") != 1 or (spec is not None and spec.min_length == 1):
+        return ""
+    if len(loc) > 1:
+        return (
+            ". To accept an empty item, set `min_length=0` in a shared type for "
+            "the items"
+        )
+    return ". To accept an empty value, set `min_length=0` on the field"
 
 
 # The key of each Pydantic error that one argument's check raises.
@@ -6314,7 +6352,8 @@ def refuse_init_false(cls: type, kwargs: Mapping[str, Any]) -> None:
         )
         raise TypeError(
             f"{cls.__name__}() got {noun} {names}, which {verb} `init=False`, "
-            f"so the constructor does not take {pronoun}."
+            f"so the constructor does not take {pronoun}. Leave {pronoun} out. To "
+            f"change {pronoun}, assign {pronoun} in a method of the class."
         )
 
 
@@ -7738,5 +7777,6 @@ class _Sanitizer:
                     "string_too_short",
                     f"String has {length} characters after sanitization, "
                     f"below min_length of {self.min_length}",
+                    {"min_length": self.min_length},
                 )
         return cleaned

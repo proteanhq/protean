@@ -10,16 +10,19 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(name="Bookstore")
 
+type BookId = str
+
 
 class BookPublished(Event, part_of="Book"):
-    book_id: str
+    book_id: BookId
 
 
 class Book(Aggregate):
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=100)
     body: str | None = None
@@ -27,7 +30,7 @@ class Book(Aggregate):
 
     def publish(self):
         self.status = "PUBLISHED"
-        self.raise_(BookPublished(book_id=self.id))
+        self.raise_(BookPublished(book_id=self.book_id))
 
 
 class Money(ValueObject):

@@ -233,6 +233,7 @@ source of the event before creating it. `ShipmentRepository.find_by_order_id`
 looks the shipment up by order ID and returns `None` when there is none:
 
 ```python
+--8<-- "patterns/idempotent-event-handlers/001/domain.py:existence_guard_imports"
 --8<-- "patterns/idempotent-event-handlers/001/domain.py:existence_guard"
 ```
 

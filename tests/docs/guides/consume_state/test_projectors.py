@@ -125,7 +125,7 @@ class TestDefiningAProjector:
         )
         catalog.domain.repository_for(catalog.Product).add(product)
 
-        inventory = record(catalog, catalog.ProductInventory, product.id)
+        inventory = record(catalog, catalog.ProductInventory, product.product_id)
         assert inventory.name == "Laptop"
         assert inventory.description == "High-performance laptop"
         assert inventory.price == 999.99
@@ -144,15 +144,24 @@ class TestDefiningAProjector:
         product.adjust_stock(-30)
         repo.add(product)
         assert (
-            record(catalog, catalog.ProductInventory, product.id).stock_quantity == 20
+            record(catalog, catalog.ProductInventory, product.product_id).stock_quantity
+            == 20
         )
-        assert record(catalog, catalog.ProductCatalog, product.id).in_stock == "YES"
+        assert (
+            record(catalog, catalog.ProductCatalog, product.product_id).in_stock
+            == "YES"
+        )
 
         product.adjust_stock(-20)
         repo.add(product)
 
-        assert record(catalog, catalog.ProductInventory, product.id).stock_quantity == 0
-        assert record(catalog, catalog.ProductCatalog, product.id).in_stock == "NO"
+        assert (
+            record(catalog, catalog.ProductInventory, product.product_id).stock_quantity
+            == 0
+        )
+        assert (
+            record(catalog, catalog.ProductCatalog, product.product_id).in_stock == "NO"
+        )
 
     def test_a_projector_without_projector_for_raises(self):
         domain = Domain(name="Bare")

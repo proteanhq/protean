@@ -195,6 +195,21 @@ aggregate where it belongs.
 
 ---
 
+## Testing Benefits
+
+Encapsulated methods make domain logic directly testable without
+infrastructure:
+
+```python
+--8<-- "patterns/encapsulate-state-changes/001/domain.py:tests"
+```
+
+No repository, no command, no handler, no UoW. Each test constructs the
+aggregate, calls the method, and asserts the result. These tests run fast and
+check each business operation on its own.
+
+---
+
 ## The Three Responsibilities of an Aggregate Method
 
 Every state-changing method on an aggregate should do three things:
@@ -402,21 +417,6 @@ construction:
 ```python
 --8<-- "patterns/encapsulate-state-changes/005/domain.py:create_and_place"
 ```
-
----
-
-## Testing Benefits
-
-Encapsulated methods make domain logic directly testable without
-infrastructure:
-
-```python
---8<-- "patterns/encapsulate-state-changes/001/domain.py:tests"
-```
-
-No repository, no command, no handler, no UoW. Each test constructs the
-aggregate, calls the method, and asserts the result. These tests run fast and
-check each business operation on its own.
 
 ---
 

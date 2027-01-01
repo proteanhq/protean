@@ -65,7 +65,7 @@ def test_domain():
 # --8<-- [start:tests]
 def test_publish_article(test_domain):
     # Arrange
-    article = Article(article_id="1", status="DRAFT")
+    article = Article(article_id="1", status=ArticleStatus.DRAFT)
     test_domain.repository_for(Article).add(article)
 
     # Act

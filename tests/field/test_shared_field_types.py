@@ -21,6 +21,7 @@ from protean.ir.builder import IRBuilder
 from protean.ir.shared_types import resolve_shared_types
 from protean.utils.globals import current_domain
 from protean.utils.reflection import declared_fields, id_field
+from tests.support.empty_value_texts import ITEM_FIX
 
 from . import shared_types_declared_late, shared_types_deferred
 
@@ -845,7 +846,9 @@ class TestCollectionItems:
             tags: list[str] = field(default_factory=list)
 
         messages = _raises_on(Order, "tags", tags=[""])
-        assert messages == {"tags": ["item 0: String should have at least 1 character"]}
+        assert messages == {
+            "tags": [f"item 0: String should have at least 1 character{ITEM_FIX}"]
+        }
 
     def test_a_list_of_int_keeps_its_item_prefix(self):
         @_registered

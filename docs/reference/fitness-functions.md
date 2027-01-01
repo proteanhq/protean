@@ -258,7 +258,9 @@ identity. A `type` statement keeps the name.
 ```python
 # Reported
 CustomerId = str
+```
 
+```python
 # Fixed
 type CustomerId = str
 ```
@@ -273,16 +275,18 @@ needs one `type` statement for the field's whole type:
 
 ```python
 # Reported
-CustomerId = str
+SupplierId = str
 
-class Order(Aggregate):
-    customer_ids: list[CustomerId | None]
+class Product(Aggregate):
+    supplier_ids: list[SupplierId | None]
+```
 
+```python
 # Fixed
-type CustomerIds = list[str | None]
+type SupplierIds = list[str | None]
 
-class Order(Aggregate):
-    customer_ids: CustomerIds
+class Product(Aggregate):
+    supplier_ids: SupplierIds
 ```
 
 A field of a mixin, which is a plain class that elements inherit from, takes a
@@ -290,16 +294,18 @@ A field of a mixin, which is a plain class that elements inherit from, takes a
 
 ```python
 # Reported
-CustomerId = str
+WarehouseId = str
 
-class HasCustomer:
-    customer_id: CustomerId
+class HasWarehouse:
+    warehouse_id: WarehouseId
+```
 
+```python
 # Fixed
-type CustomerId = str
+type WarehouseId = str
 
-class HasCustomer:
-    customer_id: CustomerId = field()
+class HasWarehouse:
+    warehouse_id: WarehouseId = field()
 ```
 
 The check does not read the key of a `dict`. For a field declared by annotation,

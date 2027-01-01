@@ -21,8 +21,9 @@ def test_bob_is_saved():
 
 
 def _register(name):
-    user = User(name=name, email=f"{name.lower()}@example.com")
-    user.raise_(UserRegistered(user_id=user.id, email=user.email, name=name))
+    email = f"{name.lower()}@example.com"
+    user = User(name=name, email=email)
+    user.raise_(UserRegistered(user_id=user.user_id, email=email, name=name))
     domain.repository_for(User).add(user)
 
 

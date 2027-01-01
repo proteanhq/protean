@@ -65,6 +65,9 @@ Aggregate method
 Let exceptions propagate. Don't wrap them:
 
 ```python
+--8<-- "guides/domain-behavior/error-handling/003/domain.py:order"
+
+
 --8<-- "guides/domain-behavior/error-handling/003/domain.py:handler"
 ```
 
@@ -92,6 +95,9 @@ Use `repo.find()` or `repo.exists()` when absence is expected, and
 `repo.get()` when absence is an error:
 
 ```python
+--8<-- "guides/domain-behavior/error-handling/003/domain.py:customer"
+
+
 --8<-- "guides/domain-behavior/error-handling/003/domain.py:repository"
 ```
 

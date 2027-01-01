@@ -4,10 +4,12 @@ from datetime import UTC, datetime, timedelta
 class Retry:
     """Schedules the next attempt of a failed delivery."""
 
+    # ``schedule()`` sets both.
+    scheduled_at: datetime
+    next_attempt_at: datetime
+
     def __init__(self, delay: timedelta):
         self.delay = delay
-        self.scheduled_at: datetime | None = None
-        self.next_attempt_at: datetime | None = None
 
     def schedule(self):
         self.scheduled_at = datetime.now(UTC)

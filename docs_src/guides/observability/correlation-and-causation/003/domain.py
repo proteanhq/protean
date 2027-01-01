@@ -1,22 +1,35 @@
 from protean import Aggregate, Command, CommandHandler, Domain, Subscriber, handle
+from protean.fields import auto
 
 domain = Domain(name="Payments")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     status: str = "PENDING"
 
 
+# --8<-- [start:confirm_payment]
 class ConfirmPayment(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
+
+
+# --8<-- [end:confirm_payment]
 
 
 class ReserveInventory(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
+# --8<-- [start:notify_warehouse]
 class NotifyWarehouse(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
+
+
+# --8<-- [end:notify_warehouse]
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

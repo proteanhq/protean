@@ -21,7 +21,7 @@ class Order(Aggregate):
 # Analytics handler needs: items, total, placed_at (for reporting)
 
 
-class OrderPlaced(Event, part_of=Order):
+class OrderPlaced(Event, part_of="Order"):
     order_id: OrderId
     customer_id: str
     customer_name: str  # For notifications

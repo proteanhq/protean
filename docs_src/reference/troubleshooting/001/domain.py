@@ -18,21 +18,25 @@ domain = Domain(name="Sales")
 
 
 # --8<-- [start:order]
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     total: float | None = field(min_value=0, default=None)
     status: str = "new"
 
     def place(self):
         self.status = "placed"
-        self.raise_(OrderPlaced(order_id=self.id))  # Required
+        self.raise_(OrderPlaced(order_id=self.order_id))  # Required
 
 
 # --8<-- [end:order]
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
 class PlaceOrder(Command, part_of=Order):
@@ -108,7 +112,7 @@ def all_orders():
 
 # --8<-- [start:projection]
 class OrderSummary(Projection):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     status: str | None = None
 
 
@@ -154,7 +158,7 @@ def show_validation_errors():
             Order(customer_id="", total=-5)
         except ValidationError as e:
             print(e.messages)
-            # {'customer_id': ['String should have at least 1 character'],
+            # {'customer_id': ['String should have at least 1 character. To accept an empty value, set `min_length=0` on the field'],
             #  'total': ['Input should be greater than or equal to 0']}
 
 
@@ -177,4 +181,5 @@ domain.init()
 if __name__ == "__main__":
     with domain.domain_context():
         domain.process(PlaceOrder(customer_id="cust-1"))
-    print(all_orders().first.status)  # placed
+    for order in all_orders():
+        print(order.status)  # placed

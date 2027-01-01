@@ -55,14 +55,14 @@ class SeatReservation(Aggregate):
         )
 
 
-# --8<-- [end:aggregate]
-
-
 class SeatReserved(Event, part_of=SeatReservation):
     reservation_id: SeatReservationId
     event_id: str
     seat_number: str
     customer_id: str
+
+
+# --8<-- [end:aggregate]
 
 
 # --8<-- [start:handler]

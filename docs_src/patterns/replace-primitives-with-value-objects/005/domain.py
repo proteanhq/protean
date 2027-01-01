@@ -1,11 +1,13 @@
 from protean import Aggregate, Domain, ValueObject, invariant
-from protean.exceptions import ValidationError
 from protean.fields import auto, field
 
 domain = Domain(name="MoneyValueObject")
 
 
 # --8<-- [start:money]
+from protean.exceptions import ValidationError
+
+
 class Money(ValueObject):
     amount: float
     currency: str = field(max_length=3)

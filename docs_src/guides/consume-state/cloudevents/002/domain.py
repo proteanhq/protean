@@ -34,6 +34,7 @@ class ExternalOrderSubscriber(Subscriber, stream="external-orders"):
         order_id = message.data["order_id"]
 
         # Access CloudEvents-specific attributes
+        assert message.metadata is not None  # from_cloudevent() always sets it
         source = message.metadata.extensions["ce_source"]
         subject = message.metadata.extensions.get("ce_subject")
 

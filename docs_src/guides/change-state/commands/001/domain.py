@@ -1,26 +1,30 @@
+# --8<-- [start:elements]
 from protean import Aggregate, Command, CommandHandler, Domain, current_domain, handle
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(name="Sales")
 domain.config["command_processing"] = "sync"
 
 
-# --8<-- [start:elements]
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     items: list[str] = field(default_factory=list)
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
     items: list[str]
 
 
 class ReserveStock(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
 class ChargeCard(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
 # --8<-- [end:elements]
@@ -44,7 +48,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
         # In a handler, the key is accessible via metadata
         key = command._metadata.headers.idempotency_key
 
-        order = Order(id=command.order_id, items=command.items)
+        order = Order(order_id=command.order_id, items=command.items)
         current_domain.repository_for(Order).add(order)
         return key
 

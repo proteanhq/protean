@@ -384,10 +384,10 @@ class FundsTransferPM(
     ProcessManager,
     stream_categories=["fidelis::transfer", "fidelis::account"],
 ):
-    transfer_id: TransferId | None = None
-    source_account_id: AccountId | None = None
-    destination_account_id: AccountId | None = None
-    amount: float | None = None
+    transfer_id: TransferId
+    source_account_id: AccountId
+    destination_account_id: AccountId
+    amount: float
     status: str = "new"
 
     @handle(TransferInitiated, start=True, correlate="transfer_id")
@@ -494,15 +494,19 @@ if __name__ == "__main__":
                 opening_deposit=0.00,
             )
         )
+        # process() returns None when Protean defers the command
+        assert alice_id is not None
+        assert bob_id is not None
+        assert carol_id is not None
         domain.process(CloseAccount(account_id=carol_id, reason="Moved abroad"))
 
         accounts = current_domain.repository_for(Account)
         transfers = current_domain.repository_for(Transfer)
 
-        def transfer(destination_id: str, amount: float) -> str:
+        def transfer(source_id: str, destination_id: str, amount: float) -> str:
             transfer_id = domain.process(
                 InitiateTransfer(
-                    source_account_id=alice_id,
+                    source_account_id=source_id,
                     destination_account_id=destination_id,
                     amount=amount,
                 )
@@ -513,11 +517,11 @@ if __name__ == "__main__":
             return status
 
         # Bob's account accepts the deposit
-        assert transfer(bob_id, 3000.00) == "COMPLETED"
+        assert transfer(alice_id, bob_id, 3000.00) == "COMPLETED"
         # Carol's closed account declines the deposit, so Alice gets $500 back
-        assert transfer(carol_id, 500.00) == "FAILED"
+        assert transfer(alice_id, carol_id, 500.00) == "FAILED"
         # Alice's account declines the withdrawal
-        assert transfer(bob_id, 20000.00) == "FAILED"
+        assert transfer(alice_id, bob_id, 20000.00) == "FAILED"
 
         assert accounts.get(alice_id).balance == 7000.00
         assert accounts.get(bob_id).balance == 8000.00

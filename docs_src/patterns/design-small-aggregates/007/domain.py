@@ -19,6 +19,7 @@ domain.config["command_processing"] = "sync"
 domain.config["event_processing"] = "sync"
 
 
+# --8<-- [start:order]
 type OrderId = str
 
 
@@ -46,6 +47,9 @@ class Order(Aggregate):
                 ],
             )
         )
+
+
+# --8<-- [end:order]
 
 
 class OrderItem(Entity, part_of=Order):
@@ -91,7 +95,7 @@ class OrderEventHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced):
         # One ReserveStock per product, so the order id alone marks it applied
-        quantities = {}
+        quantities: dict[str, int] = {}
         for item in event.items:
             product_id = item["product_id"]
             quantities[product_id] = quantities.get(product_id, 0) + item["quantity"]

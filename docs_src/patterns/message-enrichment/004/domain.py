@@ -4,6 +4,7 @@ from protean.utils.globals import g
 
 domain = Domain(name="Billing")
 
+# --8<-- [start:feature_flags]
 ENABLED_FLAGS = {"new_pricing_model"}
 
 
@@ -11,7 +12,6 @@ def is_feature_enabled(name: str) -> bool:
     return name in ENABLED_FLAGS
 
 
-# --8<-- [start:feature_flags]
 @domain.event_enricher
 def enrich_with_feature_flags(event, aggregate):
     """Attach active feature flags only for events that need them."""

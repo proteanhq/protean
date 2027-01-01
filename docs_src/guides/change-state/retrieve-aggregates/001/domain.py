@@ -171,6 +171,6 @@ repository.add(minor)
 # --8<-- [start:raw]
 results = repository.query.raw('{"name": "John Doe", "age__gte": 18}')
 # --8<-- [end:raw]
-repository.query.filter(id=minor.id).delete()
+repository.query.filter(name=minor.name, age=minor.age).delete()
 
 context.pop()

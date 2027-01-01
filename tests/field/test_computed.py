@@ -266,7 +266,12 @@ class TestFromDict:
             Order.from_dict({"items": [], "total": 5})
 
         assert exc.value.messages == {
-            "total": ["is a `@computed` field, and from_dict does not take it"]
+            "total": [
+                (
+                    "is a `@computed` field, and from_dict does not take it "
+                    "without `rebuild=True`"
+                )
+            ]
         }
 
     @kinds

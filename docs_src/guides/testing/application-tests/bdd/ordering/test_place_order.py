@@ -15,8 +15,8 @@ scenarios("features/place_order.feature")
 def place_order(customer, book, name, qty, title):
     domain.process(
         PlaceOrder(
-            customer_id=customer.id,
-            items=[OrderItemVO(book_id=book.id, quantity=qty)],
+            customer_id=customer.customer_id,
+            items=[OrderItemVO(book_id=book.book_id, quantity=qty)],
         )
     )
     orders = domain.repository_for(Order).query.all()
@@ -37,7 +37,7 @@ def check_stock(title, expected):
 
 @then(parsers.parse('"{name}" should have {count:d} order in their history'))
 def check_history(customer, name, count):
-    customer = domain.repository_for(Customer).get(customer.id)
+    customer = domain.repository_for(Customer).get(customer.customer_id)
     assert len(customer.order_history) == count
 
 
@@ -56,8 +56,8 @@ def try_place_order(customer, book, name, qty, title):
     try:
         domain.process(
             PlaceOrder(
-                customer_id=customer.id,
-                items=[OrderItemVO(book_id=book.id, quantity=qty)],
+                customer_id=customer.customer_id,
+                items=[OrderItemVO(book_id=book.book_id, quantity=qty)],
             )
         )
         return {"success": True}
@@ -83,7 +83,7 @@ def add_to_cart(customer, name, quantity, price):
     book = Book(title="Test Book", author="Author", price=Money(amount=price))
     domain.repository_for(Book).add(book)
     domain.repository_for(Inventory).add(
-        Inventory(book_id=book.id, title=book.title, quantity=quantity)
+        Inventory(book_id=book.book_id, title=book.title, quantity=quantity)
     )
     return {"book": book, "quantity": quantity}
 
@@ -95,8 +95,10 @@ def add_to_cart(customer, name, quantity, price):
 def place_order_from_cart(customer, cart, name):
     domain.process(
         PlaceOrder(
-            customer_id=customer.id,
-            items=[OrderItemVO(book_id=cart["book"].id, quantity=cart["quantity"])],
+            customer_id=customer.customer_id,
+            items=[
+                OrderItemVO(book_id=cart["book"].book_id, quantity=cart["quantity"])
+            ],
         )
     )
     orders = domain.repository_for(Order).query.all()

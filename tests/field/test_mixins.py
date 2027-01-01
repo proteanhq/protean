@@ -29,6 +29,7 @@ from protean.utils import DomainObjects
 from protean.utils.globals import current_domain
 from protean.utils.reflection import attributes
 from tests.field.mixin_declarations import MisspeltMixin, RatedMixin, Rating
+from tests.support.empty_value_texts import VALUE_FIX
 
 
 class MockState:
@@ -259,7 +260,7 @@ class QuotedSlotsMixin:
 
 
 _TOO_LONG = {"note": ["String should have at most 5 characters"]}
-_EMPTY = {"note": ["String should have at least 1 character"]}
+_EMPTY = {"note": [f"String should have at least 1 character{VALUE_FIX}"]}
 
 
 @pytest.fixture

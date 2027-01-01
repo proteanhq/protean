@@ -18,13 +18,17 @@ from abc import ABC, abstractmethod
 # isort: split
 
 from protean import Aggregate, Domain, Repository
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 
 
 # --8<-- [start:functions]
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     status: str = field(max_length=20, default="pending")
     total: float | None = None
     shipping_region: str | None = field(max_length=10, default=None)
@@ -61,7 +65,9 @@ def recent_orders(within_days: int = 7) -> Q:
 # --8<-- [start:repository]
 class OrderRepository(Repository, part_of=Order):
     def critical_orders(self) -> list:
-        return self.find(overdue_orders(grace_days=3) & high_value_orders(5000)).items
+        return self.find(
+            overdue_orders(grace_days=3) & high_value_orders(Decimal(5000))
+        ).items
 
     def has_overdue_in_region(self, region: str) -> bool:
         return self.exists(overdue_orders() & in_region(region))
@@ -139,9 +145,9 @@ class OverdueOrders(Specification):
         deadline = datetime.now(UTC) - self.grace_period
         return Q(status="pending", due_date__lt=deadline)
 
-    def is_satisfied_by(self, order) -> bool:
+    def is_satisfied_by(self, entity) -> bool:
         deadline = datetime.now(UTC) - self.grace_period
-        return order.status == "pending" and order.due_date < deadline
+        return entity.status == "pending" and entity.due_date < deadline
 
 
 class HighValueOrders(Specification):
@@ -151,19 +157,19 @@ class HighValueOrders(Specification):
     def to_query(self) -> Q:
         return Q(total__gte=self.min_amount)
 
-    def is_satisfied_by(self, order) -> bool:
-        return order.total >= self.min_amount
+    def is_satisfied_by(self, entity) -> bool:
+        return entity.total >= self.min_amount
 
 
 # --8<-- [end:concrete_specifications]
 
 
 # Stands in for the application's own notification code.
-reminders = []
+reminders: list[OrderId] = []
 
 
 def send_reminder(order):
-    reminders.append(order.id)
+    reminders.append(order.order_id)
 
 
 domain.init()
@@ -174,7 +180,7 @@ now = datetime.now(UTC)
 for order in [
     # Overdue past a three-day grace period, high value, shipping to the US
     Order(
-        id="A",
+        order_id="A",
         total=7500,
         shipping_region="US",
         placed_at=now - timedelta(days=20),
@@ -182,7 +188,7 @@ for order in [
     ),
     # Overdue by a day, placed recently, shipping to the EU
     Order(
-        id="B",
+        order_id="B",
         total=1200,
         shipping_region="EU",
         placed_at=now - timedelta(days=3),
@@ -190,7 +196,7 @@ for order in [
     ),
     # Paid, so never overdue, high value, shipping to the US
     Order(
-        id="C",
+        order_id="C",
         status="paid",
         total=9000,
         shipping_region="US",
@@ -199,7 +205,7 @@ for order in [
     ),
     # Overdue by two days, inside the grace period, high value, shipping to the EU
     Order(
-        id="E",
+        order_id="E",
         total=6000,
         shipping_region="EU",
         placed_at=now - timedelta(days=10),
@@ -207,7 +213,7 @@ for order in [
     ),
     # Not yet due, low value, placed recently
     Order(
-        id="D",
+        order_id="D",
         total=300,
         shipping_region="US",
         placed_at=now - timedelta(days=1),
@@ -223,7 +229,7 @@ repo = domain.repository_for(Order)
 overdue = repo.find(overdue_orders())
 
 # Compose: overdue AND high-value
-critical = repo.find(overdue_orders(grace_days=3) & high_value_orders(5000))
+critical = repo.find(overdue_orders(grace_days=3) & high_value_orders(Decimal(5000)))
 
 # Compose: high-value in a specific region
 regional = repo.find(high_value_orders() & in_region("US"))
@@ -232,7 +238,7 @@ regional = repo.find(high_value_orders() & in_region("US"))
 stale = repo.find(~recent_orders(within_days=7))
 
 # Check existence
-needs_escalation = repo.exists(overdue_orders() & high_value_orders(5000))
+needs_escalation = repo.exists(overdue_orders() & high_value_orders(Decimal(5000)))
 # --8<-- [end:compose]
 overdue_and_high_value = critical
 
@@ -248,8 +254,10 @@ overdue_in_us = results
 
 # --8<-- [start:use_specifications]
 # Database query
-critical = OverdueOrders(grace_days=3) & HighValueOrders(min_amount=5000)
-results = repo.find(critical.to_query())
+critical_orders = OverdueOrders(grace_days=3) & HighValueOrders(
+    min_amount=Decimal(5000)
+)
+results = repo.find(critical_orders.to_query())
 
 
 # In-memory check (no database hit)

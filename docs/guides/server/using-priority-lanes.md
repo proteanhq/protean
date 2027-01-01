@@ -97,6 +97,8 @@ event produced inside the block is tagged with the specified priority:
 
 ```python
 --8<-- "guides/server/using-priority-lanes/001/domain.py:import"
+
+--8<-- "guides/server/using-priority-lanes/001/domain.py:update_customer"
 --8<-- "guides/server/using-priority-lanes/001/domain.py:context_manager"
 ```
 
@@ -120,6 +122,8 @@ Pass `priority` directly to a single `domain.process()` call:
 
 ```python
 --8<-- "guides/server/using-priority-lanes/001/domain.py:import"
+
+--8<-- "guides/server/using-priority-lanes/001/domain.py:reindex_product"
 --8<-- "guides/server/using-priority-lanes/001/domain.py:explicit"
 ```
 

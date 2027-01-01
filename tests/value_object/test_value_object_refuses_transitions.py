@@ -16,7 +16,7 @@ class OrderStatus(Enum):
 
 MESSAGE = (
     "Value Objects are immutable and cannot have status fields with "
-    "transitions (field 'status')"
+    "transitions. Remove `transitions` (field 'status')"
 )
 
 

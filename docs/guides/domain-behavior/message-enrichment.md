@@ -70,6 +70,9 @@ To set a field such as `updated_by` on the aggregate itself, register an aggrega
 enricher. It changes the aggregate in place and returns nothing:
 
 ```python
+--8<-- "guides/domain-behavior/message-enrichment/003/domain.py:order"
+
+
 --8<-- "guides/domain-behavior/message-enrichment/003/domain.py:stamp_audit"
 ```
 

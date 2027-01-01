@@ -8,10 +8,7 @@ from protean import (
     Event,
     EventHandler,
     ValueObject,
-    current_domain,
-    handle,
 )
-from protean.fields import auto, field
 
 domain = Domain(name="OneAggregatePerTransactionOrders")
 domain.config["event_processing"] = "sync"
@@ -19,6 +16,10 @@ domain.config["command_processing"] = "sync"
 
 
 # --8<-- [start:command_handler]
+from protean import current_domain, handle
+from protean.fields import auto, field
+
+
 class OrderItem(ValueObject):
     product_id: str
     quantity: int
@@ -109,7 +110,7 @@ class OrderEventHandler(EventHandler, part_of=Order):
     def on_order_placed(self, event: OrderPlaced):
         # Stays with Order, which owns the event, and hands off to Inventory.
         # One ReserveStock per product, so the order id alone marks it applied.
-        quantities = {}
+        quantities: dict[str, int] = {}
         for item in event.items:
             product_id = item["product_id"]
             quantities[product_id] = quantities.get(product_id, 0) + item["quantity"]

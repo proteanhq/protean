@@ -35,8 +35,9 @@ class Order(Aggregate):
 # --8<-- [start:direct]
 def place_then_ship():
     order = Order()  # status = OrderStatus.DRAFT
-    order.status = "PLACED"  # OK: DRAFT → PLACED is allowed
-    order.status = "SHIPPED"  # ValidationError: PLACED → SHIPPED is not allowed
+    order.status = OrderStatus.PLACED  # OK: DRAFT → PLACED is allowed
+    # ValidationError: PLACED → SHIPPED is not allowed
+    order.status = OrderStatus.SHIPPED
 
 
 # --8<-- [end:direct]
@@ -45,7 +46,8 @@ def place_then_ship():
 # --8<-- [start:reentry]
 def reenter_draft():
     order = Order()  # status = OrderStatus.DRAFT
-    order.status = "DRAFT"  # ValidationError: DRAFT is not in DRAFT's target list
+    # ValidationError: DRAFT is not in DRAFT's target list
+    order.status = OrderStatus.DRAFT
 
 
 # --8<-- [end:reentry]
@@ -54,7 +56,7 @@ def reenter_draft():
 # --8<-- [start:initialization]
 def create_orders():
     draft = Order()  # status = OrderStatus.DRAFT (via default): OK
-    placed = Order(status="PLACED")  # Also OK: initial assignment
+    placed = Order(status=OrderStatus.PLACED)  # Also OK: initial assignment
     return draft, placed
 
 
@@ -69,7 +71,7 @@ def place_with_amount():
     order = Order()  # status = OrderStatus.DRAFT
 
     with atomic_change(order):
-        order.status = "PLACED"
+        order.status = OrderStatus.PLACED
         order.amount = 100.0
     # On exit: validates DRAFT → PLACED: OK
 
@@ -82,8 +84,8 @@ def place_with_amount():
 # --8<-- [start:atomic_invalid]
 def place_and_confirm(order):
     with atomic_change(order):
-        order.status = "PLACED"  # DRAFT → PLACED (valid step)
-        order.status = "CONFIRMED"  # PLACED → CONFIRMED (valid step)
+        order.status = OrderStatus.PLACED  # DRAFT → PLACED (valid step)
+        order.status = OrderStatus.CONFIRMED  # PLACED → CONFIRMED (valid step)
     # On exit: validates DRAFT → CONFIRMED: not in DRAFT's allowed list → ValidationError
 
 

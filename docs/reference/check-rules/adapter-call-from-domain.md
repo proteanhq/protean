@@ -68,7 +68,7 @@ flag:
 - **A fetched or injected receiver**: An adapter held in a local variable
   (`broker = self.brokers["default"]; broker.publish(...)`) or reached through
   `current_domain.databases[...]` has an unresolvable receiver root.
-- **A self-rooted call**: `self._dao.filter(...)` resolves to no FQN, so
+- **A self-rooted call**: `self.query.filter(...)` resolves to no FQN, so
   legitimate repository/DAO use is never flagged.
 
 ## Why it matters

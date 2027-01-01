@@ -11,8 +11,8 @@ class OrderPlaced(Event, part_of=Order):
 
 
 # --8<-- [start:same_stream]
-notified = []
-counted = []
+notified: list[str] = []
+counted: list[str] = []
 
 
 class OrderNotificationHandler(EventHandler, part_of=Order):

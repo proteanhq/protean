@@ -141,7 +141,16 @@ def test_push_adds_a_full_leg_on_the_python_version_file():
 
 
 @pytest.mark.parametrize(
-    "job", ["docs-lane", "adapter-select", "coverage", "mypy", "lint", "dx-pack"]
+    "job",
+    [
+        "docs-lane",
+        "adapter-select",
+        "coverage",
+        "mypy",
+        "typecheck-docs",
+        "lint",
+        "dx-pack",
+    ],
 )
 def test_ci_job_reads_the_python_version_file(job):
     steps_with = _setup_python_inputs(_load(WORKFLOWS / "ci.yml")["jobs"][job])

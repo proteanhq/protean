@@ -81,10 +81,14 @@ class Order(Aggregate):
 # --8<-- [end:aggregate]
 
 
+type OrderItemId = str
+
+
 class OrderItem(Entity, part_of=Order):
+    order_item_id: OrderItemId = auto(identifier=True)
     book_title: str = field(max_length=200)
     quantity: int
-    unit_price: Money | None = None
+    unit_price: Money
 
 
 domain.init()
@@ -103,7 +107,7 @@ if __name__ == "__main__":
             print(f"Caught: {e.messages}")
 
         try:
-            Order(customer_name="Alice", status="INVALID_STATUS")
+            Order(customer_name="Alice", status="INVALID_STATUS")  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
         except ValidationError as e:
             print(f"Caught: {e.messages}")
 

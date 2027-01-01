@@ -76,8 +76,8 @@ EXCLUDED = ("adr", "reference/api", *RELEASED_MIGRATION_PAGES)
 expand = include_expander(SNIPPET_BASES)
 
 
-def in_scope(path: Path) -> bool:
-    page = path.relative_to(DOCS)
+def in_scope(path: Path, docs: Path = DOCS) -> bool:
+    page = path.relative_to(docs)
     return not any(page.is_relative_to(excluded) for excluded in EXCLUDED)
 
 
@@ -85,7 +85,7 @@ def discover_pages(docs: Path = DOCS) -> list[Path]:
     return sorted(
         path
         for path in docs.rglob("*.md")
-        if in_scope(path) and extract_blocks(assemble(path))
+        if in_scope(path, docs) and extract_blocks(assemble(path))
     )
 
 

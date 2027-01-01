@@ -31,7 +31,7 @@ def test_user_is_persisted(user_repo):
 def test_an_order_is_persisted(order_repo):
     order = Order(customer_id="cust-1")
     order_repo.add(order)
-    assert order_repo.get(order.id).customer_id == "cust-1"
+    assert order_repo.get(order.order_id).customer_id == "cust-1"
 
 
 # --8<-- [start:global_state]

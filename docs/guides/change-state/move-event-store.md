@@ -97,6 +97,15 @@ Put the functions below in one module of your application. They take two domains
 store. The script copies stored messages as they are, so neither domain needs
 the application's elements registered.
 
+### Read the parts of a stored message
+
+```python
+--8<-- "guides/change-state/move-event-store/copy_event_store.py:stored_message"
+```
+
+`as_stored` raises `RuntimeError` for a message with no stream, no type or no
+position. The other functions read each message through it.
+
 ### Check that every subscription has caught up
 
 ```python

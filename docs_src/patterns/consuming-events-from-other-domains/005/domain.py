@@ -32,10 +32,14 @@ class ShipmentCommandHandler(CommandHandler, part_of=Shipment):
         current_domain.repository_for(Shipment).add(Shipment(**command.payload))
 
 
+# --8<-- [start:customer]
 class CustomerProfile(Aggregate):
     customer_id: str = auto(identifier=True)
     default_shipping_address: str | None = None
     shipping_tier: str = "standard"
+
+
+# --8<-- [end:customer]
 
 
 # --8<-- [start:subscriber]

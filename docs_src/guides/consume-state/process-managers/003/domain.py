@@ -62,7 +62,7 @@ class OrderPaymentPM(
     def on_payment_failed(self, event: PaymentFailed) -> None:
         self.status = "cancelled"
         current_domain.process(  # (2)
-            CancelOrder(order_id=self.order_id)
+            CancelOrder(order_id=event.order_id)
         )
 
 

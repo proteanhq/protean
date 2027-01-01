@@ -4,9 +4,8 @@ from fastapi import FastAPI
 from protean import Domain
 from protean.integrations.fastapi.health import create_health_router
 
-# --8<-- [end:imports]
-
 domain = Domain(name="Orders")
+# --8<-- [end:imports]
 
 # --8<-- [start:health]
 app = FastAPI()

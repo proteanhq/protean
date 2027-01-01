@@ -23,7 +23,7 @@ class Address(ValueObject):
 # --8<-- [start:nested]
 class Store(Aggregate):
     name: str | None = field(max_length=100, default=None)
-    address: Address | None = None
+    address: Address
 
 
 domain.init()
@@ -38,5 +38,5 @@ with domain.domain_context():
             location=GeoLocation(latitude=39.78, longitude=-89.65),
         ),
     )
-    assert store.address.location.latitude == 39.78
+    assert store.address.location == GeoLocation(latitude=39.78, longitude=-89.65)
 # --8<-- [end:nested]

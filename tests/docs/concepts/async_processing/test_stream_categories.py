@@ -144,7 +144,7 @@ def test_shipping_an_order_reduces_stock_through_the_command():
 
         inventory = example.domain.repository_for(example.Inventory).get("book-1")
         assert inventory.in_stock == 90
-        assert inventory.applied_order_ids == [order.id]
+        assert inventory.applied_order_ids == [order.order_id]
 
 
 def test_a_repeated_command_for_the_same_order_is_skipped():
@@ -200,11 +200,8 @@ def test_fact_events_go_to_the_fact_stream():
 def test_the_descriptive_and_the_short_name_are_both_used_as_given():
     example = load_example("concepts/async-processing/stream-categories/007/domain.py")
     with _init(example):
-        assert (
-            example.DescriptiveOrder.meta_.stream_category
-            == "ecommerce::customer_order"
-        )
-        assert example.LessClearOrder.meta_.stream_category == "ecommerce::ord"
+        assert example.Order.meta_.stream_category == "ecommerce::customer_order"
+        assert example.Invoice.meta_.stream_category == "ecommerce::inv"
 
 
 def test_grouped_aggregates_share_a_prefix():

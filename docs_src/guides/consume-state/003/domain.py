@@ -2,7 +2,7 @@
 import logging
 
 from protean import Aggregate, Domain, Subscriber
-from protean.fields import field
+from protean.fields import auto, field
 
 logger = logging.getLogger(__name__)
 
@@ -10,7 +10,11 @@ domain = Domain()
 domain.config["message_processing"] = "sync"
 
 
+type PaymentId = str
+
+
 class Payment(Aggregate):
+    payment_id: PaymentId = auto(identifier=True)
     order_id: str
     amount: float
     status: str = field(choices=["PENDING", "CONFIRMED", "FAILED"], default="PENDING")
@@ -46,7 +50,7 @@ if __name__ == "__main__":
         )
 
         # Verify payment was confirmed by the subscriber
-        updated = domain.repository_for(Payment).get(payment.id)
+        updated = domain.repository_for(Payment).get(payment.payment_id)
         print(f"Payment status: {updated.status}")
         assert updated.status == "CONFIRMED"
         print("Payment confirmed successfully!")
