@@ -1,10 +1,15 @@
 import pathlib
 import sys
+from enum import Enum
 
 import pytest
 
 from protean import Aggregate
-from protean.adapters.database.memory import MemoryDatabase, MemoryModel
+from protean.adapters.database.memory import (
+    MemoryDatabase,
+    MemoryModel,
+    MemorySession,
+)
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError, NotSupportedError
@@ -262,6 +267,88 @@ class TestTheMapping:
         domain.databases._initialize()
 
         assert len(domain.databases) == 0
+
+
+@pytest.fixture
+def domain_with_providers():
+    """Return a factory for an uninitialized domain with the named memory providers."""
+    domain = Domain(name="Database-Connections")
+
+    def build(*names):
+        domain.config["databases"] = {name: {"provider": "memory"} for name in names}
+        return domain
+
+    yield build
+    domain.close()
+
+
+@pytest.mark.no_test_domain
+class TestGetConnection:
+    def test_an_unknown_name_is_refused_when_provider_names_mix_types(
+        self, domain_with_providers
+    ):
+        """Names of mixed types are listed in a ``ConfigurationError`` (#2769)."""
+        domain = domain_with_providers("default", 1)
+
+        with pytest.raises(ConfigurationError) as exc:
+            domain.databases.get_connection("missing")
+
+        assert str(exc.value) == (
+            "No provider configured with name 'missing'. "
+            "Configured providers: 1, default"
+        )
+
+    def test_an_unknown_name_lists_string_provider_names_in_order(
+        self, domain_with_providers
+    ):
+        domain = domain_with_providers("zeta", "default", "alpha")
+
+        with pytest.raises(ConfigurationError) as exc:
+            domain.databases.get_connection("missing")
+
+        assert str(exc.value) == (
+            "No provider configured with name 'missing'. "
+            "Configured providers: alpha, default, zeta"
+        )
+
+    def test_an_unknown_name_lists_a_string_enum_provider_name_by_its_value(
+        self, domain_with_providers
+    ):
+        class ProviderName(str, Enum):  # noqa: UP042 - StrEnum changes str()
+            REPORTING = "reporting"
+
+        domain = domain_with_providers("default", ProviderName.REPORTING, 1)
+
+        with pytest.raises(ConfigurationError) as exc:
+            domain.databases.get_connection("missing")
+
+        assert str(exc.value) == (
+            "No provider configured with name 'missing'. "
+            "Configured providers: 1, default, reporting"
+        )
+
+    def test_an_unknown_name_reports_no_configured_providers(
+        self, domain_with_providers
+    ):
+        domain = domain_with_providers()
+
+        with pytest.raises(ConfigurationError) as exc:
+            domain.databases.get_connection("missing")
+
+        assert str(exc.value) == (
+            "No provider configured with name 'missing'. Configured providers: none"
+        )
+
+    @pytest.mark.parametrize("name", ["default", 1])
+    def test_a_configured_provider_returns_its_native_connection(
+        self, domain_with_providers, name
+    ):
+        domain = domain_with_providers("default", 1)
+
+        connection = domain.databases.get_connection(name)
+
+        assert isinstance(connection, MemorySession)
+        assert connection._provider is domain.databases[name]._adapter
 
 
 RESULT = object()
