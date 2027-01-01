@@ -546,6 +546,7 @@ _LINK_LINES = [
 # Each form has a child and a parent module in ``parent_forms``.
 _PARENT_FORMS = (
     "aliased",
+    "branched",
     "contained",
     "guarded",
     "inherited",
@@ -553,6 +554,7 @@ _PARENT_FORMS = (
     "renamed",
     "single",
     "starred",
+    "switched",
     "united",
     "wrapped",
 )
@@ -878,6 +880,34 @@ class TestParentModules:
 
     def test_two_statements_on_one_line(self, shop: Project) -> None:
         shop.edit_file("orders.py", "identifier=True)\n    ", "identifier=True); ")
+        assert self._parents(shop, "items") == ["orders"]
+
+    @pytest.mark.parametrize(
+        ("first", "second"),
+        [
+            ("from old import Part", "from items import OrderItem as Part"),
+            ("import old as stock", "import items as stock"),
+            ("Part = Old", "Part = OrderItem"),
+            ("Part = Old", "from items import OrderItem as Part"),
+            ("from old import Part", "Part = OrderItem"),
+            ("class Part: ...", "from items import OrderItem as Part"),
+            ("from old import *", "from items import OrderItem as Part"),
+        ],
+    )
+    @pytest.mark.parametrize("child_first", [True, False])
+    def test_name_with_a_meaning_in_each_branch(
+        self, shop: Project, first: str, second: str, child_first: bool
+    ) -> None:
+        shop.write("old.py", "class Part: ...\n")
+        if child_first:
+            first, second = second, first
+        shop.edit_file(
+            "orders.py",
+            "class Order(Aggregate):",
+            f"if FLAG:\n    {first}\nelse:\n    {second}\n\n\nclass Order(Aggregate):",
+        )
+        written = "stock.OrderItem" if "stock" in first else "Part"
+        shop.edit_file("orders.py", 'list["OrderItem"]', f'list["{written}"]')
         assert self._parents(shop, "items") == ["orders"]
 
     def test_name_that_stands_for_itself(self, shop: Project) -> None:

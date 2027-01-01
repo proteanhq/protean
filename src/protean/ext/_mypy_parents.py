@@ -42,12 +42,16 @@ class _Class:
 
 @dataclass
 class _Module:
-    """The classes of a file, and what stands behind each other name."""
+    """The classes of a file, and what stands behind each other name.
+
+    Each branch of an ``if`` or ``try`` can give a name another meaning, in any of these
+    forms. Every meaning counts.
+    """
 
     classes: dict[str, _Class] = field(default_factory=dict)
-    # The full name behind each imported name. One from a relative import starts with
+    # The full names behind each imported name. One from a relative import starts with
     # the dots of that import.
-    imports: dict[str, str] = field(default_factory=dict)
+    imports: dict[str, list[str]] = field(default_factory=dict)
     # Each module that a ``*`` import reads, written like a full name.
     star_imports: list[str] = field(default_factory=list)
     # The names behind a name that an assignment or a ``type`` statement gives.
@@ -182,17 +186,16 @@ class ParentModules:
             head = name.partition(".")[0]
             if name in module.classes:
                 found.append((source, name))
-            elif head in module.aliases:
-                # ``node = node.next`` would otherwise never end.
-                if (source, head) not in followed:
-                    followed.add((source, head))
-                    names += [
-                        (source, meaning) for meaning in _alias_meanings(module, name)
-                    ]
-            else:
-                inside, outside = self._follow_imports(source, name)
-                found += outside
-                names += [located for located in inside if located not in names]
+            # ``node = node.next`` would otherwise never end.
+            if head in module.aliases and (source, head) not in followed:
+                followed.add((source, head))
+                names += [
+                    (source, meaning)
+                    for meaning in _meanings(module.aliases[head], name)
+                ]
+            inside, outside = self._follow_imports(source, name)
+            found += outside
+            names += [located for located in inside if located not in names]
         return found
 
     def _follow_imports(
@@ -236,18 +239,16 @@ class ParentModules:
         return self._parsed[file]
 
 
-def _alias_meanings(module: _Module, name: str) -> list[str]:
-    """Return each name that *name* stands for, when its first part is an alias."""
-    head, _, rest = name.partition(".")
-    return [".".join(filter(None, [target, rest])) for target in module.aliases[head]]
+def _meanings(targets: list[str], name: str) -> list[str]:
+    """Return *name* with its first part replaced by each of *targets*."""
+    _, _, rest = name.partition(".")
+    return [".".join(filter(None, [target, rest])) for target in targets]
 
 
 def _imported_meanings(module: _Module, name: str) -> list[str]:
     """Return each full name that the imports of *module* can give *name*."""
-    head, _, rest = name.partition(".")
-    if head in module.imports:
-        return [".".join(filter(None, [module.imports[head], rest]))]
-    return [
+    named = module.imports.get(name.partition(".")[0], [])
+    return _meanings(named, name) + [
         f"{source}{name}" if source.endswith(".") else f"{source}.{name}"
         for source in module.star_imports
     ]
@@ -331,7 +332,6 @@ def _statements(body: list[ast.stmt]) -> Iterator[ast.stmt]:
 
 
 def _add_class(parsed: _Module, node: ast.ClassDef) -> None:
-    # Each branch of an ``if`` can hold a version of the class. Every version counts.
     declared = parsed.classes.setdefault(node.name, _Class())
     declared.bases += filter(None, map(_dotted_name, node.bases))
     for stmt in _statements(node.body):
@@ -344,14 +344,14 @@ def _add_import(parsed: _Module, node: ast.Import | ast.ImportFrom) -> None:
         if isinstance(node, ast.Import):
             # ``import a.b`` binds ``a``, and ``import a.b as c`` binds ``a.b``.
             target = alias.name if alias.asname else alias.name.split(".")[0]
-            parsed.imports.setdefault(alias.asname or target, target)
+            parsed.imports.setdefault(alias.asname or target, []).append(target)
             continue
         source = "." * node.level + (node.module or "")
         if alias.name == "*":
             parsed.star_imports.append(source)
             continue
         target = f"{source}{'.' if node.module else ''}{alias.name}"
-        parsed.imports.setdefault(alias.asname or alias.name, target)
+        parsed.imports.setdefault(alias.asname or alias.name, []).append(target)
 
 
 def _add_alias(parsed: _Module, node: ast.stmt) -> None:
@@ -367,7 +367,7 @@ def _add_alias(parsed: _Module, node: ast.stmt) -> None:
     held = _held_types(value)
     for target in targets:
         if held and isinstance(target, ast.Name):
-            parsed.aliases.setdefault(target.id, held)
+            parsed.aliases.setdefault(target.id, []).extend(held)
 
 
 def _dotted_name(node: ast.expr) -> str | None:
