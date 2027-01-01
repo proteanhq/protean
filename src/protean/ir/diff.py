@@ -1593,7 +1593,8 @@ def classify_changes(
     Raises:
         ConfigurationError: A ``deprecated`` block in either IR is malformed,
             or *current_version* is not a string, as in :func:`diff_ir`. Also
-            raised when the entry of a removed element is not an object.
+            raised when the entry of a removed element other than an aggregate
+            is not an object.
         ValueError: The shared types of either IR cannot be resolved, as in
             :func:`~protean.ir.shared_types.resolve_shared_types`.
     """
@@ -2510,13 +2511,14 @@ def _persisted_fqns(ir: dict[str, Any]) -> frozenset[str]:
 def _models_by_element(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Return the database models of each element, keyed by the element's FQN.
 
-    A model that records no ``element`` is left out.
+    A model that records no ``element`` is left out, and so is an entry that is
+    not an object.
     """
     models: dict[str, dict[str, Any]] = {}
     for section in ("clusters", "projections"):
         for group in ir.get(section, {}).values():
             for fqn, model in group.get("database_models", {}).items():
-                element = model.get("element")
+                element = _as_mapping(model).get("element")
                 if element is not None:
                     models.setdefault(element, {})[fqn] = model
     return models

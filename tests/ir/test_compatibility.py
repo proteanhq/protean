@@ -6,6 +6,7 @@ from enum import Enum
 import pytest
 
 from protean import Aggregate, DatabaseModel, Entity, ValueObject, invariant
+from protean.exceptions import ConfigurationError
 from protean.fields import auto, computed, field
 from protean.ir.diff import (
     CompatibilityChange,
@@ -1190,6 +1191,36 @@ class TestRemovedElementDeprecationGrace:
         assert ("expected removal, deprecated since v2.0" in change.message) == (
             severity == "safe"
         )
+
+    @pytest.mark.parametrize(
+        ("section", "element_type"),
+        [
+            ("entities", "ENTITY"),
+            ("value_objects", "VALUE_OBJECT"),
+            ("commands", "COMMAND"),
+            ("events", "EVENT"),
+            ("database_models", "DATABASE_MODEL"),
+        ],
+    )
+    def test_removed_entry_that_is_not_an_object_is_refused(
+        self, section, element_type
+    ):
+        cluster = _make_cluster("Order", **{section: {"app.Old": "x"}})
+        left = _minimal_ir(clusters={"app.Order": cluster})
+        right = _minimal_ir(clusters={"app.Order": _make_cluster("Order")})
+        with pytest.raises(
+            ConfigurationError, match=f"The entry of {element_type} 'app.Old'"
+        ):
+            _run(left, right, "2.3")
+
+    def test_removed_projection_model_that_is_not_an_object_is_refused(self):
+        group = _make_projection_group("View", database_models={"app.Old": "x"})
+        left = _minimal_ir(projections={"app.View": group})
+        right = _minimal_ir(projections={"app.View": _make_projection_group("View")})
+        with pytest.raises(
+            ConfigurationError, match="The entry of DATABASE_MODEL 'app.Old'"
+        ):
+            _run(left, right, "2.3")
 
     @pytest.mark.parametrize("current_version", [None, "2.2", "2.3"])
     def test_removing_a_deprecated_handler_is_never_breaking(self, current_version):
