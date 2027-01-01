@@ -4731,7 +4731,7 @@ records why element options are class keywords.</p>
 <td><code>unique</code></td>
 <td><code>bool</code></td>
 <td><code>False</code></td>
-<td>Enforce uniqueness across the indexed fields. Protean raises <code>IncorrectUsageError</code> for <code>unique=True</code> on an event-sourced aggregate or its entities, and for a dict field, or a nested value object with a dict field, in <code>fields</code>.</td>
+<td>Enforce uniqueness across the indexed fields. Protean raises <code>IncorrectUsageError</code> for <code>unique=True</code> on an event-sourced aggregate or its entities, and for a dict, list or set field, or a nested value object that holds one, in <code>fields</code>.</td>
 </tr>
 <tr>
 <td><code>desc</code></td>
@@ -4984,12 +4984,11 @@ declarations after reference resolution, and raises <code>IncorrectUsageError</c
 <li>a list entry that is not an <code>Index</code>;</li>
 <li>an <code>Index</code> with <code>unique=True</code> on an event-sourced aggregate or on an entity
   in its cluster;</li>
-<li>on a concrete element, an <code>Index</code> with <code>unique=True</code> that names a dict field in
-  <code>fields</code>, including a dict inside a value object that a path names. A nested
-  value object counts as a dict field when one of its fields, or a field of a
-  value object nested in it, can hold a dict. A dict inside a list does not
-  count. See
-  <a href="../../fields/arguments/#unique"><code>unique</code></a> for the replacement.</li>
+<li>on a concrete element, an <code>Index</code> with <code>unique=True</code> that names a dict, list or
+  set field in <code>fields</code>, including one inside a value object that a path names. A
+  nested value object counts too when one of its fields, or a field of a value
+  object nested in it, can hold a dict, a list or a set. See
+  <a href="../../fields/arguments/#unique"><code>unique</code></a> for the replacements.</li>
 </ul>
 <p>Registering a database model raises <code>IncorrectUsageError</code> on:</p>
 <ul>

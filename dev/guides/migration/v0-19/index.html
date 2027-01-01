@@ -6335,6 +6335,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#replace-a-unique-list-or-set-field-in-an-existing-table" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Replace a unique list or set field in an existing table
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Replace a unique list or set field in an existing table">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#copy-the-list-into-a-value-object" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Copy the list into a value object
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#copy-each-member-into-a-record-of-its-own" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Copy each member into a record of its own
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#for-adapter-authors" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8897,6 +8936,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#replace-a-unique-list-or-set-field-in-an-existing-table" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Replace a unique list or set field in an existing table
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Replace a unique list or set field in an existing table">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#copy-the-list-into-a-value-object" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Copy the list into a value object
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#copy-each-member-into-a-record-of-its-own" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Copy each member into a record of its own
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#for-adapter-authors" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -9087,6 +9165,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <li><a href="#an-event-sourced-rebuild-checks-the-state-after-the-last-event">An event-sourced rebuild checks the state after the last event</a></li>
 <li><a href="#generated-child-methods-and-valueobjectfromentity-are-removed">Generated child methods and <code>ValueObjectFromEntity</code> are removed</a></li>
 <li><a href="#the-valueobject-field-is-removed">The <code>ValueObject</code> field is removed</a></li>
+<li><a href="#replace-a-unique-list-or-set-field-in-an-existing-table">Replace a unique list or set field in an existing table</a></li>
 </ul>
 </li>
 <li><strong>Check the change tables.</strong> Each row under <a href="#changes">Changes</a> names what
@@ -10280,6 +10359,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td><strong id="a-unique-value-object-needs-required-plain-fields">A unique value object needs required, plain fields</strong></td>
 <td><code>domain.init()</code> raises <code>IncorrectUsageError</code>, on every database, for a value object field with <code>unique=True</code> when a field of the value object accepts <code>None</code>, holds a collection or another value object, or is annotated <code>str</code> with no <code>max_length</code>. SQL databases now enforce the uniqueness, as <a href="#a-unique-value-object-gets-a-database-constraint">A unique value object gets a database constraint</a> describes.</td>
 <td>Make each field that <a href="../../../reference/fields/arguments/#unique">the rule</a> names required, and give each <code>str</code> one a <code>max_length</code>. Or move the fields that identify the value into a value object of their own. For an existing table, follow the steps in that section.</td>
+</tr>
+<tr>
+<td><strong id="a-list-or-set-field-cannot-be-unique">A list or set field cannot be unique</strong></td>
+<td><code>domain.init()</code> raises <code>IncorrectUsageError</code>, on every database, for <code>unique=True</code> on a list or set field, and for an <code>Index</code> with <code>unique=True</code> over one or over a nested value object that holds one. In 0.18, <code>domain.init()</code> accepted each of them.</td>
+<td>When a list has a fixed number of parts, such as a start and an end, hold them in a <a href="../../../reference/fields/arguments/#unique">value object with required fields</a>, and declare the value object field on the aggregate, entity or projection itself with <code>unique=True</code>. To refuse a repeated member, store one record per member with a composite unique index, such as <code>Index("team_id", "user_id", unique=True)</code>. When neither fits, remove <code>unique=True</code>. For an existing table, see <a href="#replace-a-unique-list-or-set-field-in-an-existing-table">Replace a unique list or set field in an existing table</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -12726,8 +12810,9 @@ lookups.</p>
 free-form list, <code>exact</code> with a collection and <code>in</code> with a list of collections
 now raise <code>NotImplementedError</code> on PostgreSQL. The comparison lookups, every
 text lookup except <code>contains</code>, and <code>order_by</code> raise a database error. A
-free-form list with <code>unique=True</code> or in an <code>Index</code> fails <code>setup_database()</code> on
-PostgreSQL, because PostgreSQL cannot index a <code>JSON</code> column.</p>
+free-form list in an <code>Index</code> fails <code>setup_database()</code> on PostgreSQL, because
+PostgreSQL cannot index a <code>JSON</code> column. On every database,
+<a href="#a-list-or-set-field-cannot-be-unique">a list field cannot be unique</a>.</p>
 <p>A list field with a default, such as <code>list[Any] | None = None</code>, set to <code>None</code>
 is now saved as SQL <code>NULL</code> wherever the adapter stores the list as JSON:
 PostgreSQL, SQLite, MySQL and MariaDB. The <code>isnull=True</code> lookup finds these
@@ -12745,8 +12830,8 @@ find it.</p>
 <li><strong>A filter or sort on a free-form list on PostgreSQL</strong>: <code>exact</code> with a
   collection and <code>in</code> with a list of collections raise <code>NotImplementedError</code>.
   Comparisons and <code>order_by</code> raise a database error.</li>
-<li><strong>A free-form list with <code>unique=True</code> or in an <code>Index</code> on PostgreSQL</strong>:
-  Creating the table fails, and so does converting the column.</li>
+<li><strong>A free-form list in an <code>Index</code> on PostgreSQL</strong>: Creating the table fails, and
+  so does converting the column.</li>
 <li><strong>An <code>isnull=True</code> filter on a list saved as <code>None</code> on SQLite, MySQL or
   MariaDB</strong>: Rows saved before the upgrade do not match.</li>
 </ul>
@@ -12764,11 +12849,10 @@ migration fails. Add
 list of strings. Rows saved after the conversion keep their item types.</p>
 <p>PostgreSQL rebuilds each index on the column during <code>ALTER COLUMN TYPE</code>, and
 <code>json</code> has no B-tree operator class. Drop each index on the column, including
-the one <code>unique=True</code> creates, before you convert it.</p>
+the one that <code>unique=True</code> created in 0.18, before you convert it.</p>
 <p>When a filter uses <code>any</code>, <code>overlap</code> or <code>contains</code> on the field, or the field
-needs <code>unique=True</code> or an <code>Index</code>, declare the item type the list holds, such
-as <code>list[str]</code>. The field then keeps its <code>ARRAY</code> column on PostgreSQL, and
-needs no conversion.</p>
+needs an <code>Index</code>, declare the item type the list holds, such as <code>list[str]</code>. The
+field then keeps its <code>ARRAY</code> column on PostgreSQL, and needs no conversion.</p>
 <p>On SQLite, MySQL and MariaDB, set the column to SQL <code>NULL</code> in each row that
 holds the JSON value <code>null</code>, so that <code>isnull=True</code> finds the row.</p>
 <hr />
@@ -13857,11 +13941,6 @@ databases and on MySQL, <code>Decimal("10.5")</code> does not match a stored
   The filter raises <code>IncorrectUsageError</code>.</li>
 <li><strong>A filter by a whole collection or <code>None</code> with <code>exact</code> or <code>in</code> on a list or
   set field on Elasticsearch</strong>: The filter raises <code>NotImplementedError</code>.</li>
-<li><strong>An aggregate on Elasticsearch with a <code>unique=True</code> list or set field</strong>:
-  Creating the aggregate raises <code>NotImplementedError</code> when the list holds items,
-  or when the set field holds any set, an empty one included. Updating such an
-  aggregate with the <code>update</code> method of a query or a DAO raises the same error.
-  The uniqueness check filters by the whole value.</li>
 <li><strong>A filter with <code>in</code> on a list, set or <code>dict</code> field on SQL Server</strong>: The
   filter no longer matches text that differs only in case.</li>
 <li><strong>Code that catches a database error from <code>exact</code> or <code>in</code> on a <code>JSON</code> column
@@ -14102,8 +14181,10 @@ with the required fields <code>mon: int</code> and <code>tue: int</code>.</p>
         <span class="p">)</span>
 </code></pre></div>
 <p>For an optional value object, such as <code>opens: Hours | None</code>, leave out the two
-<code>alter_column()</code> calls. Keep every other change that the generated revision
-makes to the table.
+<code>alter_column()</code> calls.</p>
+<p>The block replaces only the operations on the <code>opens</code> columns and their unique
+constraints. Keep every other operation in the generated <code>upgrade()</code>, such as a
+change to the <code>id</code> column or to another table.
 4. Run <code>protean db upgrade</code>.</p>
 </li>
 </ol>
@@ -15083,10 +15164,6 @@ inside the collection, such as <code>["2026-01-01T09:00:00"]</code>, as the fiel
 text. A row saved before the upgrade can hold a <code>datetime</code> there with no offset,
 or with an offset other than UTC. The row loads in UTC, but an <code>exact</code> or <code>in</code>
 filter on the list, set or dict field does not find it.</p>
-<p>The check of a <code>unique=True</code> field compares the same text, so it does not find
-the row either. A new row with the same instants then saves as a duplicate.
-Rewrite the rows of a unique field before the upgraded application writes to the
-table.</p>
 <p>A stored <code>datetime</code> that falls outside the supported range in UTC, such as
 <code>9999-12-31T23:59:59-05:00</code>, fails to load. Correct its text in the database
 before you rewrite the rows.</p>
@@ -15095,28 +15172,13 @@ value. It also fails to load when a set field has fewer items than its
 <code>min_length</code>, after equal instants count as one. Correct the stored payload and
 its checksum, as <a href="#float-and-integer-fields-reject-a-boolean">the entry on boolean values</a>
 describes.</p>
-<p>To rewrite the text of a <code>slots</code> list:</p>
-<ol>
-<li>
-<p>If the field is unique, list the rows that hold the same instants. The
-   database refuses the second row of such a group when the script in step 2
-   saves it. Change or delete the extra rows first.</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">defaultdict</span>
-
-<span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-    <span class="n">ids</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">list</span><span class="p">)</span>
-    <span class="k">for</span> <span class="n">meeting</span> <span class="ow">in</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Meeting</span><span class="p">)</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">limit</span><span class="p">(</span><span class="kc">None</span><span class="p">):</span>
-        <span class="k">if</span> <span class="n">meeting</span><span class="o">.</span><span class="n">slots</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="n">ids</span><span class="p">[</span><span class="nb">tuple</span><span class="p">(</span><span class="n">meeting</span><span class="o">.</span><span class="n">slots</span><span class="p">)]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">meeting</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">([</span><span class="n">group</span> <span class="k">for</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">ids</span><span class="o">.</span><span class="n">values</span><span class="p">()</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">group</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">])</span>
-</code></pre></div>
-<p>For a set field, use <code>frozenset(meeting.slots)</code> as the key. For a dict
-field, use <code>frozenset(meeting.slots.items())</code>.</p>
-</li>
-<li>
-<p>Assign the field a copy of its value and save each row. The script skips a
-   row that holds the JSON value <code>null</code>, which loads as <code>None</code>.</p>
+<p>To rewrite the text of a <code>slots</code> list, assign the field a copy of its value and
+save each row. The script skips a row that holds the JSON value <code>null</code>, which
+loads as <code>None</code>.</p>
+<p>When the field was unique in 0.18, drop its constraint first, as
+<a href="#replace-a-unique-list-or-set-field-in-an-existing-table">Replace a unique list or set field in an existing table</a>
+shows. With the constraint in place, the save fails for the second of two rows that
+hold the same instants.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
     <span class="n">repository</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Meeting</span><span class="p">)</span>
@@ -15127,11 +15189,9 @@ field, use <code>frozenset(meeting.slots.items())</code>.</p>
         <span class="n">repository</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">meeting</span><span class="p">)</span>
 </code></pre></div>
 <p>For a set field, use <code>set(meeting.slots)</code>. For a dict field, use
-<code>dict(meeting.slots)</code>. A value object is immutable, so for a collection
-inside one, build a new value object from its values and assign it to the
-aggregate's field.</p>
-</li>
-</ol>
+<code>dict(meeting.slots)</code>. A value object is immutable, so for a collection inside
+one, build a new value object from its values and assign it to the aggregate's
+field.</p>
 <p>Python raises <code>TypeError</code> when it compares a naive <code>datetime</code> with an aware one
 using <code>&lt;</code> or <code>&gt;</code>. Code that compares a field with a naive value, such as
 <code>datetime.now()</code>, now raises:</p>
@@ -16224,6 +16284,135 @@ removed form rebuilt by hand:</p>
     <span class="k">class</span><span class="w"> </span><span class="nc">H</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
         <span class="vm">__qualname__</span> <span class="o">=</span> <span class="s2">"H"</span>
 </code></pre></div>
+<hr />
+<h2 id="replace-a-unique-list-or-set-field-in-an-existing-table">Replace a unique list or set field in an existing table</h2>
+<p><a href="#a-list-or-set-field-cannot-be-unique">A list or set field cannot be unique</a> in
+0.19. An existing table keeps the <code>UNIQUE</code> constraint or the unique index on the
+field's column until you migrate it.</p>
+<ul>
+<li><strong>New deployments</strong>: Nothing to do.</li>
+<li><strong><code>unique=True</code> removed, and the field kept</strong>: Run
+  <code>protean db migrate -m "drop the unique constraint"</code>, review the revision, and
+  run <code>protean db upgrade</code>. The generated revision drops the constraint or the
+  index, and the column keeps its values.</li>
+<li><strong>List replaced by a value object</strong>: Copy the stored values before the upgrade
+  drops the list's column, as
+  <a href="#copy-the-list-into-a-value-object">the steps below</a> show.</li>
+<li><strong>List or set replaced by one record per member</strong>: Declare the new aggregate, as
+  <a href="../../../reference/fields/arguments/#unique"><code>unique</code></a> shows, and remove the list
+  or set field. Copy the stored members before the upgrade drops the old column, as
+  <a href="#copy-each-member-into-a-record-of-its-own">the last steps below</a> show.</li>
+</ul>
+<p>A project with no <code>migrations/</code> folder runs <code>protean db init</code> first, as
+<a href="../../compose-a-domain/schema-migrations/#adopt-migrations-on-an-existing-database">Adopt migrations on an existing database</a>
+shows.</p>
+<h3 id="copy-the-list-into-a-value-object">Copy the list into a value object</h3>
+<p>These steps replace <code>hours: list[int] = field(unique=True)</code> on a <code>Shift</code> aggregate
+with <code>hours: Span = field(unique=True)</code>. <code>Span</code> is a value object with the required
+fields <code>low: int</code> and <code>high: int</code>.</p>
+<ol>
+<li>Find the rows whose list does not hold exactly two items, and correct each one.
+   Leave no two rows with the same two items in the same order.</li>
+<li>Run <code>protean db migrate -m "replace the unique list"</code>. The generated revision
+   adds the new columns and drops the list's column in one step, which loses the
+   stored values.</li>
+<li>
+<p>Edit <code>upgrade()</code> in the revision. Add each new column as nullable, copy the
+   values, set <code>NOT NULL</code> on each column that the generated revision declares NOT
+   NULL, drop the list's column, and add a unique constraint over the new columns:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">upgrade</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">with</span> <span class="n">op</span><span class="o">.</span><span class="n">batch_alter_table</span><span class="p">(</span><span class="s2">"shift"</span><span class="p">)</span> <span class="k">as</span> <span class="n">batch_op</span><span class="p">:</span>
+        <span class="n">batch_op</span><span class="o">.</span><span class="n">add_column</span><span class="p">(</span><span class="n">sa</span><span class="o">.</span><span class="n">Column</span><span class="p">(</span><span class="s2">"hours_low"</span><span class="p">,</span> <span class="n">sa</span><span class="o">.</span><span class="n">Integer</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+        <span class="n">batch_op</span><span class="o">.</span><span class="n">add_column</span><span class="p">(</span><span class="n">sa</span><span class="o">.</span><span class="n">Column</span><span class="p">(</span><span class="s2">"hours_high"</span><span class="p">,</span> <span class="n">sa</span><span class="o">.</span><span class="n">Integer</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+
+    <span class="n">shift</span> <span class="o">=</span> <span class="n">sa</span><span class="o">.</span><span class="n">table</span><span class="p">(</span>
+        <span class="s2">"shift"</span><span class="p">,</span>
+        <span class="n">sa</span><span class="o">.</span><span class="n">column</span><span class="p">(</span><span class="s2">"id"</span><span class="p">),</span>
+        <span class="n">sa</span><span class="o">.</span><span class="n">column</span><span class="p">(</span><span class="s2">"hours"</span><span class="p">,</span> <span class="n">sa</span><span class="o">.</span><span class="n">JSON</span><span class="p">),</span>
+        <span class="n">sa</span><span class="o">.</span><span class="n">column</span><span class="p">(</span><span class="s2">"hours_low"</span><span class="p">),</span>
+        <span class="n">sa</span><span class="o">.</span><span class="n">column</span><span class="p">(</span><span class="s2">"hours_high"</span><span class="p">),</span>
+    <span class="p">)</span>
+    <span class="n">connection</span> <span class="o">=</span> <span class="n">op</span><span class="o">.</span><span class="n">get_bind</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">connection</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">sa</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">shift</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">shift</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">hours</span><span class="p">))</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
+        <span class="k">if</span> <span class="n">row</span><span class="o">.</span><span class="n">hours</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">low</span><span class="p">,</span> <span class="n">high</span> <span class="o">=</span> <span class="n">row</span><span class="o">.</span><span class="n">hours</span>
+            <span class="n">connection</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+                <span class="n">shift</span><span class="o">.</span><span class="n">update</span><span class="p">()</span>
+                <span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">shift</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">id</span> <span class="o">==</span> <span class="n">row</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+                <span class="o">.</span><span class="n">values</span><span class="p">(</span><span class="n">hours_low</span><span class="o">=</span><span class="n">low</span><span class="p">,</span> <span class="n">hours_high</span><span class="o">=</span><span class="n">high</span><span class="p">)</span>
+            <span class="p">)</span>
+
+    <span class="n">naming</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"uq"</span><span class="p">:</span> <span class="s2">"</span><span class="si">%(table_name)s</span><span class="s2">_</span><span class="si">%(column_0_N_name)s</span><span class="s2">_key"</span><span class="p">}</span>
+    <span class="k">with</span> <span class="n">op</span><span class="o">.</span><span class="n">batch_alter_table</span><span class="p">(</span><span class="s2">"shift"</span><span class="p">,</span> <span class="n">naming_convention</span><span class="o">=</span><span class="n">naming</span><span class="p">)</span> <span class="k">as</span> <span class="n">batch_op</span><span class="p">:</span>
+        <span class="n">batch_op</span><span class="o">.</span><span class="n">alter_column</span><span class="p">(</span>
+            <span class="s2">"hours_low"</span><span class="p">,</span> <span class="n">existing_type</span><span class="o">=</span><span class="n">sa</span><span class="o">.</span><span class="n">Integer</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">False</span>
+        <span class="p">)</span>
+        <span class="n">batch_op</span><span class="o">.</span><span class="n">alter_column</span><span class="p">(</span>
+            <span class="s2">"hours_high"</span><span class="p">,</span> <span class="n">existing_type</span><span class="o">=</span><span class="n">sa</span><span class="o">.</span><span class="n">Integer</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">False</span>
+        <span class="p">)</span>
+        <span class="n">batch_op</span><span class="o">.</span><span class="n">drop_constraint</span><span class="p">(</span><span class="s2">"shift_hours_key"</span><span class="p">,</span> <span class="n">type_</span><span class="o">=</span><span class="s2">"unique"</span><span class="p">)</span>
+        <span class="n">batch_op</span><span class="o">.</span><span class="n">drop_column</span><span class="p">(</span><span class="s2">"hours"</span><span class="p">)</span>
+        <span class="n">batch_op</span><span class="o">.</span><span class="n">create_unique_constraint</span><span class="p">(</span>
+            <span class="s2">"shift_hours_low_hours_high_key"</span><span class="p">,</span> <span class="p">[</span><span class="s2">"hours_low"</span><span class="p">,</span> <span class="s2">"hours_high"</span><span class="p">]</span>
+        <span class="p">)</span>
+</code></pre></div>
+<p>On PostgreSQL, a list that declares its item type is an array column. Write
+<code>sa.column("hours", sa.ARRAY(sa.Integer()))</code> there in place of <code>sa.JSON</code>.</p>
+<p>For an optional value object, such as <code>hours: Span | None</code>, leave out the two
+<code>alter_column()</code> calls.</p>
+<p>The block replaces only the operations on the <code>hours</code> columns and their unique
+constraints. Keep every other operation in the generated <code>upgrade()</code>, such as a
+change to the <code>id</code> column or to another table.
+4. Run <code>protean db upgrade</code>.</p>
+</li>
+</ol>
+<h3 id="copy-each-member-into-a-record-of-its-own">Copy each member into a record of its own</h3>
+<p>These steps replace <code>members: list[str] = field(unique=True)</code> on a <code>Team</code> aggregate
+with the <code>Membership</code> aggregate that
+<a href="../../../reference/fields/arguments/#unique"><code>unique</code></a> shows.</p>
+<ol>
+<li>Run <code>protean db migrate -m "one record per member"</code>. The generated revision
+   creates the <code>membership</code> table and then drops the <code>members</code> column, which loses
+   the stored values.</li>
+<li>
+<p>Edit <code>upgrade()</code> in the revision. After the <code>membership</code> table is created and
+   before the <code>members</code> column is dropped, insert one row for each distinct member:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">uuid</span><span class="w"> </span><span class="kn">import</span> <span class="n">uuid4</span>
+
+<span class="n">team</span> <span class="o">=</span> <span class="n">sa</span><span class="o">.</span><span class="n">table</span><span class="p">(</span><span class="s2">"team"</span><span class="p">,</span> <span class="n">sa</span><span class="o">.</span><span class="n">column</span><span class="p">(</span><span class="s2">"id"</span><span class="p">),</span> <span class="n">sa</span><span class="o">.</span><span class="n">column</span><span class="p">(</span><span class="s2">"members"</span><span class="p">,</span> <span class="n">sa</span><span class="o">.</span><span class="n">JSON</span><span class="p">))</span>
+<span class="n">membership</span> <span class="o">=</span> <span class="n">sa</span><span class="o">.</span><span class="n">table</span><span class="p">(</span>
+    <span class="s2">"membership"</span><span class="p">,</span>
+    <span class="n">sa</span><span class="o">.</span><span class="n">column</span><span class="p">(</span><span class="s2">"id"</span><span class="p">),</span>
+    <span class="n">sa</span><span class="o">.</span><span class="n">column</span><span class="p">(</span><span class="s2">"team_id"</span><span class="p">),</span>
+    <span class="n">sa</span><span class="o">.</span><span class="n">column</span><span class="p">(</span><span class="s2">"user_id"</span><span class="p">),</span>
+    <span class="n">sa</span><span class="o">.</span><span class="n">column</span><span class="p">(</span><span class="s2">"_version"</span><span class="p">),</span>
+<span class="p">)</span>
+<span class="n">connection</span> <span class="o">=</span> <span class="n">op</span><span class="o">.</span><span class="n">get_bind</span><span class="p">()</span>
+<span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">connection</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">sa</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">team</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">team</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">members</span><span class="p">))</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
+    <span class="k">for</span> <span class="n">member</span> <span class="ow">in</span> <span class="nb">set</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">members</span> <span class="ow">or</span> <span class="p">[]):</span>
+        <span class="n">connection</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+            <span class="n">membership</span><span class="o">.</span><span class="n">insert</span><span class="p">()</span><span class="o">.</span><span class="n">values</span><span class="p">(</span>
+                <span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">uuid4</span><span class="p">()),</span> <span class="n">team_id</span><span class="o">=</span><span class="n">row</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">user_id</span><span class="o">=</span><span class="n">member</span><span class="p">,</span> <span class="n">_version</span><span class="o">=</span><span class="mi">0</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+</code></pre></div>
+<p>On PostgreSQL, write <code>sa.column("members", sa.ARRAY(sa.String()))</code> in place of
+<code>sa.JSON</code>.</p>
+<p>The block generates the <code>id</code> for the default <code>identity_type</code>, <code>string</code>. With
+<code>identity_type = "uuid"</code>, both <code>id</code> columns are UUID columns. Make these changes,
+so that each <code>id</code> is stored in the form the repository looks up:</p>
+<ul>
+<li>In both tables, write
+  <code>sa.column("id", protean.adapters.database.sqlalchemy.GUID())</code> in place of
+  <code>sa.column("id")</code>. The generated revision already imports the module.</li>
+<li>Write <code>id=uuid4()</code> in place of <code>id=str(uuid4())</code>.</li>
+<li>Write <code>team_id=str(row.id)</code> in place of <code>team_id=row.id</code>.</li>
+<li>Run <code>protean db upgrade</code>.</li>
+</ul>
+</li>
+</ol>
 <hr />
 <h2 id="for-adapter-authors">For adapter authors</h2>
 <p>These changes affect a custom database provider, DAO, event store, broker or cache, and the adapter conformance tests.</p>

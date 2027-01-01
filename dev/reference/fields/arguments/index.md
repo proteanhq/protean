@@ -279,9 +279,29 @@ When you change the field on a loaded object and save the object, the result dep
 
 An event-sourced aggregate and its entities cannot declare `unique=True` on a field other than the identifier. The event store keeps one stream per aggregate. It has no lookup across streams, so it cannot check that a value appears in only one aggregate. Protean raises `IncorrectUsageError` when you register an event-sourced aggregate with such a field. For a field on one of its entities, `domain.init()` raises the error.
 
-A concrete aggregate, entity or projection cannot declare `unique=True` on a field that can hold a dict. `domain.init()` raises `IncorrectUsageError` for such a field, and for an [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) with `unique=True` that names one as a key. An index key that names a nested value object raises the same error when a field of that value object, or of a value object nested in it, can hold a dict. Protean stores a nested value object in one JSON column. The error is the same on every database, the memory database included. The rule does not cover a list, so a list of dicts or of value objects passes. The column that Protean creates for a dict cannot enforce uniqueness by the dict's value on any SQL database. SQLite, for example, compares the stored JSON text, so it accepts a second dict with the same keys in another order.
+A concrete aggregate, entity or projection cannot declare `unique=True` on a field that can hold a dict, a list or a set. `domain.init()` raises `IncorrectUsageError` for such a field, and for an [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) with `unique=True` that names one as a key. The error is the same on every database, the memory database included.
 
-Hold the keys that must be unique in a value object with required fields. Declare the value object field on the aggregate, entity or projection itself with `unique=True`:
+An index key that names a nested value object raises the same error when a field of that value object, or of a value object nested in it, can hold a dict, a list or a set. Protean stores a nested value object in one column, and no SQL database can enforce uniqueness by the value of a collection inside it.
+
+The column that Protean creates for a dict cannot enforce uniqueness by the dict's value on any SQL database. SQLite, for example, compares the stored JSON text, so it accepts a second dict with the same keys in another order. MySQL, MariaDB and SQL Server cannot index the column that Protean creates for a list or a set.
+
+To refuse a repeated member of a list or a set, store one record per member. A composite unique index then refuses the second record with the same pair:
+
+```
+from protean import Aggregate, Domain, Index
+from protean.fields import field
+
+domain = Domain(name="Clubs")
+
+
+class Membership(Aggregate, indexes=[Index("team_id", "user_id", unique=True)]):
+    team_id: str = field(max_length=36)
+    user_id: str = field(max_length=36)
+```
+
+Saving a second membership with the same team and user raises `ValidationError`.
+
+For a dict, hold the keys that must be unique in a value object with required fields. Do the same for a list with a fixed number of parts, such as a start and an end. Declare the value object field on the aggregate, entity or projection itself with `unique=True`:
 
 ```
 from protean import Aggregate, Domain, ValueObject
@@ -715,7 +735,7 @@ class Product(Aggregate):
 | `converter`, `serializer`                                                   | A [plain class](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#legal-field-types), which needs both. See [Converter and serializer](https://docs.proteanhq.com/dev/reference/fields/custom-fields/#converter-and-serializer) |
 | `identifier`                                                                | `str`, `int`, `UUID`                                                                                                                                                                                                                           |
 | `default`, `default_factory`                                                | Any type except a child entity, which takes the narrower set below                                                                                                                                                                             |
-| [`unique`](#unique)                                                         | Any type except a child entity. On a concrete aggregate, entity or projection, `domain.init()` refuses it later on a dict field, and on a value object field that no constraint can cover                                                      |
+| [`unique`](#unique)                                                         | Any type except a child entity. On a concrete aggregate, entity or projection, `domain.init()` refuses it later on a dict, list or set field, and on a value object field that no constraint can cover                                         |
 | `validators`, `description`, `deprecated`, `renamed_from`, `init`, `frozen` | Any type                                                                                                                                                                                                                                       |
 | [`choices`](#choices)                                                       | One type. It refuses `list`, `set`, `dict`, a union, `Any`, a `Literal`, a `NewType` and a class with a `converter` and a `serializer`                                                                                                         |
 

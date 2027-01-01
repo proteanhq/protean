@@ -5358,19 +5358,36 @@ appears in only one aggregate. Protean raises <code>IncorrectUsageError</code> w
 register an event-sourced aggregate with such a field. For a field on one of its
 entities, <code>domain.init()</code> raises the error.</p>
 <p>A concrete aggregate, entity or projection cannot declare <code>unique=True</code> on a
-field that can hold a dict. <code>domain.init()</code> raises <code>IncorrectUsageError</code> for
-such a field, and for an <a href="../../domain-elements/indexes/"><code>Index</code></a> with
-<code>unique=True</code> that names one as a key. An index key that names a nested value
-object raises the same error when a field of that value object, or of a value
-object nested in it, can hold a dict. Protean stores a nested value object in
-one JSON column. The error is the same on every database, the memory database
-included. The rule does not cover a list, so a list of dicts or of value objects
-passes. The column that Protean creates for a dict cannot enforce uniqueness by
-the dict's value on any SQL database. SQLite, for example, compares the stored
-JSON text, so it accepts a second dict with the same keys in another order.</p>
-<p>Hold the keys that must be unique in a value object with required fields. Declare
-the value object field on the aggregate, entity or projection itself with
-<code>unique=True</code>:</p>
+field that can hold a dict, a list or a set. <code>domain.init()</code> raises
+<code>IncorrectUsageError</code> for such a field, and for an
+<a href="../../domain-elements/indexes/"><code>Index</code></a> with <code>unique=True</code> that names one as a
+key. The error is the same on every database, the memory database included.</p>
+<p>An index key that names a nested value object raises the same error when a field
+of that value object, or of a value object nested in it, can hold a dict, a list or
+a set. Protean stores a nested value object in one column, and no SQL database can
+enforce uniqueness by the value of a collection inside it.</p>
+<p>The column that Protean creates for a dict cannot enforce uniqueness by the
+dict's value on any SQL database. SQLite, for example, compares the stored JSON
+text, so it accepts a second dict with the same keys in another order. MySQL,
+MariaDB and SQL Server cannot index the column that Protean creates for a list or
+a set.</p>
+<p>To refuse a repeated member of a list or a set, store one record per member. A
+composite unique index then refuses the second record with the same pair:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Index</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+
+<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Clubs"</span><span class="p">)</span>
+
+
+<span class="hll"><span class="k">class</span><span class="w"> </span><span class="nc">Membership</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">indexes</span><span class="o">=</span><span class="p">[</span><span class="n">Index</span><span class="p">(</span><span class="s2">"team_id"</span><span class="p">,</span> <span class="s2">"user_id"</span><span class="p">,</span> <span class="n">unique</span><span class="o">=</span><span class="kc">True</span><span class="p">)]):</span>
+</span>    <span class="n">team_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">36</span><span class="p">)</span>
+    <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">36</span><span class="p">)</span>
+</code></pre></div>
+<p>Saving a second membership with the same team and user raises <code>ValidationError</code>.</p>
+<p>For a dict, hold the keys that must be unique in a value object with required
+fields. Do the same for a list with a fixed number of parts, such as a start and an
+end. Declare the value object field on the aggregate, entity or projection itself
+with <code>unique=True</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">ValueObject</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
@@ -6073,7 +6090,7 @@ and the message names the class, the field, the keyword and the type. Each keywo
 </tr>
 <tr>
 <td><a href="#unique"><code>unique</code></a></td>
-<td>Any type except a child entity. On a concrete aggregate, entity or projection, <code>domain.init()</code> refuses it later on a dict field, and on a value object field that no constraint can cover</td>
+<td>Any type except a child entity. On a concrete aggregate, entity or projection, <code>domain.init()</code> refuses it later on a dict, list or set field, and on a value object field that no constraint can cover</td>
 </tr>
 <tr>
 <td><code>validators</code>, <code>description</code>, <code>deprecated</code>, <code>renamed_from</code>, <code>init</code>, <code>frozen</code></td>
