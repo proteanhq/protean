@@ -21,7 +21,7 @@ from sqlalchemy.exc import DatabaseError
 
 from protean import Aggregate, Domain, Entity, Index, UnitOfWork, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import field
+from protean.fields import FieldSpec, field
 from tests.shared import MARIADB_URI, MYSQL_URI, provider_adapter
 
 pytestmark = [pytest.mark.mysql, pytest.mark.no_test_domain]
@@ -42,7 +42,9 @@ class Note(Aggregate):
 
 
 class Profile(ValueObject):
-    handle: str | None = None
+    # ``Domain.init()`` refuses an index over an annotated ``str`` with no length.
+    # A ``text`` spec passes it and reaches the MySQL guard.
+    handle = FieldSpec(str, field_kind="text")
 
 
 class Author(Aggregate, indexes=[Index("profile__handle", name="ix_handle")]):
