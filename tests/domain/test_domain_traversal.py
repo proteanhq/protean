@@ -129,6 +129,139 @@ class TestMultiFolderStructureTraversal:
 
 
 @pytest.mark.no_test_domain
+@pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0,
+    reason="chmod does not lock a folder for root or on Windows",
+)
+class TestUnreadableFolder:
+    @pytest.fixture
+    def shop(self, tmp_path):
+        root = tmp_path / "unreadable_shop"
+        (root / "orders").mkdir(parents=True)
+        shutil.copyfile(
+            Path(__file__).parent.parent
+            / "support"
+            / "folder_trees"
+            / "skips"
+            / "plain_aggregate.py",
+            root / "orders" / "models.py",
+        )
+        yield root
+        root.chmod(0o755)
+        for path in root.iterdir():
+            path.chmod(0o755)
+        _purge_test_modules("unreadable_shop")
+
+    @pytest.fixture
+    def domain(self, shop):
+        domain = Domain(root_path=str(shop), name="Shop")
+        yield domain
+        domain.close()
+
+    @pytest.mark.parametrize("mode", [0o000, 0o444, 0o111], ids=oct)
+    def test_init_raises_until_the_permissions_are_corrected(self, shop, domain, mode):
+        (shop / "orders").chmod(mode)
+
+        with pytest.raises(PermissionError) as exc:
+            domain.init()
+
+        message = str(exc.value)
+        assert str(shop / "orders") in message
+        assert "Correct the permissions" in message
+        assert "move the folder out of the domain folder" in message
+        assert "start its name with '.'" in message
+
+        (shop / "orders").chmod(0o755)
+        domain.init()
+
+        assert list(domain.registry.aggregates) == [
+            "unreadable_shop.orders.models.Stray"
+        ]
+
+    @pytest.mark.parametrize("mode", [0o000, 0o444, 0o111], ids=oct)
+    @pytest.mark.parametrize("call", ["init", "check"])
+    def test_an_unreadable_domain_folder_raises(self, shop, domain, call, mode):
+        shop.chmod(mode)
+
+        with pytest.raises(PermissionError) as exc:
+            getattr(domain, call)()
+
+        assert exc.value.filename == str(shop)
+        assert "Correct the permissions" in str(exc.value)
+
+    @pytest.mark.parametrize("mode", [0o000, 0o444, 0o111], ids=oct)
+    @pytest.mark.parametrize("call", ["init", "check"])
+    def test_a_root_path_that_names_a_file_raises_for_its_unreadable_folder(
+        self, shop, call, mode
+    ):
+        (shop / "shop.py").touch()
+        domain = Domain(root_path=str(shop / "shop.py"), name="Shop")
+        shop.chmod(mode)
+
+        with pytest.raises(PermissionError) as exc:
+            getattr(domain, call)()
+
+        assert exc.value.filename == str(shop)
+        assert "Correct the permissions" in str(exc.value)
+        domain.close()
+
+    @pytest.mark.parametrize("mode", [0o000, 0o444], ids=oct)
+    @pytest.mark.parametrize("call", ["init", "check"])
+    def test_a_folder_above_the_domain_folder_that_cannot_be_searched_raises(
+        self, shop, call, mode
+    ):
+        domain = Domain(root_path=str(shop / "orders"), name="Orders")
+        shop.chmod(mode)
+
+        with pytest.raises(PermissionError) as exc:
+            getattr(domain, call)()
+
+        assert exc.value.filename == str(shop)
+        assert "Correct the permissions" in str(exc.value)
+        domain.close()
+
+    @pytest.mark.parametrize("call", ["init", "check"])
+    def test_a_root_path_that_leaves_a_locked_folder_raises(self, shop, call):
+        locked = shop / "locked"
+        locked.mkdir()
+        domain = Domain(root_path=str(locked / ".." / "orders"), name="Orders")
+        locked.chmod(0o000)
+
+        with pytest.raises(PermissionError) as exc:
+            getattr(domain, call)()
+
+        assert exc.value.filename == str(locked)
+        assert "Correct the permissions" in str(exc.value)
+        domain.close()
+
+    def test_init_without_traverse_reads_no_folder(self, shop, domain):
+        (shop / "orders").chmod(0o000)
+
+        domain.init(traverse=False)
+
+        assert list(domain.registry.aggregates) == []
+
+    def test_check_raises_for_an_unreadable_subfolder(self, shop, domain):
+        (shop / "orders").chmod(0o444)
+
+        with pytest.raises(PermissionError) as exc:
+            domain.check()
+
+        assert exc.value.filename == str(shop / "orders")
+
+    def test_init_skips_an_unreadable_folder_whose_name_starts_with_a_dot(
+        self, shop, domain
+    ):
+        (shop / ".data").mkdir(mode=0o000)
+
+        domain.init()
+
+        assert list(domain.registry.aggregates) == [
+            "unreadable_shop.orders.models.Stray"
+        ]
+
+
+@pytest.mark.no_test_domain
 def test_is_domain_file_nonexistent_path():
     from protean import Domain
 

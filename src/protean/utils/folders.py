@@ -93,34 +93,151 @@ _places: "weakref.WeakKeyDictionary[ModuleType, _PlaceOfRun]" = (
 
 
 def is_skipped(path: Path) -> bool:
-    """Return whether the traversal and every folder rule leave folder *path* alone."""
+    """Return whether the traversal and every folder rule leave folder *path* alone.
+
+    A marker file in a folder that cannot be searched does not count.
+    """
     name = path.name
     return (
         name == "__pycache__"
         or name.startswith(".")
-        or path.is_symlink()
-        or any((path / marker).is_file() for marker in TOOL_MARKERS)
+        # Before Python 3.14, the ``Path`` methods raise in a folder that cannot be
+        # searched. The ``os.path`` functions return ``False`` on every version.
+        or os.path.islink(path)
+        or any(os.path.isfile(path / marker) for marker in TOOL_MARKERS)
     )
 
 
 def holds_config(path: Path) -> bool:
-    """Return whether folder *path* holds a domain or project config file."""
-    return any((path / name).is_file() for name in CONFIG_FILES)
+    """Return whether folder *path* holds a domain or project config file.
+
+    The result is ``False`` for a folder that cannot be searched.
+    """
+    return any(os.path.isfile(path / name) for name in CONFIG_FILES)
+
+
+def check_reachable(path: Path) -> None:
+    """Raise when missing search permission on a folder hides root path *path*.
+
+    A missing path raises nothing when the process can search the folders above
+    it that exist.
+
+    Raises:
+        PermissionError: The error names the folder that the process cannot
+            search.
+    """
+    try:
+        os.stat(path)
+    except PermissionError as exc:
+        folder = _unsearchable_folder_on(path)
+        if folder is None:
+            raise
+        raise PermissionError(exc.errno, _HIDDEN_ROOT_MESSAGE, str(folder)) from exc
+    except (OSError, ValueError):
+        return
+
+
+def _unsearchable_folder_on(path: Path) -> Path | None:
+    """Return the first folder the lookup of *path* cannot search, links resolved."""
+    path = path.absolute()
+    folder = Path(path.anchor)
+    names = list(reversed(path.parts[1:]))
+    while names:
+        try:
+            os.stat(os.path.join(folder, "."))
+        except PermissionError:
+            return folder
+        name = names.pop()
+        # ``os.path.realpath()`` would drop a folder followed by ``..``, and the
+        # lookup needs search permission on that folder too.
+        if name == "..":
+            folder = folder.parent
+        elif os.path.islink(folder / name):
+            target = Path(os.readlink(folder / name))
+            if target.is_absolute():
+                folder = Path(target.anchor)
+            names.extend(reversed(target.relative_to(target.anchor).parts))
+        else:
+            folder = folder / name
+    return None
 
 
 def directories_in(root: Path) -> list[str]:
     """Return *root* and every folder below it that lies in its folder.
 
     The walk goes depth first and sorts the names in each folder.
+
+    Raises:
+        PermissionError: When the process cannot list or search *root* or a
+            folder below it that lies in its folder. The error names that
+            folder. Also when the walk would enter a folder below *root*, and a
+            marker or config file in it is a link whose target the process
+            cannot reach. The error names that link.
     """
-    directories = [str(root)]
+    _check_readable(root, _ROOT_MESSAGE)
+    return _walk(root)
+
+
+def _walk(folder: Path) -> list[str]:
+    directories = [str(folder)]
     # Sorted, so modules load, and enrichers register, in the same order on
     # every filesystem.
-    for name in sorted(os.listdir(root)):
-        path = root / name
-        if path.is_dir() and not is_skipped(path) and not holds_config(path):
-            directories.extend(directories_in(path))
+    for name in sorted(os.listdir(folder)):
+        path = folder / name
+        # The skip test comes first, because ``is_dir()`` raises before Python
+        # 3.14 for a link into a folder that cannot be searched.
+        if not is_skipped(path) and path.is_dir() and not holds_config(path):
+            _check_readable(path, _SUBFOLDER_MESSAGE)
+            _check_links(path)
+            directories.extend(_walk(path))
     return directories
+
+
+_ROOT_MESSAGE = (
+    "Permission denied. Protean cannot list or search the domain folder. "
+    "Correct the permissions. Unreadable folder"
+)
+_HIDDEN_ROOT_MESSAGE = (
+    "Permission denied. Protean cannot reach the root path of the domain, because "
+    "it cannot search a folder on that path. Correct the permissions. Unreadable "
+    "folder"
+)
+_SUBFOLDER_MESSAGE = (
+    "Permission denied. Protean cannot list or search a subfolder of the domain "
+    "folder. Correct the permissions. If the subfolder holds no domain code, you "
+    "can also move the folder out of the domain folder, or start its name with "
+    "'.'. Unreadable folder"
+)
+_LINK_MESSAGE = (
+    "Permission denied. Protean cannot reach the target of a link, so it cannot "
+    "tell whether the folder of the link belongs to the domain. Correct the "
+    "permissions of the target. If the folder of the link holds no code of this "
+    "domain, you can also move the folder out of the domain folder, or start its "
+    "name with '.'. Unreachable link"
+)
+
+
+def _check_readable(path: Path, message: str) -> None:
+    """Raise ``PermissionError`` when folder *path* cannot be listed or searched."""
+    try:
+        # A listing needs only read permission. Looking up a name in the folder
+        # needs search permission, and ``path / "."`` would drop the dot.
+        os.stat(os.path.join(path, "."))
+        os.listdir(path)
+    except PermissionError as exc:
+        raise PermissionError(exc.errno, message, str(path)) from exc
+
+
+def _check_links(path: Path) -> None:
+    """Raise ``PermissionError`` when a marker or config file of *path* links out of reach."""
+    for name in (*TOOL_MARKERS, *CONFIG_FILES):
+        try:
+            os.stat(path / name)
+        except PermissionError as exc:
+            raise PermissionError(exc.errno, _LINK_MESSAGE, str(path / name)) from exc
+        except OSError:
+            # A missing file, or a link whose target does not exist, marks nothing.
+            continue
 
 
 @functools.lru_cache(maxsize=4096)

@@ -41,7 +41,10 @@ def claim_and_assign(domain: Domain) -> None:
         ConfigurationError: When the traversal created a concrete class with no
             domain whose module lies outside the domain's root folder and
             outside every other live domain's folder.
+        PermissionError: When the process cannot read a folder or reach a link,
+            as in [`init`][protean.domain.Domain.init].
     """
+    folders.check_reachable(Path(domain.root_path))
     root = domain._root_dir()
     if not root.is_dir():
         logger.warning(

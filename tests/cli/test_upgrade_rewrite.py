@@ -1493,6 +1493,43 @@ class TestUnreadablePath:
         assert _lines(result)[-1] == "0 file(s) rewritten, 2 form(s) left unchanged"
         assert result.exit_code == 1
 
+    def test_check_lists_a_locked_folder_that_a_file_imports_from(
+        self, tree, monkeypatch
+    ):
+        shutil.copy(TREES / "skipped" / "old_form.py", tree / "orders.py")
+        shop = tree / "shop"
+        shop.mkdir()
+        shop.chmod(0)
+        monkeypatch.chdir(tree)
+
+        try:
+            result = _upgrade("--check", ".")
+        finally:
+            shop.chmod(0o755)
+
+        assert "shop: UNREADABLE_PATH Permission denied" in _lines(result)
+        assert result.exit_code == 1
+
+    def test_check_lists_a_file_in_a_folder_it_can_only_list(self, tree, monkeypatch):
+        (tree / "locked").chmod(0o444)
+        monkeypatch.chdir(tree)
+
+        result = _upgrade("--check", ".")
+
+        assert "locked/orders.py:1: UNREADABLE_PATH Permission denied" in _lines(result)
+        assert result.exit_code == 1
+
+    def test_check_lists_the_files_of_a_target_it_can_only_list(
+        self, tree, monkeypatch
+    ):
+        (tree / "locked").chmod(0o444)
+        monkeypatch.chdir(tree)
+
+        result = _upgrade("--check", "locked")
+
+        assert "locked/orders.py:1: UNREADABLE_PATH Permission denied" in _lines(result)
+        assert result.exit_code == 1
+
 
 class TestEdges:
     @pytest.fixture

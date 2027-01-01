@@ -216,7 +216,9 @@ class Project:
             if parts:
                 paths.insert(0, candidate.with_name(candidate.name + ".py"))
             for path in paths:
-                if path.is_file():
+                # Before Python 3.14, ``Path.is_file()`` raises in a folder that
+                # cannot be searched.
+                if os.path.isfile(path):
                     return path.resolve()
         return None
 
@@ -321,12 +323,7 @@ def _text(path: Path) -> str | None:
 
 
 def _skipped(path: Path) -> bool:
-    try:
-        return path.name == "site-packages" or folders.is_skipped(path)
-    except OSError:
-        # Before Python 3.14, ``is_file()`` raises in a folder it cannot search.
-        # The walk then lists the folder as unreadable.
-        return False
+    return path.name == "site-packages" or folders.is_skipped(path)
 
 
 def project_root(target: Path) -> Path:
@@ -337,7 +334,8 @@ def project_root(target: Path) -> Path:
     start = target if target.is_dir() else target.parent
     start = start.resolve()
     for directory in (start, *start.parents):
-        if (directory / "pyproject.toml").is_file():
+        # ``Path.is_file()`` raises before Python 3.14 when ``target`` is locked.
+        if os.path.isfile(directory / "pyproject.toml"):
             return directory
     return start
 
@@ -367,7 +365,9 @@ def python_files(
         found.extend(
             here / name
             for name in sorted(files)
-            if name.endswith(".py") and not (here / name).is_symlink()
+            # ``Path.is_symlink()`` raises before Python 3.14 when ``here`` can be
+            # listed and cannot be searched.
+            if name.endswith(".py") and not os.path.islink(here / name)
         )
     return found
 
