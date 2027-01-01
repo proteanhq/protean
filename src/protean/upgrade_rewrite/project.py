@@ -321,12 +321,7 @@ def _text(path: Path) -> str | None:
 
 
 def _skipped(path: Path) -> bool:
-    try:
-        return path.name == "site-packages" or folders.is_skipped(path)
-    except OSError:
-        # Before Python 3.14, ``is_file()`` raises in a folder it cannot search.
-        # The walk then lists the folder as unreadable.
-        return False
+    return path.name == "site-packages" or folders.is_skipped(path)
 
 
 def project_root(target: Path) -> Path:

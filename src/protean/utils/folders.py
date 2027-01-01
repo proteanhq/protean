@@ -93,34 +93,66 @@ _places: "weakref.WeakKeyDictionary[ModuleType, _PlaceOfRun]" = (
 
 
 def is_skipped(path: Path) -> bool:
-    """Return whether the traversal and every folder rule leave folder *path* alone."""
+    """Return whether the traversal and every folder rule leave folder *path* alone.
+
+    A marker file in a folder that cannot be searched does not count.
+    """
     name = path.name
     return (
         name == "__pycache__"
         or name.startswith(".")
-        or path.is_symlink()
-        or any((path / marker).is_file() for marker in TOOL_MARKERS)
+        # Before Python 3.14, the ``Path`` methods raise in a folder that cannot be
+        # searched. The ``os.path`` functions return ``False`` on every version.
+        or os.path.islink(path)
+        or any(os.path.isfile(path / marker) for marker in TOOL_MARKERS)
     )
 
 
 def holds_config(path: Path) -> bool:
-    """Return whether folder *path* holds a domain or project config file."""
-    return any((path / name).is_file() for name in CONFIG_FILES)
+    """Return whether folder *path* holds a domain or project config file.
+
+    The result is ``False`` for a folder that cannot be searched.
+    """
+    return any(os.path.isfile(path / name) for name in CONFIG_FILES)
 
 
 def directories_in(root: Path) -> list[str]:
     """Return *root* and every folder below it that lies in its folder.
 
     The walk goes depth first and sorts the names in each folder.
+
+    Raises:
+        PermissionError: When the process cannot list or search a folder below
+            *root* that lies in its folder. The error names that folder.
     """
     directories = [str(root)]
     # Sorted, so modules load, and enrichers register, in the same order on
     # every filesystem.
     for name in sorted(os.listdir(root)):
         path = root / name
-        if path.is_dir() and not is_skipped(path) and not holds_config(path):
+        # The skip test comes first, because ``is_dir()`` raises before Python
+        # 3.14 for a link into a folder that cannot be searched.
+        if not is_skipped(path) and path.is_dir() and not holds_config(path):
+            _check_readable(path)
             directories.extend(directories_in(path))
     return directories
+
+
+def _check_readable(path: Path) -> None:
+    """Raise ``PermissionError`` when folder *path* cannot be listed or searched."""
+    try:
+        # A listing needs only read permission. Looking up a name in the folder
+        # needs search permission, and ``path / "."`` would drop the dot.
+        os.stat(os.path.join(path, "."))
+        os.listdir(path)
+    except PermissionError as exc:
+        raise PermissionError(
+            exc.errno,
+            "Permission denied. domain.init() reads every subfolder of the domain "
+            "folder. Correct the permissions, move the folder out of the domain "
+            "folder, or start its name with '.'. Unreadable folder",
+            str(path),
+        ) from exc
 
 
 @functools.lru_cache(maxsize=4096)

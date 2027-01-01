@@ -267,10 +267,12 @@ def _walk(directory: Path) -> list[Path] | None:
     except OSError:
         return None
     directories = [directory]
+    # Before Python 3.14, the ``Path`` methods raise in a folder that can be listed
+    # and cannot be searched. The ``os.path`` functions return ``False``.
     for name in entries:
         subdirectory = directory / name
         if (
-            subdirectory.is_dir()
+            os.path.isdir(subdirectory)
             and not folders.is_skipped(subdirectory)
             and not folders.holds_config(subdirectory)
         ):
@@ -291,7 +293,7 @@ def _package_modules(package_name: str, directory: Path) -> dict[str, Path]:
         filenames = []
     for filename in filenames:
         path = directory / filename
-        if os.path.splitext(filename)[1] != ".py" or not path.is_file():
+        if os.path.splitext(filename)[1] != ".py" or not os.path.isfile(path):
             continue
         if filename == "__init__.py":
             found[package_name] = path

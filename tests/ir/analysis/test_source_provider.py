@@ -350,6 +350,25 @@ class TestEnumeration:
 
         assert _provider_for(root).modules() == ("vanishpkg", "vanishpkg.models")
 
+    @pytest.mark.skipif(os.geteuid() == 0, reason="root reads folders of any mode")
+    @pytest.mark.parametrize("mode", [0o000, 0o444], ids=oct)
+    def test_an_unreadable_subdirectory_is_left_out(self, tmp_path, mode):
+        root = _build_package(tmp_path, "lockedpkg")
+        locked = root / "locked"
+        _write(locked / "mod.py", "VALUE = 6\n")
+        _write(locked / "inner" / "deep.py", "VALUE = 7\n")
+        locked.chmod(mode)
+
+        try:
+            assert _provider_for(root).modules() == (
+                "lockedpkg",
+                "lockedpkg.models",
+                "lockedpkg.sub",
+                "lockedpkg.sub.thing",
+            )
+        finally:
+            locked.chmod(0o755)
+
     def test_missing_root_directory_yields_nothing(self, tmp_path):
         assert _provider_for(tmp_path / "does_not_exist").modules() == ()
 

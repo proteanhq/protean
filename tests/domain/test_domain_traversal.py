@@ -129,6 +129,68 @@ class TestMultiFolderStructureTraversal:
 
 
 @pytest.mark.no_test_domain
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads folders of any mode")
+class TestUnreadableSubfolder:
+    @pytest.fixture
+    def shop(self, tmp_path):
+        root = tmp_path / "unreadable_shop"
+        (root / "orders").mkdir(parents=True)
+        (root / "orders" / "models.py").write_text(
+            "from protean import Aggregate\n\n\n"
+            "class Order(Aggregate):\n    name: str\n"
+        )
+        yield root
+        for path in root.iterdir():
+            path.chmod(0o755)
+        _purge_test_modules("unreadable_shop")
+
+    @pytest.fixture
+    def domain(self, shop):
+        domain = Domain(root_path=str(shop), name="Shop")
+        yield domain
+        domain.close()
+
+    @pytest.mark.parametrize("mode", [0o000, 0o444, 0o111], ids=oct)
+    def test_init_raises_until_the_permissions_are_corrected(self, shop, domain, mode):
+        (shop / "orders").chmod(mode)
+
+        with pytest.raises(PermissionError) as exc:
+            domain.init()
+
+        message = str(exc.value)
+        assert str(shop / "orders") in message
+        assert "Correct the permissions" in message
+        assert "move the folder out of the domain folder" in message
+        assert "start its name with '.'" in message
+
+        (shop / "orders").chmod(0o755)
+        domain.init()
+
+        assert list(domain.registry.aggregates) == [
+            "unreadable_shop.orders.models.Order"
+        ]
+
+    def test_check_raises_for_an_unreadable_subfolder(self, shop, domain):
+        (shop / "orders").chmod(0o444)
+
+        with pytest.raises(PermissionError) as exc:
+            domain.check()
+
+        assert exc.value.filename == str(shop / "orders")
+
+    def test_init_skips_an_unreadable_folder_whose_name_starts_with_a_dot(
+        self, shop, domain
+    ):
+        (shop / ".data").mkdir(mode=0o000)
+
+        domain.init()
+
+        assert list(domain.registry.aggregates) == [
+            "unreadable_shop.orders.models.Order"
+        ]
+
+
+@pytest.mark.no_test_domain
 def test_is_domain_file_nonexistent_path():
     from protean import Domain
 

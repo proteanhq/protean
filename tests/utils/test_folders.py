@@ -1,0 +1,114 @@
+import os
+from pathlib import Path
+
+import pytest
+
+from protean.utils import folders
+
+pytestmark = [
+    pytest.mark.no_test_domain,
+    pytest.mark.skipif(os.geteuid() == 0, reason="root reads folders of any mode"),
+]
+
+FIXES = (
+    "Correct the permissions",
+    "move the folder out of the domain folder",
+    "start its name with '.'",
+)
+
+
+@pytest.fixture
+def shop(tmp_path):
+    root = tmp_path / "shop"
+    (root / "orders").mkdir(parents=True)
+    return root
+
+
+@pytest.fixture
+def lock():
+    """Create a folder with the given files, set its mode, and restore the mode after the test."""
+    locked = []
+
+    def _lock(path: Path, mode: int, *files: str) -> Path:
+        path.mkdir(parents=True)
+        for name in files:
+            (path / name).touch()
+        locked.append(path)
+        path.chmod(mode)
+        return path
+
+    yield _lock
+    for path in locked:
+        path.chmod(0o755)
+
+
+class TestDirectoriesIn:
+    @pytest.mark.parametrize("files", [(), ("models.py",)], ids=["empty", "with-file"])
+    @pytest.mark.parametrize("mode", [0o000, 0o444, 0o111], ids=oct)
+    def test_an_unreadable_subfolder_raises_with_its_path_and_the_fixes(
+        self, shop, lock, mode, files
+    ):
+        locked = lock(shop / "locked", mode, *files)
+
+        with pytest.raises(PermissionError) as exc:
+            folders.directories_in(shop)
+
+        message = str(exc.value)
+        assert str(locked) in message
+        assert [fix for fix in FIXES if fix not in message] == []
+        assert exc.value.filename == str(locked)
+        assert exc.value.errno == exc.value.__cause__.errno
+
+    @pytest.mark.parametrize("mode", [0o000, 0o444, 0o111], ids=oct)
+    def test_a_nested_unreadable_subfolder_is_the_one_named(self, shop, lock, mode):
+        locked = lock(shop / "orders" / "archive" / "locked", mode)
+
+        with pytest.raises(PermissionError) as exc:
+            folders.directories_in(shop)
+
+        assert exc.value.filename == str(locked)
+        # One wrap only: the cause is the error of the operating system.
+        assert exc.value.__cause__.__cause__ is None
+
+    @pytest.mark.parametrize("name", [".data", "__pycache__"])
+    @pytest.mark.parametrize("mode", [0o000, 0o444, 0o111], ids=oct)
+    def test_an_unreadable_skipped_folder_is_left_out(self, shop, lock, name, mode):
+        lock(shop / name, mode)
+
+        assert folders.directories_in(shop) == [str(shop), str(shop / "orders")]
+
+    def test_a_link_into_an_unreadable_folder_is_left_out(self, shop, lock, tmp_path):
+        outside = tmp_path / "outside"
+        (shop / "linked").symlink_to(outside / "data", target_is_directory=True)
+        lock(outside, 0o000)
+
+        assert folders.directories_in(shop) == [str(shop), str(shop / "orders")]
+
+
+class TestFolderRules:
+    @pytest.mark.parametrize("mode", [0o000, 0o444], ids=oct)
+    def test_files_in_a_folder_that_cannot_be_searched_do_not_count(
+        self, shop, lock, mode
+    ):
+        locked = lock(shop / "locked", mode, "pyvenv.cfg", "domain.toml")
+
+        assert folders.is_skipped(locked) is False
+        assert folders.holds_config(locked) is False
+
+        locked.chmod(0o755)
+        assert folders.is_skipped(locked) is True
+        assert folders.holds_config(locked) is True
+
+    @pytest.mark.parametrize("mode", [0o000, 0o444], ids=oct)
+    def test_a_path_below_a_folder_that_cannot_be_searched_is_no_link(
+        self, shop, lock, mode
+    ):
+        locked = lock(shop / "locked", mode)
+
+        assert folders.is_skipped(locked / "models") is False
+
+    def test_a_linked_folder_is_skipped(self, shop):
+        (shop / "linked").symlink_to(shop / "orders", target_is_directory=True)
+
+        assert folders.is_skipped(shop / "linked") is True
+        assert folders.is_skipped(shop / "orders") is False
