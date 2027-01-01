@@ -5810,7 +5810,7 @@ page.</p>
 <td><code>slow_handler_threshold_ms</code></td>
 <td>float</td>
 <td><code>500</code></td>
-<td>Duration in ms above which a handler emits a <code>protean.perf.slow_handler</code> WARNING and the wide event is tagged <code>status="slow"</code>. Set to <code>0</code> to disable slow-handler tagging. A value that is not a number counts as <code>500</code>.</td>
+<td>Duration in ms above which a handler emits a <code>protean.perf.slow_handler</code> WARNING and the wide event is tagged <code>status="slow"</code>. An HTTP request with a longer <code>http_duration_ms</code> and a status below 500 gets the same tag on its <a href="#accesshttp_completed">wide event</a>, with no <code>protean.perf</code> WARNING. Set to <code>0</code> to disable the tag for handlers and HTTP requests. A value that is not a number, or is too large for a float, counts as <code>500</code>.</td>
 </tr>
 <tr>
 <td><code>slow_query_threshold_ms</code></td>
@@ -5847,9 +5847,14 @@ that output stays safe to pipe. Container runtimes capture stderr alongside
 stdout, so server log collection is unaffected.</p>
 </div>
 <p>The three slow-handler and slow-query keys come from the domain of the active
-domain context. When no domain context is active, a query handler that
-<code>domain.dispatch()</code> runs uses the keys of the domain it is called on. Any other
-code there uses the defaults.</p>
+domain context. When no domain context is active, the source depends on the code
+that reads the key:</p>
+<ul>
+<li><strong>Query handler that <code>domain.dispatch()</code> runs</strong>: the domain it is called on.</li>
+<li><strong>Wide event of an HTTP request that matches no domain</strong>: the domain with the
+  longest prefix in the middleware's <code>route_domain_map</code>.</li>
+<li><strong>Any other code</strong>: the defaults.</li>
+</ul>
 <h3 id="loggingsampling"><code>[logging.sampling]</code></h3>
 <p>Opt-in tail sampling for <code>protean.access</code> wide events. Disabled by default, so
 Protean keeps every wide event that <a href="#loggingaccess"><code>scope</code></a> lets through. When
@@ -5893,7 +5898,7 @@ wide-event volume becomes a cost concern at scale, enable sampling.</p>
 <td><code>always_keep_slow</code></td>
 <td>bool</td>
 <td><code>true</code></td>
-<td>Keep events with <code>status="slow"</code> (duration exceeded <code>slow_handler_threshold_ms</code>).</td>
+<td>Keep handler and HTTP events with <code>status="slow"</code> (duration exceeded <code>slow_handler_threshold_ms</code>).</td>
 </tr>
 <tr>
 <td><code>critical_streams</code></td>
@@ -6651,7 +6656,12 @@ filter to this logger as well as to <code>protean.access</code>.</p>
 <tr>
 <td><code>http_duration_ms</code></td>
 <td><code>float</code></td>
-<td>Time from request entry to response, rounded to 2 decimals.</td>
+<td>Time from request entry to the start of the response, rounded to 2 decimals. The time spent streaming a body is not included.</td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td><code>str</code></td>
+<td><code>"slow"</code> when <code>http_duration_ms &gt; slow_handler_threshold_ms</code> and the threshold is above <code>0</code>, in place of a <code>status</code> your app bound. On any other request, Protean sets no <code>status</code>.</td>
 </tr>
 <tr>
 <td><code>route_name</code></td>
@@ -6713,10 +6723,11 @@ filter to this logger as well as to <code>protean.access</code>.</p>
 <h4 id="accesshttp_failed"><code>access.http_failed</code></h4>
 <p>Emitted on responses with status <code>&gt;= 500</code> and on unhandled endpoint exceptions.
 Same fields as <code>access.http_completed</code>, plus <code>error_type</code> and <code>error_message</code>
-when an exception was raised (and <code>exc_info</code> carrying the traceback). The
-middleware always echoes <code>X-Request-ID</code> on the response (including on
-synthesised 500s), so operators can use it to find a failed HTTP request's
-records in the log aggregator.</p>
+when an exception was raised (and <code>exc_info</code> carrying the traceback). Protean sets
+no <code>status</code> on this event, however long the request ran. The middleware always
+echoes <code>X-Request-ID</code> on the response (including on synthesised 500s), so
+operators can use it to find a failed HTTP request's records in the log
+aggregator.</p>
 <p>When no <code>access.http_failed</code> event records an unhandled exception, the
 middleware logs <code>Unhandled error in &lt;METHOD&gt; &lt;path&gt;</code> at ERROR level, with the
 traceback, on the <code>protean.integrations.fastapi.middleware</code> logger. That

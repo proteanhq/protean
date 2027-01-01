@@ -29,11 +29,11 @@ protean ir show --domain=my_app.domain --canonical > .protean/ir.json
 
 **Options**
 
-| Option           | Description                                                   | Default  |
-| ---------------- | ------------------------------------------------------------- | -------- |
-| `--domain`, `-d` | Path to the domain module (e.g. `my_app.domain`)              | Required |
-| `--format`, `-f` | Output format: `json` or `summary`                            | `json`   |
-| `--canonical`    | Omit the volatile `generated_at` timestamp (json format only) | `false`  |
+| Option           | Description                                                                                                                                                                    | Default |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| `--domain`, `-d` | Path to the domain module (e.g. `my_app.domain`). Uses the same [domain discovery](https://docs.proteanhq.com/dev/reference/cli/project/discovery/index.md) as other commands. | `.`     |
+| `--format`, `-f` | Output format: `json` or `summary`                                                                                                                                             | `json`  |
+| `--canonical`    | Omit the volatile `generated_at` timestamp (json format only)                                                                                                                  | `false` |
 
 **Canonical baseline output**
 
@@ -166,11 +166,11 @@ protean ir check --domain my_app.domain --format json
 
 **Options**
 
-| Option           | Description                     | Default    |
-| ---------------- | ------------------------------- | ---------- |
-| `--domain`, `-d` | Path to the domain module       | Required   |
-| `--dir`          | Path to `.protean/` directory   | `.protean` |
-| `--format`, `-f` | Output format: `text` or `json` | `text`     |
+| Option           | Description                                                                                                                                                                    | Default    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
+| `--domain`, `-d` | Path to the domain module (e.g. `my_app.domain`). Uses the same [domain discovery](https://docs.proteanhq.com/dev/reference/cli/project/discovery/index.md) as other commands. | `.`        |
+| `--dir`          | Path to `.protean/` directory                                                                                                                                                  | `.protean` |
+| `--format`, `-f` | Output format: `text` or `json`                                                                                                                                                | `text`     |
 
 **Exit codes**
 

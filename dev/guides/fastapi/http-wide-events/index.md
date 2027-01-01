@@ -185,7 +185,15 @@ ______________________________________________________________________
 
 ## Combine with tail sampling
 
-HTTP requests can have much higher volume than domain operations (scanners, health checks, bots). `Domain.configure_logging` applies the [tail sampling config](https://docs.proteanhq.com/dev/guides/server/logging/#control-wide-event-volume-with-tail-sampling) to the `protean.access.http` logger as well as to `protean.access`. The framework sets no `status` and no `message_type` on an HTTP wide event. The slow and critical-stream rules match it only when the app binds one of those fields with `bind_event_context()`. With `always_keep_errors` on, the error rule keeps every 5xx and unhandled exception. `default_rate` samples the rest.
+HTTP requests can have much higher volume than domain operations (scanners, health checks, bots). `Domain.configure_logging` applies the [tail sampling config](https://docs.proteanhq.com/dev/guides/server/logging/#control-wide-event-volume-with-tail-sampling) to the `protean.access.http` logger as well as to `protean.access`. Three rules can keep an HTTP wide event whatever the `default_rate`:
+
+- **Error rule**: with `always_keep_errors` on, it keeps every 5xx and unhandled exception.
+- **Slow rule**: with `always_keep_slow` on, it keeps every event with `status = "slow"`. Protean sets that value when a request takes longer than [`slow_handler_threshold_ms`](https://docs.proteanhq.com/dev/reference/logging/#logging-config-section) to start a response with a status below 500. A threshold of `0` turns this off.
+- **Critical-stream rule**: it matches only when your app binds a `message_type`. On a path that maps to a domain, bind it with `bind_event_context()` in the endpoint. On any path, you can bind it with `add_context()` in an outer middleware. Protean sets no `message_type` on an HTTP wide event.
+
+`default_rate` samples the rest.
+
+On a slow request, `"slow"` replaces a `status` that your app bound. On every other request, the event keeps your value. The error rule also matches a `status` of `"failed"` that your app binds. On a slow request `"slow"` replaces that value too, so the error rule does not match it.
 
 A common production shape:
 
@@ -194,11 +202,11 @@ A common production shape:
 enabled = true
 default_rate = 0.01          # keep 1% of happy-path requests
 always_keep_errors = true    # all 5xx and unhandled exceptions
-always_keep_slow = true      # domain handlers over the threshold
+always_keep_slow = true      # every event with status="slow"
 critical_streams = ["*.Payment*", "*.Auth*"]  # domain message types
 ```
 
-Combined with `[logging.http].exclude_paths` for liveness probes, this config typically cuts HTTP wide event volume by 95 %+ and still keeps every error.
+Combined with `[logging.http].exclude_paths` for liveness probes, this config typically cuts HTTP wide event volume by 95 %+. On the paths you do not exclude, it still keeps every error and every slow request.
 
 ______________________________________________________________________
 

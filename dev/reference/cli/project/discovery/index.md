@@ -17,7 +17,7 @@ A folder counts as a package only when it has an `__init__.py`.
 
 When it finds a file under `src/` in a package folder that has an `__init__.py`, as `protean new` creates it, the command adds `src` to the import path and imports the file under its package name, such as `demo.domain`. A `domain.py` under `src/` wins over a `subdomain.py` under `src/`. When more than one `src/*/domain.py` matches, or more than one `src/*/subdomain.py` matches and there is no `src/*/domain.py`, the command stops with an error that lists every match. Pass `--domain` to choose one. `--domain .` uses the same order.
 
-When nothing matches and no path is given at all, not even `.`, the command also tries to import a module named `domain` from the import path.
+When nothing matches and no path is given at all, not even `.`, the command also tries to import a module named `domain` from the import path. A command whose `--domain` option defaults to `.`, such as `protean check` or `protean ir show`, skips that import when you leave the option out.
 
 **`--domain auth`**
 

@@ -5266,21 +5266,36 @@ for how the IDs propagate across services.</p>
 <p>HTTP requests can have much higher volume than domain operations
 (scanners, health checks, bots). <code>Domain.configure_logging</code> applies the
 <a href="../../server/logging/#control-wide-event-volume-with-tail-sampling">tail sampling config</a>
-to the <code>protean.access.http</code> logger as well as to <code>protean.access</code>. The framework
-sets no <code>status</code> and no <code>message_type</code> on an HTTP wide event. The slow and
-critical-stream rules match it only when the app binds one of those fields
-with <code>bind_event_context()</code>. With <code>always_keep_errors</code> on, the error rule
-keeps every 5xx and unhandled exception. <code>default_rate</code> samples the rest.</p>
+to the <code>protean.access.http</code> logger as well as to <code>protean.access</code>. Three rules
+can keep an HTTP wide event whatever the <code>default_rate</code>:</p>
+<ul>
+<li><strong>Error rule</strong>: with <code>always_keep_errors</code> on, it keeps every 5xx and unhandled
+  exception.</li>
+<li><strong>Slow rule</strong>: with <code>always_keep_slow</code> on, it keeps every event with
+  <code>status = "slow"</code>. Protean sets that value when a request takes longer than
+  <a href="../../../reference/logging/#logging-config-section"><code>slow_handler_threshold_ms</code></a>
+  to start a response with a status below 500. A threshold of <code>0</code> turns this off.</li>
+<li><strong>Critical-stream rule</strong>: it matches only when your app binds a <code>message_type</code>.
+  On a path that maps to a domain, bind it with <code>bind_event_context()</code> in the
+  endpoint. On any path, you can bind it with <code>add_context()</code> in an outer
+  middleware. Protean sets no <code>message_type</code> on an HTTP wide event.</li>
+</ul>
+<p><code>default_rate</code> samples the rest.</p>
+<p>On a slow request, <code>"slow"</code> replaces a <code>status</code> that your app bound. On every
+other request, the event keeps your value.
+The error rule also matches a <code>status</code> of <code>"failed"</code> that your app binds. On a slow
+request <code>"slow"</code> replaces that value too, so the error rule does not match it.</p>
 <p>A common production shape:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[logging.sampling]</span>
 <span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 <span class="n">default_rate</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.01</span><span class="w">          </span><span class="c1"># keep 1% of happy-path requests</span>
 <span class="n">always_keep_errors</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">    </span><span class="c1"># all 5xx and unhandled exceptions</span>
-<span class="n">always_keep_slow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">      </span><span class="c1"># domain handlers over the threshold</span>
+<span class="n">always_keep_slow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">      </span><span class="c1"># every event with status="slow"</span>
 <span class="n">critical_streams</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"*.Payment*"</span><span class="p">,</span><span class="w"> </span><span class="s2">"*.Auth*"</span><span class="p">]</span><span class="w">  </span><span class="c1"># domain message types</span>
 </code></pre></div>
 <p>Combined with <code>[logging.http].exclude_paths</code> for liveness probes, this config
-typically cuts HTTP wide event volume by 95 %+ and still keeps every error.</p>
+typically cuts HTTP wide event volume by 95 %+. On the paths you do not exclude,
+it still keeps every error and every slow request.</p>
 <hr />
 <h2 id="see-also">See also</h2>
 <ul>

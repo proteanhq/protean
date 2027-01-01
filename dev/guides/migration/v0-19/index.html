@@ -9890,6 +9890,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Write <code>string</code> in place of <code>text</code> and <code>identifier</code>. Write <code>string(key)</code> for the key field of a projection (<a href="../../../reference/cli/project/new/#building-from-a-model">Building from a model</a>).</td>
 </tr>
 <tr>
+<td><strong id="ir-show-and-ir-check-find-the-domain-without-domain"><code>ir show</code> and <code>ir check</code> find the domain without <code>--domain</code></strong></td>
+<td>Without <code>--domain</code> and with <code>PROTEAN_DOMAIN</code> unset, <code>protean ir show</code> and <code>protean ir check</code> look for the domain from the current folder, as <code>protean check</code> does. In 0.18 they exited 2 with a missing-option error.</td>
+<td>A script that passes <code>--domain</code> needs no change. When <code>PROTEAN_DOMAIN</code> is set, both commands load the domain it names and ignore <code>--domain</code>, as in 0.18. See <a href="../../../reference/cli/project/discovery/">Domain Discovery</a> for the search order.</td>
+</tr>
+<tr>
 <td><strong id="protean-check-no-longer-reports-cross_aggregate_reference"><code>protean check</code> no longer reports <code>CROSS_AGGREGATE_REFERENCE</code></strong></td>
 <td><code>protean check</code> reports no finding with this code, because a field annotation that names another aggregate raises <code>IncorrectUsageError</code>. A suppression that names the code has no effect.</td>
 <td>Delete the code from <code>suppress_checks</code> and <code>[lint.suppressions]</code>. Hold the other aggregate's identifier in the field, such as <code>customer_id: str</code>.</td>
@@ -10649,6 +10654,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td><strong id="a-malformed-slow_handler_threshold_ms-counts-as-500-ms">A malformed <code>slow_handler_threshold_ms</code> counts as 500 ms</strong></td>
 <td>With a <a href="../../../reference/logging/#logging-config-section"><code>slow_handler_threshold_ms</code></a> that is not a number, such as an empty string from an unset environment variable, a handler run logs its access line as with the default of <code>500</code>, and a run over 500 ms logs at <code>WARNING</code>. With <a href="../../../reference/logging/#loggingaccess"><code>[logging.access] scope = "server"</code></a>, a run that succeeds within 500 ms still logs none, unless the engine or <code>DomainContextMiddleware</code> started it. In 0.18, a run inside a domain context logged no access line with such a value, unless the run failed.</td>
 <td>Set <code>slow_handler_threshold_ms</code> to a number, or to <code>0</code> to turn off slow-handler lines.</td>
+</tr>
+<tr>
+<td><strong id="a-slow-http-request-logs-status-slow">A slow HTTP request logs <code>status = "slow"</code></strong></td>
+<td>A request is slow when it takes longer than <code>slow_handler_threshold_ms</code> (500 ms by default) to start a response with a status below 500. A threshold of <code>0</code> turns this off, and no request is slow. Its <code>access.http_completed</code> event carries <code>status = "slow"</code> in place of a <code>status</code> your app bound. With <code>[logging.sampling]</code> on, <code>always_keep_slow</code> keeps the event. The error rule no longer matches a <code>status = "failed"</code> that your app bound on such a request.</td>
+<td>Bind your own value under another name, such as <code>order_status</code>. The <a href="../../../reference/logging/#accesshttp_completed"><code>access.http_completed</code> fields</a> list when Protean sets <code>status</code>.</td>
 </tr>
 <tr>
 <td><strong id="serverdlq-enabled-false-as-a-string-turns-the-task-off"><code>[server.dlq] enabled = "false"</code> as a string turns the task off</strong></td>

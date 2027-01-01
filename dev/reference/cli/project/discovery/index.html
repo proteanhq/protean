@@ -4679,7 +4679,9 @@ import path and imports the file under its package name, such as
 stops with an error that lists every match. Pass <code>--domain</code> to choose one.
 <code>--domain .</code> uses the same order.</p>
 <p>When nothing matches and no path is given at all, not even <code>.</code>, the command
-also tries to import a module named <code>domain</code> from the import path.</p>
+also tries to import a module named <code>domain</code> from the import path. A command
+whose <code>--domain</code> option defaults to <code>.</code>, such as <code>protean check</code> or
+<code>protean ir show</code>, skips that import when you leave the option out.</p>
 <p><strong><code>--domain auth</code></strong></p>
 <p>The command imports the module you name, here <code>auth</code>, and detects the domain
 instance in it (<code>domain</code> or <code>subdomain</code>).</p>
