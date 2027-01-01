@@ -1296,6 +1296,7 @@ class TestUnsafeRewrites:
             ("class_body_binds_in_while", "OLD_KIND_CALL"),
             ("class_body_binds_in_outer_loop", "OLD_KIND_CALL"),
             ("class_body_binds_in_option", "OLD_KIND_CALL"),
+            ("class_body_binds_in_other_option", "OLD_KIND_CALL"),
             ("class_body_binds_after_in_function", "OLD_KIND_CALL"),
             ("class_body_annotates_in_function", "OLD_KIND_CALL"),
             ("class_body_binds_for_register", "OLD_REGISTER_OPTIONS"),
@@ -1321,7 +1322,10 @@ class TestUnsafeRewrites:
             in (entry)
         )
         assert "statement of Order cannot read with this value." in entry
-        assert "The class body around the call binds `stream`." in entry
+        assert (
+            "The class body around the call can read another value for `stream`."
+            in entry
+        )
         assert "Bind each name before" not in entry
         assert path.read_bytes() == before
 

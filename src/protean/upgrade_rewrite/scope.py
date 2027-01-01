@@ -527,7 +527,7 @@ class Scope:
         ]
 
     def class_body_names(self, expr: ast.expr, at: ast.stmt) -> list[str]:
-        """Return the names in ``expr`` at ``at`` that the class body directly around ``at`` gives a meaning of its own.
+        """Return the names in ``expr`` at ``at`` that can have another value in the class body directly around ``at``.
 
         The list is empty when no class body holds ``at`` directly.
         """

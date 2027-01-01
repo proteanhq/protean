@@ -382,7 +382,7 @@ def _is_false(value: ast.expr) -> bool:
 def left_late(name: str, late: list[str], in_body: list[str]) -> str:
     """Return why the command leaves a call whose options name what the class statement cannot read.
 
-    ``in_body`` holds the names that the class body around the call binds.
+    ``in_body`` holds the names that can have another value in the class body around the call.
     """
     reason = (
         f"Left unchanged: the options name {_quoted([*in_body, *late])}, which the "
@@ -390,9 +390,9 @@ def left_late(name: str, late: list[str], in_body: list[str]) -> str:
     )
     if in_body:
         return (
-            f"{reason} The class body around the call binds {_quoted(in_body)}. Move "
-            f"the options to the class statement of {name}, and replace each of these "
-            "names with the value it has at the call."
+            f"{reason} The class body around the call can read another value for "
+            f"{_quoted(in_body)}. Move the options to the class statement of {name}, "
+            "and replace each of these names with the value it has at the call."
         )
     return (
         f"{reason} Bind each name before {name} and move the options to its class "
