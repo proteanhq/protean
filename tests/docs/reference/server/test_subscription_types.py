@@ -205,3 +205,27 @@ def test_a_blocking_timeout_that_is_not_positive_is_rejected(example, engine):
         engine.subscription_factory.create_subscription(
             handler=NoPauseHandler, stream_category=STREAM
         )
+
+
+def test_a_moved_handler_keeps_its_position_stream_with_its_old_qualified_name(
+    example, engine
+):
+    class Outer:
+        class Moved(EventHandler, part_of=example.Order):
+            pass
+
+        class Kept(EventHandler, part_of=example.Order):
+            __qualname__ = "OrderEventHandler"
+
+    for handler in (Outer.Moved, Outer.Kept):
+        example.domain.register(handler)
+
+    moved, kept = (
+        engine.subscription_factory.create_subscription(
+            handler=handler, stream_category=STREAM
+        ).subscriber_name
+        for handler in (Outer.Moved, Outer.Kept)
+    )
+
+    assert moved.endswith(".Outer.Moved")
+    assert kept == f"{__name__}.OrderEventHandler"
