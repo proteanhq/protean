@@ -6,9 +6,11 @@ change, check whether the page has to change too.
 """
 
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 from pathlib import Path
+from threading import Barrier
 from uuid import uuid4
 
 import pytest
@@ -41,7 +43,10 @@ from protean.exceptions import (
 )
 from protean.fields import auto, field
 from protean.ir.builder import IRBuilder
-from protean.utils.consume_idempotency import cleanup_processed_messages
+from protean.utils.consume_idempotency import (
+    cleanup_processed_messages,
+    dispatch_to_subscriber,
+)
 from protean.utils.eventing import Message
 from protean.utils.globals import current_domain
 from protean.utils.reflection import declared_fields
@@ -642,6 +647,53 @@ def test_an_idempotent_subscriber_skips_a_second_delivery(test_domain):
     test_domain.brokers["default"].publish("payments", payload)
 
     assert PaymentSubscriber.payments == [10]
+
+
+@pytest.mark.usefixtures("idempotent_consumers")
+def test_a_failed_delivery_repeats_an_effect_outside_the_database(
+    test_domain, monkeypatch
+):
+    charges: list[int] = []
+
+    def charge_and_fail_once(self, payload: dict) -> None:
+        current_domain.repository_for(Ticket).add(Ticket())
+        charges.append(payload["amount"])
+        if len(charges) == 1:
+            raise RuntimeError("the process stopped")
+
+    monkeypatch.setattr(PaymentSubscriber, "__call__", charge_and_fail_once)
+    payload = {"amount": 10, "metadata": {"headers": {"id": "payment-1"}}}
+
+    with pytest.raises(RuntimeError, match="the process stopped"):
+        dispatch_to_subscriber(PaymentSubscriber, payload)
+    dispatch_to_subscriber(PaymentSubscriber, payload)
+
+    assert charges == [10, 10]
+    assert test_domain.repository_for(Ticket).query.all().total == 1
+
+
+@pytest.mark.usefixtures("idempotent_consumers")
+def test_two_overlapping_deliveries_both_write_on_the_memory_database(
+    test_domain, monkeypatch
+):
+    both_running = Barrier(2, timeout=10)
+
+    def save_ticket(self, payload: dict) -> None:
+        both_running.wait()
+        current_domain.repository_for(Ticket).add(Ticket())
+
+    monkeypatch.setattr(PaymentSubscriber, "__call__", save_ticket)
+    payload = {"amount": 10, "metadata": {"headers": {"id": "payment-1"}}}
+
+    def deliver() -> None:
+        with test_domain.domain_context():
+            dispatch_to_subscriber(PaymentSubscriber, payload)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for delivery in [pool.submit(deliver) for _ in range(2)]:
+            delivery.result()
+
+    assert test_domain.repository_for(Ticket).query.all().total == 2
 
 
 @pytest.mark.usefixtures("idempotent_consumers")
