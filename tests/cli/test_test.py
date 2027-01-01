@@ -822,6 +822,48 @@ class TestFullMatrixSplit:
         node_ids = [line for line in result.stdout.splitlines() if "::" in line]
         assert len(node_ids) == collected, result.stdout
 
+    @staticmethod
+    def _collect_shard(shard: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "--collect-only",
+                "-q",
+                "-p",
+                "no:cacheprovider",
+                f"--shard={shard}",
+                "tests/value_object",
+            ],
+            capture_output=True,
+            text=True,
+            cwd=Path(__file__).resolve().parents[2],
+            check=False,
+        )
+
+    def test_shards_cover_every_file_once(self):
+        whole, first, second = (
+            {
+                line.split("::")[0]
+                for line in self._collect_shard(shard).stdout.splitlines()
+                if "::" in line
+            }
+            for shard in ("1/1", "1/2", "2/2")
+        )
+
+        assert first
+        assert second
+        assert first.isdisjoint(second)
+        assert first | second == whole
+
+    @pytest.mark.parametrize("shard", ["0/2", "3/2", "1", "a/b"])
+    def test_an_invalid_shard_is_a_usage_error(self, shard):
+        result = self._collect_shard(shard)
+
+        assert result.returncode == pytest.ExitCode.USAGE_ERROR
+        assert "is not N/TOTAL" in result.stderr
+
     def test_matrix_suites_run_in_order_before_the_rest(self):
         runner = TestRunner()
         started: list[str] = []
@@ -2229,6 +2271,34 @@ class TestCoreWorkers:
             "--dist",
             "loadfile",
         ]
+
+    def test_shard_limits_the_core_command_to_one_part(self):
+        command = TestRunner().build_core_command("0", shard="1/2")
+
+        assert command == [*PYTEST_BASE_CMD, "--shard=1/2"]
+
+    @pytest.mark.parametrize("args", [[], ["-c", "PR", "--no-adapters"]])
+    def test_shard_reaches_the_core_suite(self, cli_runner, args):
+        with patch("protean.cli.test.TestRunner.run_command", return_value=0) as run:
+            result = cli_runner.invoke(app, ["test", *args, "--shard", "2/2"])
+
+        assert result.exit_code == 0, result.output
+        commands = [call.args[0] for call in run.call_args_list]
+        assert [c for c in commands if "pytest" in c] == [
+            c for c in commands if "--shard=2/2" in c
+        ]
+        assert any("--shard=2/2" in c for c in commands)
+
+    @pytest.mark.parametrize(
+        "args",
+        [["-c", "FULL"], ["-c", "PR", "--no-core"], ["--affected", "main"]],
+    )
+    def test_shard_is_refused_without_the_whole_core_suite(self, cli_runner, args):
+        with patch("protean.cli.test.TestRunner.run_command", return_value=0) as run:
+            result = cli_runner.invoke(app, ["test", *args, "--shard", "1/2"])
+
+        assert result.exit_code == 2
+        run.assert_not_called()
 
     def test_zero_workers_runs_in_one_process(self):
         assert TestRunner().build_core_command("0") == PYTEST_BASE_CMD
