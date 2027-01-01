@@ -1,342 +1,171 @@
 # Event Upcasting
 
-## The Problem
+Here is how to read events that were stored before their class changed. You write an
+upcaster, a class that converts an old payload to the current schema. To learn when Protean
+runs an upcaster, see
+[Events](../../concepts/building-blocks/events.md#upcasters).
 
-In an event-sourced system, the event store is the source of truth. Events are
-immutable facts stored forever. But the domain model evolves: fields get
-renamed, new required fields are added, semantics change. When the system
-replays old events to reconstruct an aggregate, those events must match the
-current event class definition, or deserialization fails.
+## Define an upcaster {#defining-upcasters}
 
-Without upcasting, developers face two unsatisfying choices:
-
-1. **Scatter version-handling logic across `@apply` handlers** using `getattr`
-   with defaults, duplicating defensive code everywhere.
-
-2. **Maintain separate event classes for every version** (`OrderPlacedV1`,
-   `OrderPlacedV2`, `OrderPlacedV3`), each with its own `@apply` handler,
-   creating a growing maintenance burden.
-
-Upcasting solves this by transforming old event payloads to the current schema
-**before** they reach any handler. Handlers always see the latest version.
-
----
-
-## How It Works
-
-Protean's upcasting works at the `Message` level, between raw event store
-storage and typed event construction. [Event Upcasting
-Internals](../../concepts/internals/event-upcasting.md#architecture-overview)
-shows each step of the path.
-
-**Key properties:**
-
-- **Lazy**: Upcasting happens on read, not as a batch migration.
-- **Zero overhead for current events**: The fast path (direct type-string
-  lookup) is tried first. Upcasting only activates when the stored version
-  doesn't match the current version.
-- **Automatic chaining**: Register individual steps (v1→v2, v2→v3) and the
-  framework chains them into v1→v2→v3 automatically.
-- **Validated at startup**: `domain.init()` raises a `ConfigurationError` when
-  a chain has a duplicate or a cycle, or does not converge to the current event
-  version. A [version gap](#version-gaps-protean-check) passes `domain.init()`,
-  and `protean check` reports it.
-
----
-
-## Defining Upcasters
-
-An upcaster is a class that subclasses `Upcaster` and implements a single
-method: `upcast(self, data: dict) -> dict`.
+1. Change the event class, and increase its `__version__`.
+2. Subclass `Upcaster`. Name the event in `event_type`, the stored version in
+   `from_version`, and the next version in `to_version`.
+3. Write an `upcast()` method that takes the old payload as a dict and returns the new one.
 
 ```python
 --8<-- "guides/consume-state/event-upcasting/001/domain.py:full"
 ```
 
-### Class Keywords
+Each value in the dict is in its stored form, such as text for a `datetime`. Protean calls
+`upcast()` on every read of an old event, so use only the values in the payload. A
+database query or a network call there slows down every read.
 
-The [`Upcaster`](../../reference/domain-elements/element-bases.md#upcaster)
-reference lists each class keyword it accepts.
-[Validation at Startup](#validation-at-startup) covers the errors a set of
-upcasters raises when its versions do not form one chain.
+The [`Upcaster` reference][protean.Upcaster] lists every class keyword.
 
-### The `upcast` Method
+## Change the payload
 
-- Receives the raw event payload as a Python `dict`.
-- Must return the transformed `dict`.
-- Operates on raw data **before** the typed event object is constructed, so
-  field types are their serialized form (strings, numbers, lists, dicts).
-- Should be **fast and side-effect-free**, no database queries, no I/O.
-  Upcasting runs on every deserialization.
-- May mutate the input dict in place or return a new dict.
+### Add a required field {#scenario-1-adding-a-new-required-field}
 
----
+Here version 1 of `OrderPlaced` has no `currency`:
 
-## Real-World Scenarios
-
-### Scenario 1: Adding a New Required Field
-
-Your `OrderPlaced` event originally had no `currency` field. Now you need to
-track currency, and it's required for correct calculations.
-
-**Before (v1):**
 ```python
 --8<-- "guides/consume-state/event-upcasting/002/domain.py:before"
 ```
 
-**After (v2):**
+Version 2 requires it:
+
 ```python
 --8<-- "guides/consume-state/event-upcasting/001/domain.py:after"
 ```
 
-**Upcaster:**
+Set the value that is true for every old event:
+
 ```python
 --8<-- "guides/consume-state/event-upcasting/001/domain.py:upcaster"
 ```
 
-### Scenario 2: Splitting a Field
+### Split a field
 
-The field `customer_name` was split into `first_name` and `last_name`. A plain
-rename needs no upcaster: declare the new field with
-[`renamed_from`](../../reference/fields/arguments.md#renamed_from).
+Remove the old field from the payload, and add the new ones. Here `customer_name` becomes
+`first_name` and `last_name`:
 
-**Current event and upcaster:**
 ```python
 --8<-- "guides/consume-state/event-upcasting/003/domain.py:current"
 
 --8<-- "guides/consume-state/event-upcasting/003/domain.py:split-name"
 ```
 
-`split(" ", 1)` splits on the first space only, so "Mary Ann Evans" becomes
-`first_name="Mary"` and `last_name="Ann Evans"`. Every v1 event stored a
-`customer_name`, so the upcaster reads it without a default. A stored event
-that lacks it fails to load with a `DeserializationError` that names
-`customer_name`.
+`split(" ", 1)` splits on the first space only, so "Mary Ann Evans" becomes "Mary" and
+"Ann Evans". A stored event without `customer_name` raises `DeserializationError`.
 
-### Scenario 3: Changing Data Structure
+To rename a field without splitting it, leave out the upcaster and declare the new field
+with [`renamed_from`](../../reference/fields/arguments.md#renamed_from).
 
-An address was stored as flat fields and is now a nested dict (to match a
-new `Address` value object).
+### Move fields into a value object
 
-**Upcaster:**
+Build a dict with the value object's fields:
+
 ```python
 --8<-- "guides/consume-state/event-upcasting/003/domain.py:nest-address"
 ```
 
-### Scenario 4: Multi-Step Chain
+### Convert an event through several versions
 
-When events evolve through multiple versions, each step gets its own upcaster.
-The framework chains them automatically.
+Write one upcaster for each step. Protean runs them in order:
 
 ```python
 --8<-- "guides/consume-state/event-upcasting/004/domain.py:chain"
 ```
 
-A stored v1 event automatically passes through both upcasters: v1→v2→v3.
-A stored v2 event passes through only v2→v3.
-A stored v3 event skips upcasting entirely (zero overhead).
-The v2→v3 step reads `amount` without a default, so a stored event that
-lacks it fails to load with a `DeserializationError` that names `amount`.
+A stored version 1 event goes through both upcasters, and a version 2 event goes through
+the second one.
 
-The `amount → total_amount` step renames a field inside a version bump to show
-how the chain composes. A rename on its own uses `renamed_from` and needs no
-version bump, unless the new name sorts to a different position and so moves a
-Protobuf field number.
+This example renames `amount` in the second step to show two steps together. A rename on
+its own needs an upcaster only when it
+[moves a Protobuf field number](../../patterns/event-versioning-and-evolution.md#renaming-a-field).
 
-### Scenario 5: Removing an Obsolete Field
+### Remove a field
 
-The `legacy_code` field was never used by any handler but was stored in v1
-events. In v2, the event schema no longer includes it. The upcaster strips
-it out so the current constructor doesn't receive unknown fields:
+Take the field out of the payload. By default, the current class refuses a field that it
+does not declare:
 
 ```python
 --8<-- "guides/consume-state/event-upcasting/005/domain.py:upcaster"
 ```
 
-### Scenario 6: Computing a Derived Field
+### Compute a field from the others
 
-The v2 schema adds a `line_item_count` field that can be computed from existing
-data:
+Calculate the value from the old payload:
 
 ```python
 --8<-- "guides/consume-state/event-upcasting/006/domain.py:upcaster"
 ```
 
----
+## Write handlers for the current version
 
-## Upcasters and Event-Sourced Aggregates
-
-Upcasting is especially important for event-sourced aggregates because every
-aggregate reconstruction replays every event from the stream (or from the last
-snapshot). Without upcasting, `@apply` handlers must accommodate every
-historical schema variant. A snapshot itself does not go through this upcaster
-path; see [Snapshots and schema
-changes](../change-state/snapshots.md#snapshots-and-schema-changes) for what
-happens to a snapshot taken under an old schema.
-
-**With upcasting**, `@apply` handlers are clean and only handle the current
-schema:
+Write each `@apply` method for the current schema only. Protean converts an old event
+before the method receives it:
 
 ```python
 --8<-- "guides/consume-state/event-upcasting/004/domain.py:aggregate"
 ```
 
-When the event store contains events from different eras:
-
-```
-Position 0: OrderPlaced v1  {"order_id": "1", "amount": 100}
-Position 1: OrderCredited v1  {"order_id": "1", "amount": 10}
-Position 2: OrderPlaced v3  {"order_id": "1", "total_amount": 50, "currency": "EUR"}
-```
-
-The framework automatically applies upcasters to position 0 (v1→v2→v3)
-before passing it to the `@apply` handler. Positions 1 and 2 are already at
-their current version and pass through with zero overhead.
-
----
-
-## Upcasters and Event Handlers / Projectors
-
-Upcasting also applies to asynchronous event processing. When an event handler
-or projector reads events from a subscription, old events are upcast before
-reaching the `@handle` method:
+Do the same in event handlers and projectors:
 
 ```python
 --8<-- "guides/consume-state/event-upcasting/004/domain.py:handler"
 ```
 
-This means you can rebuild projections from scratch (replaying all events) and
-old events are automatically transformed to the current schema.
+## Test an upcaster
 
----
+Create the upcaster, pass a stored payload to `upcast()`, and compare the returned dict.
+Test each step on its own. Then create the event from the result of the last step, to check
+that the payload fits the current class.
 
-## Validation at Startup
+## Fix an error at startup {#validation-at-startup}
 
-During `domain.init()`, the framework validates all registered upcaster chains.
-The following errors are caught at startup (not at runtime):
+`domain.init()` raises `ConfigurationError` when the upcasters of an event do not form one
+chain that ends at its `__version__`:
 
-### Duplicate upcasters
+- **"Duplicate upcaster"**: Two upcasters start at the same version. Delete one.
+- **"does not converge"**: The versions form a cycle, or end at two versions. Add the
+  missing step, or correct `to_version`.
+- **"no event is registered with type string"**: The last `to_version` and the event's
+  `__version__` differ. Change one of them.
 
-```python
-# fragment
-# ERROR: Two upcasters for the same (event_type, from_version)
-class UpcasterA(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2): ...
+The [`Upcaster` errors](../../reference/domain-elements/element-bases.md#upcaster-errors)
+list every error.
 
-class UpcasterB(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2): ...
-# → ConfigurationError: Duplicate upcaster for OrderPlaced from version 1
-```
+## Fix a version gap {#version-gaps-protean-check}
 
-### Version cycles
+A version gap is an older version of an event that no upcaster converts. An event at
+version 3 with only a `2→3` upcaster has a gap at version 1. An event above version 1 with
+no upcasters has a gap at every older version.
 
-```python
-# fragment
-# ERROR: v1→v2 and v2→v1 creates a cycle
-class Forward(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2): ...
+`domain.init()` accepts a gap. Reading a payload at that version raises
+`DeserializationError`. Run `protean check` to find the gaps. It reports each event with a
+gap as an [`UPCASTER_GAP`](../../reference/fitness-functions.md#upcaster-gap) warning that
+names the versions.
 
-class Backward(Upcaster, event_type=OrderPlaced, from_version=2, to_version=1): ...
-# → ConfigurationError: Upcaster chain does not converge
-```
-
-### Non-convergent chains
-
-```python
-# fragment
-# ERROR: 1→2 and 3→4 leave two terminal versions
-class BranchA(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2): ...
-
-class BranchB(Upcaster, event_type=OrderPlaced, from_version=3, to_version=4): ...
-# → ConfigurationError: does not converge to a single current version
-```
-
-### Missing event class for terminal version
-
-```python
-# fragment
-# ERROR: Chain ends at 99, but OrderPlaced.__version__ is 2
-class WrongTarget(Upcaster, event_type=OrderPlaced, from_version=1, to_version=99): ...
-# → ConfigurationError: no event is registered with type string ...v99
-```
-
-### Version gaps (`protean check`)
-
-An event has a version gap when all its upcasters lead to the current
-`__version__` and an older version has no upcaster. For example, an event at
-`__version__` 3 with only a `2→3` upcaster has no path from version 1, and one
-with only a `1→3` upcaster has no path from version 2. An event above version 1
-with no upcasters at all has a gap at every older version. `domain.init()`
-accepts all three. A payload at an uncovered version raises a
-`DeserializationError` when Protean reads it.
-
-`protean check` reports the gap as an
-[`UPCASTER_GAP`](../../reference/fitness-functions.md#upcaster-gap) **warning**
-that names the event and the uncovered versions. Protean cannot tell from the
-code whether the event store or a broker holds payloads at those versions, so
-`domain.init()` succeeds:
-
-- If such payloads exist, add an upcaster for each missing version.
-- If none exist, the gap is valid and you can ignore the warning. This is
-  the case when the version never reached production, or when an
-  [operator migration](../../patterns/event-versioning-and-evolution.md#migration-strategies)
+- **Stored payloads exist at the version**: Add an upcaster that starts there.
+- **No stored payload exists at the version**: Ignore the warning. This is the case when
+  the version never reached production, or when a
+  [migration](../../patterns/event-versioning-and-evolution.md#migration-strategies)
   rewrote its events to a later version.
 
----
+## Choose another way when an upcaster does not fit
 
-## Guidelines
+- **The meaning of the event changed**: Create a new event type.
+- **You renamed the event class**: Keep the old class registered, because its name is part
+  of the type of every stored event.
+- **One event becomes two, or two become one**: Create new event types. An upcaster
+  converts one event at a time.
+- **The stored events must change**: Use a
+  [migration strategy](../../patterns/event-versioning-and-evolution.md#migration-strategies).
+  An upcaster never changes the event store.
 
-### Do
-
-- **One upcaster per version step**: Keep transformations small and focused.
-  v1→v2 does one thing, v2→v3 does another.
-- **Keep upcasters pure**: No I/O, no database queries, no external API calls.
-  Upcasting runs on every deserialization and must be fast.
-- **Test upcasters independently**: They are simple dict→dict functions and
-  easy to unit test.
-- **Place upcasters near the event they transform**: In the same module or a
-  dedicated `upcasters.py` module within the same domain concept.
-- **Bump `__version__`** on the event class whenever you register a new upcaster
-  targeting it.
-
-### Don't
-
-- **Don't skip versions in the chain**: If the current version is v3, you need
-  both v1→v2 and v2→v3 upcasters. A direct v1→v3 upcaster on its own is valid
-  only for a [valid gap](#version-gaps-protean-check) at v2.
-- **Don't modify the stored event**: Upcasting transforms data in memory during
-  deserialization and never modifies the event store. Rewriting stored events
-  is a separate, deliberate operator migration (see
-  [Migration Strategies](../../patterns/event-versioning-and-evolution.md#migration-strategies)).
-- **Don't use upcasting for semantic changes**: If the *meaning* of an event
-  changes (not just its structure), create a new event type instead.
-- **Don't perform expensive operations**: Upcasting happens synchronously during
-  every read. A slow upcaster degrades aggregate loading and subscription
-  processing.
-
----
-
-## When to Use Upcasting vs. New Event Type
-
-The [decision
-guide](../../patterns/event-versioning-and-evolution.md#decision-guide) lists
-which changes need an upcaster, which need a new event type, and which need
-neither.
-
----
-
-## Limitations
-
-- **No event type renaming**: If you rename an event class (e.g. `OrderCreated`
-  → `OrderPlaced`), the type strings differ and upcasting can't convert events
-  from the old type string to the new one. Use the "new event type"
-  strategy instead.
-
-- **No multi-event transformations**: An upcaster transforms one event at a
-  time. Splitting one event into two or merging two events into one is not
-  supported. Use compensating events or the copy-transform migration pattern.
-
-- **No eager/batch migration**: Upcasting is lazy (on-read) and never rewrites
-  the store. To rewrite the event store in a new format, use an operator
-  migration, in-place transformation or copy-transform, documented under
-  [Migration Strategies](../../patterns/event-versioning-and-evolution.md#migration-strategies).
+The [decision guide](../../patterns/event-versioning-and-evolution.md#decision-guide) lists
+the way to make each kind of change.
 
 ---
 

@@ -19,7 +19,11 @@ See [Compose a Domain](../../guides/compose-a-domain/index.md) for a practical g
         - register
         - close
         - process
+        - dispatch
         - repository_for
+        - view_for
+        - connection_for
+        - register_external_event
         - register_event_enricher
         - event_enricher
         - register_command_enricher

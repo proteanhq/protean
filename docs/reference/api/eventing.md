@@ -4,6 +4,19 @@ Message envelope and metadata classes for the event transport layer. These
 classes define how domain events and commands are serialized, routed, and
 traced through the system.
 
+A `Message` converts to and from a CloudEvent. The
+[CloudEvents guide](../../guides/consume-state/cloudevents.md) shows how to use both
+methods, and [Message IDs](../domain-elements/element-bases.md#message-ids) lists the
+forms of `metadata.headers.id`.
+
+::: protean.utils.eventing.Message
+    options:
+      members:
+        - to_cloudevent
+        - from_cloudevent
+
+---
+
 ::: protean.utils.eventing.MessageEnvelope
     options:
       inherited_members: false

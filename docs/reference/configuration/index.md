@@ -240,9 +240,13 @@ Default: `async`
 
 ### `source_uri`
 
-Overrides the CloudEvents `source` URI-reference attribute stamped on
-outgoing event/command envelopes. When unset, Protean derives
-`urn:protean:<domain-name>` from the domain's name.
+Sets the `source` attribute of each CloudEvent that `Message.to_cloudevent()` creates.
+When it is not set, `source` is the first of these values that applies:
+
+1. **A domain context is active**: `urn:protean:<domain-name>`, from the domain's name.
+2. **The message has a stream category**: `urn:protean:<domain-part>`, from the text before
+   `::` in the category.
+3. **Neither applies**: `urn:protean:unknown`.
 
 Default: `None`
 

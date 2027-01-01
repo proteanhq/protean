@@ -27,3 +27,17 @@ decorator.
 ::: protean.QueryHandler
     options:
       inherited_members: false
+
+---
+
+## Decorators
+
+::: protean.handle
+    options:
+      heading_level: 3
+      members: false
+
+::: protean.read
+    options:
+      heading_level: 3
+      members: false
