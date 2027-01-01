@@ -221,6 +221,7 @@ convert-the-id-columns
 convert-the-id-columns-under-schema-migrations
 convert-the-outbox
 convert-time-and-timedelta-columns-on-postgresql
+copy-each-member-into-a-record-of-its-own
 copy-the-list-into-a-value-object
 correct-the-stored-data
 correct-the-stored-ids
