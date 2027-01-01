@@ -4,6 +4,7 @@ Each test copies fixtures into ``tmp_path``, because the plugin reads the domain
 config file and looks for child entities from the folder of mypy's config file.
 """
 
+import os
 import re
 import shutil
 import subprocess
@@ -49,16 +50,18 @@ class Project:
 
     def check(self, *files: str, cache: bool = False) -> list[str]:
         """Return each line that mypy prints about *files*, with no file path."""
+        return self.run_mypy(
+            "--config-file",
+            str(self.root / "mypy.ini"),
+            *(str(self.root / file) for file in files),
+            cache=cache,
+        )
+
+    def run_mypy(self, *arguments: str, cache: bool = False) -> list[str]:
+        """Run mypy from the working directory, and return each line that it prints."""
         cache_dir = str(self.root / ".cache") if cache else "/dev/null"
         stdout, stderr, status = mypy_api.run(
-            [
-                "--config-file",
-                str(self.root / "mypy.ini"),
-                "--cache-dir",
-                cache_dir,
-                "--no-error-summary",
-                *(str(self.root / file) for file in files),
-            ]
+            ["--cache-dir", cache_dir, "--no-error-summary", *arguments]
         )
         assert status in (0, 1), stdout + stderr
         assert stderr == ""
@@ -199,19 +202,81 @@ class TestIdentityType:
     def test_refused_file_is_reported_again_with_a_cache(
         self, identity_project: Project
     ) -> None:
-        identity_project.write("domain.toml", "identity_type =\n")
-        first = identity_project.check("identity.py", cache=True)
-        assert len(_errors(first)) == 1
-        assert identity_project.check("identity.py", cache=True) == first
+        identity_project.set_identity("serial")
+        expected = [
+            (
+                "identity.py:7: error: Cannot read the domain's identity_type from "
+                "domain.toml: `identity_type` is `serial`. Use `string`, `integer` or "
+                "`uuid`.  [misc]"
+            ),
+            'identity.py:21: note: Revealed type is "Any"',
+            'identity.py:22: note: Revealed type is "Any"',
+        ]
+        for _ in range(2):
+            assert identity_project.check("identity.py", cache=True) == sorted(expected)
 
+    def test_refused_file_is_reported_when_a_run_leaves_out_the_first_report(
+        self, identity_project: Project
+    ) -> None:
+        identity_project.copy(_FIXTURES / "identity.py", "later.py")
+        identity_project.set_identity("serial")
+        for files in (["identity.py", "later.py"], ["identity.py"], ["later.py"]):
+            lines = identity_project.check(*files, cache=True)
+            assert len(_errors(lines)) == 1
+
+    def test_refused_file_is_reported_past_a_module_that_hides_errors(
+        self, identity_project: Project
+    ) -> None:
+        source = (identity_project.root / "identity.py").read_text()
+        identity_project.write("identity.py", f"# mypy: ignore-errors\n{source}")
+        identity_project.copy(_FIXTURES / "identity.py", "later.py")
+        identity_project.set_identity("serial")
+        lines = identity_project.check("identity.py", "later.py")
+        reports = [line for line in lines if "Cannot read" in line]
+        assert [report.split(": error:")[0] for report in reports] == ["later.py:7"]
+
+    def test_refused_file_is_reported_past_a_line_that_hides_errors(
+        self, identity_project: Project
+    ) -> None:
+        header = "class Order(Aggregate):"
+        identity_project.edit_file(
+            "identity.py", header, f"{header}  # type: ignore[misc]"
+        )
+        identity_project.set_identity("serial")
+        lines = identity_project.check("identity.py")
+        reports = [line for line in lines if "Cannot read" in line]
+        assert [report.split(": error:")[0] for report in reports] == ["identity.py:12"]
+
+    def test_own_file_wins_over_the_folder_above(
+        self, identity_project: Project
+    ) -> None:
+        identity_project.set_identity("integer")
+        identity_project.set_identity("uuid", "../domain.toml")
+        assert _revealed(identity_project.check("identity.py")) == ["int", "int"]
+
+    def test_virtual_environments_are_skipped(self, identity_project: Project) -> None:
+        identity_project.set_identity("integer", ".venv/domain.toml")
+        identity_project.set_identity("integer", "env/lib/domain.toml")
+        identity_project.write("env/pyvenv.cfg", "")
+        assert _revealed(identity_project.check("identity.py")) == ["str", "str"]
+
+    @pytest.mark.parametrize(
+        ("name", "text"),
+        [
+            ("domain.toml", '[databases.default]\ndatabase_uri = "${UNSET_VAR}"\n'),
+            ("domain.toml", 'database_uri = "${UNSET_VAR}"\n'),
+            ("pyproject.toml", '[tool.protean]\ndatabase_uri = "${UNSET_VAR}"\n'),
+        ],
+    )
     def test_refused_file_in_a_subfolder_gives_any_and_no_error(
-        self, identity_project: Project, monkeypatch: pytest.MonkeyPatch
+        self,
+        identity_project: Project,
+        name: str,
+        text: str,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         monkeypatch.delenv("UNSET_VAR", raising=False)
-        identity_project.write(
-            "sales/domain.toml",
-            '[databases.default]\ndatabase_uri = "${UNSET_VAR}"\n',
-        )
+        identity_project.write(f"sales/{name}", text)
         lines = identity_project.check("identity.py")
         assert _revealed(lines) == ["Any", "Any"]
         assert _errors(lines) == []
@@ -306,6 +371,67 @@ class TestReadDomainIdentity:
         assert identity.error is not None
         assert identity.error.startswith("pyproject.toml: ")
 
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "[tool.protean]\nsize = " + "9" * 5000 + "\n",
+            "[ tool . protean ]\nidentity_type =\n",
+            '["tool"."protean"]\nidentity_type =\n',
+        ],
+    )
+    def test_pyproject_that_python_cannot_read_is_refused(
+        self, project: Project, text: str
+    ) -> None:
+        project.write("pyproject.toml", text)
+        identity = read_domain_identity(project.root)
+        assert identity.sources == {"pyproject.toml": "unreadable"}
+        assert identity.identity_type is None
+
+    @pytest.mark.skipif(
+        sys.platform == "win32" or os.geteuid() == 0,
+        reason="the user can open every file",
+    )
+    def test_pyproject_that_cannot_be_opened_is_refused(self, project: Project) -> None:
+        project.write("sales/pyproject.toml", "[tool.protean]\n")
+        (project.root / "sales" / "pyproject.toml").chmod(0)
+        identity = read_domain_identity(project.root)
+        assert identity.sources == {"sales/pyproject.toml": "unreadable"}
+
+    @pytest.mark.parametrize("name", ["domain.toml", "pyproject.toml"])
+    def test_link_to_a_missing_file_is_no_config_file(
+        self, project: Project, name: str
+    ) -> None:
+        project.write("sales/notes.txt", "")
+        (project.root / "sales" / name).symlink_to("missing.toml")
+        project.set_identity("integer")
+        sources = read_domain_identity(project.root).sources
+        assert sources == {"domain.toml": "integer"}
+
+    @pytest.mark.skipif(
+        sys.platform != "linux", reason="other systems refuse the folder name"
+    )
+    def test_folder_name_that_is_not_utf_8_can_be_cached(
+        self, project: Project
+    ) -> None:
+        project.set_identity("integer", os.fsdecode(b"sales\xff/domain.toml"))
+        sources = read_domain_identity(project.root).sources
+        assert sources == {"sales\\udcff/domain.toml": "integer"}
+
+    @pytest.mark.parametrize(
+        ("value", "shown"),
+        [('["string"]', "['string']"), ('{name = "string"}', "{'name': 'string'}")],
+    )
+    def test_identity_type_that_is_no_text_is_refused(
+        self, project: Project, value: str, shown: str
+    ) -> None:
+        project.write("domain.toml", f"identity_type = {value}\n")
+        identity = read_domain_identity(project.root)
+        assert identity.identity_type is None
+        assert identity.error == (
+            f"domain.toml: `identity_type` is `{shown}`. "
+            "Use `string`, `integer` or `uuid`."
+        )
+
     def test_unknown_identity_type_is_refused(self, project: Project) -> None:
         project.set_identity("serial")
         identity = read_domain_identity(project.root)
@@ -347,6 +473,46 @@ class TestAutoAnnotation:
             for name, annotation in reported
         )
 
+    @pytest.mark.parametrize(
+        ("identity_type", "expected"),
+        [
+            (
+                "string",
+                [
+                    (16, "position", "int", '"str"'),
+                    (23, "position", "int", '"str"'),
+                    (31, "code", "str | None", '"str"'),
+                ],
+            ),
+            ("integer", [(31, "code", "str | None", '"int"')]),
+            (
+                "uuid",
+                [
+                    (16, "position", "int", '"uuid.UUID" or "str"'),
+                    (23, "position", "int", '"uuid.UUID" or "str"'),
+                    (31, "code", "str | None", '"uuid.UUID" or "str"'),
+                ],
+            ),
+        ],
+    )
+    def test_field_of_an_abstract_class_is_checked_on_its_first_concrete_class(
+        self,
+        project: Project,
+        identity_type: str,
+        expected: list[tuple[int, str, str, str]],
+    ) -> None:
+        """An abstract class takes the annotation of each identity type, and no other."""
+        project.set_identity(identity_type)
+        project.copy(_FIXTURES / "auto_inherited.py")
+        every_type = '"str" or "int" or "uuid.UUID"'
+        rows = [*expected, (27, "ratio", "float", every_type)]
+        assert project.check("auto_inherited.py") == sorted(
+            f'auto_inherited.py:{line}: error: "auto()" field "{name}" is annotated '
+            f'"{annotation}", and the domain\'s identity_type is "{identity_type}". '
+            f"Annotate it {accepted}  [assignment]"
+            for line, name, annotation, accepted in rows
+        )
+
     def test_unknown_identity_type_skips_the_check(self, project: Project) -> None:
         project.set_identity("integer", "sales/domain.toml")
         project.set_identity("uuid", "stock/domain.toml")
@@ -371,6 +537,30 @@ _LINK_LINES = [
     'items.py:11: note: Revealed type is "orders.Order"',
     'items.py:14: error: Unexpected keyword argument "order_id" for "OrderItem"  [call-arg]',
 ]
+
+
+# Each form has a child and a parent module in ``parent_forms``.
+_PARENT_FORMS = (
+    "aliased",
+    "guarded",
+    "inherited",
+    "nested",
+    "renamed",
+    "single",
+    "starred",
+    "united",
+    "wrapped",
+)
+
+
+@pytest.fixture
+def parent_forms(project: Project) -> Project:
+    shutil.copytree(
+        _FIXTURES / "parent_forms",
+        project.root / "parent_forms",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    return project
 
 
 @pytest.fixture
@@ -416,6 +606,82 @@ class TestLinkAcrossModules:
         ]
 
 
+class TestLinkInOtherLayouts:
+    """The link does not depend on where mypy runs or on how it names the files."""
+
+    def test_run_from_a_subfolder(
+        self, shop: Project, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        shop.write("tools/notes.txt", "")
+        monkeypatch.chdir(shop.root / "tools")
+        lines = shop.run_mypy("--config-file", "../mypy.ini", "../items.py")
+        assert [line.removeprefix("../") for line in lines] == sorted(_LINK_LINES)
+
+    def test_identity_type_from_a_subfolder(
+        self, identity_project: Project, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        identity_project.write("tools/notes.txt", "")
+        identity_project.set_identity("uuid", "../../domain.toml")
+        monkeypatch.chdir(identity_project.root / "tools")
+        lines = identity_project.run_mypy(
+            "--config-file", "../mypy.ini", "../identity.py"
+        )
+        assert _revealed(lines) == ["uuid.UUID", "uuid.UUID"]
+
+    def test_package_with_no_init_file(self, project: Project) -> None:
+        for name in _SHOP_FILES:
+            project.copy(_SHOP / name)
+            project.write(f"store/{name}", (project.root / name).read_text())
+            (project.root / name).unlink()
+        for name in ("orders.py", "use.py"):
+            source = (project.root / "store" / name).read_text()
+            source = re.sub("from (ids|items|orders)", r"from .\1", source)
+            project.write(f"store/{name}", source)
+        for arguments in (["-p", "store"], ["-m", "store.items"]):
+            lines = project.run_mypy("--config-file", "mypy.ini", *arguments)
+            items = [line for line in lines if "items.py" in line]
+            assert _revealed(items) == ["store.ids.OrderId", "store.orders.Order"]
+
+    def test_parent_outside_the_config_folder_that_the_child_imports(
+        self, shop: Project, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        shop.copy(_SHOP / "items_with_import.py", "items.py")
+        shop.write("config/mypy.ini", _MYPY_CONFIG)
+        lines = shop.run_mypy("--config-file", "config/mypy.ini", "items.py")
+        assert _revealed(lines) == ["ids.OrderId", "orders.Order"]
+
+    def test_two_source_folders_on_the_mypy_path(self, shop: Project) -> None:
+        for name in ("items.py", "orders.py"):
+            folder = name.removesuffix(".py")
+            shop.write(f"{folder}/{name}", (shop.root / name).read_text())
+            (shop.root / name).unlink()
+        folders = [str(shop.root / folder) for folder in ("items", "orders")]
+        shop.write("mypy.ini", f"{_MYPY_CONFIG}mypy_path = {':'.join(folders)}\n")
+        assert shop.check("items/items.py") == sorted(
+            f"items/{line}" for line in _LINK_LINES
+        )
+
+    def test_parent_that_mypy_cannot_find_adds_no_error(self, shop: Project) -> None:
+        for name in ("items.py", "orders.py"):
+            folder = name.removesuffix(".py")
+            shop.write(f"{folder}/{name}", (shop.root / name).read_text())
+            (shop.root / name).unlink()
+        assert _errors(shop.check("items/items.py")) == [
+            '"OrderItem" has no attribute "order_id"  [attr-defined]',
+            '"OrderItem" has no attribute "order"  [attr-defined]',
+            'Unexpected keyword argument "order_id" for "OrderItem"  [call-arg]',
+        ]
+
+    def test_each_form_of_a_parent(self, parent_forms: Project) -> None:
+        """``read.py`` imports the child of each form and none of the parents."""
+        lines = parent_forms.check("parent_forms/read.py")
+        assert sorted(_revealed(lines)) == [
+            f"parent_forms.{form}_parent.{form.title()}Parent"
+            for form in sorted(_PARENT_FORMS)
+        ]
+        assert _errors(lines) == []
+
+
 # Each edit changes one file, and the modules that depend on it must follow.
 _EDITS = {
     "the shared type": ("ids.py", "type OrderId = str", "type OrderId = int"),
@@ -435,6 +701,18 @@ _EDITS = {
         "items: list",
         "lines: dict[str, int] # ",
     ),
+    "the parent with no identifier of its own": (
+        "orders.py",
+        "order_id: OrderId = auto(identifier=True)",
+        "name: str = ''",
+    ),
+    "the parent's name": ("orders.py", "class Order(", "class Purchase("),
+    "the parent to an abstract class": (
+        "orders.py",
+        "(Aggregate)",
+        "(Aggregate, abstract=True)",
+    ),
+    "the child to an aggregate": ("items.py", "Entity", "Aggregate"),
     "the child alone": ("items.py", "sku: str", "sku: str\n    size: int = 0"),
 }
 
@@ -479,6 +757,31 @@ class TestRecheckAfterAnEdit:
                 timeout=60,
                 check=False,
             )
+
+    def test_via_changes_from_one_name_to_another(self, shop: Project) -> None:
+        shop.edit_file(
+            "orders.py", "default_factory=list", 'default_factory=list, via="key"'
+        )
+        shop.edit_file("items.py", "self.order_id", "self.key")
+        first = shop.check(*_SHOP_FILES, cache=True)
+        assert 'items.py:10: note: Revealed type is "ids.OrderId"' in first
+        shop.edit_file("orders.py", 'via="key"', 'via="lock"')
+        second = shop.check(*_SHOP_FILES, cache=True)
+        assert (
+            'items.py:10: error: "OrderItem" has no attribute "key"  [attr-defined]'
+            in second
+        )
+        assert second == shop.check(*_SHOP_FILES)
+
+    def test_shared_type_whose_module_was_cached_on_its_own(
+        self, shop: Project
+    ) -> None:
+        fresh = shop.check(*_SHOP_FILES)
+        assert shop.check("ids.py", cache=True) == []
+        assert shop.check(*_SHOP_FILES, cache=True) == fresh
+        shop.edit_file("use.py", "from ids", "import orders\nfrom ids")
+        edited = shop.check(*_SHOP_FILES, cache=True)
+        assert edited == shop.check(*_SHOP_FILES)
 
     def test_cached_run_after_a_config_change(self, identity_project: Project) -> None:
         def revealed() -> list[str]:
@@ -541,20 +844,24 @@ class TestParentModules:
         )
         assert self._parents(shop, "items") == ["orders"]
 
-    @pytest.mark.parametrize("name", ["single", "nested", "renamed", "inherited"])
-    def test_forms_of_a_parent(self, project: Project, name: str) -> None:
-        shutil.copytree(
-            _FIXTURES / "parent_forms",
-            project.root / "parent_forms",
-            ignore=shutil.ignore_patterns("__pycache__"),
+    def test_two_statements_on_one_line(self, shop: Project) -> None:
+        shop.edit_file("orders.py", "identifier=True)\n    ", "identifier=True); ")
+        assert self._parents(shop, "items") == ["orders"]
+
+    def test_name_that_stands_for_itself(self, shop: Project) -> None:
+        shop.edit_file(
+            "orders.py",
+            "class Order(Aggregate):",
+            "Base = Base.parent\nclass Order(Base, Aggregate):",
         )
-        found = self._parents(project, f"parent_forms.{name}_child")
+        assert self._parents(shop, "items") == ["orders"]
+
+    @pytest.mark.parametrize("name", _PARENT_FORMS)
+    def test_forms_of_a_parent(self, parent_forms: Project, name: str) -> None:
+        found = self._parents(parent_forms, f"parent_forms.{name}_child")
         assert f"parent_forms.{name}_parent" in found
 
-    def test_value_object_element_has_no_parent_module(self, project: Project) -> None:
-        shutil.copytree(
-            _FIXTURES / "parent_forms",
-            project.root / "parent_forms",
-            ignore=shutil.ignore_patterns("__pycache__"),
-        )
-        assert self._parents(project, "parent_forms.money") == []
+    def test_value_object_element_has_no_parent_module(
+        self, parent_forms: Project
+    ) -> None:
+        assert self._parents(parent_forms, "parent_forms.money") == []

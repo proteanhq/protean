@@ -83,8 +83,9 @@ def _is_shared_type(modules: dict[str, MypyFile], alias: TypeAlias) -> bool:
     """Tell whether *alias* is a ``type`` statement of the project that names one class.
 
     A class counts when a subclass of it can stand in for it. mypy reads every
-    member of an enum from the enum itself. A protocol, and ``object``, take a
-    value that subclasses neither.
+    member of an enum from the enum itself, and the two values of ``bool`` from
+    ``bool``. A protocol, and ``object``, take a value that subclasses neither. An
+    alias of a shared type is another name for it.
     """
     if not alias.python_3_12_type_alias or alias.alias_tvars or alias.eager:
         return False
@@ -97,7 +98,8 @@ def _is_shared_type(modules: dict[str, MypyFile], alias: TypeAlias) -> bool:
     if (
         base.is_enum
         or base.is_protocol
-        or base.fullname == "builtins.object"
+        or base.fullname in ("builtins.object", "builtins.bool")
+        or is_shared(target)
         or base.tuple_type is not None
         or base.typeddict_type is not None
         or base.defn.type_vars

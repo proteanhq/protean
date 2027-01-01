@@ -1,6 +1,7 @@
 """Read the identity type of a project's domains for the mypy plugin."""
 
 import os
+import re
 import tomllib
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -9,6 +10,11 @@ from pathlib import Path
 from protean.domain.config import _CONFIG_FILENAMES, Config2, _find_config_file
 from protean.exceptions import ConfigurationError
 from protean.utils import IdentityType
+
+_IDENTITY_TYPES = frozenset(member.value for member in IdentityType)
+
+# The ``[tool.protean]`` header, or the header of a table in it, as TOML lets it be spaced.
+_SECTION_HEADER = re.compile(rb"""tool["']?\s*\.\s*["']?protean""")
 
 # Stands for the identity type of a config file the loader refuses.
 _UNREADABLE = "unreadable"
@@ -43,12 +49,15 @@ def read_domain_identity(root: Path) -> DomainIdentity:
     main = _find_config_file(str(root))
     if main is not None and _configures_protean(Path(main)):
         identity_type, error = _load(root, Path(main))
-        sources[os.path.relpath(main, root)] = identity_type
+        sources[_readable_name(os.path.relpath(main, root))] = identity_type
     for folder, filenames in project_folders(root):
         config = _config_file(folder, filenames)
         if config is None or str(config) == main:
             continue
-        sources[os.path.relpath(config, root)], _ = _load(folder, config)
+        identity_type, refusal = _load(folder, config)
+        if refusal is None and _names_an_unset_variable(config):
+            identity_type = _UNREADABLE
+        sources[_readable_name(os.path.relpath(config, root))] = identity_type
     return DomainIdentity(sources, error)
 
 
@@ -72,7 +81,10 @@ def _config_file(folder: Path, filenames: list[str]) -> Path | None:
         (
             folder / name
             for name in _CONFIG_FILENAMES
-            if name in filenames and _configures_protean(folder / name)
+            if name in filenames
+            # The loader passes over a link to a missing file.
+            and (folder / name).exists()
+            and _configures_protean(folder / name)
         ),
         None,
     )
@@ -81,21 +93,23 @@ def _config_file(folder: Path, filenames: list[str]) -> Path | None:
 def _configures_protean(path: Path) -> bool:
     """Tell whether *path* is a Protean config file.
 
-    A ``pyproject.toml`` is one when it has a ``[tool.protean]`` section, or when
-    it does not parse and names that section.
+    A ``pyproject.toml`` is one when it has a ``[tool.protean]`` section, when it
+    does not parse and names that section, or when it cannot be opened.
     """
     if path.name != "pyproject.toml":
         return True
     try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return False
-    if "protean" not in text:
+        content = path.read_bytes()
+    except OSError:
+        return True
+    if b"protean" not in content:
         return False
     try:
-        tool = tomllib.loads(text).get("tool", {})
-    except tomllib.TOMLDecodeError:
-        return "tool.protean" in text
+        tool = tomllib.loads(content.decode()).get("tool", {})
+    except ValueError:
+        # Covers text that is not UTF-8, a syntax error, and a number too long
+        # for Python to read.
+        return _SECTION_HEADER.search(content) is not None
     return not isinstance(tool, dict) or "protean" in tool
 
 
@@ -103,11 +117,38 @@ def _load(folder: Path, config: Path) -> tuple[str, str | None]:
     """Return the identity type that *config* sets, and the loader's message when it refuses the file."""
     try:
         identity_type = Config2.load_from_path(str(folder))["identity_type"]
-    except (ConfigurationError, tomllib.TOMLDecodeError, OSError, ValueError) as exc:
+    except (ConfigurationError, OSError, ValueError) as exc:
         return _UNREADABLE, f"{config.name}: {exc}"
-    if identity_type not in {member.value for member in IdentityType}:
+    if not isinstance(identity_type, str) or identity_type not in _IDENTITY_TYPES:
         return _UNREADABLE, (
             f"{config.name}: `identity_type` is `{identity_type}`. "
             "Use `string`, `integer` or `uuid`."
         )
     return identity_type, None
+
+
+def _names_an_unset_variable(config: Path) -> bool:
+    """Tell whether a setting outside the tables of *config* names an unset variable.
+
+    The loader drops a setting it does not know before it reads the variables.
+    """
+    with config.open("rb") as file:
+        settings = tomllib.load(file)
+    if config.name == "pyproject.toml":
+        settings = settings["tool"]["protean"]
+    try:
+        Config2._load_env_vars(
+            {
+                name: value
+                for name, value in settings.items()
+                if not isinstance(value, dict)
+            }
+        )
+    except ConfigurationError:
+        return True
+    return False
+
+
+def _readable_name(path: str) -> str:
+    """Return *path* as text that mypy can write to its cache, whatever bytes name it."""
+    return path.encode("utf-8", "backslashreplace").decode()

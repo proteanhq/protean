@@ -42,6 +42,26 @@ class TwoTypes(Aggregate):
     size: int | str = field(choices=["S", "M"])
 
 
+class WrongValues(Aggregate):
+    size: str = field(choices=[1, 2])  # E: assignment
+
+
+class Ratio(Aggregate):
+    value: float = field(choices=[1, 2], default=1)
+
+
+class NoValues(Aggregate):
+    size: str = field(choices=[], default="M")
+
+
+# The constructor argument follows the other arguments of ``field()``.
+class Arguments(Aggregate):
+    required: str = field(choices=["S", "M"])
+    factory: str = field(choices=["S", "M"], default_factory=str)
+    hidden: str = field(choices=["S", "M"], default="S", init=False)
+    shown: str = field(choices=["S", "M"], default="S", init=True)
+
+
 class Uniform(Shirt):
     size: str = field(choices=["S", "M"])
 
@@ -63,6 +83,14 @@ def use(shirt: Shirt, rating: Rating, optional: Optional) -> None:
     optional.size = "L"  # P: assignment
 
 
+def use_arguments(arguments: Arguments) -> None:
+    Arguments(required="S")
+    Arguments(required="S", shown="M")
+    Arguments()  # E: call-arg
+    Arguments(required="S", hidden="S")  # E: call-arg
+    reveal_type(arguments.hidden)  # R: Literal['S'] | Literal['M']
+
+
 def negative_number(level: Level) -> None:
     reveal_type(level.height)  # R: Literal[-1] | Literal[0] | Literal[1]
     Level(height=-1)
@@ -79,6 +107,11 @@ def keep_the_annotation(named_list: NamedList, named_item: NamedItem) -> None:
     NamedList(size="XL")
     reveal_type(named_item.size)  # R: str
     NamedItem(size="XL")
+
+
+def keep_the_annotation_of_other_lists(ratio: Ratio, no_values: NoValues) -> None:
+    reveal_type(ratio.value)  # R: float
+    reveal_type(no_values.size)  # R: str
 
 
 def keep_any_and_a_union(untyped: Untyped, two_types: TwoTypes) -> None:

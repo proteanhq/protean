@@ -33,6 +33,10 @@ class Invoice(Base):
     id: int = field(identifier=True)
 
 
+class Numbered(Aggregate):
+    id: int
+
+
 class PlaceOrder(Command):
     name: str
 
@@ -51,6 +55,8 @@ Customer(name="a", id="x")  # E: call-arg
 PlaceOrder(name="a", id="x")  # E: call-arg
 Invoice(id=1, name="a")
 reveal_type(Invoice(id=1, name="a").id)  # R: int
+Numbered()  # E: call-arg
+reveal_type(Numbered(id=1).id)  # R: int
 
 
 def read_id(base: Base) -> None:

@@ -210,6 +210,22 @@ class TestKeywordsTheTwoMypyRunsTreatDifferently:
             'Unexpected keyword argument "id" for "Order"  [call-arg]'
         ]
 
+    def test_added_id_takes_a_position_after_the_parents_fields(self) -> None:
+        """The plugin adds ``id`` to ``Order``, so the third value is the ``id``."""
+        path = _EXT_DIR / "fixtures" / "class_form_added_id_position.py"
+        too_many = 'Too many positional arguments for "LevelledOrder"  [call-arg]'
+        assert _call_errors(path, _PLUGIN) == [
+            too_many,
+            'Missing named argument "level" for "LevelledOrder"  [call-arg]',
+        ]
+        assert _call_errors(path, _NO_PLUGIN) == [
+            too_many,
+            (
+                'Argument 3 to "LevelledOrder" has incompatible type "str"; '
+                'expected "int"  [arg-type]'
+            ),
+        ]
+
 
 class TestDataclassTransform:
     def test_metaclass_lists_field_as_the_specifier(self) -> None:

@@ -1,5 +1,7 @@
 """Fixture: a child entity has its parent's identifier and its parent as attributes."""
 
+from typing import Final
+
 from protean import Aggregate, Entity
 from protean.fields import auto, field
 
@@ -64,6 +66,41 @@ class Report(Base):
 
 class Note(Entity):
     text: str = ""
+
+
+# mypy knows the value of a ``Final`` name.
+LOT_LINK: Final = "sale_ref"
+BID_LINK = "sale_number"
+
+
+class Lot(Entity):
+    title: str = ""
+
+
+class Bid(Entity):
+    amount: int = 0
+
+
+class Sale(Aggregate):
+    lots: list[Lot] = field(default_factory=list, via=LOT_LINK)
+    bids: list[Bid] = field(default_factory=list, via=BID_LINK)
+
+
+def use_via(lot: Lot, bid: Bid) -> None:
+    reveal_type(lot.sale_ref)  # R: str  # N: attr-defined
+    lot.sale_id  # E: attr-defined
+    bid.sale_id  # E: attr-defined
+    reveal_type(bid.sale)  # R: Sale  # N: attr-defined
+
+
+# An aggregate is no child, so it gets no link.
+class Invoice(Aggregate):
+    report: Report | None = None
+
+
+def use_aggregate(report: Report) -> None:
+    report.invoice  # E: attr-defined
+    report.invoice_id  # E: attr-defined
 
 
 # A name that the child declares keeps its own type.

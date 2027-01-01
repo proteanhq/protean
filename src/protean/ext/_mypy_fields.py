@@ -1,12 +1,13 @@
 """Type the fields of a Protean class for the mypy plugin.
 
-Each function here runs after mypy has analysed the class body, and before mypy's
-dataclass transform reads it. mypy analyses a class again when one of its names was
-not known yet, and the daemon does so after an edit. ``remove_added_statements``
-then takes the class body back to what its author wrote.
+``check_auto_annotation``, ``check_inherited_auto`` and ``type_field`` run after mypy
+has analysed the class body, and before mypy's dataclass transform reads it. mypy
+analyses a class again when one of its names was not known yet, and the daemon does so
+after an edit. ``remove_added_statements`` runs before each analysis, and takes the
+class body back to what its author wrote.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 from mypy.errorcodes import ASSIGNMENT
@@ -35,7 +36,6 @@ from mypy.nodes import (
 )
 from mypy.plugin import ClassDefContext
 from mypy.semanal_shared import has_placeholder
-from mypy.subtypes import is_subtype
 from mypy.types import (
     AnyType,
     Instance,
@@ -61,6 +61,8 @@ _METADATA_KEY = "protean"
 _ABSTRACT_KEY = "abstract"
 # The fields that the plugin gave the ``Literal`` of their ``choices``.
 _CHOICES_KEY = "choices"
+# The ``auto`` fields that an abstract class declares.
+_AUTO_KEY = "auto"
 
 # The annotations an ``auto`` field takes on a domain of each identity type.
 _AUTO_ANNOTATIONS = {
@@ -209,7 +211,6 @@ def _restore(info: TypeInfo, stmt: AssignmentStmt, target: NameExpr) -> None:
     symbol = info.names.get(target.name)
     if symbol is not None and isinstance(symbol.node, Var):
         target.node = symbol.node
-        symbol.node.line = target.line
         stmt.type = stmt.unanalyzed_type
 
 
@@ -232,28 +233,85 @@ def check_auto_annotation(
     An abstract class takes the annotation of every identity type, because its
     subclasses can belong to different domains.
     """
-    accepted = (
-        _ANY_AUTO_ANNOTATION
-        if is_abstract(ctx.cls.info)
-        else _AUTO_ANNOTATIONS[identity]
+    accepted = _AUTO_ANNOTATIONS[identity]
+    if is_abstract(ctx.cls.info):
+        accepted = _ANY_AUTO_ANNOTATION
+        metadata(ctx.cls.info).setdefault(_AUTO_KEY, []).append(declared.name)
+    if not _is_accepted(declared.annotation, accepted):
+        _report_auto(
+            ctx, declared.name, declared.annotation, identity, accepted, declared.stmt
+        )
+
+
+def check_inherited_auto(
+    ctx: ClassDefContext, identity: Callable[[], IdentityType | None]
+) -> None:
+    """Check each ``auto`` field that a concrete class takes from an abstract one.
+
+    Reports it on the first concrete class of a hierarchy only. Calls *identity* only
+    when there is a field to check.
+    """
+    info = ctx.cls.info
+    if is_abstract(info):
+        return
+    for entry in info.mro[1:]:
+        for name in metadata(entry).get(_AUTO_KEY, []):
+            symbol = info.get(name)
+            if (
+                symbol is None
+                or not isinstance(symbol.node, Var)
+                or symbol.node.info is not entry
+                or symbol.node.type is None
+                or _has_concrete_class_between(info, entry)
+            ):
+                continue
+            annotation = plain_field_type(entry, symbol.node.type, name)
+            identity_type = identity()
+            if (
+                identity_type is not None
+                and _is_accepted(annotation, _ANY_AUTO_ANNOTATION)
+                and not _is_accepted(annotation, _AUTO_ANNOTATIONS[identity_type])
+            ):
+                _report_auto(
+                    ctx,
+                    name,
+                    annotation,
+                    identity_type,
+                    _AUTO_ANNOTATIONS[identity_type],
+                    ctx.cls,
+                )
+
+
+def _has_concrete_class_between(info: TypeInfo, abstract: TypeInfo) -> bool:
+    return any(
+        abstract in entry.mro[1:] and metadata(entry) and not is_abstract(entry)
+        for entry in info.mro[1:]
     )
-    items = [
-        item
-        for item in union_items(plain_type(declared.annotation))
-        if not isinstance(item, NoneType)
-    ]
-    if any(isinstance(item, AnyType) for item in items) or (
+
+
+def _is_accepted(annotation: Type, accepted: tuple[str, ...]) -> bool:
+    items = union_items(plain_type(annotation))
+    return any(isinstance(item, AnyType) for item in items) or (
         len(items) == 1
         and isinstance(items[0], Instance)
         and items[0].type.fullname.removeprefix("builtins.") in accepted
-    ):
-        return
-    written = format_type(declared.annotation, ctx.api.options)
-    takes = " or ".join(f'"{name}"' for name in accepted)
+    )
+
+
+def _report_auto(
+    ctx: ClassDefContext,
+    name: str,
+    annotation: Type,
+    identity: IdentityType,
+    accepted: tuple[str, ...],
+    context: Context,
+) -> None:
+    written = format_type(annotation, ctx.api.options)
+    takes = " or ".join(f'"{type_name}"' for type_name in accepted)
     ctx.api.fail(
-        f'"auto()" field "{declared.name}" is annotated {written}, and the domain\'s '
+        f'"auto()" field "{name}" is annotated {written}, and the domain\'s '
         f'identity_type is "{identity.value}". Annotate it {takes}',
-        declared.stmt,
+        context,
         code=ASSIGNMENT,
     )
 
@@ -277,11 +335,6 @@ def type_field(ctx: ClassDefContext, declared: DeclaredField) -> None:
     elif plain != declared.annotation:
         # ``list[CustomerId]`` takes no ``list[str]``, so the field is a ``list[str]``.
         declared.var.type = declared.stmt.type = plain
-        return
-    else:
-        _skip_override_check(ctx.cls.info, declared)
-        return
-    _skip_override_check(ctx.cls.info, declared)
 
 
 def _replace_type(declared: DeclaredField, typ: Type, plain: Type) -> None:
@@ -373,40 +426,23 @@ def _literal_value(node: Expression) -> LiteralValue | None:
     return None
 
 
-def _skip_override_check(info: TypeInfo, declared: DeclaredField) -> None:
-    """Stop mypy from comparing the field with the field it replaces in a base class.
+def plain_field_type(owner: TypeInfo, typ: Type, name: str) -> Type:
+    """Return the type of the field *name* of *owner* as mypy reads it with no plugin.
 
-    Only when the two differ in the types the plugin adds and the annotations agree.
+    *typ* is the type that the field declares, or the type that it reads as.
     """
-    for entry in info.mro[1:]:
-        symbol = entry.names.get(declared.name)
-        if symbol is None or not isinstance(symbol.node, Var):
-            continue
-        inherited = symbol.node
-        if inherited.type is None or has_placeholder(inherited.type):
-            return
-        own_plain = plain_field_type(info, declared.var)
-        inherited_plain = plain_field_type(entry, inherited)
-        if (
-            own_plain == declared.var.type and inherited_plain == inherited.type
-        ) or not is_subtype(own_plain, inherited_plain):
-            return
-        # mypy compares a field only on the line that its variable gives.
-        declared.var.line = -1
-        return
-
-
-def plain_field_type(info: TypeInfo, var: Var) -> Type:
-    """Return the type of a field as mypy reads it with no plugin."""
-    assert var.type is not None
-    typ = get_proper_type(var.type)
-    if isinstance(typ, Instance) and typ.type.fullname == SHARED_FIELD_FULLNAME:
-        return typ.args[1]
-    if var.name in metadata(info).get(_CHOICES_KEY, []):
+    proper = get_proper_type(typ)
+    if (
+        isinstance(proper, Instance)
+        and proper.type.fullname == SHARED_FIELD_FULLNAME
+        and proper.args
+    ):
+        return proper.args[1]
+    if name in metadata(owner).get(_CHOICES_KEY, []):
         return UnionType.make_union(
             [
                 item.fallback if isinstance(item, LiteralType) else item
-                for item in union_items(typ)
+                for item in union_items(proper)
             ]
         )
-    return typ
+    return plain_type(typ)

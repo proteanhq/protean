@@ -11,13 +11,13 @@ Enable it in the mypy configuration::
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, override
 
 from mypy.defaults import USER_CONFIG_FILES
-from mypy.errorcodes import ATTR_DEFINED, MISC
-from mypy.messages import format_type
+from mypy.errorcodes import MISC
 from mypy.nodes import (
     ARG_NAMED,
     MDEF,
@@ -46,6 +46,7 @@ from mypy.plugin import (
     Plugin,
     ReportConfigContext,
 )
+from mypy.semanal import SemanticAnalyzer
 from mypy.types import (
     AnyType,
     FunctionLike,
@@ -53,9 +54,10 @@ from mypy.types import (
     Type,
     TypeOfAny,
     TypeType,
-    get_proper_type,
 )
+from mypy.util import correct_relative_import
 
+from protean.ext._mypy_access import FieldAccess, check_arguments, check_id_access
 from protean.ext._mypy_fields import (
     SHARED_FIELD_FULLNAME,
     add_statement,
@@ -63,6 +65,7 @@ from protean.ext._mypy_fields import (
     auto_call,
     body_statements,
     check_auto_annotation,
+    check_inherited_auto,
     declared_fields,
     remove_added_statements,
     reset_metadata,
@@ -77,10 +80,10 @@ from protean.ext._mypy_links import (
     link_to_parents,
     record_children,
     record_identifier,
+    remove_links,
 )
 from protean.ext._mypy_nominal import (
     add_nominal_classes,
-    holds_another_shared_type,
     shared_type_hook,
 )
 from protean.ext._mypy_parents import ParentModules
@@ -138,7 +141,7 @@ _IDENTITY_CLASSES = {
     IdentityType.UUID: "uuid.UUID",
 }
 
-# The priority mypy gives an import at the top of a module.
+# The priority mypy gives an ``import X`` statement at the top of a module.
 _DEPENDENCY_PRIORITY = 10
 
 
@@ -149,6 +152,7 @@ class ProteanPlugin(Plugin):
         super().__init__(options)
         self._root = _project_root(options)
         self._parents = ParentModules(self._root, options)
+        self._access = FieldAccess()
         self._read_identity: DomainIdentity | None = None
         # The class that carries the report of a config file the loader refuses.
         self._refusal_reported_on: str | None = None
@@ -203,7 +207,7 @@ class ProteanPlugin(Plugin):
         if symbol is None or (
             isinstance(symbol.node, TypeInfo) and _has_fields(symbol.node)
         ):
-            return _check_shared_arguments
+            return check_arguments
         return None
 
     @override
@@ -212,17 +216,24 @@ class ProteanPlugin(Plugin):
     ) -> Callable[[MethodSigContext], FunctionLike] | None:
         """Return the callback that checks a shared type assigned to a field."""
         if fullname == f"{SHARED_FIELD_FULLNAME}.__set__":
-            return _check_shared_assignment
+            return self._access.check_assignment
         return None
 
     @override
     def get_attribute_hook(
         self, fullname: str
     ) -> Callable[[AttributeContext], Type] | None:
-        """Return the callback that reports ``id`` on a class with another identifier."""
+        """Return the callback that types the use of a field.
+
+        On ``id``, it reports a class whose identifier has another name.
+        """
         owner, _, name = fullname.rpartition(".")
         if name == "id" and owner in _BASE_CLASS_FQNS:
-            return _check_id_access
+            return check_id_access
+        symbol = self.lookup_fully_qualified(owner)
+        info = symbol.node if symbol else None
+        if isinstance(info, TypeInfo) and (info.is_protocol or _has_fields(info)):
+            return self._access.hook(info, name)
         return None
 
     @override
@@ -254,7 +265,7 @@ class ProteanPlugin(Plugin):
         }
 
     def _parent_modules(self, module: str, path: str) -> list[str]:
-        if _in_protean(module) or not Path(path).absolute().is_relative_to(self._root):
+        if _in_protean(module) or not _absolute(path).is_relative_to(self._root):
             return []
         return self._parents.of(module, path)
 
@@ -265,6 +276,7 @@ class ProteanPlugin(Plugin):
         if kind is None:
             return
         remove_added_statements(ctx.cls)
+        remove_links(info)
         abstract = _get_keyword_bool(ctx.cls.keywords, "abstract") is True
         reset_metadata(info, abstract=abstract)
         identifier = _body_identifier(ctx)
@@ -314,19 +326,16 @@ class ProteanPlugin(Plugin):
     def _read_identity_for(self, ctx: ClassDefContext) -> IdentityType | None:
         """Return the project's identity type, and report a config file the loader refuses.
 
-        The report stands once, on the first class that needs the type. mypy can
-        analyse that class again, and drops the report of the earlier pass.
+        The report stands once, on the first class that needs the type and whose
+        errors mypy prints. mypy can analyse that class again, and drops the report of
+        the earlier pass.
         """
         error = self._identity.error
         fullname = ctx.cls.info.fullname
         if error is not None and self._refusal_reported_on in (None, fullname):
-            self._refusal_reported_on = fullname
-            ctx.api.fail(
-                f"Cannot read the domain's identity_type from {error}",
-                ctx.cls,
-                serious=True,
-                code=MISC,
-            )
+            message = f"Cannot read the domain's identity_type from {error}"
+            if _report_on_class(ctx, message):
+                self._refusal_reported_on = fullname
         return self._identity.identity_type
 
     def _complete_class(self, ctx: ClassDefContext) -> None:
@@ -345,6 +354,7 @@ class ProteanPlugin(Plugin):
         for declared in automatic:
             if identity is not None:
                 check_auto_annotation(ctx, declared, identity)
+        check_inherited_auto(ctx, lambda: self._read_identity_for(ctx))
         for declared in fields:
             type_field(ctx, declared)
         own_children = record_children(info, fields)
@@ -362,9 +372,17 @@ class ProteanPlugin(Plugin):
             link_to_parents(ctx.api, info, trees)
 
     def _modules_with_parents(self, module: str) -> list[str]:
-        """Return the modules that mypy has read when it finishes *module*, and that can hold its parents."""
+        """Return the modules that mypy has read when it finishes *module*, and that can hold its parents.
+
+        A module that *module* imports can lie outside the project's folder.
+        """
         tree = self._modules.get(module) if self._modules else None
-        return [module, *(self._parent_modules(module, tree.path) if tree else [])]
+        if tree is None:
+            return [module]
+        imported = [name for name in _imported_modules(tree) if not _in_protean(name)]
+        return list(
+            dict.fromkeys([module, *self._parent_modules(module, tree.path), *imported])
+        )
 
 
 def _project_root(options: Options) -> Path:
@@ -375,7 +393,12 @@ def _project_root(options: Options) -> Path:
     config = options.config_file
     if config is None or config in USER_CONFIG_FILES:
         return Path.cwd()
-    return Path(config).absolute().parent
+    return _absolute(config).parent
+
+
+def _absolute(path: str) -> Path:
+    """Return the full path without ``..``, which ``Path.absolute()`` keeps."""
+    return Path(os.path.abspath(path))
 
 
 def _in_protean(module: str) -> bool:
@@ -383,17 +406,31 @@ def _in_protean(module: str) -> bool:
 
 
 def _imports_protean(file: MypyFile) -> bool:
-    return any(
-        _in_protean(name)
-        for statement in file.imports
-        for name in (
-            [name for name, _ in statement.ids]
-            if isinstance(statement, Import)
-            else [statement.id]
-            if isinstance(statement, (ImportFrom, ImportAll))
-            else []
-        )
-    )
+    return any(_in_protean(name) for name in _imported_modules(file))
+
+
+def _imported_modules(file: MypyFile) -> list[str]:
+    """Return the full name of each module that *file* imports.
+
+    Includes each name that a ``from`` import takes, because it can be a module.
+    """
+    modules = []
+    for statement in file.imports:
+        if statement.is_unreachable:
+            continue
+        if isinstance(statement, Import):
+            modules += [name for name, _ in statement.ids]
+        elif isinstance(statement, (ImportFrom, ImportAll)):
+            source, _ = correct_relative_import(
+                file.fullname,
+                statement.relative,
+                statement.id,
+                file.is_package_init_file(),
+            )
+            modules.append(source)
+            if isinstance(statement, ImportFrom):
+                modules += [f"{source}.{name}" for name, _ in statement.names]
+    return modules
 
 
 def _has_fields(info: TypeInfo) -> bool:
@@ -401,69 +438,17 @@ def _has_fields(info: TypeInfo) -> bool:
     return any(entry.fullname in _PYDANTIC_BASE_FQNS for entry in info.mro)
 
 
-def _check_shared_arguments(ctx: FunctionSigContext) -> FunctionLike:
-    """Give a constructor parameter its shared type when the call passes another one.
+def _report_on_class(ctx: ClassDefContext, message: str) -> bool:
+    """Report *message* on a class, and tell whether mypy prints it.
 
-    The parameter otherwise has the base type, so a plain value passes.
+    The user can hide errors for a line, a file or a module.
     """
-    signature = ctx.default_signature
-    made = get_proper_type(signature.ret_type)
-    if not isinstance(made, Instance) or not _has_fields(made.type):
-        return signature
-    types = list(signature.arg_types)
-    for index, (name, args) in enumerate(
-        zip(signature.arg_names, ctx.args, strict=True)
-    ):
-        symbol = made.type.get(name) if name else None
-        shared = (
-            _shared_type(symbol.node.type)
-            if symbol and isinstance(symbol.node, Var)
-            else None
-        )
-        if shared is not None and _passes_another_shared_type(ctx, args, shared):
-            types[index] = shared
-    return signature.copy_modified(arg_types=types)
-
-
-def _check_shared_assignment(ctx: MethodSigContext) -> FunctionLike:
-    """Give the value of a field its shared type when the code assigns another one."""
-    signature = ctx.default_signature
-    shared = _shared_type(ctx.type)
-    if shared is None or not _passes_another_shared_type(ctx, ctx.args[1], shared):
-        return signature
-    return signature.copy_modified(arg_types=[signature.arg_types[0], shared])
-
-
-def _shared_type(typ: Type | None) -> Type | None:
-    """Return the type a field with a shared type reads as, or ``None`` for any other field."""
-    proper = get_proper_type(typ)
-    if isinstance(proper, Instance) and proper.type.fullname == SHARED_FIELD_FULLNAME:
-        return proper.args[0]
-    return None
-
-
-def _passes_another_shared_type(
-    ctx: FunctionSigContext | MethodSigContext, args: list[Expression], shared: Type
-) -> bool:
-    # mypy reports an error inside the argument when it checks the call itself.
-    with ctx.api.msg.filter_errors():
-        return any(
-            holds_another_shared_type(ctx.api.get_expression_type(arg), shared)
-            for arg in args
-        )
-
-
-def _check_id_access(ctx: AttributeContext) -> Type:
-    """Report ``id`` on a class whose identifier has another name."""
-    owner = get_proper_type(ctx.type)
-    if isinstance(owner, Instance) and identifier_name(owner.type) not in (None, "id"):
-        ctx.api.fail(
-            f'{format_type(owner, ctx.api.options)} has no attribute "id"',
-            ctx.context,
-            code=ATTR_DEFINED,
-        )
-        return AnyType(TypeOfAny.from_error)
-    return ctx.default_attr_type
+    assert isinstance(ctx.api, SemanticAnalyzer)
+    reported = ctx.api.errors.error_info_map
+    path = ctx.api.errors.file
+    before = len(reported.get(path, []))
+    ctx.api.fail(message, ctx.cls, serious=True, code=MISC)
+    return len(reported.get(path, [])) > before
 
 
 def _class_form_skips_auto_id(ctx: ClassDefContext) -> bool:

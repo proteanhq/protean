@@ -36,7 +36,8 @@ what the annotations do not show, such as the `id` that Protean adds.
 ## Constructor keywords
 
 Each public name that the class body annotates is a keyword of the constructor,
-with the type of its annotation. The constructor requires two kinds of field:
+with the type of its annotation. A name annotated with `ClassVar` is not a keyword. The
+constructor requires two kinds of field:
 
 - a name annotated with no value, such as `note: str`
 - an annotated `field()` call that passes none of `default`, `default_factory`
@@ -122,7 +123,8 @@ setting from the files that `Domain` reads: `.domain.toml`, `domain.toml`, and a
 `pyproject.toml` with a `[tool.protean]` section. It looks in two places:
 
 - the folder of mypy's config file and up to two folders above it, where the first
-  file found counts
+  file found counts. A `pyproject.toml` with no `[tool.protean]` section also ends this
+  search
 - every folder below mypy's config file, except a folder whose name starts with a dot
   and a virtual environment
 
@@ -134,7 +136,9 @@ When the files set different identity types, the plugin gives the added `id` the
 domains that set different identity types.
 
 Protean can refuse a file, for example when it names an environment variable
-that is not set. The type is then `Any` as well. mypy reports one error when the refused
+that is not set. The type is then `Any` as well. In a file below mypy's own folder, an
+unset variable in a top-level setting that Protean does not know, such as `database_uri`,
+has the same effect. mypy reports one error when the refused
 file is the one that the plugin reads for mypy's own folder:
 
 ```text
@@ -183,7 +187,8 @@ Customer().id                    # error: "Customer" has no attribute "id"
 The [class keywords](#class-keywords) `abstract=True` and
 `auto_add_id_field=False` turn the added `id` off. A subclass of an abstract class can
 then declare its own, such as `id: int = field(identifier=True)`. A read of `id` on a
-class with either keyword has the type `Any`.
+class with either keyword has the type `Any` when the class has no identifier and
+inherits no `id`.
 
 ### `auto()` fields
 
@@ -195,6 +200,9 @@ identity type. `domain.init()` raises `ConfigurationError` for the same field.
 | `string` | `str` |
 | `integer` | `int` |
 | `uuid` | `uuid.UUID`, `str` |
+
+An abstract class can declare an `auto()` field with any annotation in the table. The
+plugin reports the mismatch on the first concrete subclass.
 
 A [shared type](#shared-types) counts as the type it names. On a `string` domain,
 `number: int = auto()` gives this error:
@@ -247,10 +255,31 @@ cancel("o-1")             # error: str is not OrderId
 cancel(order.order_id)
 ```
 
+A variable with no annotation takes the shared type of the field that it is read from.
+Annotate the variable with the base type to give it a plain value later:
+
+```python
+# fragment
+type Quantity = int
+
+
+class Line(Entity):
+    quantity: Quantity = 0
+
+
+def count(line: Line) -> None:
+    total = line.quantity
+    total += 1            # error: int is not Quantity
+    units: int = line.quantity
+    units += 1
+```
+
 The plugin leaves these `type` statements as mypy reads them:
 
 - a union, a `dict`, a tuple, a callable or a generic type
-- a type that names an enum, a protocol or `object`
+- a statement that names an enum, a protocol, `object` or `bool`
+- a statement that names another shared type, such as `type BuyerId = CustomerId`, which
+  mypy reads as `CustomerId`
 - a statement inside a class or a function
 - a statement in an installed library
 
@@ -270,10 +299,11 @@ Shirt(size="XL")          # error: "XL" is not one of the choices
 ```
 
 mypy also reports a variable of type `str`. Annotate the variable with
-`Literal["S", "M", "L"]`. An optional field also accepts `None`. Each item must be a `str`, `int` or `bool`
-literal. With any other item, or with a list held in a name such as
+`Literal["S", "M", "L"]`. An optional field also accepts `None`. Each item must be a `str`, `int` or
+`bool` literal. With any other item, or with a list held in a name such as
 `choices=SIZES`, the field keeps the type of its annotation. A field annotated with a
-union of two types, such as `int | str`, keeps it too. An
+union of two types, such as `int | str`, keeps it too. So does a field whose annotation
+is another type than its items, such as `float` with `choices=[1, 2]`. An
 [Enum](../fields/simple-fields.md) gives the report in every checker.
 
 ### Child links
@@ -303,13 +333,20 @@ OrderItem(sku="A1", order_id="o-1")    # error: unexpected keyword
 The link is named `<parent>_id`, or has the name that
 [`via`](../fields/association-fields.md) gives. Its type is the annotation of the
 parent's identifier. When the parent has the added `id`, the link has the domain's
-identity type. A name that the child declares itself keeps its own type.
+identity type. `domain.init()` refuses a child that declares the link's name itself.
 
-Neither attribute is a keyword of the child's constructor, because the parent sets both.
+When `via` is held in a name, annotate the name with `Final`, such as
+`VIA: Final = "order_ref"`. With any other name, mypy knows only the parent object.
+
+mypy and pyright report a constructor call that passes either attribute. Protean accepts
+both keywords at runtime.
 
 The parent and the child can be in two modules. The plugin finds the parent's module by
 reading the `.py` files below the folder of mypy's config file. A run that names only the
 child's file also checks the parent's module.
+
+The mypy daemon finds the parents when it starts. Run `dmypy restart` after you add a
+parent in another module.
 
 ## Class keywords
 
@@ -390,9 +427,10 @@ Protean's own repository ships this configuration in its
 - **Calls that hide their arguments:** The plugin checks no shared type in
   `Order(**data)` or in a `cls(...)` call inside a class method.
 
-- **Lists of a shared type:** mypy infers `list[OrderId]` for `[order.order_id]`, and
-  reports it where a `list[str]` is expected. Annotate the variable, such as
-  `ids: list[str] = [order.order_id]`.
+- **Lists of a shared type:** The plugin does not compare the items of a list. A field
+  annotated `list[CustomerId]` takes `[order.order_id]` with no error. mypy infers
+  `list[OrderId]` for `[order.order_id]`, and reports it where a `list[str]` is expected.
+  Annotate the variable, such as `ids: list[str] = [order.order_id]`.
 
 - **Comparison of two shared types:** With `strict_equality`, mypy reports
   `order.order_id == customer.customer_id`, because the two types never overlap.
@@ -409,7 +447,8 @@ Protean's own repository ships this configuration in its
 
 - **Child links outside the project folder:** The plugin finds a parent in another
   module only when both files are below the folder of mypy's config file, or when the
-  child's module imports the parent's.
+  child's module imports the parent's. When the two files are in separate source folders,
+  list both folders in `mypy_path`.
 
 - **Editor suggestions:** An IDE engine that does not run the plugin, such as Pylance,
   does not suggest the added `id`, the link or the parent object.

@@ -118,16 +118,17 @@ def test_fixture_matches_its_expectations(fixture: str) -> None:
 @pytest.mark.parametrize(
     "fixture", _STRICT_FIXTURES, ids=[name[:-3] for name in _STRICT_FIXTURES]
 )
-def test_plugin_adds_no_error(fixture: str) -> None:
+def test_plugin_removes_only_the_errors_about_the_added_id(fixture: str) -> None:
+    """Without the plugin, mypy does not know the ``id`` that Protean adds to a class."""
     _, with_plugin = _run_mypy()[fixture]
     _, without_plugin = _run_mypy(_NO_PLUGIN_CONFIG)[fixture]
+    lines = (FIXTURES_DIR / fixture).read_text(encoding="utf-8").splitlines()
 
-    added = {
+    assert with_plugin == {
         line: codes
-        for line, codes in with_plugin.items()
-        if codes != without_plugin.get(line)
+        for line, codes in without_plugin.items()
+        if not ("attr-defined" in codes and re.search(r"\.id\b", lines[line - 1]))
     }
-    assert added == {}
 
 
 def test_sample_domain_declares_no_expected_errors() -> None:

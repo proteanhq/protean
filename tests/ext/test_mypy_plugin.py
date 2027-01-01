@@ -92,10 +92,7 @@ class TestClassFields:
             "float | None",  # price: optional
             "bool",  # is_active: has default
         ]
-        # mypy reports ``[call-arg]`` errors on ``Order()`` because the plugin
-        # synthesizes no ``__init__`` for it.
-        type_errors = [e for e in errors if "[call-arg]" not in e]
-        assert not type_errors
+        assert not errors
 
 
 class TestFieldFunction:
@@ -420,6 +417,8 @@ _CHECK_FIXTURES = [
     "constructor.py",
     "added_id.py",
     "shared_types.py",
+    "shared_uses.py",
+    "deferred.py",
     "other_aliases.py",
     "choices.py",
     "child_link.py",
@@ -549,7 +548,7 @@ def _run_dmypy_before_and_after(
 
 
 class TestDaemonRecheck:
-    """dmypy rechecks an edited module that holds a synthesized ``__init__``."""
+    """dmypy rechecks an edited module that calls an element's constructor."""
 
     def test_second_run_after_an_edit_does_not_crash(self, tmp_path: Path) -> None:
         first, second = _run_dmypy_before_and_after(
