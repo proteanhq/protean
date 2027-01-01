@@ -113,37 +113,42 @@ broker is temporarily down, the internal row publishes successfully while the
 external row retries on its own schedule.
 
 [Priority lanes](./using-priority-lanes.md) apply only to the internal row. The external
-processor publishes every event to the event's own stream.
+processor publishes every event to the stream category of the event's aggregate, such as
+`myapp::order`.
 
 ---
 
 ## What the external consumer receives
 
 The external envelope strips internal metadata. A published `OrderShipped`
-event arrives as:
+event arrives in this form:
 
 ```json
 {
   "data": {
-    "order_id": "ord-123",
-    "shipped_at": "2026-03-05T10:30:00Z",
+    "order_id": "060aa532-e604-4f68-92f0-836300772789",
+    "shipped_at": "2027-01-01T22:06:28.487038+00:00",
     "tracking_number": "1Z999AA10123456784"
   },
   "metadata": {
     "headers": {
-      "id": "evt-abc-123",
-      "type": "MyApp.Order.v1.OrderShipped.v1",
-      "time": "2026-03-05T10:30:00.123456Z",
-      "stream": "myapp::order-ord-123"
+      "id": "myapp::order-060aa532-e604-4f68-92f0-836300772789-0.1",
+      "time": "2027-01-01T22:06:28.487077+00:00",
+      "type": "MyApp.OrderShipped.v1",
+      "stream": "myapp::order-060aa532-e604-4f68-92f0-836300772789",
+      "traceparent": null,
+      "idempotency_key": null,
+      "deadline": null
     },
     "domain": {
       "fqn": "myapp.orders.OrderShipped",
       "kind": "EVENT",
+      "origin_stream": null,
+      "stream_category": "myapp::order",
       "version": 1,
-      "sequence_id": 3,
-      "correlation_id": "corr-xyz",
-      "causation_id": "cmd-456",
-      "stream_category": "myapp::order"
+      "sequence_id": "0.1",
+      "correlation_id": "02b39459cbb748469012e0b4e5bda7c0",
+      "causation_id": "2b8f2193-470d-4768-9349-70fa8c7a38fc"
     },
     "envelope": {
       "specversion": "1.0"
@@ -156,8 +161,9 @@ event arrives as:
 ```
 
 Fields like `expected_version`, `asynchronous`, `priority`, and
-`event_store` positions are removed. Consumers should use `headers.id` as
-the deduplication key.
+`event_store` positions are removed. The `extensions` key appears only when an
+[enricher](../domain-behavior/message-enrichment.md) adds a value. Consumers should use
+`headers.id` as the deduplication key.
 
 ---
 
@@ -169,6 +175,11 @@ It checks the event type, and it turns the event into a command of its own domai
 ```python
 --8<-- "guides/server/external-event-dispatch/002/domain.py:subscriber"
 ```
+
+A broker can deliver the same message twice. This subscriber then creates a second
+shipment. Before you process the command, check whether you already handled `headers.id`.
+[Idempotent Event Handlers](../../patterns/idempotent-event-handlers.md) shows how to
+record the messages you handled.
 
 The subscriber reads the event as a `dict`, so the consuming domain does not import
 the producer's event classes.

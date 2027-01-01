@@ -1,6 +1,4 @@
-from datetime import datetime
-
-from protean import Aggregate, ApplicationService, Domain, Event, apply
+from protean import Aggregate, Domain, Event, apply
 from protean.fields import auto
 
 domain = Domain(name="Shop")
@@ -45,9 +43,15 @@ class Order(Aggregate, event_sourced=True):
 
 
 # --8<-- [start:service]
+from datetime import datetime
 from typing import cast
 
-from protean import EventSourcedRepository, current_domain, use_case
+from protean import (
+    ApplicationService,
+    EventSourcedRepository,
+    current_domain,
+    use_case,
+)
 from protean.utils.reflection import declared_fields
 
 
@@ -82,7 +86,10 @@ class OrderHistoryService(ApplicationService, part_of=Order):
 
 
 # --8<-- [start:api]
+from datetime import UTC
+
 from fastapi import FastAPI, HTTPException
+from pydantic import AwareDatetime
 
 from protean.exceptions import ObjectNotFoundError
 from protean.integrations.fastapi import DomainContextMiddleware
@@ -110,9 +117,9 @@ async def order_at_version(order_id: str, version: int):
 
 
 @app.get("/orders/{order_id}/as-of")
-async def order_as_of(order_id: str, timestamp: datetime):
+async def order_as_of(order_id: str, timestamp: AwareDatetime):
     try:
-        order = OrderHistoryService().as_of(order_id, timestamp)
+        order = OrderHistoryService().as_of(order_id, timestamp.astimezone(UTC))
     except ObjectNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return order_state(order)

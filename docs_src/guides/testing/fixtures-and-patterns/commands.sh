@@ -18,7 +18,7 @@ pytest tests/integration/
 # Memory mode, with no Docker
 pytest --protean-env memory
 
-# Real mode, on the adapters that the [test] overlay names
+# Real mode, on the adapters that the base configuration names
 pytest
 # --8<-- [end:modes]
 
@@ -46,11 +46,24 @@ pytest tests/unit/test_book.py::test_publish_changes_status
 
 # --8<-- [start:coverage]
 # Run all tests with coverage
-pytest --cov=myapp --cov-report=html tests/
+coverage run -m pytest tests/
 
-# Run with a minimum coverage threshold
-pytest --cov=myapp --cov-fail-under=100 tests/
+# Write the HTML report to htmlcov/
+coverage html
+
+# Fail when coverage is below the threshold
+coverage report --fail-under=100
 # --8<-- [end:coverage]
+
+# --8<-- [start:coverage_two_runs]
+# Run all tests with coverage, the integration folder in its own run
+coverage run -m pytest tests/ --ignore=tests/integration
+coverage run --append -m pytest tests/integration/
+
+# Write the HTML report, then fail when the combined coverage is below the threshold
+coverage html
+coverage report --fail-under=100
+# --8<-- [end:coverage_two_runs]
 
 # --8<-- [start:memory]
 # All tests, in-memory

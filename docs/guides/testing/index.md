@@ -86,7 +86,7 @@ validation.
 # Fast — no Docker, no databases
 pytest --protean-env memory
 
-# Real PostgreSQL, Redis, Message DB, when the [test] overlay names them
+# Real PostgreSQL, Redis, Message DB, when the base configuration names them
 pytest
 ```
 

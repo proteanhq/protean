@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import redis
 
 from protean import (
     Aggregate,
@@ -15,11 +16,13 @@ from protean import (
     CommandHandler,
     Domain,
     Event,
+    EventHandler,
     apply,
     current_domain,
     handle,
 )
 from protean.fields import auto, field
+from protean.port.broker import DLQ_SUFFIX
 from protean.server import Engine
 from protean.utils.outbox import reconcile_outbox
 from protean.utils.processing import Priority, current_priority, processing_priority
@@ -30,6 +33,7 @@ from tests.docs.support import (
     load_example,
     set_protean_env,
 )
+from tests.shared import REDIS_URI
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -380,6 +384,21 @@ def test_migration_events_go_to_the_backfill_stream(migration):
     assert current_priority() == Priority.NORMAL
 
 
+def test_a_second_run_publishes_every_event_again(migration):
+    _add_customers(migration, [12000, 300])
+
+    migration.run_migration()
+    migration.run_migration()
+
+    published = _published_by_migration(migration)
+    assert sorted(e["loyalty_tier"] for e in published["crm::customer:backfill"]) == [
+        "bronze",
+        "bronze",
+        "platinum",
+        "platinum",
+    ]
+
+
 def test_a_production_command_stays_on_the_primary_stream(migration):
     _add_customers(migration, [1500])
     (customer,) = migration.domain.repository_for(migration.Customer).query.all().items
@@ -511,34 +530,104 @@ def test_the_displayed_commands_run_the_migration_script(migration_script, tmp_p
     assert all(stream.startswith("crm::customer-") for _, _, stream in rows)
 
 
-@pytest.mark.parametrize(
-    ("section", "commands"),
-    [
-        (
-            "lag",
-            [
-                "redis-cli XINFO GROUPS crm::customer",
-                "redis-cli XINFO GROUPS crm::customer:backfill",
-            ],
-        ),
-        ("groups", ["redis-cli XINFO GROUPS crm::customer:backfill"]),
-        (
-            "dead_letters",
-            ["redis-cli XRANGE crm::customer:backfill:dlq - + COUNT 5"],
-        ),
-    ],
-)
-def test_the_redis_commands_read_the_streams_of_the_example(
-    migration, section, commands
+def test_the_script_exits_with_status_0_when_a_customer_fails(
+    migration_script, tmp_path
 ):
-    assert _shell_lines(section) == commands
+    customers = migration_script.domain.repository_for(migration_script.Customer)
+    customers.add(migration_script.Customer(name="c", lifetime_spend=300))
+    with sqlite3.connect(tmp_path / "crm.db") as connection:
+        connection.execute(
+            "CREATE TRIGGER refuse BEFORE UPDATE ON customer "
+            "BEGIN SELECT RAISE(ABORT, 'refused'); END"
+        )
 
-    _add_customers(migration, [1500])
+    # ``_run_script`` asserts the exit status.
+    log = _run_script("migrate", tmp_path)
+
+    assert "Migration complete: 0/1 migrated, 1 errors" in log
+
+
+def test_the_outbox_query_returns_the_ten_newest_rows(migration_script, tmp_path):
+    _add_customers(migration_script, [100] * 12)
+    migration_script.run_migration()
+
+    query = (DOCS_SRC / FOLDER / "outbox.sql").read_text(encoding="utf-8")
+    with sqlite3.connect(tmp_path / "crm.db") as connection:
+        shown = [row[0] for row in connection.execute(query)]
+        stored = connection.execute("SELECT created_at, message_id FROM outbox")
+        newest_first = [message_id for _, message_id in sorted(stored, reverse=True)]
+
+    assert len(newest_first) == 12
+    assert shown == newest_first[:10]
+
+
+@pytest.mark.parametrize("section", ["lag", "groups", "dead_letters"])
+def test_the_redis_commands_name_the_streams_of_the_example(migration, section):
+    primary = migration.Customer.meta_.stream_category
+    lanes = migration.domain.config["server"]["priority_lanes"]
+    backfill = f"{primary}:{lanes['backfill_suffix']}"
+    expected = {
+        "lag": [primary, backfill],
+        "groups": [backfill],
+        "dead_letters": [f"{backfill}{DLQ_SUFFIX}"],
+    }
+
+    lines = _shell_lines(section)
+
+    assert [shlex.split(line)[0] for line in lines] == ["redis-cli"] * len(lines)
+    streams = [
+        next(word for word in shlex.split(line) if "::" in word) for line in lines
+    ]
+    assert streams == expected[section]
+
+
+@pytest.fixture
+def redis_migration():
+    """Yield the migration example on a Redis broker, with a handler that fails."""
+    module = load_example("guides/server/using-priority-lanes/002/domain.py")
+    domain = module.domain
+
+    class WelcomeGift(EventHandler, part_of=module.Customer):
+        @handle(module.LoyaltyTierAssigned)
+        def send(self, event) -> None:
+            raise RuntimeError("the gift service is down")
+
+    domain.register(WelcomeGift)
+    uri = f"{REDIS_URI}/13"
+    domain.config["brokers"]["default"] = {"provider": "redis", "URI": uri}
+    domain.config["server"]["stream_subscription"].update(
+        max_retries=1, retry_delay_seconds=0, blocking_timeout_ms=100
+    )
+    with redis.Redis.from_url(uri, decode_responses=True) as client:
+        client.flushdb()
+        domain.init(traverse=False)
+        with domain.domain_context():
+            yield module, client
+        client.flushdb()
+
+
+@pytest.mark.redis
+def test_the_redis_commands_show_the_groups_and_the_dead_letters(redis_migration):
+    migration, client = redis_migration
+
+    def run(section):
+        return [
+            client.execute_command(*shlex.split(line)[1:])
+            for line in _shell_lines(section)
+        ]
+
+    _add_customers(migration, [12000, 300])
     migration.run_migration()
-    published = _published_by_migration(migration)
+    Engine(migration.domain, test_mode=True).run()
 
-    assert migration.Customer.meta_.stream_category == "crm::customer"
-    assert len(published["crm::customer:backfill"]) == 1
+    [primary], [backfill] = run("lag")
+    assert run("groups") == [[backfill]]
+    assert "WelcomeGift" in backfill["name"]
+    assert primary["name"] == backfill["name"]
+    assert (primary["entries-read"] or 0, backfill["entries-read"]) == (0, 2)
+    assert (backfill["lag"], backfill["pending"]) == (0, 0)
+    [dead_letters] = run("dead_letters")
+    assert len(dead_letters) == 2
 
 
 def test_the_configuration_turns_the_lanes_on(tmp_path):

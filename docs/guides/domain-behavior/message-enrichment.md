@@ -17,7 +17,9 @@ Write a function that takes the event and the aggregate that raises it. Return a
 --8<-- "guides/domain-behavior/message-enrichment/001/domain.py:functional"
 ```
 
-You can also register it with the `@domain.event_enricher` decorator:
+Use this method for an enricher that you define in a separate module or register
+conditionally. In the module that creates the domain, you can use the
+`@domain.event_enricher` decorator:
 
 ```python
 --8<-- "guides/domain-behavior/message-enrichment/001/domain.py:decorator"
@@ -86,6 +88,11 @@ This projector records who placed each order:
 --8<-- "guides/domain-behavior/message-enrichment/004/domain.py:projector"
 ```
 
+Protean can deliver an event more than once. A repeated `OrderPlaced` makes this handler
+reserve the stock again, and makes this projector raise `ValidationError` because the
+record exists. [Idempotent Event Handlers](../../patterns/idempotent-event-handlers.md)
+shows how to make a handler safe to run again.
+
 ## Test an enricher
 
 Set the values on the domain context, raise an event, and read its extensions:
@@ -110,7 +117,8 @@ them:
 ```
 
 Protean sets both timestamps from the domain clock when it builds the article. Each
-save sets `updated_at` to the clock time again, and `created_at` keeps its first value.
+save that writes a change sets `updated_at` to the clock time again, and `created_at`
+keeps its first value.
 A repository load keeps the stored values.
 
 ### Register an aggregate enricher
@@ -123,7 +131,8 @@ returns nothing:
 ```
 
 The enricher sets `created_by` only when the aggregate is new. A later update never
-changes it, even when the create ran with no user. Every save sets `updated_by`.
+changes it, even when the create ran with no user. Each save
+that writes a change sets `updated_by`.
 
 The enricher runs for every aggregate in the domain that is not event-sourced. This
 one skips an aggregate without an `updated_by` field. It never runs for the records

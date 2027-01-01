@@ -134,7 +134,10 @@ for its outbox:
 
 The script wraps every `domain.process()` call in
 `processing_priority(Priority.LOW)`. It reads the customers one page at a time,
-because a query returns at most 100 records unless you set a limit:
+because a query returns at most 100 records unless you set a limit. Save the model above
+and this script in one file, `migrate_loyalty_tiers.py`. When your domain has its own
+module, leave out the model, and import `domain`, `Customer` and `UpdateCustomerTier`
+from that module:
 
 ```python
 --8<-- "guides/server/using-priority-lanes/002/domain.py:script"
@@ -154,8 +157,10 @@ Then run the migration while production is running:
 --8<-- "guides/server/using-priority-lanes/commands.sh:migrate"
 ```
 
-The script logs the customers it migrated and the errors after each page. Check
-the two streams as the next section shows.
+The script logs the customers it migrated and the errors after each page. It exits with
+status 0 even when some customers failed, so check the error count in the last line of the
+log. A second run migrates every customer again and publishes every event again. Check the
+two streams as the next section shows.
 
 ---
 

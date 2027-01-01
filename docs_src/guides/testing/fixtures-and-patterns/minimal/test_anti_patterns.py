@@ -36,7 +36,7 @@ def test_one():
 
 def test_two():
     # users_created still has Alice from test_one!
-    assert users_created == []  # fails after test_one
+    assert users_created == []  # fails without the fixture below
 
 
 # GOOD: Use fixtures for cleanup

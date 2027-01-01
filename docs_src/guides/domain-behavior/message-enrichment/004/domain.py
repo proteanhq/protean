@@ -109,7 +109,7 @@ class OrderAuditProjector(
             OrderAuditProjection(
                 order_id=event.order_id,
                 action="placed",
-                performed_by=extensions.get("user_id", "unknown"),
+                performed_by=extensions.get("user_id") or "unknown",
                 request_id=extensions.get("request_id"),
                 tenant_id=extensions.get("tenant_id"),
                 timestamp=g.message_in_context.metadata.headers.time,

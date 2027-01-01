@@ -139,7 +139,8 @@ The fixtures guide gives the steps:
 ## Multi-Domain Applications
 
 For applications with multiple bounded contexts (each with its own `domain.toml`),
-the pattern scales naturally. Each domain gets the same `[memory]` overlay:
+the pattern scales naturally. Each domain gets a `[memory]` overlay for the
+adapters it uses:
 
 ```
 src/

@@ -93,13 +93,14 @@ looks like this. Here `domain` is your application's domain
 --8<-- "guides/testing/fixtures-and-patterns/minimal/conftest.py:conftest"
 ```
 
-The examples in this section use the `User` aggregate from that domain:
+The examples on this page use the `User` and `Order` aggregates from that domain:
 
-??? example "The `User` aggregate under test"
+??? example "The `User` and `Order` aggregates under test"
 
     ```python
     # fragment
     --8<-- "guides/testing/myapp/models.py:user"
+    --8<-- "guides/testing/myapp/models.py:order"
     ```
 
 The session-scoped `app_fixture` initializes the domain **once** for the
@@ -325,9 +326,10 @@ consistency:
 
 ## Dual-Mode Testing
 
-The `--protean-env` option selects a `domain.toml` environment overlay. With
-one overlay for the in-memory adapters and one for the real adapters, the same
-tests and the same `conftest.py` run in both modes:
+The `--protean-env` option selects a `domain.toml` environment overlay. The base
+configuration names your real adapters, and the default `[test]` overlay points them at
+a test database. A `[memory]` overlay names the in-memory adapters. The same tests and
+the same `conftest.py` then run in both modes:
 
 ```shell
 --8<-- "guides/testing/fixtures-and-patterns/commands.sh:modes"
@@ -339,15 +341,19 @@ pattern explains which tests work in both modes and when the modes differ.
 
 ### Add a `[memory]` overlay
 
-Add the `[memory]` sections of this file to your `domain.toml`. They name the
-in-memory provider for each adapter:
+Add a `[memory]` section to your `domain.toml` for each adapter that the base
+configuration names. This file has one database, one event store and one broker:
 
 ```toml
 --8<-- "guides/testing/fixtures-and-patterns/dual_mode/domain.toml"
 ```
 
-If your application has several bounded contexts, add the `[memory]` sections to
-each domain's `domain.toml`. The sections are the same in every domain.
+An adapter without a `[memory]` section keeps its real provider. For a second database
+named `reporting`, add `[memory.databases.reporting]` with `provider = "memory"`. For a
+cache named `default`, add `[memory.caches.default]` with `provider = "memory"`.
+
+If your application has several bounded contexts, add `[memory]` sections to each
+domain's `domain.toml`, one for each adapter that domain uses.
 
 ### Run the tests in memory
 
@@ -409,17 +415,19 @@ Gherkin tags become pytest markers, so `-m` selects scenarios. See
 
 ## Coverage Reporting
 
-Run your test suite with coverage to verify that your business logic meets the
-100% coverage target:
-
-```shell
---8<-- "guides/testing/fixtures-and-patterns/commands.sh:coverage"
-```
-
-Exclude setup files from coverage in your `pyproject.toml`:
+Name your package as the coverage source in your `pyproject.toml`, and leave out its setup
+files:
 
 ```toml
 --8<-- "guides/testing/fixtures-and-patterns/coverage.toml"
+```
+
+Then run your tests with [coverage.py](https://coverage.readthedocs.io/), which
+`pytest-cov` also installs. The last command checks the 100% coverage target for your
+business logic:
+
+```shell
+--8<-- "guides/testing/fixtures-and-patterns/commands.sh:coverage"
 ```
 
 ## Freezing Time

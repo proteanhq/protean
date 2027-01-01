@@ -230,6 +230,30 @@ def test_the_memory_overlay_builds_the_memory_adapters(memory_domain):
         assert type(domain.event_store._adapter) is MemoryEventStore
 
 
+def test_an_adapter_without_a_memory_section_keeps_its_real_provider(
+    tmp_path, monkeypatch
+):
+    set_protean_env(monkeypatch, "memory")
+    text = (DOCS_SRC / CONFIG).read_text()
+    text += (
+        '\n[databases.reporting]\nprovider = "postgresql"\n'
+        'database_uri = "postgresql://localhost/reporting"\n'
+        '\n[caches.default]\nprovider = "redis"\nURI = "redis://localhost:6379/1"\n'
+    )
+    without = domain_from_config(CONFIG, tmp_path, text=text).config
+    text += (
+        '\n[memory.databases.reporting]\nprovider = "memory"\n'
+        '\n[memory.caches.default]\nprovider = "memory"\n'
+    )
+    config = domain_from_config(CONFIG, tmp_path, text=text).config
+
+    assert without["databases"]["default"]["provider"] == "memory"
+    assert without["databases"]["reporting"]["provider"] == "postgresql"
+    assert without["caches"]["default"]["provider"] == "redis"
+    assert config["databases"]["reporting"]["provider"] == "memory"
+    assert config["caches"]["default"]["provider"] == "memory"
+
+
 def test_the_memory_overlay_handles_a_command_before_process_returns(memory_domain):
     assert_process_runs_the_handler(memory_domain)
 
@@ -240,7 +264,8 @@ ORDER = "tests/unit/test_book.py::test_order_is_placed"
 BDD = "tests/bdd/test_register.py::test_register"
 APPLICATION = "tests/application/test_place.py::test_place"
 INTEGRATION = "tests/integration/test_store.py::test_store"
-EVERYWHERE = [APPLICATION, BDD, INTEGRATION, ORDER, BOOK]
+SLOW = "tests/unit/test_slow.py::test_large_catalogue"
+EVERYWHERE = [APPLICATION, BDD, INTEGRATION, ORDER, BOOK, SLOW]
 
 
 @pytest.fixture
@@ -257,25 +282,30 @@ def project(tmp_path) -> Path:
     return tmp_path
 
 
-def _pytest_commands(section: str) -> list[str]:
+def _commands(section: str) -> list[str]:
     text = (FOLDER / "commands.sh").read_text()
     start, end = f"# --8<-- [start:{section}]\n", f"# --8<-- [end:{section}]"
     lines = text.split(start)[1].split(end)[0].splitlines()
     return [line for line in lines if line and not line.startswith("#")]
 
 
+def _clean_env() -> dict[str, str]:
+    """Return the environment without the settings that change a child run."""
+    return {
+        name: value
+        for name, value in os.environ.items()
+        if not name.startswith(("PYTEST_", "COV", "PROTEAN_"))
+        and name not in {"TEST_DB", "DATABASE_URL"}
+    }
+
+
 def _run_recorded(command: str, project: Path) -> tuple[str, list[str]]:
-    """Run ``command`` in ``project`` and return its environment and its tests."""
+    """Run ``command`` in ``project``. Return its ``PROTEAN_ENV`` and its tests."""
     words = shlex.split(command)
     settings = [word for word in words if re.match(r"[A-Z_]+=", word)]
     program, *args = words[len(settings) :]
     assert program == "pytest"
-    env = {
-        name: value
-        for name, value in os.environ.items()
-        if not name.startswith(("PYTEST_", "COV_", "PROTEAN_"))
-    }
-    env |= dict(setting.split("=", 1) for setting in settings)
+    env = _clean_env() | dict(setting.split("=", 1) for setting in settings)
     result = subprocess.run(
         [
             sys.executable,
@@ -295,8 +325,8 @@ def _run_recorded(command: str, project: Path) -> tuple[str, list[str]]:
         timeout=120,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    protean_env, tests = json.loads((project / "run.json").read_text())
-    return protean_env, sorted(tests)
+    run = json.loads((project / "run.json").read_text())
+    return run["PROTEAN_ENV"], sorted(run["tests"])
 
 
 @pytest.mark.parametrize(
@@ -305,7 +335,7 @@ def _run_recorded(command: str, project: Path) -> tuple[str, list[str]]:
         ("switch_adapters", [("test", EVERYWHERE)] * 3),
         (
             "integration_folder",
-            [("test", [APPLICATION, BDD, ORDER, BOOK]), ("test", [INTEGRATION])],
+            [("test", [APPLICATION, BDD, ORDER, BOOK, SLOW]), ("test", [INTEGRATION])],
         ),
         ("modes", [("memory", EVERYWHERE), ("test", EVERYWHERE)]),
         (
@@ -314,7 +344,7 @@ def _run_recorded(command: str, project: Path) -> tuple[str, list[str]]:
         ),
         (
             "by_directory",
-            [("test", [ORDER, BOOK]), ("test", [BDD]), ("test", [INTEGRATION])],
+            [("test", [ORDER, BOOK, SLOW]), ("test", [BDD]), ("test", [INTEGRATION])],
         ),
         (
             "by_keyword",
@@ -323,27 +353,59 @@ def _run_recorded(command: str, project: Path) -> tuple[str, list[str]]:
     ],
 )
 def test_each_displayed_command_runs_the_tests_it_names(section, expected, project):
-    runs = [_run_recorded(command, project) for command in _pytest_commands(section)]
+    runs = [_run_recorded(command, project) for command in _commands(section)]
 
     assert runs == [(env, sorted(tests)) for env, tests in expected]
+
+
+def test_the_switch_commands_set_the_database_variables(project):
+    variables = []
+    for command in _commands("switch_adapters"):
+        _run_recorded(command, project)
+        run = json.loads((project / "run.json").read_text())
+        variables.append((run["TEST_DB"], run["DATABASE_URL"]))
+
+    assert variables == [
+        (None, None),
+        ("postgresql", "postgresql://localhost/myapp_test"),
+        ("sqlite", None),
+    ]
 
 
 def test_the_makefile_targets_run_in_memory(project):
     text = (FOLDER / "dual_mode/Makefile").read_text()
     targets = re.findall(r"^([\w-]+):.*\n\t(.+)$", text, re.MULTILINE)
 
-    assert [name for name, _ in targets] == ["test-memory", "test-memory-fast"]
-    for _, command in targets:
-        assert _run_recorded(command, project) == ("memory", sorted(EVERYWHERE))
+    runs = {name: _run_recorded(command, project) for name, command in targets}
+    assert runs == {
+        "test-memory": ("memory", sorted(EVERYWHERE)),
+        "test-memory-fast": ("memory", sorted(set(EVERYWHERE) - {SLOW})),
+    }
 
 
-def test_the_fast_lane_runs_in_memory_without_services():
-    jobs = yaml.safe_load((FOLDER / "dual_mode/ci.yml").read_text())
+def test_the_fast_lane_is_a_workflow_that_runs_in_memory_without_services():
+    workflow = yaml.safe_load((FOLDER / "dual_mode/ci.yml").read_text())
 
-    assert list(jobs) == ["test-memory"]
-    assert "services" not in jobs["test-memory"]
-    runs = [step["run"] for step in jobs["test-memory"]["steps"] if "run" in step]
-    assert runs == ["uv sync --group test", "uv run pytest --protean-env memory"]
+    # YAML 1.1 reads the key ``on`` as the boolean True.
+    assert workflow == {
+        "name": "CI",
+        True: ["push", "pull_request"],
+        "jobs": {
+            "test-memory": {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                    {"uses": "actions/checkout@v4"},
+                    {
+                        "uses": "actions/setup-python@v5",
+                        "with": {"python-version": "3.12"},
+                    },
+                    {"uses": "astral-sh/setup-uv@v5"},
+                    {"run": "uv sync --group test"},
+                    {"run": "uv run pytest --protean-env memory"},
+                ],
+            }
+        },
+    }
 
 
 def test_the_warning_filter_turns_a_user_warning_into_a_failure(project):
@@ -359,10 +421,59 @@ def test_the_warning_filter_turns_a_user_warning_into_a_failure(project):
         _run_recorded("pytest tests/test_warns.py", project)
 
 
-def test_the_coverage_settings_measure_the_application_without_its_setup_files():
-    settings = tomllib.loads((FOLDER / "coverage.toml").read_text())
+@pytest.fixture
+def measured_project(tmp_path) -> Path:
+    """Return a project whose ``myapp`` has uncovered code only in its setup files."""
+    shutil.copytree(
+        PROJECT_CHECKS / "measured",
+        tmp_path,
+        ignore=shutil.ignore_patterns("__pycache__"),
+        dirs_exist_ok=True,
+    )
+    shutil.copy(FOLDER / "coverage.toml", tmp_path / "pyproject.toml")
+    (tmp_path / "pytest.ini").write_text(
+        "[pytest]\nasyncio_default_fixture_loop_scope = function\n"
+    )
+    return tmp_path
 
-    assert settings["tool"]["coverage"]["run"] == {
-        "source": ["myapp"],
-        "omit": ["myapp/__init__.py", "myapp/config.py"],
-    }
+
+def _run_coverage(command: str, project: Path) -> subprocess.CompletedProcess[str]:
+    program, *args = shlex.split(command)
+    assert program == "coverage"
+    if "pytest" in args:
+        after = args.index("pytest") + 1
+        args[after:after] = ["-p", "no:randomly", "-p", "no:cacheprovider"]
+    return subprocess.run(
+        [sys.executable, "-m", "coverage", *args],
+        cwd=project,
+        check=False,
+        env=_clean_env(),
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+@pytest.mark.parametrize("section", ["coverage", "coverage_two_runs"])
+def test_the_coverage_commands_measure_the_application(section, measured_project):
+    for command in _commands(section):
+        result = _run_coverage(command, measured_project)
+        assert result.returncode == 0, result.stdout + result.stderr
+
+    assert "myapp/orders.py" in result.stdout
+    for left_out in ("myapp/__init__.py", "myapp/config.py", "tests/"):
+        assert left_out not in result.stdout
+    assert (measured_project / "htmlcov/index.html").is_file()
+
+
+def test_the_coverage_threshold_fails_when_the_setup_files_count(measured_project):
+    settings = measured_project / "pyproject.toml"
+    kept = [li for li in settings.read_text().splitlines() if "omit" not in li]
+    settings.write_text("\n".join(kept))
+
+    run, _html, report = _commands("coverage")
+    assert _run_coverage(run, measured_project).returncode == 0
+    result = _run_coverage(report, measured_project)
+
+    assert result.returncode == 2
+    assert "myapp/config.py" in result.stdout

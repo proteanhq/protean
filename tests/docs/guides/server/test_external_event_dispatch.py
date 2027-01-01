@@ -1,3 +1,4 @@
+import json
 import logging
 import shutil
 import sqlite3
@@ -10,7 +11,12 @@ from protean.core.unit_of_work import UnitOfWork
 from protean.server import Engine
 from protean.utils.eventing import Message
 from protean.utils.outbox import OutboxStatus
-from tests.docs.support import domain_from_config, load_example, run_shell_section
+from tests.docs.support import (
+    REPO_ROOT,
+    domain_from_config,
+    load_example,
+    run_shell_section,
+)
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -71,6 +77,63 @@ def test_the_engine_publishes_the_stripped_envelope_to_the_external_broker():
         "MyApp.OrderShipped.v1",
     ]
     assert all("priority" in m["metadata"]["domain"] for _, m in internal)
+
+
+@pytest.fixture
+def documented_message():
+    """Return the message the page shows, parsed from its one JSON block."""
+    page = REPO_ROOT / "docs/guides/server/external-event-dispatch.md"
+    [block] = page.read_text(encoding="utf-8").split("```json\n")[1:]
+    return json.loads(block.split("```")[0])
+
+
+def test_the_documented_message_matches_the_one_the_engine_sends(documented_message):
+    example = load_example("guides/server/external-event-dispatch/001/domain.py")
+    example.domain.event_enricher(lambda event, aggregate: {"tenant_id": "acme-corp"})
+    with example.domain.domain_context():
+        order = example.ship_order("1Z999AA10123456784")
+    Engine(example.domain, test_mode=True).run()
+    with example.domain.domain_context():
+        [(_, sent)] = example.domain.brokers["partner_events"].read(STREAM, "probe", 10)
+
+    assert documented_message.keys() == sent.keys()
+    assert documented_message["data"].keys() == sent["data"].keys()
+    documented, actual = documented_message["metadata"], sent["metadata"]
+    assert {part: fields.keys() for part, fields in documented.items()} == {
+        part: fields.keys() for part, fields in actual.items()
+    }
+    documented_order = documented_message["data"]["order_id"]
+    for name in ("id", "type", "stream"):
+        expected = documented["headers"][name].replace(documented_order, order.id)
+        assert actual["headers"][name] == expected
+    for name in ("kind", "stream_category", "version", "sequence_id"):
+        assert actual["domain"][name] == documented["domain"][name]
+    assert actual["envelope"] == documented["envelope"]
+    assert actual["extensions"] == documented["extensions"]
+
+
+def test_the_subscriber_accepts_the_documented_message(documented_message):
+    consumer = load_example("guides/server/external-event-dispatch/002/domain.py")
+    with consumer.fulfillment.domain_context():
+        consumer.fulfillment.brokers["default"].publish(STREAM, documented_message)
+        shipments = _shipments(consumer)
+
+    assert [(s.order_id, s.tracking_number) for s in shipments] == [
+        (documented_message["data"]["order_id"], "1Z999AA10123456784")
+    ]
+
+
+def test_the_subscriber_creates_a_second_shipment_for_a_repeated_message(
+    documented_message,
+):
+    consumer = load_example("guides/server/external-event-dispatch/002/domain.py")
+    with consumer.fulfillment.domain_context():
+        broker = consumer.fulfillment.brokers["default"]
+        broker.publish(STREAM, documented_message)
+        broker.publish(STREAM, documented_message)
+        shipments = _shipments(consumer)
+
+    assert len(shipments) == 2
 
 
 def test_published_events_without_external_brokers_log_a_warning(caplog):

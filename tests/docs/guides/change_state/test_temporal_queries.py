@@ -6,14 +6,14 @@ one more item inside a unit of work and saves it when the unit of work
 commits.
 """
 
-from datetime import timedelta
+from datetime import timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
 
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError, ObjectNotFoundError
-from tests.docs.support import load_example
+from tests.docs.support import DOCS_SRC, load_example
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -99,10 +99,11 @@ def test_raise_on_a_current_aggregate_records_the_event(example, repo):
 def test_raise_on_a_temporal_aggregate_is_rejected(example, repo):
     order_v5 = repo.get("order-123", at_version=5)
 
-    with pytest.raises(IncorrectUsageError):
+    with pytest.raises(IncorrectUsageError, match="read-only"):
         order_v5.raise_(
             example.ItemAdded(order_id="order-123", product="eraser", quantity=1)
         )
+    assert order_v5._events == []
     assert order_v5.item_count == 7
 
 
@@ -288,3 +289,74 @@ def test_the_api_returns_422_for_a_timestamp_it_cannot_parse(client):
     response = client.get("/orders/order-7/as-of", params={"timestamp": "garbage"})
 
     assert response.status_code == 422
+
+
+@pytest.mark.fastapi
+def test_the_api_returns_422_for_a_timestamp_without_a_timezone(client, history):
+    _, times = history
+    naive = times[1].replace(tzinfo=None).isoformat()
+
+    response = client.get("/orders/order-7/as-of", params={"timestamp": naive})
+
+    assert response.status_code == 422
+
+
+@pytest.fixture
+def naive_store_times(history, monkeypatch):
+    """Make the event store return UTC times without a timezone, as Message DB does."""
+    module, _ = history
+    store = module.domain.event_store._adapter
+    read = store.get_stream_messages
+
+    def read_naive(*args, **kwargs):
+        rows = read(*args, **kwargs)
+        return [{**row, "time": row["time"].replace(tzinfo=None)} for row in rows]
+
+    monkeypatch.setattr(store, "get_stream_messages", read_naive)
+
+
+@pytest.mark.fastapi
+@pytest.mark.parametrize("hours", [5.5, -8])
+def test_the_api_converts_an_offset_to_utc(client, history, naive_store_times, hours):
+    _, times = history
+    local = times[1].astimezone(timezone(timedelta(hours=hours)))
+
+    response = client.get(
+        "/orders/order-7/as-of", params={"timestamp": local.isoformat()}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["version"] == 1
+
+
+def test_as_of_ignores_an_offset_when_the_store_returns_naive_times(
+    service, history, naive_store_times
+):
+    _, times = history
+    ahead_of_utc = times[0].astimezone(timezone(timedelta(hours=5.5)))
+
+    assert service.as_of("order-7", ahead_of_utc)._version == 2
+
+
+def _section(path, name):
+    text = (DOCS_SRC / path).read_text(encoding="utf-8")
+    return text.split(f"[start:{name}]\n")[1].split(f"# --8<-- [end:{name}]")[0]
+
+
+@pytest.mark.fastapi
+def test_the_service_and_api_blocks_run_above_init_in_the_first_block(tmp_path):
+    first = _section("guides/change-state/temporal-queries/001/domain.py", "aggregate")
+    second = "guides/change-state/temporal-queries/002/domain.py"
+    before_init, init, _ = first.partition("domain.init()")
+    added = _section(second, "service") + _section(second, "api")
+    (tmp_path / "shop.py").write_text(
+        before_init + added + init + "\n", encoding="utf-8"
+    )
+
+    shop = load_example("shop.py", root=tmp_path)
+
+    with shop.domain.domain_context():
+        shop.domain.repository_for(shop.Order).add(shop.Order.place("order-1", "Ann"))
+    response = TestClient(shop.app).get("/orders/order-1/at-version/0")
+    assert response.status_code == 200
+    assert response.json()["customer"] == "Ann"

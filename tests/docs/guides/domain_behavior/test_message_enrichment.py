@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from protean import Aggregate
+from protean.exceptions import ValidationError
 from protean.server import Engine
 from protean.utils.globals import g
 from tests.docs.support import load_example
@@ -157,6 +158,41 @@ def test_the_audit_projector_records_who_placed_the_order(placed_order):
     assert audit.timestamp == message.metadata.headers.time
 
 
+def test_the_audit_projector_records_unknown_when_no_user_is_set(placed_order):
+    example, _, _ = placed_order
+    with example.domain.domain_context():
+        order = example.Order(items=[{"product_id": "prod-1", "quantity": 1}])
+        order.place()
+        example.domain.repository_for(example.Order).add(order)
+        [message] = example.domain.event_store.read(f"saasapp::order-{order.order_id}")
+        _handle(example, example.OrderAuditProjector, message)
+
+        audit = example.domain.repository_for(example.OrderAuditProjection).get(
+            order.order_id
+        )
+    assert message.metadata.extensions["user_id"] is None
+    assert audit.performed_by == "unknown"
+
+
+def test_a_repeated_event_reserves_the_stock_again(placed_order):
+    example, _, message = placed_order
+
+    _handle(example, example.InventoryEventHandler, message)
+    _handle(example, example.InventoryEventHandler, message)
+
+    inventory = example.domain.repository_for(example.Inventory).get("prod-1")
+    assert len(inventory.reservations) == 2
+
+
+def test_a_repeated_event_makes_the_audit_projector_raise(placed_order):
+    example, _, message = placed_order
+    _handle(example, example.OrderAuditProjector, message)
+
+    g.message_in_context = message
+    with pytest.raises(ValidationError, match="already present"):
+        example.OrderAuditProjector._handle(message)
+
+
 @pytest.fixture
 def audited():
     module = load_example("guides/domain-behavior/message-enrichment/003/domain.py")
@@ -232,6 +268,18 @@ def test_a_later_update_does_not_claim_an_anonymous_create(audited):
     final = audited.domain.repository_for(audited.Article).get(article.article_id)
     assert final.created_by is None
     assert final.updated_by == "bob"
+
+
+def test_a_save_with_no_change_keeps_the_update_values(audited):
+    _, final = audited.create_then_update()
+
+    with audited.domain.domain_context(current_user="carol"):
+        repo = audited.domain.repository_for(audited.Article)
+        repo.add(repo.get(final.article_id))
+        stored = repo.get(final.article_id)
+
+    assert stored.updated_by == "bob"
+    assert stored.updated_at == final.updated_at
 
 
 def test_the_enricher_skips_an_aggregate_without_audit_fields(audited):
