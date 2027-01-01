@@ -105,10 +105,11 @@ A field declared with a bare annotation or `field()` is required unless it has a
   A SQL database stores a required field in a `NOT NULL` column, so saving
   `None` in `notes` fails there. Declare `notes: str | None = None` to store
   `None`. Three kinds of field store `None` there. A value object field such as
-  `address: Address | None` gets nullable columns. A list
-  [kept in a JSON column](container-fields.md#none-in-a-json-list), such as
+  `address: Address | None` gets nullable columns. On SQLite, PostgreSQL, MySQL and
+  MariaDB, a list [kept in a JSON column](container-fields.md#none-in-a-json-list), such as
   `tags: list[Any] | None = field()`, stores the JSON value `null`. So does a dict
-  field such as `settings: dict[str, Any] | None = field()`.
+  field such as `settings: dict[str, Any] | None = field()`. SQL Server binds SQL
+  `NULL` for both, so saving `None` in a required list or dict fails there.
 
 A field declared by its annotation refuses an empty value:
 

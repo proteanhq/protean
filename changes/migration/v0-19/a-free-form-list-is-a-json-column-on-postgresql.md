@@ -21,8 +21,10 @@ on every adapter. Before, each adapter compared the items in its own way. SQLite
 `AttributeError` for `any` and `overlap`, and ran `contains` as a substring match on the
 stored text.
 
-On PostgreSQL, a filter, a sort or an `Index` on a free-form list
-[fails on the `JSON` column](../../reference/adapters/database/postgresql.md#lists-with-no-item-type).
+On PostgreSQL, `exact` with a collection, `in`, a comparison lookup such as `gt`, a text
+lookup, a sort and an `Index` on a free-form list
+[fail on the `JSON` column](../../reference/adapters/database/postgresql.md#lists-with-no-item-type).
+`isnull`, and `exact` with `None`, work on it.
 On every database, [a list field cannot be unique](#a-list-or-set-field-cannot-be-unique).
 
 A list field with a default, set to `None`, is now saved as
@@ -38,8 +40,8 @@ not find it.
   save raises `TransactionError` caused by a `DatatypeMismatch` error.
 - **A filter with `any`, `overlap` or `contains` on a free-form list**: The
   filter raises `NotImplementedError` on every adapter.
-- **A filter or sort on a free-form list on PostgreSQL**: The call raises
-  `NotImplementedError` or a database error.
+- **A sort on a free-form list on PostgreSQL, or a filter on one other than `isnull` and
+  `exact` with `None`**: The call raises `NotImplementedError` or a database error.
 - **A free-form list in an `Index` on PostgreSQL**: Creating the table fails, and
   so does converting the column.
 - **An `isnull=True` filter on a list saved as `None` on SQLite, MySQL or
