@@ -1,8 +1,11 @@
-"""A stored child removed from a child list and added back keeps its enclosed entities (#2971)."""
+"""A stored child removed from a child list and added back keeps its enclosed entities (#2971).
+
+A new object with the identity of the removed child replaces it.
+"""
 
 import pytest
 
-from protean import Aggregate, Entity, Repository, UnitOfWork
+from protean import Aggregate, Entity, Repository, UnitOfWork, invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import field
 from protean.utils.globals import current_domain
@@ -34,6 +37,25 @@ class Cover(Entity, part_of=Line):
     name: str = "c"
 
 
+class Crate(Aggregate, fact_events=True):
+    needs_mark: bool = False
+    boxes: list["Box"] = field(default_factory=list)
+
+    @invariant.post
+    def each_box_must_have_a_mark(self):
+        if self.needs_mark and not all(box.marks for box in self.boxes):
+            raise ValidationError({"boxes": ["needs a mark"]})
+
+
+class Box(Entity, part_of=Crate):
+    text: str = "b"
+    marks: list["Mark"] = field(default_factory=list)
+
+
+class Mark(Entity, part_of=Box):
+    name: str = "m"
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
@@ -41,6 +63,9 @@ def register_elements(test_domain):
     test_domain.register(Part)
     test_domain.register(Cover)
     test_domain.register(Stamp)
+    test_domain.register(Crate)
+    test_domain.register(Box)
+    test_domain.register(Mark)
     test_domain.init(traverse=False)
 
 
@@ -705,3 +730,135 @@ def test_a_copy_loaded_before_a_part_was_stored_replaces_the_child(order):
     _add(order)
 
     _assert_stored(order, {"a": ["x"], "b": []})
+
+
+def _marks_by_box(crate):
+    return {box.text: [mark.name for mark in box.marks] for box in crate.boxes}
+
+
+@pytest.mark.database
+@pytest.mark.usefixtures("db")
+class TestReplacementInAListIsCheckedAndReportedAsStored:
+    """A new object with a removed child's identity is saved without the entities it loaded (#3175)."""
+
+    def _crate(self, *others, **values):
+        """Store and load a crate that holds box ``b1`` with mark ``m1``, and ``others``."""
+        repo = current_domain.repository_for(Crate)
+        box = Box(text="b1", marks=[Mark(name="m1")])
+        crate = Crate(boxes=[box, *others], **values)
+        repo.add(crate)
+        return repo, repo.get(crate.id)
+
+    def _replace_box(self, crate, **values):
+        """Put a new box ``b2`` with the identity of box ``b1`` in its place."""
+        [box] = [box for box in crate.boxes if box.text == "b1"]
+        crate.boxes.remove(box)
+        replacement = Box(id=box.id, text="b2", **values)
+        crate.boxes.append(replacement)
+        return replacement
+
+    def _assert_saved_without_marks(self, repo, crate):
+        [event] = crate._events
+        assert [(box.text, box.marks) for box in event.boxes] == [("b2", [])]
+        assert _marks_by_box(crate) == {"b2": []}
+        assert _stored_names(Mark) == []
+        assert _marks_by_box(repo.get(crate.id)) == {"b2": []}
+
+    def test_save_refuses_a_replacement_that_breaks_an_invariant_as_stored(self):
+        repo, crate = self._crate(needs_mark=True)
+        box = self._replace_box(crate)
+
+        # A retry with no change is refused too.
+        for _ in range(2):
+            with pytest.raises(ValidationError) as error:
+                repo.add(crate)
+            assert error.value.messages == {"boxes": ["needs a mark"]}
+            assert [mark.name for mark in box.marks] == ["m1"]
+            assert _marks_by_box(repo.get(crate.id)) == {"b1": ["m1"]}
+
+        box.marks.append(Mark(name="m2"))
+        repo.add(crate)
+        assert _marks_by_box(repo.get(crate.id)) == {"b2": ["m2"]}
+        assert _stored_names(Mark) == ["m2"]
+
+    def test_fact_event_lists_only_the_entities_that_the_save_stores(self):
+        repo, crate = self._crate()
+        self._replace_box(crate)
+        assert _marks_by_box(crate) == {"b2": ["m1"]}
+
+        with UnitOfWork():
+            repo.add(crate)
+            self._assert_saved_without_marks(repo, crate)
+
+        assert _marks_by_box(repo.get(crate.id)) == {"b2": []}
+
+    @pytest.mark.transactional
+    @pytest.mark.parametrize("saves", [1, 2])
+    def test_a_retry_after_a_rollback_equals_a_first_save(self, saves):
+        repo, crate = self._crate()
+        self._replace_box(crate)
+        assert _marks_by_box(crate) == {"b2": ["m1"]}
+
+        with pytest.raises(RuntimeError, match="roll back"):
+            with UnitOfWork():
+                for _ in range(saves):
+                    repo.add(crate)
+                assert _marks_by_box(crate) == {"b2": []}
+                raise RuntimeError("roll back")
+        assert _marks_by_box(crate) == {"b2": ["m1"]}
+        assert _marks_by_box(repo.get(crate.id)) == {"b1": ["m1"]}
+
+        with UnitOfWork():
+            repo.add(crate)
+            self._assert_saved_without_marks(repo, crate)
+
+    def test_an_entity_given_to_the_replacement_stays(self):
+        repo, crate = self._crate(needs_mark=True)
+        self._replace_box(crate, marks=[Mark(name="m2")])
+
+        with UnitOfWork():
+            repo.add(crate)
+            [event] = crate._events
+            assert [[mark.name for mark in box.marks] for box in event.boxes] == [
+                ["m2"]
+            ]
+
+        assert _marks_by_box(crate) == {"b2": ["m2"]}
+        assert _marks_by_box(repo.get(crate.id)) == {"b2": ["m2"]}
+        assert _stored_names(Mark) == ["m2"]
+
+    def test_other_boxes_keep_their_marks(self):
+        kept = Box(text="kept", marks=[Mark(name="k")])
+        repo, crate = self._crate(kept, needs_mark=True)
+        [removed] = [box for box in crate.boxes if box.text == "b1"]
+        expected = {"kept": ["k"], "new": ["n"]}
+
+        crate.boxes.remove(removed)
+        crate.boxes.append(Box(text="new", marks=[Mark(name="n")]))
+        with UnitOfWork():
+            repo.add(crate)
+            [event] = crate._events
+            assert {
+                box.text: [mark.name for mark in box.marks] for box in event.boxes
+            } == expected
+
+        assert _marks_by_box(crate) == expected
+        assert _marks_by_box(repo.get(crate.id)) == expected
+
+    def test_a_replacement_in_a_list_of_a_stored_child_drops_the_loaded_entities(self):
+        line = Line(name="a", parts=[Part(name="x", stamps=[Stamp(name="s")])])
+        order = Order(lines=[line])
+        _add(order)
+        order = _load(order)
+        line = _line(order, "a")
+        [part] = line.parts
+
+        line.parts.remove(part)
+        replacement = Part(id=part.id, name="x2")
+        line.parts.append(replacement)
+        assert [stamp.name for stamp in replacement.stamps] == ["s"]
+        _add(order)
+
+        assert replacement.stamps == []
+        _assert_stored(order, {"a": ["x2"]})
+        assert _stored_names(Stamp) == []
