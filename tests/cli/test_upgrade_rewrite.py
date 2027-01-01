@@ -779,13 +779,7 @@ class TestImportSpacing:
         ],
         ids=["call then import", "import then call", "call then call"],
     )
-    def test_deleted_statements_on_consecutive_lines_count_as_one(
-        self, tmp_path, deleted
-    ):
-        tree = _tree("import_spacing", tmp_path)
-        (tree / "app" / "domain.py").write_text(
-            "from protean import Domain\n\nshop = Domain()\n"
-        )
+    def test_deleted_statements_on_consecutive_lines_count_as_one(self, app, deleted):
         classes = (
             "class Order(Aggregate):\n    pass\n\n\n"
             "class Item(Aggregate):\n    pass\n\n\n"
@@ -795,7 +789,7 @@ class TestImportSpacing:
         head = "from protean import Aggregate\n"
         old = f"{head}from app.domain import shop\n\n\n{classes}{deleted}\n\n{last}"
 
-        rewritten = self._rewritten(tree / "app" / "module.py", old)
+        rewritten = self._rewritten(app / "module.py", old)
 
         assert rewritten == f"{head}\n\n{classes}{new_last}"
 
