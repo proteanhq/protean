@@ -539,22 +539,27 @@ See [Transient retry](https://docs.proteanhq.com/dev/guides/server/error-handlin
 
 The `[server.dlq]` section configures a periodic maintenance task that trims old DLQ entries and alerts when DLQ streams grow deep. It is **disabled by default**, set `enabled = true` to activate it. Requires a broker that implements the DLQ contract (such as the inline and Redis Streams brokers). The Redis PubSub broker does not. With `enabled = true`, the engine raises `ConfigurationError` at startup when no configured broker supports dead-letter queues. The Redis broker trims with `XTRIM MINID`. The inline broker reads the failure time stored on each entry.
 
-| Key                      | Type | Default | Description                                                                            |
-| ------------------------ | ---- | ------- | -------------------------------------------------------------------------------------- |
-| `enabled`                | bool | `false` | Master switch. When `true`, the Engine starts the maintenance task.                    |
-| `retention_hours`        | int  | `168`   | Trim DLQ entries older than this window (default 7 days).                              |
-| `alert_threshold`        | int  | `100`   | Emit a `WARNING` log and invoke `alert_callback` when a DLQ stream reaches this depth. |
-| `check_interval_seconds` | int  | `60`    | How often the maintenance cycle runs.                                                  |
-| `alert_callback`         | str  | None    | `None`                                                                                 |
+| Key                      | Type | Default | Description                                                                                                             |
+| ------------------------ | ---- | ------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `enabled`                | bool | `false` | Master switch. When `true`, the Engine starts the maintenance task. A string such as `"true"` or `"off"` is also valid. |
+| `retention_hours`        | int  | `168`   | Trim DLQ entries older than this window (default 7 days).                                                               |
+| `alert_threshold`        | int  | `100`   | Emit a `WARNING` log and invoke `alert_callback` when a DLQ stream reaches this depth.                                  |
+| `check_interval_seconds` | int  | `60`    | How often the maintenance cycle runs.                                                                                   |
+| `alert_callback`         | str  | None    | `None`                                                                                                                  |
 
 With `enabled = true`, the engine raises `ConfigurationError` when it starts if:
 
 - `retention_hours`, `alert_threshold` or `check_interval_seconds` is not a positive whole number. A string that holds a whole number, such as `"24"`, is valid, so a `"${VAR}"` reference works. The number `24.0` is valid, and the string `"24.0"` raises. A boolean, a fraction, zero and a negative number raise.
 - `alert_callback` is set to a value that is not a string.
 
-With `enabled = false`, the engine does not check these values. A `dlq` value that is not a table, such as `dlq = "on"`, always raises `ConfigurationError`. `protean eventstore dlq replay` and `protean.testing.drain()` each build an engine, so they raise the same errors.
+With `enabled = false`, the engine does not check these values. An invalid `enabled` value always raises `ConfigurationError`, and so does a `dlq` value that is not a table, such as `dlq = "on"`. `protean eventstore dlq replay` and `protean.testing.drain()` each build an engine, so they raise the same errors.
 
-Write `enabled` as a boolean without quotes. A `"${VAR}"` reference gives a string, and any non-empty string, `"false"` included, turns the task on.
+`enabled` accepts a boolean or one of these strings:
+
+- `"true"`, `"1"`, `"yes"` and `"on"` turn the task on.
+- `"false"`, `"0"`, `"no"`, `"off"` and the empty string turn the task off.
+
+The engine ignores letter case and surrounding whitespace in the string, so a `"${VAR}"` reference works. Any other value, such as the number `1` or the string `"enabled"`, raises `ConfigurationError` when the engine starts. The engine checks `enabled` before it checks the other values and the brokers.
 
 When the import of the `alert_callback` module raises `ImportError` or `AttributeError`, the task runs without a callback and logs `dlq.callback_import_failed` at `WARNING`. When the import raises any other error, the engine starts without the task and logs `engine.dlq_maintenance_init_skipped` at `ERROR` with the traceback.
 

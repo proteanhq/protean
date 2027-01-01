@@ -5603,7 +5603,7 @@ configured broker supports dead-letter queues. The Redis broker trims with
 <td><code>enabled</code></td>
 <td>bool</td>
 <td><code>false</code></td>
-<td>Master switch. When <code>true</code>, the Engine starts the maintenance task.</td>
+<td>Master switch. When <code>true</code>, the Engine starts the maintenance task. A string such as <code>"true"</code> or <code>"off"</code> is also valid.</td>
 </tr>
 <tr>
 <td><code>retention_hours</code></td>
@@ -5640,12 +5640,20 @@ configured broker supports dead-letter queues. The Redis broker trims with
   raise.</li>
 <li><code>alert_callback</code> is set to a value that is not a string.</li>
 </ul>
-<p>With <code>enabled = false</code>, the engine does not check these values. A <code>dlq</code> value
-that is not a table, such as <code>dlq = "on"</code>, always raises <code>ConfigurationError</code>.
+<p>With <code>enabled = false</code>, the engine does not check these values. An invalid
+<code>enabled</code> value always raises <code>ConfigurationError</code>, and so does a <code>dlq</code> value
+that is not a table, such as <code>dlq = "on"</code>.
 <code>protean eventstore dlq replay</code> and <code>protean.testing.drain()</code> each build an
 engine, so they raise the same errors.</p>
-<p>Write <code>enabled</code> as a boolean without quotes. A <code>"${VAR}"</code> reference gives a
-string, and any non-empty string, <code>"false"</code> included, turns the task on.</p>
+<p><code>enabled</code> accepts a boolean or one of these strings:</p>
+<ul>
+<li><code>"true"</code>, <code>"1"</code>, <code>"yes"</code> and <code>"on"</code> turn the task on.</li>
+<li><code>"false"</code>, <code>"0"</code>, <code>"no"</code>, <code>"off"</code> and the empty string turn the task off.</li>
+</ul>
+<p>The engine ignores letter case and surrounding whitespace in the string, so a
+<code>"${VAR}"</code> reference works. Any other value, such as the number <code>1</code> or the
+string <code>"enabled"</code>, raises <code>ConfigurationError</code> when the engine starts. The
+engine checks <code>enabled</code> before it checks the other values and the brokers.</p>
 <p>When the import of the <code>alert_callback</code> module raises <code>ImportError</code> or
 <code>AttributeError</code>, the task runs without a callback and logs
 <code>dlq.callback_import_failed</code> at <code>WARNING</code>. When the import raises any other

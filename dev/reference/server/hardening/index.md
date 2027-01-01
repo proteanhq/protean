@@ -274,7 +274,7 @@ Mounts `GET /healthz`, `GET /livez`, and `GET /readyz`. The `/readyz` check runs
 
 See [DLQ Maintenance](https://docs.proteanhq.com/dev/reference/configuration/#dlq-maintenance) for the `[server.dlq]` keys and their defaults, and [Trim old entries and alert on depth](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/#trim-old-entries-and-alert-on-depth) for the steps.
 
-With `enabled = true`, the engine raises `ConfigurationError` when it starts if `retention_hours`, `alert_threshold` or `check_interval_seconds` is not a positive whole number, or if `alert_callback` is set to a value that is not a string. A string that holds a whole number, such as `"24"`, is valid. With `enabled = false`, the engine does not check these values. A `dlq` value that is not a table always raises `ConfigurationError`.
+With `enabled = true`, the engine raises `ConfigurationError` when it starts if `retention_hours`, `alert_threshold` or `check_interval_seconds` is not a positive whole number, or if `alert_callback` is set to a value that is not a string. A string that holds a whole number, such as `"24"`, is valid. With `enabled = false`, the engine does not check these values. A `dlq` value that is not a table always raises `ConfigurationError`, and so does an `enabled` value that is not a boolean or an [accepted string](https://docs.proteanhq.com/dev/reference/configuration/#dlq-maintenance).
 
 ## Subscription profiles
 

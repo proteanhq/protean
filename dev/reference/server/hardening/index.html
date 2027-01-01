@@ -5534,7 +5534,9 @@ for the steps.</p>
 positive whole number, or if <code>alert_callback</code> is set to a value that is not a
 string. A string that holds a whole number, such as <code>"24"</code>, is valid. With
 <code>enabled = false</code>, the engine does not check these values. A <code>dlq</code> value that is
-not a table always raises <code>ConfigurationError</code>.</p>
+not a table always raises <code>ConfigurationError</code>, and so does an <code>enabled</code> value
+that is not a boolean or an <a href="../../configuration/#dlq-maintenance">accepted
+string</a>.</p>
 <h2 id="subscription-profiles">Subscription profiles</h2>
 <p>See <a href="../configuration/#configuration-profiles">Configuration Profiles</a> for the
 values each built-in profile sets, and <a href="../configuration/#configuration-options-reference">Configuration Options
