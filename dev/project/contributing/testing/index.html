@@ -4478,7 +4478,9 @@ that holds doctests also selects those doctests:</p>
 </tbody>
 </table>
 <p>The selection also holds every test in the test files changed since the maps were
-built. An empty selection exits 0.</p>
+built. An empty selection exits 0. When pytest reports no error and finds none
+of the selected tests, the command prints <code>No selected test was collected.</code> and
+exits 5.</p>
 <p>The command runs the full core suite when it cannot name the affected tests, and
 prints the reason on one line first:</p>
 <ul>
