@@ -678,4 +678,4 @@ off when the variable is unset:
     **Guides:**
 
     - [Commands](../guides/change-state/commands.md): Defining commands, idempotency keys, and processing modes.
-    - [Command Handlers](../guides/change-state/command-handlers.md): Handler definition, workflow, and idempotency handling.
+    - [Command Handlers](../guides/change-state/command-handlers.md): Handler definition and idempotency handling.

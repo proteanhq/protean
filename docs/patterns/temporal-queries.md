@@ -80,14 +80,14 @@ without risk of accidental mutation.
 Key behaviors:
 
 1. **Identity map bypass**: A temporal query [never returns the Unit of Work's
-   cached instance](../guides/change-state/temporal-queries.md#identity-map-bypass).
+   cached instance](../concepts/architecture/event-sourcing.md#past-states).
 
 2. **Snapshot awareness**: A temporal query reads a snapshot [only when it gives
    the correct historical
-   state](../guides/change-state/temporal-queries.md#interaction-with-snapshots).
+   state](../concepts/architecture/event-sourcing.md#past-states).
 
 3. **Mutual exclusivity**: One call takes [either `at_version` or
-   `as_of`](../guides/change-state/temporal-queries.md#mutual-exclusivity).
+   `as_of`](../guides/change-state/temporal-queries.md#load-an-aggregate-at-a-time).
 
 Design temporal query endpoints for three categories of consumers:
 
@@ -170,7 +170,7 @@ tools, because it is
 
 You can compare the current and a past version in one Unit of Work, because a
 temporal query
-[bypasses the identity map](../guides/change-state/temporal-queries.md#identity-map-bypass).
+[bypasses the identity map](../concepts/architecture/event-sourcing.md#past-states).
 
 ---
 

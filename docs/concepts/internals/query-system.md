@@ -361,6 +361,11 @@ the provider does not register raises `NotImplementedError`. Beyond that core
 set, support varies by adapter, but the contract is the same everywhere: an
 unsupported lookup fails loudly and never silently returns wrong results.
 
+Two lookups do not meet this contract yet. On the memory adapter, SQLite, MySQL and
+MariaDB, `icontains` on a list or set field searches the text of the whole collection,
+so it can match part of an item. On PostgreSQL, `any` with a list matches no record.
+Neither raises an error.
+
 | Lookup            | Memory | SQLAlchemy        | Elasticsearch |
 |-------------------|:------:|:-----------------:|:-------------:|
 | `exact` / `iexact`| ✅     | ✅ (partial)       | ✅ (partial)  |

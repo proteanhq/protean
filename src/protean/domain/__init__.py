@@ -2010,7 +2010,10 @@ class Domain:
             raise_on_duplicate: Raise ``DuplicateCommandError`` on a duplicate
                 key. When ``False``, the cached result is returned.
             priority: Processing priority for the events this command produces.
-                Defaults to the current ``processing_priority()`` context.
+                Defaults to the current ``processing_priority()`` context. With
+                priority lanes on, an event below the threshold goes to the
+                backfill stream of the internal broker. Lanes do not apply to
+                external brokers.
             correlation_id: Correlation ID carried by every command and event
                 in the causal chain. A new one is generated when omitted.
             deadline: Absolute time after which the command must not run.
@@ -2029,6 +2032,10 @@ class Domain:
         Raises:
             DuplicateCommandError: If ``raise_on_duplicate`` is ``True`` and the
                 idempotency key was already processed.
+            IncorrectUsageError: If the command is not registered in this
+                domain, or both ``deadline`` and ``timeout`` are given. Also if
+                ``deadline`` is not a ``datetime``, or ``timeout`` is not a
+                ``timedelta``.
             CommandExpiredError: If the deadline has passed when a synchronous
                 handler is about to run.
             ValidationError: If the command goes through the outbox and its
@@ -2067,8 +2074,21 @@ class Domain:
         """Return the repository for ``element_cls``.
 
         An event-sourced aggregate gets an event-sourced repository. A
-        cache-backed projection has no repository. Use ``cache_for()`` to write
-        it and ``view_for()`` to read it.
+        state-based aggregate, an entity and a projection get one backed by
+        their database. Protean uses the repository class registered for the
+        element, or a generated one when there is none.
+
+        Call ``init()`` first when a repository names its aggregate by a string
+        in ``part_of``. Before that, an ``EventSourcedRepository`` is not
+        found, and a ``Repository`` makes this call raise ``AttributeError``.
+
+        Raises:
+            IncorrectUsageError: When ``element_cls`` is a string, or when it is
+                a cache-backed projection, which has no repository. Use
+                ``cache_for()`` to write that projection and ``view_for()`` to
+                read it.
+            ConfigurationError: When ``element_cls`` has no database, such as a
+                value object, an event or a command.
         """
         if isinstance(element_cls, str):
             raise IncorrectUsageError(

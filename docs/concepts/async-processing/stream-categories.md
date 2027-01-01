@@ -159,7 +159,7 @@ has a full, runnable version of this hand-off.
 Learn more:
 
 - [Event Handlers](../../guides/consume-state/event-handlers.md#configuration-options)
-- [Command Handlers](../../guides/change-state/command-handlers.md#stream-category)
+- [Command Handlers](../building-blocks/command-handlers.md#stream-category)
 - [Projections](../../guides/consume-state/projections.md)
 
 ## Stream Categories in Subscriptions

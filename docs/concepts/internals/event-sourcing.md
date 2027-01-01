@@ -260,7 +260,7 @@ The final check has two steps:
    `post` invariant, child entities included.
 
 Protean builds the copy from the values of `to_dict()`. It leaves out a child
-entity's link to its parent. It also
+entity's optional link to its parent and keeps a required one. It also
 leaves out every
 [`@computed`](../../reference/fields/defining-fields.md#computed-fields) value. An
 invariant that reads one gets a newly computed value. The copy holds no events and
@@ -337,14 +337,14 @@ Protean writes each snapshot to the snapshot stream,
 `to_dict()`. It leaves out every
 [`@computed`](../../reference/fields/defining-fields.md#computed-fields) value,
 because a load computes the value again. It also leaves out a child entity's
-link to its parent, because the parent sets that link on load. It has the
-type `"SNAPSHOT"`.
+optional link to its parent, because the parent sets that link on load. It keeps
+a required one. The snapshot has the type `"SNAPSHOT"`.
 
 A load that starts from a snapshot applies the later events and then runs the
 [final check](#from_eventsevents) once. When the snapshot has no later events, the
 load skips the final check, because the rebuild mode of `from_dict` already
-checked the snapshot's values. The
-[Snapshots guide](../../guides/change-state/snapshots.md#how-snapshots-work)
+checked the snapshot's values.
+[Event Sourcing](../architecture/event-sourcing.md#snapshots)
 describes when a load reads or writes a snapshot, and
 [`snapshot_threshold`](../../reference/configuration/index.md#snapshot_threshold)
 sets how often a load writes one.
@@ -362,7 +362,7 @@ the Python methods and how the command treats a pruned stream.
 The repository's `get()` takes `at_version` or `as_of` to rebuild an
 event-sourced aggregate at a past point, and marks the result with
 `_is_temporal = True`. See
-[Temporal Queries](../../guides/change-state/temporal-queries.md) for the
+[Past states of an aggregate](../architecture/event-sourcing.md#past-states) for the
 read-only rule, the use of snapshots and the identity map bypass.
 
 ## Causation chain traversal

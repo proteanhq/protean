@@ -20,7 +20,19 @@ per aggregate is the norm, with all aggregate commands handled within it.
 ### A Command handler contains multiple handlers. { data-toc-label="Handlers" }
 
 Each method in a command handler is connected to one specific command and
-processes that command.
+processes that command. A command has one handler method in the whole domain.
+`domain.process()` finds that method from the type of the command.
+
+### Command handlers read the command stream of their aggregate. { #stream-category data-toc-label="Command Stream" }
+
+A command is stored in the command stream of its aggregate. For an `Order`
+aggregate with the stream category `order`, the server's command subscription
+reads the `order:command` category. An
+[event handler](./event-handlers.md) can read another category. A command handler
+always reads the one of the aggregate in `part_of`, so each command reaches the
+one handler of its aggregate.
+[Stream Categories](../async-processing/stream-categories.md#commands) shows the
+name of a command stream.
 
 ### Handlers are single-purpose. { data-toc-label="Single-Purpose" }
 
@@ -49,6 +61,25 @@ Primarily, a command handler hydrates (fetches) the aggregate, invokes methods
 that change its state and persists the changes through a
 [repository](./repositories.md).
 
+`domain.process()` stores a command in the event store before its handler runs, so
+the command stays on record when the handler fails:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  App->>Domain: domain.process(command)
+  Domain->>Event Store: Store command
+  Domain->>Command Handler: Dispatch command
+  Command Handler->>Command Handler: Extract data and load aggregate
+  Command Handler->>Aggregate: Invoke method
+  Aggregate->>Aggregate: Check invariants and change state
+  Aggregate-->>Command Handler: Done
+  Command Handler->>Command Handler: Save aggregate in the Unit of Work
+```
+
+Inside a Unit of Work, a SQL event store that shares the `default` database holds the
+command until the commit. A rollback then discards the command.
+
 ### Command handlers can return values. { data-toc-label="Return Values" }
 
 When processed synchronously, command handlers can return values to the caller. This
@@ -61,7 +92,9 @@ handler can pass its return value back to the caller. This is consistent with
 the command pattern, where a command represents an intent to perform an action
 and may need to provide immediate feedback.
 
-By default, command handlers return the position of the command in the command stream back to the caller.
+The server ignores the return value of a command that it handles later. The caller has
+already received the position of the command in the event store, or `None` when the
+store holds the command until a Unit of Work commits.
 
 ### Handler methods are enclosed in Unit of Work context. { data-toc-label="Unit of Work"}
 
@@ -76,6 +109,11 @@ Commands are processed asynchronously by default: `domain.process()` stores
 the command, and the server handles it later. Set
 `command_processing = "sync"` to handle commands in the caller's process.
 
+With asynchronous processing, no caller waits for the result. When a handler fails, the
+server logs the exception and calls the handler's `handle_error` method.
+[Error Handling](../../guides/server/error-handling.md#subscription-error-flows)
+describes the retries and the dead-letter queue of each subscription type.
+
 ## Best Practices
 
 ### Ensure idempotency. { data-toc-label="Idempotency" }
@@ -88,9 +126,9 @@ by checking the current state before applying changes.
 
 When an exception occurs, a command handler lets it propagate. The `@handle`
 method runs inside a Unit of Work, which rolls back its pending changes on the
-exception when the database supports transactions. The
-[Unit of Work](../../guides/change-state/unit-of-work.md#rollback-semantics)
-guide lists the writes a rollback keeps. With synchronous processing, the
+exception when the database supports transactions.
+[What a rollback undoes](../foundations/changing-state.md#what-a-rollback-undoes)
+lists the writes that a rollback keeps. With synchronous processing, the
 exception reaches the caller of `domain.process()`.
 
 ### Validate commands. { data-toc-label="Validation" }
@@ -111,7 +149,7 @@ of the caller.
 
 For practical details on defining and using command handlers in Protean, see the guide:
 
-- [Command Handlers](../../guides/change-state/command-handlers.md): Defining handlers, workflow, return values, idempotency, and error handling.
+- [Command Handlers](../../guides/change-state/command-handlers.md): Defining handlers, return values, idempotency, and error handling.
 
 For the read-side counterpart:
 

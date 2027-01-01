@@ -134,7 +134,7 @@ Snapshots are an **optimization**, not a replacement for events:
 
 ## When to Snapshot
 
-See [When to snapshot](../../guides/change-state/snapshots.md#when-to-snapshot) to
+See [the threshold table](../../concepts/architecture/event-sourcing.md#snapshot-threshold) to
 choose a threshold for your own aggregates.
 
 ## What We Built

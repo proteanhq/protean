@@ -28,6 +28,7 @@ PAGES = (
     "concepts/building-blocks/commands.md",
     "concepts/building-blocks/events.md",
     "concepts/building-blocks/value-objects.md",
+    "concepts/foundations/changing-state.md",
     "concepts/internals/event-sourcing.md",
     "concepts/internals/event-upcasting.md",
     "concepts/internals/field-system.md",

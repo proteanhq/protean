@@ -114,8 +114,8 @@ memory, Message DB, or SQL with its own `database_uri`. A failed database
 commit after that append raises no error. The UoW logs the failure as
 `uow.commit_failed` and finishes the commit. A failed synchronous event
 handler or deferred command after the append still raises `TransactionError`.
-The
-[Unit of Work guide](../change-state/unit-of-work.md#a-stored-append-is-the-commands-success)
+
+[A stored append is the command's success](../../concepts/foundations/changing-state.md#a-stored-append-is-the-commands-success)
 explains why.
 
 ---

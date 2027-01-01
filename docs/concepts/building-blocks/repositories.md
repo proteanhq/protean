@@ -31,7 +31,13 @@ covers `add`, `get`, and basic retrieval.
 When you need to express business-oriented queries (such as retrieving all
 overdue orders or finding customers by region) you define a custom repository
 with methods whose names reflect the domain language. This keeps query logic
-close to the aggregate it belongs to and makes intent explicit.
+close to the aggregate it belongs to and makes intent explicit. A custom repository
+also holds a query that combines several conditions, and a raw query that only one
+database understands.
+
+Saving an aggregate and loading it by its identity need no custom repository. When a
+handler needs a query, even once, give the query a name in a custom repository and
+call it from the handler.
 
 ### Repositories are always associated with an aggregate. { data-toc-label="Linked to Aggregate" }
 
@@ -54,7 +60,7 @@ aggregates and their outbox rows in one transaction, and rolls them back
 together if the commit fails. Each provider commits on its own, and an
 event-store append made on its own connection survives a failed database
 commit. See
-[Multi-provider sessions](../../guides/change-state/unit-of-work.md#multi-provider-sessions)
+[Several database providers](../foundations/changing-state.md#several-database-providers)
 for how the Unit of Work commits across providers, and the
 [domain events](./events.md) page for what the events carry.
 
@@ -79,7 +85,8 @@ events are collected, and the Unit of Work can track changes.
 Repositories intentionally have no `delete` or `remove` method. Domain state
 changes (cancellation, deactivation, archival) should be modeled as explicit
 state transitions through commands and events, not as record erasure. Hard
-deletion is available at the infrastructure level (`_dao.delete()`) for
+deletion is available at the infrastructure level
+([`_dao.delete()`](../../guides/change-state/repositories.md#delete-a-record)) for
 scenarios like projection rebuilds, test teardown, and compliance requirements.
 
 ### Event-sourced aggregates get a different repository. { data-toc-label="Event Sourced" }
@@ -118,6 +125,6 @@ For practical details on defining and using repositories in Protean, see the
 guide pages:
 
 - [Repositories](../../guides/change-state/repositories.md): Defining
-  custom repositories, the DAO layer, and database-specific repositories.
+  custom repositories, deleting a record, and database-specific repositories.
 - [Retrieving Aggregates](../../guides/change-state/retrieve-aggregates.md):
   QuerySets, filtering, Q objects, bulk operations, and result navigation.

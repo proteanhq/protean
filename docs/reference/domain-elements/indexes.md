@@ -208,6 +208,38 @@ otherwise drop it silently.
 
 ---
 
+## Sorting on an optional field
+
+An empty field (`None`) sorts after every value in ascending order, and before every
+value in descending order. The memory adapter and every SQL database sort it this way.
+Elasticsearch puts empty fields last in both directions.
+
+SQLite, MySQL, MariaDB and SQL Server sort an empty field first by default. On these
+databases, Protean adds a key to each sort on an optional field. A plain index does not
+hold that key, so Protean builds a second index for each declared `Index` that covers an
+optional field. A field with a default counts as optional here, because its column
+accepts an empty value. The second index holds the key, and the database can serve the
+sort from it. Its name is the first index's name with an `_nl` suffix. Protean shortens
+a name that is too long for the database and ends it with a hash.
+
+Each optional field takes two key parts in the second index: the added key and the
+column. Protean builds no second index when its key would pass a limit of the database:
+
+| Database | Second index | Most key parts | Most key bytes |
+|---|---|---|---|
+| SQLite | Yes | No limit applied | No limit applied |
+| MySQL 8.0.13 and later, MariaDB | Yes | 16 | 3072 |
+| MySQL before 8.0.13 | No | | |
+| SQL Server | Yes | 32 | 1700 |
+| PostgreSQL | No, because it already sorts empty fields this way | | |
+
+Set `null_sort_indexes = false` on the database's
+[`[databases.<name>]` block](../configuration/index.md#databases) to build only the
+declared index. A sort returns the same order without the second index, and the database
+then sorts the matching rows itself.
+
+---
+
 ## Generating DDL artifacts
 
 `protean schema render --indexes` renders declared indexes to per-dialect

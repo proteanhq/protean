@@ -2,8 +2,13 @@
 
 <span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span>
 
-An aggregate can be retrieved with the repository's `get` method, if you know
-its identity:
+Here is how to load an [aggregate](../domain-definition/aggregates.md) and how to query
+for a list of them. To learn what a repository is for, see
+[Repositories](../../concepts/building-blocks/repositories.md).
+
+## Get an aggregate by its identity
+
+Pass the identity to the repository's `get()`:
 
 ```python hl_lines="15 19"
 --8<-- "guides/change-state/001/domain.py:full"
@@ -16,56 +21,29 @@ In [1]: domain.repository_for(Person).get("1")
 Out[1]: <Person: Person object (id: 1)>
 ```
 
-`get` raises `ObjectNotFoundError` if no aggregate is found with the given
-identity.
+`get()` raises `ObjectNotFoundError` when no aggregate has that identity.
 
-To find an aggregate by a field value, use `find_by`, described in the next
-section. For a lookup that the built-in methods do not cover, define a
-business-oriented method on a custom repository. See the
-[Repositories](./repositories.md) guide for details on defining custom
-repositories.
+## Load the sample data {#sample-data}
 
-## Querying beyond `get`
-
-Beyond `get`, every repository exposes convenience methods for querying:
-
-- **`.query`**: Returns a QuerySet for building filtered, sorted, paginated
-  queries.
-- **`.find_by(**kwargs)`**: finds a single aggregate matching the given
-  field values.
-- **`.find(criteria)`**: Finds all aggregates matching a `Q` criteria
-  expression. Returns a `ResultSet`.
-- **`.exists(criteria)`**: Checks if any aggregate matches a `Q` criteria
-  expression. Returns `True` or `False`.
-
-These are available both on the repository instance returned by
-`domain.repository_for()` and inside custom repository methods via `self`.
-
-## Sample data
-
-For the purposes of this guide, assume that the following `Person` aggregates
-exist in the database:
+The examples below query this `Person` aggregate:
 
 ```python hl_lines="7-10"
 --8<-- "guides/change-state/005/domain.py:full"
 ```
 
-The code below activates the domain and adds six people. The examples on this
-page query this data:
+Activate the domain and add six people:
 
 ```python
 --8<-- "guides/change-state/retrieve-aggregates/001/domain.py:seed"
 ```
 
-All queries below can be placed in
-[custom repository methods](./repositories.md#defining-a-custom-repository).
+In your application, put each query in a method of a
+[custom repository](./repositories.md#defining-a-custom-repository), and call it on
+`self` instead of `repository`.
 
-## Finding a single aggregate
+## Find one aggregate by its fields {#find_by}
 
-### `find_by`
-
-Use `find_by` when you want to find a single aggregate matching one or more
-field values:
+Pass one or more field values to `find_by()`:
 
 ```shell
 In [1]: person = repository.find_by(age=36, country="CA")
@@ -74,13 +52,12 @@ In [2]: person.name
 Out[2]: 'Jane Doe'
 ```
 
-`find_by` raises `ObjectNotFoundError` if no aggregates are found, and
+`find_by()` raises `ObjectNotFoundError` when nothing matches, and
 `TooManyObjectsError` when more than one aggregate matches.
 
-### `find`
+## Find the matches {#find}
 
-Use `find` to retrieve all aggregates matching a `Q` criteria expression.
-It accepts composable `Q` objects and returns a `ResultSet`:
+Import `Q`, and pass a condition to `find()`:
 
 ```python
 --8<-- "guides/change-state/retrieve-aggregates/001/domain.py:import_q"
@@ -96,7 +73,7 @@ In [3]: [p.name for p in results.items]
 Out[3]: ['John Doe', 'Jane Doe', 'Baby Doe', 'Boy Doe', 'Girl Doe']
 ```
 
-`find` is especially useful with composed criteria:
+Join two conditions with `&` to require both:
 
 ```shell
 In [1]: results = repository.find(Q(country="CA") & Q(age__gte=18))
@@ -105,14 +82,13 @@ In [2]: [p.name for p in results.items]
 Out[2]: ['John Doe', 'Jane Doe']
 ```
 
-See [Composable Query Functions](#composable-query-functions) below for
-using `find()` with reusable, domain-named query criteria.
+`find()` returns a [`ResultSet`](../../reference/api/queryset.md#resultset). It holds at
+most 100 items, unless the aggregate sets another `limit`. Its `total` counts every
+match. [Page through results](#pagination) shows how to get the rest.
 
-### `exists`
+## Check that a match exists {#exists}
 
-Use `exists` to check whether any aggregate matches. It runs the same query as
-`find` and checks whether any rows came back, so it still reads the matching
-aggregates:
+Pass a condition to `exists()`:
 
 ```shell
 In [1]: repository.exists(Q(country="US"))
@@ -122,38 +98,30 @@ In [2]: repository.exists(Q(country="UK"))
 Out[2]: False
 ```
 
-`exists` also accepts composed criteria:
+It returns `False` when nothing matches, and raises no error. It takes joined
+conditions too:
 
 ```python
 --8<-- "guides/change-state/retrieve-aggregates/001/domain.py:exists_method"
 ```
 
----
+## Build a query {#queryset}
 
-## QuerySet
-
-!!! tip "Querying projections?"
-    For projection queries, use `domain.view_for(ProjectionClass).query` instead.
-    It returns a `ReadOnlyQuerySet` that enforces CQRS read-only access.
-    See [Querying Projections](../consume-state/projections.md#querying-projections).
-
-A QuerySet represents a collection of objects from your database that can be
-filtered, ordered, and paginated. You access a QuerySet through the
-repository's `.query` property:
+Start from the repository's `query` when you need to sort, page or count. It returns a
+[`QuerySet`](../../reference/api/queryset.md):
 
 ```python
 --8<-- "guides/change-state/retrieve-aggregates/001/domain.py:queryset"
 ```
 
-QuerySets are **lazy**. They don't access the database until you actually need
-the data. This allows you to chain multiple operations efficiently without
-hitting the database repeatedly. Each method returns a new QuerySet clone,
-leaving the original unchanged.
+To query a projection, start from
+[`domain.view_for(ProjectionClass).query`](../consume-state/projections.md#querying-projections)
+instead.
 
-### `filter` and `exclude`
+### Filter and exclude records {#filter-and-exclude}
 
-`filter` narrows down the query results based on specified conditions.
-Multiple keyword arguments are ANDed together:
+Call `filter()` to keep the records that match every condition. Call `all()` to run
+the query:
 
 ```shell
 In [1]: people = repository.query.filter(age__gte=18, country="CA").all().items
@@ -162,7 +130,7 @@ In [2]: [person.name for person in people]
 Out[2]: ['John Doe', 'Jane Doe']
 ```
 
-`exclude` removes matching objects from the queryset:
+Call `exclude()` to drop the records that match:
 
 ```shell
 In [1]: people = repository.query.exclude(country="US").all().items
@@ -171,15 +139,14 @@ In [2]: [person.name for person in people]
 Out[2]: ['John Doe', 'Jane Doe', 'Baby Doe', 'Boy Doe', 'Girl Doe']
 ```
 
-With several keyword arguments, `exclude` drops a record that matches any one
-of them. `exclude(country="US", age__gte=18)` drops every person in the US and
-every adult. To drop only adults in the US, negate a Q object, as described in
-[NOT](#not).
+With several conditions, `exclude()` drops a record that matches any one of them.
+`exclude(country="US", age__gte=18)` drops every person in the US and every adult. To
+drop only the adults in the US, [negate a `Q` object](#not).
 
-### Chaining operations
+### Chain calls {#chaining-operations}
 
-QuerySets can chain operations. Each chained call returns a new QuerySet. The
-original is never modified:
+Each call returns a new QuerySet and leaves the original as it was, so you can chain
+calls:
 
 ```shell
 In [1]: adults_in_ca = repository.query.filter(age__gte=18).filter(country="CA").order_by("name").all().items
@@ -188,98 +155,21 @@ In [2]: [f"{person.name}, {person.age}" for person in adults_in_ca]
 Out[2]: ['Jane Doe, 36', 'John Doe, 38']
 ```
 
-### Using QuerySets in repository methods
+[Lazy evaluation and caching](../../concepts/internals/query-system.md#lazy-evaluation-and-caching)
+explains when a chain reads the database.
 
-In a real application, you would wrap QuerySet operations in repository
-methods with domain-meaningful names:
+### Name the query in a repository {#using-querysets-in-repository-methods}
+
+Give each query a method with a name from your domain:
 
 ```python hl_lines="5 9-12"
 # fragment
 --8<-- "guides/change-state/retrieve-aggregates/001/domain.py:repository"
 ```
 
-## Filtering criteria
+## Choose a lookup {#filtering-criteria}
 
-Queries use lookup suffixes appended to field names with double underscores
-(`__`) to express comparison operators. When no suffix is used, `exact` match
-is assumed.
-
-- **`exact`**: Match exact value (default when no suffix is used). On a list or
-  set field it takes a collection and compares the whole of it
-- **`iexact`**: Case-insensitive exact match
-- **`contains`**: Substring containment (case-sensitive). On a list or set
-  field it takes a list and matches a row whose field holds every item in it
-- **`icontains`**: Substring containment (case-insensitive)
-- **`startswith`**: Starts with a given prefix
-- **`endswith`**: Ends with a given suffix
-- **`gt`**: Greater than
-- **`gte`**: Greater than or equal to
-- **`lt`**: Less than
-- **`lte`**: Less than or equal to
-- **`in`**: Value is in a given list. On a list or set field it takes a list of
-  collections and matches a row equal to one of them
-- **`isnull`**: Field is null (`True`) or not null (`False`)
-- **`any`**: A list field contains any of the given values
-- **`overlap`**: A list field shares any element with the given list
-
-`tags=["a", "b"]` matches a row whose `tags` is `["a", "b"]`.
-`tags__in=[["a", "b"], []]` matches that row and a row whose `tags` is empty.
-On a list field, the order of the items and repeated items count. On a set
-field, neither counts, and a filter takes a set, a list or a tuple. An empty
-collection matches an empty one and never matches `None`.
-
-SQLite, MySQL, MariaDB and SQL Server store a list, a set or a dict as JSON.
-On these databases, `exact` and `in` find no row for some values that Python
-calls equal:
-
-- **SQLite, MariaDB and SQL Server**: These databases compare the JSON text. A
-  dict does not match a stored dict with the same keys in another order, in a
-  dict field or inside a list. `[1, 2]` does not match a `list[float]` field
-  that holds `[1.0, 2.0]`.
-- **SQLite, MySQL, MariaDB and SQL Server**: `Decimal("10.5")` does not match a
-  stored `Decimal("10.50")`. In a `dict[str, datetime]` field that skips the
-  [UTC rule](../../reference/fields/simple-fields.md#datetime), a `datetime`
-  does not match the same instant stored with another UTC offset.
-
-`exact` and `in` on a list or set field raise `IncorrectUsageError` for a
-single item, such as `tags="a"` or `tags__in=["a", "b"]`. To match one item on
-the memory, PostgreSQL and Elasticsearch adapters, use
-`tags__contains=["a"]`. The field must hold single values of a declared type,
-such as `list[str]`. `exact` also takes `None` or an `F` column reference on
-the databases that can compare them.
-
-Two databases refuse some of these filters with `NotImplementedError`:
-
-- **Elasticsearch**: It refuses `exact` and `in` on every list or set field, for
-  any value except a single item. That includes `None` and an `F` column
-  reference.
-- **PostgreSQL**: It refuses `in`, and `exact` with any value except `None`, on
-  a field it stores as `JSON`. Examples are a dict, a list of dicts, a list of
-  value objects, and a list with no item type. A single item on a list field
-  still raises `IncorrectUsageError`.
-
-On a list with no item type, such as `list[Any]`, `any`, `overlap`
-and `contains` raise `NotImplementedError` on every adapter. They also raise it
-on a list or set whose
-[serializer](../../reference/fields/custom-fields.md#collections) returns a
-`dict` or a `list` for each item. On any other list that declares its item type,
-such as `list[str]`, the memory, PostgreSQL and Elasticsearch adapters compare
-the items. SQLite, MySQL, MariaDB and SQL Server
-store a list or set as JSON text. On these databases, `contains`, `any` and
-`overlap` on a list or set field raise `NotImplementedError`.
-
-`tags__contains=["a", "b"]` matches a row whose `tags` holds both `"a"` and
-`"b"`. On every adapter, `contains` on a list or set field raises
-`IncorrectUsageError` for an empty list, a list that holds a list or `None`,
-and a value that is not a list, a tuple or an `F` column reference, such as
-`tags__contains="a"`. To match one item, pass a one-item list.
-
-On Elasticsearch, a list or set of strings maps to `text` by default. On that
-mapping, `any` and `overlap` compare each given value with single lowercase
-words. They miss an item such as `"Urgent"` or `"2026-01-01"`, and `contains`
-matches it. The
-[Elasticsearch adapter page](../../reference/adapters/database/elasticsearch.md#field-mapping)
-lists the item types this applies to.
+Add a lookup to a field name after two underscores. A field name alone means `exact`:
 
 ```shell
 In [1]: repository.query.filter(name__contains="Doe").all().total
@@ -292,7 +182,14 @@ In [3]: repository.query.filter(name__in=["John Doe", "Jane Doe"]).all().total
 Out[3]: 2
 ```
 
-Use the `isnull` lookup for fields that may be unset:
+[Lookups](../../reference/api/queryset.md#lookups) lists every lookup. To match an item
+in a list field, pass a list to `contains`, as in `tags__contains=["a"]`. Not every
+database can run a lookup on a list, set or dict field. A lookup that the database does
+not register raises `NotImplementedError`.
+[Lookup support](../../concepts/internals/query-system.md#lookup-support-across-adapters)
+gives the result of each other case for your database.
+
+Use `isnull` for a field that may be unset:
 
 ```python
 # fragment
@@ -301,11 +198,11 @@ Use the `isnull` lookup for fields that may be unset:
 --8<-- "guides/change-state/retrieve-aggregates/002/domain.py:isnull"
 ```
 
-### Filtering on a value object
+### Filter on a value object {#filtering-on-a-value-object}
 
-A query names an attribute of a value object by its path: the field name, two
-underscores, and the attribute name. `filter()`, `exclude()`, `order_by()`,
-`only()`, `find_by()` and `F` all take a path:
+Name an attribute of a value object by its path: the field name, two underscores, and
+the attribute name. `filter()`, `exclude()`, `order_by()`, `only()`, `find_by()` and
+`F` all take a path:
 
 ```python
 # fragment
@@ -314,22 +211,21 @@ underscores, and the attribute name. `filter()`, `exclude()`, `order_by()`,
 --8<-- "guides/change-state/retrieve-aggregates/006/domain.py:path"
 ```
 
-A query names the parent of a child entity by its link. When the field of the
-parent that holds the child has no `via`, the link is `<parent>_id`. For
-`items: list[OrderItem]` on `Order`, the link is `order_id`, whatever the
-identifier of `Order` is called.
+Use the names of the domain. A stored name, such as `destination_city` or a
+[renamed column](database-models.md#renaming-a-stored-column), raises `KeyError`, and
+the message gives the name to use. An unknown name and a whole value object raise
+`KeyError` too.
 
-A query names the attributes of the domain. The
-[database model](database-models.md#renaming-a-stored-column) sets a
-different name for the database. A stored name, such as `destination_city` or a
-renamed column, raises `KeyError`, and the message gives the name to use. An
-unknown name and a whole value object raise `KeyError` too.
+### Filter child entities by their parent
 
-### Comparing two fields with `F`
+Name the parent of a child entity by its link. For `items: list[OrderItem]` on `Order`,
+the link is `order_id`, whatever the identifier of `Order` is called. When the field
+sets `via`, take the name from the table in
+[The name of a link in a query](../../reference/fields/association-fields.md#link-name-in-a-query).
 
-By default the right-hand side of a lookup is a literal value. To compare one
-field against **another field of the same aggregate**, wrap the other field's
-name in `F`:
+### Compare two fields with `F` {#comparing-two-fields-with-f}
+
+Wrap a field's name in `F` to compare with that field instead of a literal value:
 
 ```python
 # fragment
@@ -339,98 +235,66 @@ name in `F`:
 --8<-- "guides/change-state/retrieve-aggregates/002/domain.py:field_reference"
 ```
 
-`F` works with any comparison lookup (`exact`, `gt`, `gte`, `lt`, `lte`). The
-comparison is evaluated at the database, so no rows are fetched only to be
-discarded in Python. Only a bare field reference is supported: arithmetic
-(`F("a") + 1`) and functions are not.
+Use `F` with `exact`, `gt`, `gte`, `lt` or `lte` on the memory adapter and SQL
+databases. `iexact`, `contains`, `startswith` and `endswith` on a text field also take
+it. `F` takes a field name, and no arithmetic such as `F("a") + 1`. On Elasticsearch it
+raises `NotImplementedError`.
 
-!!!note
-    The in-memory and SQLAlchemy adapters resolve `F` to the referenced column.
-    The Elasticsearch adapter raises `NotImplementedError` for `F`-bearing
-    predicates, since column-to-column comparison there would need a script
-    query.
+## Combine conditions with `Q` {#complex-queries-with-q-objects}
 
-!!!note
-    These lookups have database-specific implementations, and some are not
-    supported on every adapter: `any`, `overlap`, `F()`, `contains` on a list or
-    set field, and `exact` and `in` on a list, set or dict field.
-    See the [lookup support matrix](../../concepts/internals/query-system.md#lookup-support-across-adapters)
-    for which adapter supports what. An unsupported lookup raises
-    `NotImplementedError`, so it never returns wrong results.
-
----
-
-## Complex queries with Q objects
-
-For queries that require OR conditions or negation, use Q objects from
-`protean.utils.query`:
+Import `Q`:
 
 ```python
 --8<-- "guides/change-state/retrieve-aggregates/001/domain.py:import_q"
 ```
 
-### AND
-
-Combine Q objects with `&` to require all conditions:
+Join conditions with `&` to require all of them:
 
 ```python
 --8<-- "guides/change-state/retrieve-aggregates/001/domain.py:q_and"
 ```
 
-This is equivalent to passing multiple keyword arguments to `filter()`, since
-keyword arguments are ANDed together by default.
-
-### OR
-
-Combine Q objects with `|` to match any condition:
+Join them with `|` to match any of them:
 
 ```python
 --8<-- "guides/change-state/retrieve-aggregates/001/domain.py:q_or"
 ```
 
-### NOT
-
-Negate a Q object with `~` to exclude matching records:
-
-```python
---8<-- "guides/change-state/retrieve-aggregates/001/domain.py:q_not"
-```
-
-`~` negates the whole expression it wraps. `~(Q(country="US") | Q(country="CA"))`
-matches people in neither country. `~(Q(country="US") & Q(age__gte=18))` matches
-everyone except adults in the US. `~Q(country="US", age__gte=18)` means the same
-as the second expression.
-
-On the memory and SQL providers, a negated comparison such as
-`~Q(country="US")` does not match a NULL value.
-`~(Q(country="US") & Q(age__gte=18))` leaves out an adult with no `country`,
-because the database cannot tell that the adult is outside the US.
-On Elasticsearch, a negated condition matches a document with no value for the
-field.
-
-### Nesting
-
-Q objects can be combined and nested to express complex criteria:
+Nest them with parentheses:
 
 ```python
 --8<-- "guides/change-state/retrieve-aggregates/001/domain.py:q_nested"
 ```
 
-### Mixing Q objects with keyword arguments
-
-Q objects can be mixed with keyword arguments in `filter()`. The Q objects
-and keyword arguments are ANDed together:
+You can pass `Q` objects and keyword arguments together. A record must match all of
+them:
 
 ```python
 --8<-- "guides/change-state/retrieve-aggregates/001/domain.py:q_mixed"
 ```
 
-## Composable query functions
+### Negate a condition {#not}
 
-When the same filter criteria appears in multiple places (a command handler, an
-event handler, a projector, a scheduled job) you can extract it into a plain
-Python function that returns a `Q` object. This gives you named, reusable,
-composable query criteria without any framework overhead:
+Put `~` before a `Q` object to drop the records that match it:
+
+```python
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:q_not"
+```
+
+`~` negates the whole expression that it wraps:
+
+- `~(Q(country="US") | Q(country="CA"))` matches people in neither country.
+- `~(Q(country="US") & Q(age__gte=18))` matches everyone except adults in the US.
+  `~Q(country="US", age__gte=18)` means the same.
+
+On the memory and SQL databases, `~Q(country="US")` leaves out a person with no
+`country`. Join `Q(country__isnull=True)` with `|` to include them.
+[Negated conditions](../../reference/api/queryset.md#negated-conditions) states the rule
+for each database.
+
+## Reuse criteria {#composable-query-functions}
+
+When several places need the same criteria, write a function that returns a `Q` object:
 
 ```python
 # fragment
@@ -439,40 +303,34 @@ composable query criteria without any framework overhead:
 --8<-- "guides/change-state/retrieve-aggregates/003/domain.py:functions"
 ```
 
-These functions compose naturally with `&`, `|`, and `~`:
+Combine the functions with `&`, `|` and `~`:
 
 ```python
 # fragment
 --8<-- "guides/change-state/retrieve-aggregates/003/domain.py:compose"
 ```
 
-The same functions work with the QuerySet API when you need ordering or
-pagination:
+Pass them to `filter()` when you need to sort or page:
 
 ```python
 # fragment
 --8<-- "guides/change-state/retrieve-aggregates/003/domain.py:queryset"
 ```
 
-And inside custom repository methods:
+Call them in a custom repository's methods:
 
 ```python
 # fragment
 --8<-- "guides/change-state/retrieve-aggregates/003/domain.py:repository"
 ```
 
-Plain Q-returning functions give you most of the formal
-[Specification Pattern](https://martinfowler.com/apsupp/spec.pdf)'s value
-(named, composable, testable query criteria) with zero framework complexity.
-The Q functions are regular Python: easy to write, easy to test, and easy
-to understand.
+### Check the same rule in memory {#structuring-as-specifications}
 
-### Structuring as specifications
-
-Sometimes you need both database queries *and* in-memory evaluation of the same
-business rule. For example, you query overdue orders from the database and also
-check inside an event handler whether a single order is overdue. You can
-structure your query criteria as specification classes:
+Start with functions that return a `Q`. Write a
+[specification](https://martinfowler.com/apsupp/spec.pdf) class only when you also need
+to test one loaded aggregate against the rule. For example, you query for overdue
+orders, and an event handler checks whether one order is overdue. Start with a base
+class:
 
 ```python
 --8<-- "guides/change-state/retrieve-aggregates/003/domain.py:import_abc"
@@ -480,31 +338,24 @@ structure your query criteria as specification classes:
 --8<-- "guides/change-state/retrieve-aggregates/003/domain.py:specification"
 ```
 
-With this base class in place, define concrete specifications for your
-domain:
+Write one class for each rule:
 
 ```python
 # fragment
 --8<-- "guides/change-state/retrieve-aggregates/003/domain.py:concrete_specifications"
 ```
 
-Use `to_query()` with `find()` for database queries, and
-`is_satisfied_by()` for in-memory checks:
+Pass `to_query()` to `find()` to query the database. Call `is_satisfied_by()` to check
+an aggregate in memory:
 
 ```python
 # fragment
 --8<-- "guides/change-state/retrieve-aggregates/003/domain.py:use_specifications"
 ```
 
-!!! tip
-    Start with plain Q-returning functions. Switch to specification classes
-    only when you need `is_satisfied_by()` for in-memory evaluation alongside
-    database queries.
+## Sort results {#sorting-results}
 
-## Sorting results
-
-Use `order_by()` to sort results by one or more fields. Prefix a field name
-with `-` for descending order:
+Pass a field name to `order_by()`. Put `-` before the name for descending order:
 
 ```shell
 In [1]: people = repository.query.order_by("-age").all().items
@@ -519,238 +370,44 @@ Out[2]:
  ('Baby Doe', 3)]
 ```
 
-You can sort by multiple fields by passing a list:
+Pass a list to sort by several fields:
 
 ```python
 --8<-- "guides/change-state/retrieve-aggregates/001/domain.py:order_by_fields"
 ```
 
-An empty field (`None`) sorts after every value in ascending order, and before
-every value in descending order. The in-memory adapter and every SQL database
-sort it this way. Elasticsearch puts empty fields last in both directions.
+[Sorting on an optional field](../../reference/domain-elements/indexes.md#sorting-on-an-optional-field)
+states where a record with an empty field goes.
 
-SQLite, MySQL, MariaDB and SQL Server sort an empty field first by default.
-Protean adds a key to each sort on an optional field to place empty fields
-last. A plain index does not hold that key. For each declared `Index` that
-covers an optional field, Protean builds a second index on SQLite, MySQL 8.0.13
-and later, MariaDB and SQL Server. The second index holds the key and takes the
-first index's name with an `_nl` suffix. Protean shortens a name that is too
-long for the database and ends it with a hash. The database can then serve a
-sort on the index's fields from the second index. Protean skips the second
-index when its extra key parts would pass the database's key limits. MySQL and
-MariaDB allow 16 key parts and 3072 bytes. SQL Server allows 32 key columns and
-1700 bytes. Protean builds no second index on MySQL before 8.0.13. PostgreSQL
-places empty fields this way already and gets no second index. Set
-`null_sort_indexes = false` on the database's `[databases.<name>]` block to
-build only the declared index. Sorts return the same order without the second
-index. The database sorts the matching rows itself.
+## Page through results {#pagination}
 
-## Pagination
+A query returns at most 100 records by default. Call `limit()` to set another limit for
+one query, or pass `None` for no limit:
 
-### Controlling result size
+```python
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:limit"
+```
 
-By default, Protean limits the number of records returned by a query to 100.
-You can control this behavior in several ways.
-
-**Setting a default limit on the class statement:**
+To change the default for every query on an aggregate, set `limit` on the class:
 
 ```python hl_lines="2"
 # fragment
 --8<-- "guides/change-state/retrieve-aggregates/004/domain.py:limit"
 ```
 
-Setting the limit to `None` removes the limit entirely.
-
-**Applying a limit at query time:**
-
-```python
---8<-- "guides/change-state/retrieve-aggregates/001/domain.py:limit"
-```
-
-!!!note
-    A limit set on the class statement becomes the default for all
-    queries on that element. You can always override it at query time using
-    `limit()`.
-
-### Limit and offset
-
-Combine `limit` with `offset` for pagination:
+Call `offset()` with `limit()` to fetch one page:
 
 ```python
 --8<-- "guides/change-state/retrieve-aggregates/001/domain.py:get_page"
 ```
 
-### Pagination navigation
-
-The result provides pagination properties for navigating through pages:
+Read the page details from the result:
 
 ```python
 --8<-- "guides/change-state/retrieve-aggregates/001/domain.py:pagination"
 ```
 
-## Evaluating a QuerySet
-
-A QuerySet is lazy. It does not hit the database until it is **evaluated**.
-Evaluation is triggered when you:
-
-- Call **`.all()`**, returns a ResultSet
-- **Iterate**: `for person in queryset: ...`
-- Check **length**: `len(queryset)`
-- Check **truthiness**: `bool(queryset)` or `if queryset: ...`
-- **Slice**: `queryset[0]` or `queryset[0:5]`
-- Check **containment**: `person in queryset`
-- Access **properties**: `.total`, `.items`, `.first`, `.last`, `.has_next`,
-  `.has_prev`, `.page`, `.page_size`, `.total_pages`
-
-Once evaluated, results are cached internally. Call `.all()` again to force
-a fresh database query.
-
-### QuerySet properties
-
-These properties are available on the QuerySet itself and trigger evaluation
-on first access:
-
-- **`total`**: Total count of matching records (int)
-- **`items`**: List of result entity objects
-- **`first`**: First result, or `None` if empty
-- **`last`**: Last result, or `None` if empty
-- **`has_next`**: `True` if more pages exist
-- **`has_prev`**: `True` if this page has items and is not the first page
-- **`page`**: Current page number (1-indexed, int)
-- **`page_size`**: Items per page, or `None` when unlimited (alias for `limit`)
-- **`total_pages`**: Total number of pages (0 when no results)
-
-```shell
-In [1]: query = repository.query.filter(country="CA").order_by("age")
-
-In [2]: query.total
-Out[2]: 5
-
-In [3]: query.first.name
-Out[3]: 'Baby Doe'
-
-In [4]: query.last.name
-Out[4]: 'John Doe'
-```
-
-## Counting matches
-
-When you only need *how many* records match, `count()` issues a single
-`SELECT COUNT(*)` (or the adapter's equivalent) without projecting columns or
-materializing entities:
-
-```shell
-In [1]: repository.query.filter(country="CA").count()
-Out[1]: 5
-```
-
-`count()` ignores `offset`, `limit`, and `order_by`, since none of them affect
-the number of matching rows. Prefer it over `len(queryset)` or `.all().total`
-when you don't need the rows themselves: those evaluate the full query and
-build entity objects, while `count()` asks the database for the number alone.
-
-### Fetching items without a total
-
-`all()` normally reports both the page of `items` and the `total` count of
-matching rows. On some adapters (SQLAlchemy) the total requires a second
-`COUNT` round-trip. When you only need the items and can disregard
-`ResultSet.total`, pass `with_total=False` to skip that round-trip:
-
-```python
---8<-- "guides/change-state/retrieve-aggregates/001/domain.py:with_total"
-```
-
-With `with_total=False`, the memory and SQLAlchemy adapters set `total` to the
-number of items on the page. Elasticsearch returns the full count with every
-search, so it still sets `total` to the number of matching rows.
-
-## Projecting fields with `only`
-
-When you need a few columns rather than whole aggregates, `only()` restricts
-the query to the named fields (the identifier is always included) and returns
-read-only `Record` objects instead of fully materialized entities:
-
-```python
---8<-- "guides/change-state/retrieve-aggregates/001/domain.py:only"
-```
-
-```shell
-In [1]: record = repository.query.only("name").all().first
-In [2]: record.name
-Out[2]: 'John Doe'
-In [3]: record.id          # identifier is always projected
-Out[3]: '8c2e...'
-In [4]: record["name"]     # item access works too
-Out[4]: 'John Doe'
-```
-
-This avoids loading large columns (JSON blobs, long text) on read-optimized
-paths such as cleanups, exports, and per-field statistics. Each adapter prunes
-the fetch natively: SQLAlchemy with `load_only`, Elasticsearch with `_source`
-filtering, and the in-memory store when it builds the result.
-
-A `Record` is intentionally **not** a domain entity. It carries no behavior,
-runs no invariants, and cannot be saved. Reading a field that was not projected
-raises an error rather than returning a silent `None`, so a missing projection
-is never mistaken for a null value:
-
-```python
-# fragment
-record = repository.query.only("name").all().first
-record.age          # AttributeError: 'age' was not projected
-record.name = "X"   # NotSupportedError: Records are read-only
-```
-
-Because a `Record` is not an entity, `only()` cannot be combined with the
-entity-loading operations `update()` and `delete()`; both raise
-`NotSupportedError`. `count()` works with `only()`, because a projection makes
-no difference to a count. `raw()` ignores any projection and always returns
-full entities.
-
-Calling `only()` again replaces the projection (projections do not compose);
-calling it with no arguments clears the projection and restores full-entity
-loading. See the [QuerySet API reference](../../reference/api/queryset.md) for every
-attribute and method of `Record`.
-
-## Bulk operations
-
-QuerySets provide methods for updating and deleting multiple records at once.
-
-### `update`
-
-!!! warning "Deprecated in 0.18.0, removed in 0.20.0"
-    `update()` patches fields straight onto the store, so the change never goes
-    through a behaviour method on the aggregate. As a result, the events that
-    change should raise never fire. Calling it emits a
-    `RemovedInProtean020Warning`. Load each match, invoke a behaviour method on
-    it, and persist it with `repository.add()`. See the
-    [migration note](../migration/v0-18.md#daoupdate-and-querysetupdate-are-deprecated).
-
-Updates each matching object individually: it loads every entity and triggers
-callbacks and validations:
-
-```python
---8<-- "guides/change-state/retrieve-aggregates/001/domain.py:update"
-```
-
-Returns the number of objects matched.
-
-### `delete`
-
-Deletes each matching object individually: it loads every entity first:
-
-```python
---8<-- "guides/change-state/retrieve-aggregates/001/domain.py:delete"
-```
-
-Returns the number of objects deleted.
-
-## ResultSet
-
-The `.all()` method returns a `ResultSet` instance. This class prevents
-DAO-specific data structures from leaking into the domain layer.
-[`ResultSet`](../../reference/api/queryset.md#resultset) in the API reference lists its
-attributes, properties and methods.
+Call `to_dict()` to get the items and the page details together:
 
 ```shell
 In [1]: result = repository.query.all()
@@ -776,92 +433,169 @@ Out[3]:
   <Person: Person object (id: 4683a592-ffd5-4f01-84bc-02401c785922)>]}
 ```
 
-## Checks on load
+The QuerySet has the same page details, and reading one runs the query:
 
-A load from the database builds each aggregate from its stored values, and runs
-the field checks and the `post` invariants on it. An event-sourced aggregate is
-replayed from its [snapshot](./snapshots.md) and events instead.
+```shell
+In [1]: query = repository.query.filter(country="CA").order_by("age")
 
-When a stored value breaks a field check, the load raises `ValidationError`
-keyed by the field:
+In [2]: query.total
+Out[2]: 5
+
+In [3]: query.first.name
+Out[3]: 'Baby Doe'
+
+In [4]: query.last.name
+Out[4]: 'John Doe'
+```
+
+### Skip the total {#fetching-items-without-a-total}
+
+Pass `with_total=False` to `all()` when you need only the items. On a SQL database this
+saves the second query that counts the matches:
+
+```python
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:with_total"
+```
+
+Do not read `total` from that result. On the memory and SQL databases it holds the
+number of items on the page.
+
+## Count matches {#counting-matches}
+
+Call `count()` when you need only the number of matches. The database counts them, and
+Protean builds no aggregates:
+
+```shell
+In [1]: repository.query.filter(country="CA").count()
+Out[1]: 5
+```
+
+`count()` also works on a query with `only()`.
+
+## Fetch some of the fields {#projecting-fields-with-only}
+
+Pass field names to `only()` when you do not need whole aggregates, for example in an
+export:
+
+```python
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:only"
+```
+
+You get read-only [`Record`](../../reference/api/queryset.md#record) objects. Each one
+holds the fields you named and the identifier:
+
+```shell
+In [1]: record = repository.query.only("name").all().first
+In [2]: record.name
+Out[2]: 'John Doe'
+In [3]: record.id          # the identifier is always fetched
+Out[3]: '8c2e...'
+In [4]: record["name"]     # item access works too
+Out[4]: 'John Doe'
+```
+
+Name every field that you read. A field that you did not name raises an error, and so
+does setting a value:
+
+```python
+# fragment
+record = repository.query.only("name").all().first
+record.age          # AttributeError: 'age' was not fetched
+record.name = "X"   # NotSupportedError: Records are read-only
+```
+
+Leave out `only()` when you call `update()` or `delete()`. Both raise
+`NotSupportedError` with it.
+
+## Update or delete in bulk {#bulk-operations}
+
+### Update the matches {#update}
+
+Load the matches, call a method on each aggregate, and save it with
+`repository.add()`. The aggregate then checks its invariants and raises its events.
+
+!!! warning "Deprecated in 0.18.0, removed in 0.20.0"
+    `update()` sets fields without calling a method of the aggregate, so the events
+    of the change are never raised. A call emits `RemovedInProtean020Warning`. See the
+    [migration note](../migration/v0-18.md#daoupdate-and-querysetupdate-are-deprecated).
+
+Existing code may still call `update()`. It changes at most 100 matches, unless the
+aggregate sets another `limit`, and returns the number it changed. Call `limit(None)`
+first to change every match, or up to 10,000 matches on Elasticsearch:
+
+```python
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:update"
+```
+
+### Delete the matches {#delete}
+
+Call `delete()` on a filtered query. It loads each match, deletes it, and returns the
+number it deleted:
+
+```python
+--8<-- "guides/change-state/retrieve-aggregates/001/domain.py:delete"
+```
+
+One call deletes at most 100 matches, unless the aggregate sets another `limit`. Call
+`limit(None)` first to delete every match, or up to 10,000 matches on Elasticsearch:
+
+```python
+# fragment
+repository.query.filter(country="CA").limit(None).delete()
+```
+
+## Fix stored data that fails a check {#checks-on-load}
+
+A load runs the field checks and the `post` invariants. When you tighten a rule, or a
+script writes to the database directly, a stored record can break a check. The load
+then raises `ValidationError`:
 
 ```shell
 In [1]: repository.get("1")
 ValidationError: {'name': ['String should have at most 50 characters']}
 ```
 
-A broken `post` invariant raises `ValidationError` with the key that the
-invariant uses. [Rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode)
-skips a few field checks, such as the length limit of a UUID identifier.
+1. Find the field in the error. For a `post` invariant, the key is the one that the
+   invariant uses.
+2. Write a data migration that corrects every stored row that breaks the rule.
+3. Run the migration, then load the aggregate again.
 
-Stored data can break a check after you tighten a rule, or after a script writes
-to the database directly. Correct the stored rows with a data migration.
+[Rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode) lists the
+checks that a load runs. For an event-sourced aggregate, see
+[Snapshots](./snapshots.md).
 
-A database load takes the identifier, times, `init=False` values and version from
-the stored record. It runs no `pre` invariant.
+## Run a raw query {#raw-queries}
 
-To copy an aggregate, pass its `to_dict()` to `from_dict` with `rebuild=True`:
-
-```python
-# fragment
-data = person.to_dict()
-copy = Person.from_dict(data, rebuild=True)
-```
-
-`from_dict` treats a field of an event-sourced aggregate that no event has set by
-its kind:
-
-- A `timestamp()` field stays unset in the copy.
-- A list of child entities is empty, and `from_dict` raises `ValidationError` when
-  a [check of the field](../../reference/fields/association-fields.md#options)
-  refuses an empty list.
-- A field with a constant default holds that value, and a field with a `list`,
-  `set` or `dict` factory holds an empty collection.
-- Any other field holds `None`, and `from_dict` raises `ValidationError` when the
-  field does not accept `None`.
-
-See [rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode).
-
-## Raw queries
-
-For database-specific queries that cannot be expressed through the QuerySet
-API, use `raw()`:
+Use `raw()` when the QuerySet methods cannot express a query. Write the query in the
+language of the database: SQL on a SQL database, and a JSON string on the memory
+database:
 
 ```python
 --8<-- "guides/change-state/retrieve-aggregates/001/domain.py:raw"
 ```
 
-The query format is database-specific: a JSON string for the memory adapter,
-SQL for SQLAlchemy, etc. All other query options (`order_by`, `offset`,
-`limit`) are ignored for raw queries.
-
-On SQLAlchemy, `raw(query, data)` binds the values in a `data` mapping to
-named placeholders such as `:name`, so pass user input through `data`. The
-memory adapter has no placeholders and raises `NotSupportedError` when `data`
-is not empty. Both adapters raise `IncorrectUsageError` when `data` is neither
-`None` nor a mapping.
+On a SQL database, write a placeholder such as `:name` for each value that a user
+supplies, and pass the values in a dict as the second argument.
+[`QuerySet.raw`][protean.core.queryset.QuerySet.raw] lists what `raw()` ignores and
+raises.
 
 !!! warning
-    Raw queries bypass Protean's query abstraction and are tied to a specific
-    database technology. Use them sparingly and only when the QuerySet API
-    cannot express your query.
+    A raw query ties your code to one kind of database.
 
-## Query performance
+## Add an index for a frequent query {#query-performance}
 
-When a query filters or sorts on the same fields repeatedly, it needs a
-database index to stay fast as the table grows. Without an index, the database
-falls back to a full scan. Declare the indexes a query path needs on the
-aggregate itself:
+Declare an index on the aggregate for the fields that a frequent query filters and
+sorts on:
 
 ```python
 # fragment
 --8<-- "guides/change-state/retrieve-aggregates/005/domain.py:index"
 ```
 
-This backs `filter(country="US").order_by("-age")` with a single index. See
-[Declaring Indexes](../domain-definition/indexes.md) for the full workflow and
+This index serves `filter(country="US").order_by("-age")`. See
+[Declaring Indexes](../domain-definition/indexes.md) for the steps, and
 [Index Aggregates for Query Paths](../../patterns/index-aggregates-for-query-paths.md)
-for choosing what to index.
+to choose what to index.
 
 ---
 

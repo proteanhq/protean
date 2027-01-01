@@ -15,8 +15,8 @@ SQLite, MariaDB and SQL Server compare the stored JSON text. On these
 databases, a list of dicts does not match when the keys of a dict are in
 another order, and `[1, 2]` does not match a stored `[1.0, 2.0]`. On these
 databases and on MySQL, `Decimal("10.5")` does not match a stored
-`Decimal("10.50")`. The guide gives
-[more examples](../change-state/retrieve-aggregates.md#filtering-criteria).
+`Decimal("10.50")`. The reference gives
+[more examples](../../reference/api/queryset.md#values-that-a-json-comparison-misses).
 
 The adapters used to read these filters in different ways:
 

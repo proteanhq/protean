@@ -245,7 +245,8 @@ invariant error keeps the key that the invariant raises.
 `to_dict()`. Protean builds each aggregate, entity and projection that it loads
 from a database in this mode. It also builds each projection that it reads from
 a cache, and each aggregate that it loads from a snapshot, in this mode.
-A load calls no `from_dict` that a class defines for itself.
+A load calls no `from_dict` that a class defines for itself. A load from a database
+also takes the version of an aggregate from the stored record.
 
 ```python
 # fragment

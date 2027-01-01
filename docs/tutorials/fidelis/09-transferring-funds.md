@@ -27,7 +27,7 @@ The process manager has to learn when a step fails. A `ValidationError`
 cannot tell it. In synchronous processing, each command the process manager
 sends joins the process manager's own Unit of Work, and a failed command
 rolls back that whole Unit of Work (see
-[Nested Units of Work](../../guides/change-state/unit-of-work.md#nested-units-of-work)).
+[Nested Units of Work](../../concepts/foundations/changing-state.md#nested-units-of-work)).
 
 So the account records a refusal as an event. Each transfer command carries a
 `transfer_id`, and the account raises `WithdrawalDeclined` when the balance

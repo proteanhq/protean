@@ -103,7 +103,25 @@ def application_service_factory[T: ApplicationService](
 
 
 def use_case(func: Callable[..., Any]) -> Callable[..., Any]:
-    """Run the decorated application service method inside a ``UnitOfWork``."""
+    """Run the decorated application service method inside a ``UnitOfWork``.
+
+    The ``UnitOfWork`` commits when the method returns, and the caller gets the
+    method's return value. When the method raises, the ``UnitOfWork`` rolls back
+    and the exception reaches the caller. Inside an active ``UnitOfWork`` of the
+    same domain, the method joins it, and the outermost one commits.
+
+    Decorate a regular method. The body of an ``async def`` or a generator
+    method runs after the ``UnitOfWork`` has committed, outside it.
+
+    Each call logs ``Executing use case: <method name>`` at the INFO level.
+
+    Raises:
+        ConfigurationError: If no domain context is active.
+        ExpectedVersionError: If the commit finds a version conflict.
+        TransactionError: If a ``UnitOfWork`` of another domain is active, or
+            the commit fails on another database error or in a synchronous
+            event handler.
+    """
 
     @functools.wraps(func)
     def wrapper(*args: Any, **kwargs: Any) -> Any:

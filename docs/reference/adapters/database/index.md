@@ -255,7 +255,7 @@ on still joins the active Unit of Work.
 
 A save through the new DAO writes the row at once. The active Unit of Work keeps
 the instance it tracks, and its commit
-[does not store the events](../../../guides/change-state/unit-of-work.md#a-unit-of-work-holds-the-work-of-one-domain)
+[does not store the events](../../../concepts/foundations/changing-state.md#the-identity-map)
 of the saved aggregate.
 
 ## Adapter registry

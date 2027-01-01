@@ -17,8 +17,8 @@ an abandoned cart, a passcode for a session that no longer exists.
 
 Protean lets a command carry a **deadline**. If the deadline has passed by the
 time a handler is about to execute, the command is not run. See the
-[Deadlines and Timeouts](../guides/change-state/commands.md#deadlines-and-timeouts)
-guide for the mechanics; this pattern covers *when* and *why*.
+[Set a deadline](../guides/change-state/commands.md#deadlines-and-timeouts)
+section of the Commands guide for the mechanics; this pattern covers *when* and *why*.
 
 ---
 
@@ -94,7 +94,7 @@ A deadline answers "is this still worth doing?". It does **not** make
 processing more reliable on its own. A full setup combines three mechanisms:
 
 - **Deadline**: Don't execute work that is no longer valid.
-- **[Retry with backoff](../guides/change-state/command-handlers.md#error-handling)**:
+- **[Retry with backoff](../guides/change-state/command-handlers.md#retrying-transient-failures)**:
   recover from transient faults. Retries should respect the deadline: stop
   retrying once it has passed.
 - **Dead-lettering**: Quarantine what can neither succeed nor expire cleanly.
@@ -130,6 +130,6 @@ too coarse on its own; let specific commands and handlers refine it.
 
 ## Related
 
-- [Commands → Deadlines and Timeouts](../guides/change-state/commands.md#deadlines-and-timeouts): How to set deadlines.
+- [Commands → Set a deadline](../guides/change-state/commands.md#deadlines-and-timeouts): How to set deadlines.
 - [Command Idempotency](command-idempotency.md): The complementary "ran more than once" problem.
 - [Classify Async Processing Errors](classify-async-processing-errors.md): Distinguishing expected outcomes from genuine failures.

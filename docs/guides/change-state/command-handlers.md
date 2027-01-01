@@ -2,252 +2,117 @@
 
 <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span>
 
-Commands carry intent, but someone needs to act on them. Command handlers carry
-out the work a command asks for. They receive a command, load the right
-aggregate, call the appropriate domain method, and persist the result. They
-keep your aggregates free of infrastructure concerns and your API layer free of
-domain logic.
+Here is how to write the class that receives a [command](./commands.md), changes an
+aggregate and saves it. To learn what a command handler is responsible for, see
+[Command Handlers](../../concepts/building-blocks/command-handlers.md).
 
-For background on how command handlers fit the CQRS architecture, see
-[Command Handlers concept](../../concepts/building-blocks/command-handlers.md).
+## Define a command handler {#defining-a-command-handler}
 
-## Defining a Command Handler
-
-A Command Handler is a class that subclasses `CommandHandler`:
+Subclass `CommandHandler`, and name the aggregate in `part_of`. Write one method for
+each command, and decorate it with `@handle`. In the method, load the aggregate, call
+its method, and save it with `add()`:
 
 ```python hl_lines="20-22 44-49"
 --8<-- "guides/change-state/007/domain.py:full"
 ```
 
-### Class keywords
+Give each command one handler method in the whole domain. A second method for the same
+command in the same class raises `NotSupportedError`. A method for it in another handler
+class raises `IncorrectUsageError`.
 
-The [`CommandHandler`](../../reference/domain-elements/element-bases.md#command-handler)
-reference lists each class keyword it accepts.
-[Deadlines and Timeouts](commands.md#deadlines-and-timeouts) covers `timeout`,
-[Retrying transient failures](#retrying-transient-failures) covers `retries`,
-`backoff` and `retry_exceptions`, and
-[Sequential processing](../../reference/server/sequential-by.md) covers
-`sequential_by`.
+Protean finds the method from the command's type, so you register no route.
 
-### The `@handle` decorator
+The [`CommandHandler` reference][protean.CommandHandler] lists every class keyword.
 
-Each method that processes a command is decorated with `@handle`, imported from
-`protean`:
+## Return a value to the caller {#return-values-from-command-handlers}
+
+Return the value from the handler method:
 
 ```python
 --8<-- "guides/change-state/command-handlers/001/domain.py:import"
+--8<-- "guides/change-state/command-handlers/001/domain.py:handler"
 ```
 
-`@handle(CommandClass)` registers the method as the handler for that command
-type. It also wraps the method body in a [Unit of Work](./unit-of-work.md),
-providing automatic transaction management. A single command can only be
-handled by one handler method across the entire domain. Protean enforces
-one-handler-per-command.
-
-### How routing works
-
-When you call `domain.process(command)`, Protean uses the command's `part_of`
-aggregate to find the registered command handler for that aggregate. It then
-looks up the `@handle`-decorated method that matches the command's type and
-invokes it. You never need to wire this routing manually. It is all derived
-from the `part_of` associations on the command and command handler.
-
-### Stream Category {#stream-category}
-
-Command handlers automatically subscribe to commands in their associated aggregate's [stream category](../../concepts/async-processing/stream-categories.md). When a command is processed, it is routed to the appropriate handler based on the command's target aggregate and its stream category.
-
-For example, if an `Order` aggregate has a stream category of `order`, its command handler will listen for commands on the `order:command` stream category. Commands are stored in streams following the pattern `<domain>::<stream_category>-<aggregate_id>`.
-
-Unlike event handlers, command handlers **cannot** override their stream category. The stream category is always derived from the `part_of` aggregate. As a result, Protean always routes commands to the single handler responsible for the target aggregate.
-
-Learn more about stream categories and message routing in the [Stream Categories](../../concepts/async-processing/stream-categories.md) guide.
-
-??? info "Internal workflow"
-
-    ```mermaid
-    sequenceDiagram
-      autonumber
-      App->>Domain: domain.process(command)
-      Domain->>Event Store: Store command
-      Domain->>Command Handler: Dispatch command
-      Command Handler->>Command Handler: Extract data and Load aggregate
-      Command Handler->>Aggregate: Invoke method
-      Aggregate->>Aggregate: Mutate
-      Aggregate-->>Command Handler: Done
-      Command Handler->>Command Handler: Persist aggregate
-    ```
-
-    1. **Application Submits Command**: The application calls `domain.process(command)`,
-    which enriches the command with metadata and writes it to the event store.
-
-    1. **Command is Stored**: Protean persists the command to the event store
-    before any processing occurs, so an audit trail exists even if the
-    handler fails.
-
-    1. **Domain Dispatches to Handler**: The domain identifies the correct command
-    handler based on the command's `part_of` aggregate and dispatches it.
-
-    1. **Command Handler Loads Aggregate**: The command handler loads the target
-    aggregate from the repository using `current_domain.repository_for()`.
-
-    1. **Aggregate Mutates**: The handler invokes the appropriate method on the
-    aggregate, which applies business rules, validates invariants, and changes
-    its internal state.
-
-    1. **Command Handler Persists Aggregate**: The handler persists the modified
-    aggregate back to the repository, committing changes within the Unit of Work.
-
-## Return Values from Command Handlers
-
-Command handlers can optionally return values to the caller when processed synchronously. This behavior is determined by how the command is processed by the domain.
-
-### Synchronous Processing
-
-When commands are processed synchronously, the command handler's return value is passed back to the caller. This is useful for:
-
-- Returning newly created resource identifiers
-- Providing validation or processing results
-- Returning calculated values or status information
-
-To process a command synchronously and receive its return value:
+Process the command with `asynchronous=False` to get the value back:
 
 ```python
 --8<-- "guides/change-state/command-handlers/001/domain.py:process_sync"
 ```
 
-Example of a command handler that returns a value:
-
-```python
---8<-- "guides/change-state/command-handlers/001/domain.py:handler"
-```
-
-### Asynchronous Processing
-
-When commands are processed asynchronously, the command handler's return value is not passed back to the caller. Instead, the domain's `process` method returns the position of the command in the event store. Inside a unit of work, a `sql` event store that shares the `default` database holds the command until the commit, and `process` returns `None`:
+A command that the server handles later has no value for the caller.
+`domain.process()` then returns the command's position in the event store:
 
 ```python
 --8<-- "guides/change-state/command-handlers/001/domain.py:process_async"
 ```
 
-In asynchronous processing, commands are handled in the background by the Protean Engine, and any return values from the command handler are ignored.
+The [`Domain.process` reference][protean.domain.Domain.process] states each case in which it
+returns `None`. To set the mode for the whole domain, see
+[Handle a command at once or later](./commands.md#synchronous-vs-asynchronous-processing).
 
-### Configuring Default Processing Behavior
+## Read the idempotency key {#idempotency-in-handlers}
 
-See
-[Synchronous vs Asynchronous Processing](commands.md#synchronous-vs-asynchronous-processing)
-to set the mode for the whole domain.
-
-## Idempotency in Handlers
-
-When a command is submitted with an idempotency key (via
-`domain.process(command, idempotency_key="...")`), the key is available in the
-handler through the command's metadata:
+A caller can [send an idempotency key](./commands.md#idempotency) with a command. Read
+the key from the command's metadata, and pass it to an external service that accepts
+one:
 
 ```python
 --8<-- "guides/change-state/command-handlers/002/domain.py:handler"
 ```
 
-This is useful for:
+A handler that adds to a value, such as a counter, can store the keys it processed on
+the aggregate and skip a repeated one. The
+[Command Idempotency](../../patterns/command-idempotency.md) pattern shows this and
+other checks.
 
-- **Pass-through to external APIs**: Many services (Stripe, payment processors)
-  accept idempotency keys natively. Passing the same key ensures end-to-end
-  retry safety.
-- **Handler-level deduplication**: For additive operations (incrementing
-  counters, adding items), the handler can check the key against a set of
-  previously processed keys stored on the aggregate.
+## Handle an error {#error-handling}
 
-For detailed patterns including natural idempotency, check-then-act, and
-event-sourced aggregate strategies, see the
-[Command Idempotency](../../patterns/command-idempotency.md) pattern guide.
+With `asynchronous=False`, catch the exception around `domain.process()`. The
+exception of the handler reaches that call.
 
-## Unit of Work
-
-Each command handler method runs in a Unit of Work, which commits every
-aggregate that `add()` saved in it. See
-[One transaction, one aggregate](unit-of-work.md#one-transaction-one-aggregate).
-
-## Error Handling
-
-Error handling differs between synchronous and asynchronous command processing:
-
-- **Synchronous** (`asynchronous=False`): Exceptions raised in the handler
-  propagate directly to the caller (the code that called `domain.process()`).
-  The UoW is rolled back automatically. There is no `handle_error` hook. The
-  caller is responsible for catching and handling the exception.
-
-- **Asynchronous**: The Protean Engine catches exceptions during
-  background processing and invokes the handler's `handle_error` class method
-  (if defined). Since there is no caller waiting for a response, the
-  `handle_error` hook is the only mechanism for custom error recovery. See
-  [Subscription error flows](../server/error-handling.md#subscription-error-flows)
-  for each subscription type's retries and its dead-letter queue.
-
-### The `handle_error` Method
-
-You can define a `handle_error` class method in your command handler to handle exceptions:
+For a command that the server handles, define a `handle_error` class method. The server
+calls it with the exception and the message:
 
 ```python
 --8<-- "guides/change-state/command-handlers/003/domain.py:handler"
 ```
 
-### How It Works
+Use `handle_error` to log the failure or to notify someone.
+[Custom error handling](../server/error-handling.md#custom-error-handling) states what
+happens to the message afterwards.
 
-1. When an exception occurs in a command handler method, the Protean Engine catches it.
-2. The engine logs detailed error information including stack traces.
-3. The engine calls the command handler's `handle_error` method, passing:
-   - The original exception that was raised
-   - The command message being processed when the exception occurred
+## Retry transient failures {#retrying-transient-failures}
 
-See [Custom error handling](../server/error-handling.md#custom-error-handling)
-for what happens to the message afterwards, and when `handle_error` itself
-raises.
-
-### Best Practices
-
-1. Keep error handlers simple, and avoid logic that might itself fail.
-2. Use error handlers for logging, notification, and simple recovery.
-3. Don't throw exceptions from error handlers unless absolutely necessary.
-4. Consider enabling [transient-failure retries](#retrying-transient-failures)
-   for recoverable infrastructure errors.
-
-## Retrying transient failures
-
-Handlers can automatically retry when they fail with a *transient*
-infrastructure error, such as a dropped connection or a timeout. Enable it
-per handler with `retries`:
+Set `retries` to run a handler again after an error such as a dropped connection or a
+timeout:
 
 ```python
 --8<-- "guides/change-state/command-handlers/004/domain.py:handler"
 ```
 
-`retry_exceptions` replaces the exceptions that count as transient:
+Set `retry_exceptions` to name the exceptions that Protean retries. Your list replaces
+the configured one:
 
 ```python
 --8<-- "guides/change-state/command-handlers/005/domain.py:handler"
 ```
 
-[Transient retry](../server/error-handling.md#transient-retry) covers what each
-attempt rolls back, how a nested handler behaves, and how to turn the retry on
-for the whole domain.
+[Transient retry](../server/error-handling.md#transient-retry) states what each attempt
+rolls back, how a nested handler behaves, and how to turn the retry on for the whole
+domain.
 
-## Testing Command Handlers
+## Test a command handler {#testing-command-handlers}
 
-The simplest way to test a command handler is to submit a command
-synchronously and verify the resulting state:
+Process a command with `asynchronous=False`, and check the state of the aggregate:
 
 ```python
 # fragment
 --8<-- "guides/change-state/007/domain.py:tests"
 ```
 
-Key points:
-
-- Use `asynchronous=False` to process the command synchronously in tests, so
-  the handler runs immediately and you can assert on the result.
-- Configure `command_processing = "sync"` in your test domain config to make
-  this the default for all tests.
-- You can also test return values directly:
-  `result = test_domain.process(cmd, asynchronous=False)`.
+To handle every command at once in your tests, set `command_processing = "sync"` in the
+configuration of the test domain. To test a return value, assert on the result of
+`domain.process()`.
 
 ---
 
@@ -260,6 +125,10 @@ Key points:
     - [Repositories](./repositories.md): Persisting and retrieving aggregates.
     - [Application Services](./application-services.md): An alternative to command handlers for synchronous use cases.
     - [Unit of Work](./unit-of-work.md): Transaction management and commit lifecycle.
+
+    **Reference:**
+
+    - [Sequential Processing](../../reference/server/sequential-by.md): Handle the commands with one value in order.
 
     **Patterns:**
 

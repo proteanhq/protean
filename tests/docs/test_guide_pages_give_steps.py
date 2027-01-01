@@ -17,6 +17,14 @@ pytestmark = pytest.mark.no_test_domain
 
 # Each guide page, with the concept page its opener links.
 PAGES = {
+    "guides/change-state/application-services.md": "concepts/building-blocks/application-services.md",
+    "guides/change-state/command-handlers.md": "concepts/building-blocks/command-handlers.md",
+    "guides/change-state/commands.md": "concepts/building-blocks/commands.md",
+    "guides/change-state/repositories.md": "concepts/building-blocks/repositories.md",
+    "guides/change-state/retrieve-aggregates.md": "concepts/building-blocks/repositories.md",
+    "guides/change-state/snapshots.md": "concepts/architecture/event-sourcing.md",
+    "guides/change-state/temporal-queries.md": "concepts/architecture/event-sourcing.md",
+    "guides/change-state/unit-of-work.md": "concepts/foundations/changing-state.md",
     "guides/domain-behavior/aggregate-mutation.md": "concepts/building-blocks/aggregates.md",
     "guides/domain-behavior/domain-services.md": "concepts/building-blocks/domain-services.md",
     "guides/domain-behavior/invariants.md": "concepts/foundations/invariants.md",
@@ -39,7 +47,9 @@ _ANCHOR = re.compile(r"\s*\{[^}]*\}$")
 _LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)\s]*)?\)")
 _CODE_SPAN = re.compile(r"`[^`]+`")
 _EXPLANATION_START = re.compile(r"(How|Why|When) |The Problem\b")
-_EXPLANATION_PART = re.compile(r" vs\b|Workflow|Structure$|^`@\w+` decorator$")
+_EXPLANATION_PART = re.compile(
+    r" vs\b|Workflow|Structure$|^((The|Using the) )?`@\w+(\([^`]*\))?` [Dd]ecorators?$"
+)
 
 
 def lines_outside_fences(text: str) -> list[str]:
@@ -137,6 +147,10 @@ def test_no_h3_is_only_an_option_name(page: str):
         "## When Invariants Run",
         "## Error Structure",
         "## `@invariant` decorator",
+        "## The `@use_case` Decorator",
+        "## Using the `@use_case` decorator",
+        "## The `@handle(X)` decorator",
+        "## The `@handle` decorators",
     ],
 )
 def test_an_explanation_title_is_refused(line: str):
@@ -161,6 +175,7 @@ def test_an_option_name_is_refused(line: str):
         "### Set the `limit`",
         "### `limit` and `database`",
         "## Show the parent",
+        "## Mark a use case with `@use_case`",
         "```markdown\n## How it works\n### `abstract`\n```",
         "````markdown\n```\n## How it works\n```\n### `abstract`\n````",
     ],

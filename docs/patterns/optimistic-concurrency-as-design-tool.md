@@ -447,6 +447,6 @@ See [Design Small Aggregates](design-small-aggregates.md).
 
     **Guides:**
 
-    - [Unit of Work](../guides/change-state/unit-of-work.md): Transaction management and version tracking.
+    - [Unit of Work](../guides/change-state/unit-of-work.md): Opening a Unit of Work and handling a version conflict.
     - [Persist Aggregates](../guides/change-state/persist-aggregates.md): Repository persistence patterns.
     - [Error Handling](../guides/server/error-handling.md#version-conflict-auto-retry): Framework auto-retry configuration for version conflicts.
