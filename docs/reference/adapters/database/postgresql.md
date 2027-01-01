@@ -152,13 +152,16 @@ Declare the item type, as in `list[str]`, to get an `ARRAY` column. A `list[str]
 takes `exact`, `in`, `gt`, `gte`, `lt`, `lte`, `order_by`, `any`, `overlap`, `contains` and
 an `Index`.
 
-Two kinds of list with an item type hold `JSON`, which has no such operators:
+PostgreSQL also holds these fields as `JSON`:
 
+- **A list or set whose [serializer](../../fields/custom-fields.md#collections) returns a
+  `dict` or a `list` for each item**: The column is `JSON`, and the calls in the table fail
+  the same way.
 - **A list of value objects**: The column is an `ARRAY` of `JSON` items. `exact` with a
-  collection and `in` raise `NotImplementedError`. `gt`, `gte`, `lt`, `lte`, `order_by`,
-  `any`, `overlap` and `contains` raise a database error.
-- **A list whose serializer returns a dict or a list for each item**, such as
-  `list[dict[str, int]]`: The column is `JSON`.
+  collection and `in` raise `NotImplementedError`. `any` and `order_by` raise a database error. `gt`, `gte`, `lt`,
+  `lte`, `overlap` and `contains` raise one when PostgreSQL compares a stored list.
+  `contains` first [refuses some values](./index.md#lookups-on-list-set-and-dict-fields),
+  such as a list that holds a dict.
 
 ## Claims in a Unit of Work {#claims-in-a-unit-of-work}
 

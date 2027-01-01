@@ -355,8 +355,8 @@ and the result of such a filter depends on the adapter.
 
 ## Lookups on list, set and dict fields
 
-`contains`, `any` and `overlap` compare the items of a list or set field that declares
-its item type, such as `tags: list[str]`:
+`contains`, `any` and `overlap` compare the items of a list or set field, such as
+`tags: list[str]`:
 
 | Lookup | Matches a field that holds |
 |--------|----------------------------|
@@ -366,10 +366,17 @@ its item type, such as `tags: list[str]`:
 
 The memory, PostgreSQL and Elasticsearch adapters run these lookups. SQLite, MySQL,
 MariaDB and SQL Server store a list or set as JSON text, and the lookups raise
-`NotImplementedError` there. On a list with no item type, such as `list[Any]`, they raise
-`NotImplementedError` on every adapter. On PostgreSQL, they raise a database error on a
-list of value objects. Its column is an array of `JSON` items, and PostgreSQL has no
-equality operator for `JSON`.
+`NotImplementedError` there.
+
+Some fields do not take these lookups:
+
+- **A list with no item type, such as `list[Any]`**: They raise `NotImplementedError` on
+  every adapter.
+- **A list or set whose [serializer](../../fields/custom-fields.md#collections) returns a
+  `dict` or a `list` for each item**: They raise `NotImplementedError` on every adapter.
+- **A list of value objects**: On PostgreSQL, they raise a database error when they
+  compare a stored list. The column is an array of `JSON` items, and PostgreSQL has no
+  equality operator for `JSON`.
 
 `contains` on a list or set field raises `IncorrectUsageError` for these values:
 
