@@ -1402,10 +1402,9 @@ class TestCheckCompatHookCurrentVersion:
             assert (f"detected for {module}" in err) == (exit_code == 1)
 
     @pytest.mark.parametrize("source", list(_VERSION_SOURCES))
-    def test_a_version_in_a_file_is_ignored(
-        self, live_ir, tmp_path, monkeypatch, source
-    ):
-        monkeypatch.chdir(tmp_path)
+    def test_a_version_in_a_file_is_ignored(self, live_ir, tmp_path, source):
+        # monkeypatch.chdir would return to test7 after _setup has left it.
+        os.chdir(tmp_path)
         path = tmp_path / source
         path.parent.mkdir(exist_ok=True)
         path.write_text(_VERSION_SOURCES[source], encoding="utf-8")
