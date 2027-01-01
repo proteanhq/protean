@@ -38,6 +38,7 @@ from tests.shared import REDIS_URI
 pytestmark = pytest.mark.no_test_domain
 
 FOLDER = "guides/server/using-priority-lanes"
+PROJECT_CHECKS = Path(__file__).parent / "project_checks"
 
 STREAMS = (
     "crm::customer",
@@ -479,9 +480,11 @@ def crm(tmp_path):
     )
     module = load_example("crm.py", root=tmp_path)
     # Loading the domain imports every file in its folder, so add the script after.
+    imports = (PROJECT_CHECKS / "migration_script_imports.py").read_text(
+        encoding="utf-8"
+    )
     (tmp_path / "migrate_loyalty_tiers.py").write_text(
-        "from crm import Customer, UpdateCustomerTier, domain\n" + script,
-        encoding="utf-8",
+        imports + script, encoding="utf-8"
     )
     with module.domain.domain_context():
         module.domain.setup_database()
