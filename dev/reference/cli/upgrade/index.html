@@ -5623,7 +5623,9 @@ decorator's options become keywords of the class statement:</p>
   import of the domain object when the module it names binds the domain with
   <code>Domain(...)</code>, the rewrite removed the last use of the name, and the module's
   <code>__all__</code> does not list it. An import of a name that the module re-exports
-  from another module stays.</li>
+  from another module stays. Run your import sorter and formatter on the
+  rewritten files, because the command does not reorder or group the import
+  statements that the module already has.</li>
 <li><strong>The <code>ValueObject</code> field:</strong> the rewrite adds the <code>ValueObject</code> base to a
   module that also imports the <code>ValueObject</code> field. When a use of the field
   stays, or <code>__all__</code> lists the name, the import binds the field to another name,
@@ -5639,6 +5641,16 @@ these changes to blank lines, comments and statements around a rewrite:</p>
 <ul>
 <li>It removes the blank lines before a deleted call when a blank line or the
   end of the file follows the call.</li>
+<li>It removes the blank lines before a deleted import when a blank line or the end of
+  the file follows the import. The blank lines before the import stay when a new
+  import takes its place.</li>
+<li>It deletes the comment at the end of a line that it deletes.</li>
+<li>It treats deleted calls and imports on consecutive lines as one deletion, unless
+  it adds a line between them.</li>
+<li>It removes the blank lines that a deleted import on the first line would leave at
+  the top of the file.</li>
+<li>It puts one blank line after a new standard-library import that opens its own
+  group, unless a blank line already follows.</li>
 <li>It removes the blank lines after a deleted field declaration that opens the
   class body, and keeps the blank lines before it. For a deleted declaration
   further down the body, it removes the blank lines before the declaration when a
@@ -5655,8 +5667,10 @@ these changes to blank lines, comments and statements around a rewrite:</p>
   <code>register()</code> line of a value object class that it writes follows that line with no
   blank line between them.</li>
 <li>It adds blank lines above a <a href="#value-objects-made-from-an-entity">value object class that it writes</a>
-  until there are two. It does the same below a class that replaces a
-  <code>value_object_from_entity()</code> assignment, unless the file ends there.</li>
+  until there are two. When the class takes the place of a deleted import or call,
+  the blank lines before the deleted line go first. It adds blank lines in the same
+  way below a class that replaces a <code>value_object_from_entity()</code> assignment, unless
+  the file ends there.</li>
 <li>It moves a comment at the end of such an assignment to the first line of the class.</li>
 </ul>
 <h2 id="field-declarations">Field declarations</h2>
