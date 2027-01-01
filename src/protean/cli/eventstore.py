@@ -899,19 +899,18 @@ def _double_apply_line(info: SubscriptionInfo, event: Message, position: int) ->
     """Return the replay side-effect warning for the confirmation prompt.
 
     Every replay re-runs the handler and can apply its side effects again.
-    Replay dispatches outside the subscription's normal flow and never reads the
-    idempotency store. An exhausted command also has no recorded success for
-    deduplication. An idempotency key is the operator's only means to make a
-    command re-run idempotent.
+    Replay does not check the idempotency store before it runs the handler, so a
+    command's idempotency key prevents a repeated side effect only when the
+    handler itself uses the key.
     """
     headers = event.metadata.headers if event.metadata else None
     idempotency_key = headers.idempotency_key if headers else None
     if info.is_command_handler and idempotency_key:
         return (
             f"Position {position} targets a command with an idempotency key. Replay "
-            f"dispatches out-of-band without the idempotency store, so it re-runs "
-            f"the handler; its side effects apply again unless the handler itself "
-            f"honours the key."
+            f"does not check the idempotency store before it runs the handler. The "
+            f"handler's side effects apply again unless the handler itself honours "
+            f"the key."
         )
     if info.is_command_handler:
         return (

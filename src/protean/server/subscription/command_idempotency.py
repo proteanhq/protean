@@ -19,7 +19,8 @@ def _idempotency_key(message: "Message") -> str | None:
     return headers.idempotency_key if headers else None
 
 
-def _is_command(message: "Message") -> bool:
+def is_command(message: "Message") -> bool:
+    """Return whether the message's metadata marks it as a command."""
     domain_meta = message.metadata.domain if message.metadata else None
     return domain_meta is not None and domain_meta.kind == MessageType.COMMAND.value
 
@@ -59,7 +60,7 @@ async def handle_once(
     """
     # Several handlers consume one event. A key recorded by the first of them
     # would stop the others.
-    if not _is_command(message):
+    if not is_command(message):
         return await engine.handle_message(handler, message, worker_id=worker_id)
 
     store = engine.domain.idempotency_store

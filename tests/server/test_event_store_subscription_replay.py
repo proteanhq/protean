@@ -1,5 +1,6 @@
 import asyncio
 import contextvars
+import json
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -17,6 +18,7 @@ from protean.server.subscription.event_store_subscription import (
 )
 from protean.utils.dlq import collect_failed_streams
 from protean.utils.eventing import EventStoreMeta, Message, MessageType, Metadata
+from protean.utils.idempotency import IdempotencyStore
 from protean.utils.mixins import handle
 from tests.shared import FrozenClock
 
@@ -444,9 +446,12 @@ def _command_subscription(test_domain) -> EventStoreSubscription:
 
 
 def _exhausted_command(
-    test_domain, sub: EventStoreSubscription, deadline: datetime
+    test_domain,
+    sub: EventStoreSubscription,
+    deadline: datetime | None = None,
+    idempotency_key: str | None = None,
 ) -> Message:
-    """Store a ``PlaceOrder`` with ``deadline`` and mark position 1 Exhausted.
+    """Store a ``PlaceOrder`` with the given headers and mark position 1 Exhausted.
 
     The test writes the Exhausted record directly. The engine skips an
     already-expired command and reports success, so the command never reaches
@@ -459,6 +464,7 @@ def _exhausted_command(
     metadata_dict["domain"]["asynchronous"] = True
     metadata_dict["headers"]["stream"] = cmd_stream
     metadata_dict["headers"]["deadline"] = deadline
+    metadata_dict["headers"]["idempotency_key"] = idempotency_key
     message.metadata = Metadata.from_dict(metadata_dict)
     test_domain.event_store._adapter.write_message(
         cmd_stream,
@@ -588,3 +594,177 @@ class TestReplayExpiredCommand:
         assert outcome is ReplayOutcome.EXPIRED
         assert ToggleCommandHandler.calls == 0
         assert _latest_status(sub, 1) == FailedPositionStatus.EXHAUSTED.value
+
+
+class DictRedis:
+    """Hold in a dict the keys ``IdempotencyStore`` reads and writes."""
+
+    def __init__(self) -> None:
+        self.data: dict[str, str] = {}
+
+    def get(self, key):
+        return self.data.get(key)
+
+    def setex(self, key, ttl, value):
+        self.data[key] = value
+
+    def eval(self, _script, _numkeys, key, entry, ttl, success_entry, success):
+        # Python copy of IdempotencyStore._SET_KEEPING_SUCCESS.
+        current = self.data.get(key)
+        if current and json.loads(current)["status"] == success:
+            entry = success_entry
+        self.setex(key, ttl, entry)
+
+    def transaction(self, func, *_keys):
+        func(self)
+
+    def multi(self):
+        pass
+
+
+class ExpiringClock:
+    """Return ``first`` from the first ``now()`` call and ``later`` from the rest."""
+
+    def __init__(self, first: datetime, later: datetime) -> None:
+        self._next, self._later = first, later
+
+    def now(self) -> datetime:
+        instant, self._next = self._next, self._later
+        return instant
+
+
+KEY = "order-key"
+# Differs from the command's stream position, which record_handled falls back to.
+ACCEPTED_RESULT = 41
+
+
+class TestReplayIdempotencyKey:
+    @pytest.fixture(autouse=True)
+    def _reset_command_toggle(self):
+        ToggleCommandHandler.should_fail = False
+        ToggleCommandHandler.calls = 0
+
+    @pytest.fixture
+    def store(self, test_domain):
+        store = IdempotencyStore()
+        store._redis = DictRedis()
+        test_domain._idempotency_store = store
+        return store
+
+    def test_resolved_replay_records_success_and_keeps_the_accepted_result(
+        self, test_domain, store
+    ):
+        sub = _command_subscription(test_domain)
+        message = _exhausted_command(test_domain, sub, idempotency_key=KEY)
+        store.record_accepted(KEY, ACCEPTED_RESULT)
+
+        outcome = _replay(sub, message)
+
+        assert outcome is ReplayOutcome.RESOLVED
+        assert ToggleCommandHandler.calls == 1
+        assert store.check(KEY) == {"status": "success", "result": ACCEPTED_RESULT}
+
+    def test_reopened_replay_leaves_the_key_accepted(self, test_domain, store):
+        sub = _command_subscription(test_domain)
+        message = _exhausted_command(test_domain, sub, idempotency_key=KEY)
+        store.record_accepted(KEY, ACCEPTED_RESULT)
+        ToggleCommandHandler.should_fail = True
+
+        outcome = _replay(sub, message)
+
+        assert outcome is ReplayOutcome.REOPENED
+        assert ToggleCommandHandler.calls == 1
+        assert store.check(KEY) == {"status": "accepted", "result": ACCEPTED_RESULT}
+
+    def test_expired_replay_leaves_the_key_accepted(self, test_domain, store):
+        test_domain.clock = FrozenClock(NOW)
+        sub = _command_subscription(test_domain)
+        message = _exhausted_command(
+            test_domain,
+            sub,
+            deadline=NOW - timedelta(seconds=1),
+            idempotency_key=KEY,
+        )
+        store.record_accepted(KEY, ACCEPTED_RESULT)
+
+        outcome = _replay(sub, message)
+
+        assert outcome is ReplayOutcome.EXPIRED
+        assert ToggleCommandHandler.calls == 0
+        assert store.check(KEY) == {"status": "accepted", "result": ACCEPTED_RESULT}
+
+    def test_deadline_passing_between_the_expiry_checks_records_success(
+        self, test_domain, store
+    ):
+        sub = _command_subscription(test_domain)
+        message = _exhausted_command(
+            test_domain, sub, deadline=NOW, idempotency_key=KEY
+        )
+        store.record_accepted(KEY, ACCEPTED_RESULT)
+        test_domain.clock = ExpiringClock(
+            first=NOW - timedelta(seconds=1), later=NOW + timedelta(seconds=1)
+        )
+
+        outcome = _replay(sub, message)
+
+        assert outcome is ReplayOutcome.RESOLVED
+        assert ToggleCommandHandler.calls == 0
+        assert store.check(KEY) == {"status": "success", "result": ACCEPTED_RESULT}
+
+    def test_replay_of_a_command_without_a_key_writes_no_entry(
+        self, test_domain, store
+    ):
+        sub = _command_subscription(test_domain)
+        message = _exhausted_command(test_domain, sub)
+
+        outcome = _replay(sub, message)
+
+        assert outcome is ReplayOutcome.RESOLVED
+        assert ToggleCommandHandler.calls == 1
+        assert store._redis.data == {}
+
+    @pytest.mark.parametrize("key", [None, KEY], ids=["no_key", "key_in_headers"])
+    def test_replay_of_an_event_writes_no_entry(self, test_domain, store, key):
+        sub = _subscription(test_domain)
+        message = _make_message()
+        metadata_dict = message.metadata.to_dict()
+        metadata_dict["headers"]["idempotency_key"] = key
+        message.metadata = Metadata.from_dict(metadata_dict)
+        ToggleHandler.should_fail = False
+
+        outcome = _replay(sub, message)
+
+        assert outcome is ReplayOutcome.RESOLVED
+        assert ToggleHandler.calls == 1
+        assert store._redis.data == {}
+
+    def test_replay_runs_the_handler_when_the_key_is_already_success(
+        self, test_domain, store
+    ):
+        sub = _command_subscription(test_domain)
+        message = _exhausted_command(test_domain, sub, idempotency_key=KEY)
+        store.record_success(KEY, ACCEPTED_RESULT)
+
+        outcome = _replay(sub, message)
+
+        assert outcome is ReplayOutcome.RESOLVED
+        assert ToggleCommandHandler.calls == 1
+        assert store.check(KEY) == {"status": "success", "result": ACCEPTED_RESULT}
+
+    def test_subscription_skips_the_command_after_a_resolved_replay(
+        self, test_domain, store
+    ):
+        sub = _command_subscription(test_domain)
+        message = _exhausted_command(test_domain, sub, idempotency_key=KEY)
+        store.record_accepted(KEY, ACCEPTED_RESULT)
+        assert _replay(sub, message) is ReplayOutcome.RESOLVED
+
+        restarted = _command_subscription(test_domain)
+        try:
+            processed = asyncio.run(restarted.process_batch([message]))
+        finally:
+            restarted.engine.loop.close()
+
+        assert processed == 1
+        assert ToggleCommandHandler.calls == 1
+        assert restarted.current_position == 1

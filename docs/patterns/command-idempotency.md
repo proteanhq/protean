@@ -205,7 +205,7 @@ An entry has one of three statuses, named in `protean.utils.idempotency`:
 | Status | Written by | Layer 1 on a repeat submission | Layer 2 on delivery |
 |---|---|---|---|
 | `accepted` | `domain.process()`, when it stores an async command for a worker. With `command_processing = "sync"`, a command that has a local handler is a sync command, even with `asynchronous=True` | Duplicate: returns the stored result | Runs the handler |
-| `success` | `domain.process()` after a sync handler succeeds, or the subscription after an async handler succeeds or after it skips an expired async command | Duplicate: returns the stored result | Skips the handler |
+| `success` | `domain.process()` after a sync handler succeeds, or the subscription after an async handler succeeds or after it skips an expired async command, or a replay from the event store's dead-letter queue that succeeds | Duplicate: returns the stored result | Skips the handler |
 | `error` | `domain.process()` after a sync handler fails, or after a command that waits for the caller's Unit of Work to commit expires | Processes the command again | Does not apply. The subscription skips a sync command |
 
 1. **Cache hit (status `accepted` or `success`)**: Return the cached result
@@ -566,6 +566,9 @@ are exhausted. Until the entry's TTL ends:
 - The command runs again only when a subscription retries or redelivers it, or
   when an operator replays it from the dead-letter queue. To submit it again sooner, the
   caller needs a new idempotency key.
+
+A replay from the event store's dead-letter queue that succeeds records the key
+as `success`. A replay that fails leaves the key `accepted`.
 
 ---
 

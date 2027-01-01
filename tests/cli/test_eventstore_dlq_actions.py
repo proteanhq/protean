@@ -465,11 +465,15 @@ class TestReplay:
             input="n\n",
         )
 
-        # Replay bypasses the idempotency store, so the prompt names the key but
-        # does not claim the re-run is deduplicated.
-        assert "a command with an idempotency key" in result.output
-        assert "side effects apply again" in result.output
-        assert "deduplicated" not in result.output
+        # Replay runs the handler without checking the key, so the prompt does not
+        # claim the re-run is deduplicated.
+        output = " ".join(result.output.split())
+        assert "a command with an idempotency key" in output
+        assert (
+            "does not check the idempotency store before it runs the handler" in output
+        )
+        assert "side effects apply again" in output
+        assert "deduplicated" not in output
         assert "Aborted" in result.output
 
     def test_replay_names_double_apply_for_command_without_idempotency_key(

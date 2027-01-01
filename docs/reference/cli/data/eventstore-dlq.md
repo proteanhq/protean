@@ -162,15 +162,15 @@ protean eventstore dlq replay 42 --domain=my_domain --yes
 | `--yes`, `-y` | Skip the confirmation prompt | `False` |
 
 Replay re-runs handler side effects, so it confirms first. Every replay can
-apply its side effects again, because it dispatches out-of-band and never
-consults the idempotency store. An exhausted command also never recorded a
-success, so the idempotency store has nothing to deduplicate against. The
-prompt names the target (an event handler, a projector, a process manager, or a
-command with or without an idempotency key) so the operator knows what is being
-re-run. Replaying a projector position re-applies its projection writes, and
-replaying a process manager position can issue its commands again. An
-idempotency key helps only when the handler itself uses it to
-stay idempotent.
+apply its side effects again, because replay does not check the idempotency
+store before the run. When the replay of a command with an idempotency key
+succeeds, replay records the key as `success`. A subscription that reads the
+same command again then skips the handler. The prompt names the target (an
+event handler, a projector, a process manager, or a command with or without an
+idempotency key) so the operator knows what is being re-run. Replaying a
+projector position re-applies its projection writes, and replaying a process
+manager position can issue its commands again. An idempotency key helps only
+when the handler itself uses it to stay idempotent.
 Replay refuses a command past its deadline, because the engine would skip an
 expired command. Purge that position instead. The deadline is checked again
 right before the dispatch, so a command whose deadline ran out while the prompt
@@ -178,10 +178,10 @@ was open is refused too. `EventStoreSubscription.replay_exhausted`, the method
 that dispatches, checks the deadline once more and refuses with the same error.
 The engine then checks the deadline a last time with a later clock reading.
 When the deadline runs out between those two checks, the engine skips the
-command and the position is still recorded resolved. A command whose handler is
-no longer registered is refused as well: the dispatcher would find nothing to
-route it to, and the replay would report the position resolved without running
-anything. Projectors and subscribers declare idempotency with
+command. Replay still records the position as resolved and the command's
+idempotency key as `success`. A command whose handler is no longer registered
+is refused as well: the dispatcher would find nothing to route it to, and the
+replay would report the position resolved without running anything. Projectors and subscribers declare idempotency with
 `idempotent=True`. Command handlers, event handlers and process managers have
 no such option. That option records a per-handler delivery marker, which is a
 separate store from the command idempotency keys. Replay does not refuse a
@@ -194,7 +194,7 @@ returns a `ReplayOutcome`:
 
 | Outcome | Meaning |
 |---------|---------|
-| `RESOLVED` | The handler ran and succeeded. A resolution is recorded and the position stops being listed as exhausted. |
+| `RESOLVED` | The handler ran and succeeded. A resolution is recorded and the position stops being listed as exhausted. A command's idempotency key is recorded as `success`. |
 | `REOPENED` | The handler failed again. The position is reopened, and a running server retries it after its next restart. |
 | `EXPIRED` | The target was a command whose deadline had passed. Nothing is dispatched and no record is written, so the position stays exhausted and can be purged. |
 

@@ -10,6 +10,7 @@ from protean.fields import auto, field
 from protean.server.engine import Engine
 from protean.server.subscription.event_store_subscription import (
     EventStoreSubscription,
+    ReplayOutcome,
 )
 from protean.utils.idempotency import IdempotencyStore
 from protean.utils.mixins import handle
@@ -72,12 +73,13 @@ def reset_counter():
     yield
 
 
-def _subscription(test_domain) -> EventStoreSubscription:
+def _subscription(test_domain, max_retries: int = 3) -> EventStoreSubscription:
     return EventStoreSubscription(
         Engine(domain=test_domain, test_mode=False),
         "account:command",
         AccountCommandHandlers,
         messages_per_tick=10,
+        max_retries=max_retries,
         recovery_interval_seconds=0,
         retry_delay_seconds=0,
     )
@@ -280,6 +282,50 @@ class TestSubscriptionLevelDedup:
         assert handler_call_count == 2
         record = test_domain.idempotency_store.check("sub-recover-1")
         assert record["status"] == "success"
+
+    @pytest.mark.asyncio
+    async def test_replayed_command_records_the_key_as_success(self, test_domain):
+        global fail_next_call
+        position = test_domain.process(
+            OpenAccount(account_id=str(uuid4()), name="Test"),
+            asynchronous=True,
+            idempotency_key="sub-replay-1",
+        )
+        message = test_domain.event_store.read("test::account:command")[-1]
+        subscription = _subscription(test_domain, max_retries=1)
+
+        # Fail the first run and its one retry, which exhausts the position
+        fail_next_call = True
+        await subscription.process_batch([message])
+        fail_next_call = True
+        await subscription.run_recovery_pass()
+        await subscription.run_recovery_pass()
+        assert handler_call_count == 2
+        assert subscription._failed_positions == {}
+        assert test_domain.idempotency_store.check("sub-replay-1") == {
+            "status": "accepted",
+            "result": position,
+        }
+
+        outcome = await subscription.replay_exhausted(
+            message,
+            message.metadata.event_store.global_position,
+            message_type=message.metadata.headers.type,
+            message_id=message.metadata.headers.id,
+            stream_name=message.metadata.headers.stream,
+            stream_position=message.metadata.event_store.position,
+            retry_count=1,
+        )
+
+        assert outcome is ReplayOutcome.RESOLVED
+        assert handler_call_count == 3
+        assert test_domain.idempotency_store.check("sub-replay-1") == {
+            "status": "success",
+            "result": position,
+        }
+
+        await _subscription(test_domain).process_batch([message])
+        assert handler_call_count == 3
 
     @pytest.mark.asyncio
     async def test_accepted_entry_written_after_the_worker_keeps_the_submission_result(

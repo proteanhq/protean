@@ -23,7 +23,7 @@ from protean.utils.dlq import failed_positions_stream, recovery_checkpoint_strea
 from protean.utils.eventing import Message, MessageType, Metadata
 
 from . import BaseSubscription
-from .command_idempotency import is_handled, record_handled
+from .command_idempotency import is_command, is_handled, record_handled
 
 if TYPE_CHECKING:
     from protean.infra.event_store import EventStore
@@ -1240,7 +1240,9 @@ class EventStoreSubscription(BaseSubscription):
         position reopens and is tracked again on the next rebuild. A server that is
         already running picks it up when it next starts.
 
-        The read cursor does not move. The handler's side effects run again.
+        The read cursor does not move. The handler's side effects run again. A
+        command's idempotency key is not checked before the run. It is recorded as
+        ``success`` when the outcome is ``RESOLVED``.
 
         A command whose deadline has passed is not dispatched and nothing is written,
         so the position stays ``Exhausted`` for the operator to purge. The deadline is
@@ -1269,6 +1271,10 @@ class EventStoreSubscription(BaseSubscription):
         )
 
         if is_successful:
+            # Several handlers consume one event. A key recorded for this handler
+            # would make the others skip the event.
+            if is_command(event):
+                record_handled(self.engine.domain.idempotency_store, event)
             await self._write_recovery_status(
                 position,
                 FailedPositionStatus.RESOLVED,
