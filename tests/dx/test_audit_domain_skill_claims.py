@@ -6,6 +6,7 @@ change, check whether the page has to change too.
 """
 
 import re
+from datetime import UTC, datetime, timedelta
 from enum import Enum
 from pathlib import Path
 from uuid import uuid4
@@ -40,9 +41,11 @@ from protean.exceptions import (
 )
 from protean.fields import auto, field
 from protean.ir.builder import IRBuilder
+from protean.utils.consume_idempotency import cleanup_processed_messages
 from protean.utils.eventing import Message
 from protean.utils.globals import current_domain
 from protean.utils.reflection import declared_fields
+from tests.shared import FrozenClock
 
 SKILL_DIR = Path(str(dx.pack_files())) / dx.SKILLS_DIR / "audit-domain"
 
@@ -642,6 +645,23 @@ def test_an_idempotent_subscriber_skips_a_second_delivery(test_domain):
 
 
 @pytest.mark.usefixtures("idempotent_consumers")
+@pytest.mark.parametrize("days, runs", [(6, 1), (8, 2)])
+def test_a_cleanup_lets_a_message_older_than_seven_days_run_again(
+    test_domain, days, runs
+):
+    clock = FrozenClock(datetime.now(UTC))
+    test_domain.clock = clock
+    payload = {"amount": 10, "metadata": {"headers": {"id": "payment-1"}}}
+    test_domain.brokers["default"].publish("payments", payload)
+
+    clock.advance(timedelta(days=days))
+    cleanup_processed_messages(test_domain)
+    test_domain.brokers["default"].publish("payments", payload)
+
+    assert PaymentSubscriber.payments == [10] * runs
+
+
+@pytest.mark.usefixtures("idempotent_consumers")
 def test_an_idempotent_subscriber_refuses_a_payload_without_an_id(test_domain):
     with pytest.raises(InsufficientDataError):
         test_domain.brokers["default"].publish("payments", {"amount": 10})
@@ -718,14 +738,26 @@ class LedgerSubscriber(Subscriber, stream="ledgers", idempotent=True):
         )
 
 
-def test_an_idempotent_subscriber_cannot_save_an_event_sourced_aggregate(test_domain):
+class DirectLedgerSubscriber(Subscriber, stream="ledgers", idempotent=True):
+    def __call__(self, payload: dict) -> None:
+        ledger = Ledger._create_new(ledger_id=payload["ledger_id"])
+        ledger.raise_(LedgerOpened(ledger_id=payload["ledger_id"]))
+        current_domain.repository_for(Ledger).add(ledger)
+
+
+@pytest.mark.parametrize(
+    "subscriber", [LedgerSubscriber, DirectLedgerSubscriber], ids=["command", "direct"]
+)
+def test_an_idempotent_subscriber_cannot_save_an_event_sourced_aggregate(
+    test_domain, subscriber
+):
     test_domain.config["databases"]["default"] = {"provider": "memory"}
     for element in (
         Ledger,
         OpenLedger,
         LedgerOpened,
         LedgerCommandHandler,
-        LedgerSubscriber,
+        subscriber,
     ):
         test_domain.register(element)
     test_domain.init(traverse=False)
