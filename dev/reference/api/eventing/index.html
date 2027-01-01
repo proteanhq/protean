@@ -4180,6 +4180,45 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#protean.utils.eventing.Message" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-class"></code>&nbsp;Message
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label=" Message">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#protean.utils.eventing.Message.to_cloudevent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;to_cloudevent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#protean.utils.eventing.Message.from_cloudevent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;from_cloudevent
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#protean.utils.eventing.MessageEnvelope" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4648,6 +4687,45 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#protean.utils.eventing.Message" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-class"></code>&nbsp;Message
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label=" Message">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#protean.utils.eventing.Message.to_cloudevent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;to_cloudevent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#protean.utils.eventing.Message.from_cloudevent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;from_cloudevent
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#protean.utils.eventing.MessageEnvelope" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4838,6 +4916,874 @@
 <p>Message envelope and metadata classes for the event transport layer. These
 classes define how domain events and commands are serialized, routed, and
 traced through the system.</p>
+<p>A <code>Message</code> converts to and from a CloudEvent. The
+<a href="../../../guides/consume-state/cloudevents/">CloudEvents guide</a> shows how to use both
+methods, and <a href="../../domain-elements/element-bases/#message-ids">Message IDs</a> lists the
+forms of <code>metadata.headers.id</code>.</p>
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="protean.utils.eventing.Message" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>            <span class="doc doc-object-name doc-class-name">Message</span>
+
+
+</h2>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="protean.utils.container.Element">Element</span></code>, <code><span title="pydantic.BaseModel">BaseModel</span></code>, <code><span title="protean.utils.container.OptionsMixin">OptionsMixin</span></code></p>
+
+
+
+        <p>A command or event as stored and transported, with its data and metadata.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="protean.utils.eventing.Message.to_cloudevent" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">to_cloudevent</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">to_cloudevent</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n"><span title="dict">dict</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Serialize this message as a CloudEvents v1.0 JSON object.</p>
+<p><strong>Required attributes</strong> (always present):</p>
+<table>
+<thead>
+<tr>
+<th>CE Attribute</th>
+<th>Derived from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>specversion</code></td>
+<td>Literal <code>"1.0"</code></td>
+</tr>
+<tr>
+<td><code>id</code></td>
+<td><code>metadata.headers.id</code></td>
+</tr>
+<tr>
+<td><code>type</code></td>
+<td><code>metadata.headers.type</code></td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td>The active domain, or the stream category</td>
+</tr>
+</tbody>
+</table>
+<p>While a domain context is active, <code>source</code> is the domain's
+<code>source_uri</code> setting. When the setting is empty, <code>source</code> is
+<code>urn:protean:&lt;domain&gt;</code> with the normalized domain name, such as
+<code>my_app</code> for <code>My App</code>. Without an active context, <code>&lt;domain&gt;</code> is
+the text before the first <code>::</code> in the message's stream category. A
+category with no <code>::</code> is used whole. <code>&lt;domain&gt;</code> is <code>unknown</code> when
+the message has no stream category, or has one that starts with <code>::</code>.</p>
+<p><strong>Optional attributes</strong> (included when available):</p>
+<table>
+<thead>
+<tr>
+<th>CE Attribute</th>
+<th>Derived from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>time</code></td>
+<td><code>metadata.headers.time</code> (RFC 3339)</td>
+</tr>
+<tr>
+<td><code>subject</code></td>
+<td>Aggregate ID parsed from stream name</td>
+</tr>
+<tr>
+<td><code>datacontenttype</code></td>
+<td>Literal <code>"application/json"</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Protean extensions</strong> (<code>protean</code>-namespaced):</p>
+<table>
+<thead>
+<tr>
+<th>CE Extension</th>
+<th>Derived from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>traceparent</code></td>
+<td><code>metadata.headers.traceparent</code> (W3C)</td>
+</tr>
+<tr>
+<td><code>sequence</code></td>
+<td><code>metadata.domain.sequence_id</code></td>
+</tr>
+<tr>
+<td><code>proteansequencetype</code></td>
+<td><code>"DotNotation"</code> when the sequence holds a dot, else <code>"Integer"</code>. An event of an event-sourced aggregate has an integer sequence, and an event of any other aggregate has one with a dot</td>
+</tr>
+<tr>
+<td><code>proteancorrelationid</code></td>
+<td><code>metadata.domain.correlation_id</code></td>
+</tr>
+<tr>
+<td><code>proteancausationid</code></td>
+<td><code>metadata.domain.causation_id</code></td>
+</tr>
+<tr>
+<td><code>proteanchecksum</code></td>
+<td><code>metadata.envelope.checksum</code></td>
+</tr>
+<tr>
+<td><code>proteankind</code></td>
+<td><code>metadata.domain.kind</code></td>
+</tr>
+</tbody>
+</table>
+<p>User-supplied extensions from <code>metadata.extensions</code> (populated
+via event/command enrichers) are merged into the top level. Keys
+that start with <code>_</code> are left out.</p>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">RETURNS</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <span class="doc-returns-annotation">
+                    <code><span title="dict">dict</span>[<span title="str">str</span>, <span title="typing.Any">Any</span>]</code>
+                </span>
+            </td>
+            <td class="doc-returns-details">
+              <div class="doc-md-description">
+                <p>A dict conforming to the CloudEvents v1.0 JSON format.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <span class="doc-returns-annotation">
+                    <code><span title="dict">dict</span>[<span title="str">str</span>, <span title="typing.Any">Any</span>]</code>
+                </span>
+            </td>
+            <td class="doc-returns-details">
+              <div class="doc-md-description">
+                <p>Keys with <code>None</code> values are omitted.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+        <p>Example::</p>
+<pre><code>message = Message.from_domain_object(event)
+ce = message.to_cloudevent()
+# {
+#     "specversion": "1.0",
+#     "id": "myapp::order-abc123-1",
+#     "type": "MyApp.OrderPlaced.v1",
+#     "source": "https://orders.example.com",
+#     "time": "2026-03-02T10:30:00+00:00",
+#     "subject": "abc123",
+#     "datacontenttype": "application/json",
+#     "proteankind": "EVENT",
+#     "data": {"order_id": "abc123", ...},
+# }
+</code></pre>
+<p>The <a href="https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md">CloudEvents v1.0.2 specification</a>
+defines each attribute.</p>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/protean/utils/eventing.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1476</span>
+<span class="normal">1477</span>
+<span class="normal">1478</span>
+<span class="normal">1479</span>
+<span class="normal">1480</span>
+<span class="normal">1481</span>
+<span class="normal">1482</span>
+<span class="normal">1483</span>
+<span class="normal">1484</span>
+<span class="normal">1485</span>
+<span class="normal">1486</span>
+<span class="normal">1487</span>
+<span class="normal">1488</span>
+<span class="normal">1489</span>
+<span class="normal">1490</span>
+<span class="normal">1491</span>
+<span class="normal">1492</span>
+<span class="normal">1493</span>
+<span class="normal">1494</span>
+<span class="normal">1495</span>
+<span class="normal">1496</span>
+<span class="normal">1497</span>
+<span class="normal">1498</span>
+<span class="normal">1499</span>
+<span class="normal">1500</span>
+<span class="normal">1501</span>
+<span class="normal">1502</span>
+<span class="normal">1503</span>
+<span class="normal">1504</span>
+<span class="normal">1505</span>
+<span class="normal">1506</span>
+<span class="normal">1507</span>
+<span class="normal">1508</span>
+<span class="normal">1509</span>
+<span class="normal">1510</span>
+<span class="normal">1511</span>
+<span class="normal">1512</span>
+<span class="normal">1513</span>
+<span class="normal">1514</span>
+<span class="normal">1515</span>
+<span class="normal">1516</span>
+<span class="normal">1517</span>
+<span class="normal">1518</span>
+<span class="normal">1519</span>
+<span class="normal">1520</span>
+<span class="normal">1521</span>
+<span class="normal">1522</span>
+<span class="normal">1523</span>
+<span class="normal">1524</span>
+<span class="normal">1525</span>
+<span class="normal">1526</span>
+<span class="normal">1527</span>
+<span class="normal">1528</span>
+<span class="normal">1529</span>
+<span class="normal">1530</span>
+<span class="normal">1531</span>
+<span class="normal">1532</span>
+<span class="normal">1533</span>
+<span class="normal">1534</span>
+<span class="normal">1535</span>
+<span class="normal">1536</span>
+<span class="normal">1537</span>
+<span class="normal">1538</span>
+<span class="normal">1539</span>
+<span class="normal">1540</span>
+<span class="normal">1541</span>
+<span class="normal">1542</span>
+<span class="normal">1543</span>
+<span class="normal">1544</span>
+<span class="normal">1545</span>
+<span class="normal">1546</span>
+<span class="normal">1547</span>
+<span class="normal">1548</span>
+<span class="normal">1549</span>
+<span class="normal">1550</span>
+<span class="normal">1551</span>
+<span class="normal">1552</span>
+<span class="normal">1553</span>
+<span class="normal">1554</span>
+<span class="normal">1555</span>
+<span class="normal">1556</span>
+<span class="normal">1557</span>
+<span class="normal">1558</span>
+<span class="normal">1559</span>
+<span class="normal">1560</span>
+<span class="normal">1561</span>
+<span class="normal">1562</span>
+<span class="normal">1563</span>
+<span class="normal">1564</span>
+<span class="normal">1565</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">to_cloudevent</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Serialize this message as a CloudEvents v1.0 JSON object.</span>
+
+<span class="sd">    **Required attributes** (always present):</span>
+
+<span class="sd">    | CE Attribute | Derived from |</span>
+<span class="sd">    |---|---|</span>
+<span class="sd">    | ``specversion`` | Literal ``"1.0"`` |</span>
+<span class="sd">    | ``id`` | ``metadata.headers.id`` |</span>
+<span class="sd">    | ``type`` | ``metadata.headers.type`` |</span>
+<span class="sd">    | ``source`` | The active domain, or the stream category |</span>
+
+<span class="sd">    While a domain context is active, ``source`` is the domain's</span>
+<span class="sd">    ``source_uri`` setting. When the setting is empty, ``source`` is</span>
+<span class="sd">    ``urn:protean:&lt;domain&gt;`` with the normalized domain name, such as</span>
+<span class="sd">    ``my_app`` for ``My App``. Without an active context, ``&lt;domain&gt;`` is</span>
+<span class="sd">    the text before the first ``::`` in the message's stream category. A</span>
+<span class="sd">    category with no ``::`` is used whole. ``&lt;domain&gt;`` is ``unknown`` when</span>
+<span class="sd">    the message has no stream category, or has one that starts with ``::``.</span>
+
+<span class="sd">    **Optional attributes** (included when available):</span>
+
+<span class="sd">    | CE Attribute | Derived from |</span>
+<span class="sd">    |---|---|</span>
+<span class="sd">    | ``time`` | ``metadata.headers.time`` (RFC 3339) |</span>
+<span class="sd">    | ``subject`` | Aggregate ID parsed from stream name |</span>
+<span class="sd">    | ``datacontenttype`` | Literal ``"application/json"`` |</span>
+
+<span class="sd">    **Protean extensions** (``protean``-namespaced):</span>
+
+<span class="sd">    | CE Extension | Derived from |</span>
+<span class="sd">    |---|---|</span>
+<span class="sd">    | ``traceparent`` | ``metadata.headers.traceparent`` (W3C) |</span>
+<span class="sd">    | ``sequence`` | ``metadata.domain.sequence_id`` |</span>
+<span class="sd">    | ``proteansequencetype`` | ``"DotNotation"`` when the sequence holds a dot, else ``"Integer"``. An event of an event-sourced aggregate has an integer sequence, and an event of any other aggregate has one with a dot |</span>
+<span class="sd">    | ``proteancorrelationid`` | ``metadata.domain.correlation_id`` |</span>
+<span class="sd">    | ``proteancausationid`` | ``metadata.domain.causation_id`` |</span>
+<span class="sd">    | ``proteanchecksum`` | ``metadata.envelope.checksum`` |</span>
+<span class="sd">    | ``proteankind`` | ``metadata.domain.kind`` |</span>
+
+<span class="sd">    User-supplied extensions from ``metadata.extensions`` (populated</span>
+<span class="sd">    via event/command enrichers) are merged into the top level. Keys</span>
+<span class="sd">    that start with ``_`` are left out.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        A dict conforming to the CloudEvents v1.0 JSON format.</span>
+<span class="sd">        Keys with ``None`` values are omitted.</span>
+
+<span class="sd">    Example::</span>
+
+<span class="sd">        message = Message.from_domain_object(event)</span>
+<span class="sd">        ce = message.to_cloudevent()</span>
+<span class="sd">        # {</span>
+<span class="sd">        #     "specversion": "1.0",</span>
+<span class="sd">        #     "id": "myapp::order-abc123-1",</span>
+<span class="sd">        #     "type": "MyApp.OrderPlaced.v1",</span>
+<span class="sd">        #     "source": "https://orders.example.com",</span>
+<span class="sd">        #     "time": "2026-03-02T10:30:00+00:00",</span>
+<span class="sd">        #     "subject": "abc123",</span>
+<span class="sd">        #     "datacontenttype": "application/json",</span>
+<span class="sd">        #     "proteankind": "EVENT",</span>
+<span class="sd">        #     "data": {"order_id": "abc123", ...},</span>
+<span class="sd">        # }</span>
+
+<span class="sd">    The [CloudEvents v1.0.2 specification](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md)</span>
+<span class="sd">    defines each attribute.</span>
+<span class="sd">    """</span>
+    <span class="k">assert</span> <span class="bp">self</span><span class="o">.</span><span class="n">metadata</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">,</span> <span class="s2">"Message must have metadata"</span>
+
+    <span class="n">headers</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">headers</span>
+
+    <span class="n">ce</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="s2">"specversion"</span><span class="p">:</span> <span class="s2">"1.0"</span><span class="p">,</span>
+        <span class="s2">"id"</span><span class="p">:</span> <span class="n">headers</span><span class="o">.</span><span class="n">id</span> <span class="k">if</span> <span class="n">headers</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="s2">"type"</span><span class="p">:</span> <span class="n">headers</span><span class="o">.</span><span class="n">type</span> <span class="k">if</span> <span class="n">headers</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="s2">"source"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_derive_source</span><span class="p">(),</span>
+    <span class="p">}</span>
+
+    <span class="k">if</span> <span class="n">headers</span> <span class="ow">and</span> <span class="n">headers</span><span class="o">.</span><span class="n">time</span><span class="p">:</span>
+        <span class="n">ce</span><span class="p">[</span><span class="s2">"time"</span><span class="p">]</span> <span class="o">=</span> <span class="n">headers</span><span class="o">.</span><span class="n">time</span><span class="o">.</span><span class="n">isoformat</span><span class="p">()</span>
+    <span class="n">subject</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_extract_subject</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">subject</span><span class="p">:</span>
+        <span class="n">ce</span><span class="p">[</span><span class="s2">"subject"</span><span class="p">]</span> <span class="o">=</span> <span class="n">subject</span>
+    <span class="n">ce</span><span class="p">[</span><span class="s2">"datacontenttype"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"application/json"</span>
+
+    <span class="n">ce</span><span class="p">[</span><span class="s2">"data"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">data</span>
+
+    <span class="n">ce</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_cloudevent_extensions</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">metadata</span><span class="p">))</span>
+
+    <span class="k">return</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">ce</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">v</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">}</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="protean.utils.eventing.Message.from_cloudevent" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">from_cloudevent</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-classmethod"><code>classmethod</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">from_cloudevent</span><span class="p">(</span><span class="n">cloudevent</span><span class="p">:</span> <span class="n"><span title="dict">dict</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Message&lt;/span&gt; (&lt;code&gt;protean.utils.eventing.Message&lt;/code&gt;)" href="#protean.utils.eventing.Message">Message</a></span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Build a <code>Message</code> from a CloudEvents v1.0 JSON object.</p>
+<p>The method accepts any valid CloudEvents v1.0 structured-mode JSON object and
+maps its attributes into Protean's metadata.</p>
+<p><strong>Required attributes</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>CE Attribute</th>
+<th>Protean Destination</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>specversion</code></td>
+<td><code>envelope.specversion</code> (must be <code>"1.0"</code>)</td>
+</tr>
+<tr>
+<td><code>id</code></td>
+<td><code>headers.id</code></td>
+</tr>
+<tr>
+<td><code>type</code></td>
+<td><code>headers.type</code></td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td><code>extensions["ce_source"]</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Optional attributes</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>CE Attribute</th>
+<th>Protean Destination</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>time</code></td>
+<td><code>headers.time</code></td>
+</tr>
+<tr>
+<td><code>subject</code></td>
+<td><code>extensions["ce_subject"]</code></td>
+</tr>
+<tr>
+<td><code>datacontenttype</code></td>
+<td><code>extensions["ce_datacontenttype"]</code> (if not JSON)</td>
+</tr>
+<tr>
+<td><code>dataschema</code></td>
+<td><code>extensions["ce_dataschema"]</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Protean extensions</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>CE Extension</th>
+<th>Protean Destination</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>traceparent</code></td>
+<td><code>headers.traceparent</code></td>
+</tr>
+<tr>
+<td><code>proteancorrelationid</code></td>
+<td><code>domain.correlation_id</code></td>
+</tr>
+<tr>
+<td><code>proteancausationid</code></td>
+<td><code>domain.causation_id</code></td>
+</tr>
+<tr>
+<td><code>proteanchecksum</code></td>
+<td><code>envelope.checksum</code>. Without it, Protean computes the checksum from <code>data</code></td>
+</tr>
+<tr>
+<td><code>proteankind</code></td>
+<td><code>domain.kind</code>, which is <code>"EVENT"</code> without it</td>
+</tr>
+<tr>
+<td><code>sequence</code></td>
+<td><code>domain.sequence_id</code></td>
+</tr>
+</tbody>
+</table>
+<p>All other CloudEvents extension attributes are preserved in
+<code>metadata.extensions</code>.</p>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">PARAMETER</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>cloudevent</code>
+            </td>
+            <td class="doc-param-details">
+              <div class="doc-md-description">
+                <p>A dict conforming to the CloudEvents v1.0 JSON
+format (structured content mode).</p>
+              </div>
+              <p>
+                  <span class="doc-param-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="dict">dict</span>[<span title="str">str</span>, <span title="typing.Any">Any</span>]</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">RETURNS</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <span class="doc-returns-annotation">
+                    <code><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Message&lt;/span&gt; (&lt;code&gt;protean.utils.eventing.Message&lt;/code&gt;)" href="#protean.utils.eventing.Message">Message</a></code>
+                </span>
+            </td>
+            <td class="doc-returns-details">
+              <div class="doc-md-description">
+                <p>A <code>Message</code> ready for dispatch, persistence, or conversion</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <span class="doc-returns-annotation">
+                    <code><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Message&lt;/span&gt; (&lt;code&gt;protean.utils.eventing.Message&lt;/code&gt;)" href="#protean.utils.eventing.Message">Message</a></code>
+                </span>
+            </td>
+            <td class="doc-returns-details">
+              <div class="doc-md-description">
+                <p>to a domain object via <code>to_domain_object()</code>.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">RAISES</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><span title="ValueError">ValueError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>If required CloudEvents attributes are missing
+or <code>specversion</code> is not <code>"1.0"</code>.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code>ValidationError</code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>An extension attribute holds a value JSON
+cannot hold, such as a <code>datetime</code>, <code>bytes</code> or <code>NaN</code>.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+        <p>Example, consuming an external CloudEvent in a subscriber::</p>
+<pre><code>class OrderEventsSubscriber(Subscriber, stream="orders"):
+    def __call__(self, payload: dict) -&gt; None:
+        message = Message.from_cloudevent(payload)
+        # Access data
+        order_id = message.data["order_id"]
+</code></pre>
+<p>Example, round-tripping a Protean CloudEvent::</p>
+<pre><code>original = Message.from_domain_object(event)
+ce = original.to_cloudevent()
+restored = Message.from_cloudevent(ce)
+domain_event = restored.to_domain_object()
+</code></pre>
+<p>The <a href="https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md">CloudEvents v1.0.2 specification</a>
+defines each attribute.</p>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/protean/utils/eventing.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1616</span>
+<span class="normal">1617</span>
+<span class="normal">1618</span>
+<span class="normal">1619</span>
+<span class="normal">1620</span>
+<span class="normal">1621</span>
+<span class="normal">1622</span>
+<span class="normal">1623</span>
+<span class="normal">1624</span>
+<span class="normal">1625</span>
+<span class="normal">1626</span>
+<span class="normal">1627</span>
+<span class="normal">1628</span>
+<span class="normal">1629</span>
+<span class="normal">1630</span>
+<span class="normal">1631</span>
+<span class="normal">1632</span>
+<span class="normal">1633</span>
+<span class="normal">1634</span>
+<span class="normal">1635</span>
+<span class="normal">1636</span>
+<span class="normal">1637</span>
+<span class="normal">1638</span>
+<span class="normal">1639</span>
+<span class="normal">1640</span>
+<span class="normal">1641</span>
+<span class="normal">1642</span>
+<span class="normal">1643</span>
+<span class="normal">1644</span>
+<span class="normal">1645</span>
+<span class="normal">1646</span>
+<span class="normal">1647</span>
+<span class="normal">1648</span>
+<span class="normal">1649</span>
+<span class="normal">1650</span>
+<span class="normal">1651</span>
+<span class="normal">1652</span>
+<span class="normal">1653</span>
+<span class="normal">1654</span>
+<span class="normal">1655</span>
+<span class="normal">1656</span>
+<span class="normal">1657</span>
+<span class="normal">1658</span>
+<span class="normal">1659</span>
+<span class="normal">1660</span>
+<span class="normal">1661</span>
+<span class="normal">1662</span>
+<span class="normal">1663</span>
+<span class="normal">1664</span>
+<span class="normal">1665</span>
+<span class="normal">1666</span>
+<span class="normal">1667</span>
+<span class="normal">1668</span>
+<span class="normal">1669</span>
+<span class="normal">1670</span>
+<span class="normal">1671</span>
+<span class="normal">1672</span>
+<span class="normal">1673</span>
+<span class="normal">1674</span>
+<span class="normal">1675</span>
+<span class="normal">1676</span>
+<span class="normal">1677</span>
+<span class="normal">1678</span>
+<span class="normal">1679</span>
+<span class="normal">1680</span>
+<span class="normal">1681</span>
+<span class="normal">1682</span>
+<span class="normal">1683</span>
+<span class="normal">1684</span>
+<span class="normal">1685</span>
+<span class="normal">1686</span>
+<span class="normal">1687</span>
+<span class="normal">1688</span>
+<span class="normal">1689</span>
+<span class="normal">1690</span>
+<span class="normal">1691</span>
+<span class="normal">1692</span>
+<span class="normal">1693</span>
+<span class="normal">1694</span>
+<span class="normal">1695</span>
+<span class="normal">1696</span>
+<span class="normal">1697</span>
+<span class="normal">1698</span>
+<span class="normal">1699</span>
+<span class="normal">1700</span>
+<span class="normal">1701</span>
+<span class="normal">1702</span>
+<span class="normal">1703</span>
+<span class="normal">1704</span>
+<span class="normal">1705</span>
+<span class="normal">1706</span>
+<span class="normal">1707</span>
+<span class="normal">1708</span>
+<span class="normal">1709</span>
+<span class="normal">1710</span>
+<span class="normal">1711</span>
+<span class="normal">1712</span>
+<span class="normal">1713</span>
+<span class="normal">1714</span>
+<span class="normal">1715</span>
+<span class="normal">1716</span>
+<span class="normal">1717</span>
+<span class="normal">1718</span>
+<span class="normal">1719</span>
+<span class="normal">1720</span>
+<span class="normal">1721</span>
+<span class="normal">1722</span>
+<span class="normal">1723</span>
+<span class="normal">1724</span>
+<span class="normal">1725</span>
+<span class="normal">1726</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">from_cloudevent</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">cloudevent</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="s2">"Message"</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Build a ``Message`` from a CloudEvents v1.0 JSON object.</span>
+
+<span class="sd">    The method accepts any valid CloudEvents v1.0 structured-mode JSON object and</span>
+<span class="sd">    maps its attributes into Protean's metadata.</span>
+
+<span class="sd">    **Required attributes**:</span>
+
+<span class="sd">    | CE Attribute | Protean Destination |</span>
+<span class="sd">    |---|---|</span>
+<span class="sd">    | ``specversion`` | ``envelope.specversion`` (must be ``"1.0"``) |</span>
+<span class="sd">    | ``id`` | ``headers.id`` |</span>
+<span class="sd">    | ``type`` | ``headers.type`` |</span>
+<span class="sd">    | ``source`` | ``extensions["ce_source"]`` |</span>
+
+<span class="sd">    **Optional attributes**:</span>
+
+<span class="sd">    | CE Attribute | Protean Destination |</span>
+<span class="sd">    |---|---|</span>
+<span class="sd">    | ``time`` | ``headers.time`` |</span>
+<span class="sd">    | ``subject`` | ``extensions["ce_subject"]`` |</span>
+<span class="sd">    | ``datacontenttype`` | ``extensions["ce_datacontenttype"]`` (if not JSON) |</span>
+<span class="sd">    | ``dataschema`` | ``extensions["ce_dataschema"]`` |</span>
+
+<span class="sd">    **Protean extensions**:</span>
+
+<span class="sd">    | CE Extension | Protean Destination |</span>
+<span class="sd">    |---|---|</span>
+<span class="sd">    | ``traceparent`` | ``headers.traceparent`` |</span>
+<span class="sd">    | ``proteancorrelationid`` | ``domain.correlation_id`` |</span>
+<span class="sd">    | ``proteancausationid`` | ``domain.causation_id`` |</span>
+<span class="sd">    | ``proteanchecksum`` | ``envelope.checksum``. Without it, Protean computes the checksum from ``data`` |</span>
+<span class="sd">    | ``proteankind`` | ``domain.kind``, which is ``"EVENT"`` without it |</span>
+<span class="sd">    | ``sequence`` | ``domain.sequence_id`` |</span>
+
+<span class="sd">    All other CloudEvents extension attributes are preserved in</span>
+<span class="sd">    ``metadata.extensions``.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        cloudevent: A dict conforming to the CloudEvents v1.0 JSON</span>
+<span class="sd">            format (structured content mode).</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        A ``Message`` ready for dispatch, persistence, or conversion</span>
+<span class="sd">        to a domain object via ``to_domain_object()``.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        ValueError: If required CloudEvents attributes are missing</span>
+<span class="sd">            or ``specversion`` is not ``"1.0"``.</span>
+<span class="sd">        ValidationError: An extension attribute holds a value JSON</span>
+<span class="sd">            cannot hold, such as a ``datetime``, ``bytes`` or ``NaN``.</span>
+
+<span class="sd">    Example, consuming an external CloudEvent in a subscriber::</span>
+
+<span class="sd">        class OrderEventsSubscriber(Subscriber, stream="orders"):</span>
+<span class="sd">            def __call__(self, payload: dict) -&gt; None:</span>
+<span class="sd">                message = Message.from_cloudevent(payload)</span>
+<span class="sd">                # Access data</span>
+<span class="sd">                order_id = message.data["order_id"]</span>
+
+<span class="sd">    Example, round-tripping a Protean CloudEvent::</span>
+
+<span class="sd">        original = Message.from_domain_object(event)</span>
+<span class="sd">        ce = original.to_cloudevent()</span>
+<span class="sd">        restored = Message.from_cloudevent(ce)</span>
+<span class="sd">        domain_event = restored.to_domain_object()</span>
+
+<span class="sd">    The [CloudEvents v1.0.2 specification](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md)</span>
+<span class="sd">    defines each attribute.</span>
+<span class="sd">    """</span>
+    <span class="bp">cls</span><span class="o">.</span><span class="n">_check_cloudevent_required</span><span class="p">(</span><span class="n">cloudevent</span><span class="p">)</span>
+
+    <span class="n">ce_data</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">cloudevent</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"data"</span><span class="p">,</span> <span class="p">{})</span>
+
+    <span class="n">traceparent_raw</span> <span class="o">=</span> <span class="n">cloudevent</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"traceparent"</span><span class="p">)</span>
+    <span class="n">checksum</span> <span class="o">=</span> <span class="n">cloudevent</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"proteanchecksum"</span><span class="p">)</span>
+
+    <span class="n">ce_time</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_parse_cloudevent_time</span><span class="p">(</span><span class="n">cloudevent</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"time"</span><span class="p">))</span>
+
+    <span class="n">traceparent</span><span class="p">:</span> <span class="n">TraceParent</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">traceparent_raw</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">traceparent_raw</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="n">traceparent</span> <span class="o">=</span> <span class="n">TraceParent</span><span class="o">.</span><span class="n">build</span><span class="p">(</span><span class="n">traceparent_raw</span><span class="p">)</span>
+
+    <span class="n">headers</span> <span class="o">=</span> <span class="n">MessageHeaders</span><span class="p">(</span>
+        <span class="nb">id</span><span class="o">=</span><span class="n">cloudevent</span><span class="p">[</span><span class="s2">"id"</span><span class="p">],</span>
+        <span class="nb">type</span><span class="o">=</span><span class="n">cloudevent</span><span class="p">[</span><span class="s2">"type"</span><span class="p">],</span>
+        <span class="n">time</span><span class="o">=</span><span class="n">ce_time</span><span class="p">,</span>
+        <span class="n">traceparent</span><span class="o">=</span><span class="n">traceparent</span><span class="p">,</span>
+    <span class="p">)</span>
+
+    <span class="n">envelope</span> <span class="o">=</span> <span class="n">MessageEnvelope</span><span class="p">(</span>
+        <span class="n">specversion</span><span class="o">=</span><span class="n">cloudevent</span><span class="p">[</span><span class="s2">"specversion"</span><span class="p">],</span>
+        <span class="n">checksum</span><span class="o">=</span><span class="n">checksum</span> <span class="ow">or</span> <span class="n">MessageEnvelope</span><span class="o">.</span><span class="n">compute_checksum</span><span class="p">(</span><span class="n">ce_data</span><span class="p">),</span>
+    <span class="p">)</span>
+
+    <span class="n">domain_meta</span> <span class="o">=</span> <span class="n">DomainMeta</span><span class="p">(</span>
+        <span class="n">kind</span><span class="o">=</span><span class="n">cloudevent</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"proteankind"</span><span class="p">,</span> <span class="n">MessageType</span><span class="o">.</span><span class="n">EVENT</span><span class="o">.</span><span class="n">value</span><span class="p">),</span>
+        <span class="n">correlation_id</span><span class="o">=</span><span class="n">cloudevent</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"proteancorrelationid"</span><span class="p">),</span>
+        <span class="n">causation_id</span><span class="o">=</span><span class="n">cloudevent</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"proteancausationid"</span><span class="p">),</span>
+        <span class="n">sequence_id</span><span class="o">=</span><span class="n">cloudevent</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"sequence"</span><span class="p">),</span>
+    <span class="p">)</span>
+
+    <span class="n">metadata</span> <span class="o">=</span> <span class="n">Metadata</span><span class="p">(</span>
+        <span class="n">headers</span><span class="o">=</span><span class="n">headers</span><span class="p">,</span>
+        <span class="n">envelope</span><span class="o">=</span><span class="n">envelope</span><span class="p">,</span>
+        <span class="n">domain</span><span class="o">=</span><span class="n">domain_meta</span><span class="p">,</span>
+        <span class="n">extensions</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_extensions_from_cloudevent</span><span class="p">(</span><span class="n">cloudevent</span><span class="p">),</span>
+    <span class="p">)</span>
+
+    <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="n">data</span><span class="o">=</span><span class="n">ce_data</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="n">metadata</span><span class="p">)</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+</div><hr />
 
 
 <div class="doc doc-object doc-class">

@@ -26,6 +26,12 @@ Beyond subscribing to individual aggregate streams, a projector can listen to en
 
 As domain events are emitted by aggregates and persisted to the event store, projectors consume those events (typically asynchronously) and apply the corresponding changes to their projection. The projection is eventually consistent with the write-side state.
 
+With `event_processing = "async"`, the steps run in this order:
+
+### Projectors run each handler method in a Unit of Work.
+
+On a database with transactions, the writes of one method commit together when the method returns, and none of them is saved when it raises. A cache saves each record as soon as the method adds it, and the record stays when the method raises later. The [subscription](https://docs.proteanhq.com/dev/concepts/async-processing/subscriptions/index.md) decides whether a failed event runs again.
+
 ### Projectors are similar to event handlers but target projections.
 
 Both projectors and event handlers consume domain events. The difference is intent: event handlers orchestrate side effects and cross-aggregate coordination, while projectors exist solely to build and maintain read models. This distinction keeps the read-side logic separate from the reactive domain logic.
@@ -36,9 +42,17 @@ Both projectors and event handlers consume domain events. The difference is inte
 
 Events may be replayed during recovery, resubscription, or catch-up processing. A projector should produce the same projection state whether it processes an event once or multiple times.
 
+Delivery is at least once. The outbox publishes a message again when the process stops right after it published the message. A broker delivers a message again when the process stops after the projection was saved and before the message was acknowledged. Each copy carries the same message id. A method that adds to a total counts the event twice, and a method that sets the total gives the same result both times.
+
+### Look for the record before you create it.
+
+Two runs of a handler can process events for the same new record at the same time. Both find no record, and both try to create one. On a database with a primary key, the second commit fails with `TransactionError`. When the handler looks for the record first, a second run of the method finds the record and updates it.
+
 ### Handle event ordering carefully.
 
 Projections often depend on events arriving in the correct order. An "OrderShipped" event makes no sense without the preceding "OrderPlaced." Design projectors to handle ordering constraints, and be aware that cross-aggregate events may not have a guaranteed global order.
+
+[Sequential processing](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md) orders the events of one stream category that share a value. Events from two categories still have no fixed order.
 
 ### Design projections for specific query needs.
 
@@ -50,7 +64,7 @@ ______________________________________________________________________
 
 For practical details on defining and using projectors in Protean, see the guide:
 
-- [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md): Projector definition, the @on decorator, error handling, multi-aggregate projectors, and testing.
+- [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md): Define a projector, read from several aggregates, handle repeated and late events, and test it.
 
 For design guidance:
 

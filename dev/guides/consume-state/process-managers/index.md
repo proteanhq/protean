@@ -2,66 +2,11 @@
 
 CQRS ES
 
-Some business processes span multiple aggregates and take multiple steps to complete, an order fulfillment flow that moves through payment, inventory reservation, and shipping, for example. Event handlers work for simple one-step reactions, but when you need to track where you are in a multi-step workflow and decide what to do next, you need a process manager.
+Here is how to write the class that coordinates a process with several steps across aggregates, such as an order that moves from payment to shipping. To learn how a process manager connects the steps, and when an event handler is enough, see [Process Managers](https://docs.proteanhq.com/dev/concepts/building-blocks/process-managers/index.md).
 
-Process managers coordinate multi-step business processes that span multiple aggregates. They react to domain events from different streams, maintain their own state, and issue commands to other aggregates to move the workflow to its next step.
+## Define a process manager
 
-## The Event Chain: How Steps Connect
-
-A process manager chains steps together through commands and events. The mechanism is a **command-event loop**:
-
-1. An event arrives at the PM from an aggregate's stream.
-1. The PM handler processes the event and issues a command to another aggregate.
-1. That aggregate's command handler processes the command and raises a new event.
-1. The new event arrives at the PM (because the PM subscribes to that aggregate's stream).
-1. The next PM handler runs, potentially issuing another command.
-1. The cycle repeats until the PM reaches a terminal state.
-
-Here is the full loop for a two-step order fulfillment (order → payment → shipping):
-
-```
-  Order aggregate                                  Payment aggregate
-  ──────────────                                   ─────────────────
-  raises OrderPlaced ──┐                     ┌──► processes RequestPayment
-                       │                     │     raises PaymentConfirmed ──┐
-                       ▼                     │                              │
-              ┌────────────────────┐         │                              │
-              │ OrderFulfillmentPM │         │                              │
-              │                    │         │                              │
-              │ on_order_placed()  │─────────┘                              │
-              │   issues RequestPayment                                     │
-              │                    │◄───────────────────────────────────────┘
-              │ on_payment_confirmed()
-              │   issues CreateShipment ─────────┐
-              │                    │              │    Shipping aggregate
-              │ on_shipment_delivered()◄──────┐   │    ─────────────────
-              │   mark_as_complete()    │     │   └──► processes CreateShipment
-              └────────────────────┘         │        raises ShipmentDelivered
-                                             └────────────────────────┘
-```
-
-Each arrow crosses an aggregate boundary through the event store. The PM never calls aggregate methods directly. It issues commands, and the aggregates' command handlers decide how to execute them.
-
-## Why `stream_categories` Must Match the Aggregates You Command
-
-The PM issues commands to `Payment` and `Shipping` aggregates. Those aggregates' command handlers raise events on their own streams (`ecommerce::payment` and `ecommerce::shipping`). For the PM to see `PaymentConfirmed` and `ShipmentDelivered`, it must subscribe to those streams.
-
-**Rule of thumb:** if a PM handler issues a command to aggregate X, the PM must include aggregate X's stream in its `stream_categories` (or `aggregates` list). Otherwise, the PM will never see the response event and the workflow will stall.
-
-```
-# fragment
-# The PM issues commands to Order, Payment, and Shipping aggregates.
-# Therefore, it subscribes to all three streams.
-class OrderFulfillmentPM(
-    ProcessManager,
-    stream_categories=["ecommerce::order", "ecommerce::payment", "ecommerce::shipping"],
-):
-    ...
-```
-
-## Defining a Process Manager
-
-Process managers are declared as a subclass of `ProcessManager`. Each handler method uses the `@handle` decorator with additional parameters for lifecycle management and event correlation.
+Subclass `ProcessManager`, and add the fields that record the progress of the process. Write one method for each event, and decorate it with `@handle`:
 
 ```
 from protean import Aggregate, Domain, Event, ProcessManager, handle
@@ -134,14 +79,39 @@ class OrderFulfillmentPM(
         self.mark_as_complete()  # (4)
 ```
 
-1. `start=True` marks this handler as an entry point. It creates a new PM instance when the event arrives.
-1. `correlate="order_id"` extracts `event.order_id` to identify which PM instance should handle each event.
-1. `end=True` automatically marks the PM as complete after the handler runs.
-1. `mark_as_complete()` explicitly marks the PM as complete from within a handler.
+1. `start=True` creates an instance when the event arrives and no instance exists for that order.
+1. `correlate="order_id"` finds the instance by the value of `event.order_id`.
+1. `end=True` completes the process after the method returns.
+1. `mark_as_complete()` completes the process from inside the method.
 
-## Issuing Commands
+The ProcessManager reference lists every class keyword. The handle reference lists what the decorator accepts. `subscription_type`, `subscription_profile` and `subscription_config` work as they do on [event handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/#subscription-options).
 
-Process managers advance a workflow by issuing commands to other aggregates:
+## Subscribe to every stream you command
+
+List the stream of each aggregate in `stream_categories`. Include the aggregate that starts the process, and every aggregate that receives a command from the process manager:
+
+```
+# fragment
+class OrderFulfillmentPM(
+    ProcessManager,
+    stream_categories=["ecommerce::order", "ecommerce::payment", "ecommerce::shipping"],
+):
+    ...
+```
+
+A process manager that issues a command to `Payment` needs the `ecommerce::payment` stream, because `Payment` raises `PaymentConfirmed` there. Without that stream, the process stops at the payment step.
+
+To name the aggregates instead, set `aggregates`. Protean takes the stream category of each one:
+
+```
+# fragment
+class OrderFulfillmentPM(ProcessManager, aggregates=[Order, Payment, Shipping]):
+    ...
+```
+
+## Issue a command
+
+Call `current_domain.process()` in a handler method to start the next step:
 
 ```
 from protean import (
@@ -211,28 +181,14 @@ class OrderPaymentPM(
         )
 ```
 
-1. The handler issues `RequestPayment` to the `Payment` aggregate. This command is processed by `Payment`'s command handler, which will raise either `PaymentConfirmed` or `PaymentFailed`. And the PM will see that response event because it subscribes to the `ecommerce::payment` stream.
-1. On payment failure, the handler issues `CancelOrder` to compensate, and `end=True` marks the PM as complete.
+1. The command handler of `Payment` handles `RequestPayment`. The `Payment` aggregate raises `PaymentConfirmed` or `PaymentFailed`, and the process manager reads the event from the `ecommerce::payment` stream.
+1. When the payment fails, the process manager cancels the order. `end=True` then completes the process.
 
-If the handler fails after issuing a command, the PM's own state change rolls back. The memory store, Message-DB and a `sql` store on its own database write the command at once, outside the handler's Unit of Work, so the command survives while the PM's transition does not. A `sql` store that shares the `default` database holds the command until the commit, so the rollback discards it with the transition. Keep issued commands idempotent so re-issuing one is safe.
+Write the command handler so that it can receive the same command twice. When a method of the process manager fails after it issued a command, [the command can survive the rollback](https://docs.proteanhq.com/dev/concepts/building-blocks/process-managers/#process-managers-run-within-a-unit-of-work). [Command Idempotency](https://docs.proteanhq.com/dev/patterns/command-idempotency/index.md) shows how to handle a repeated command.
 
-## Process Manager Workflow
+## Match an event to its process
 
-This is what happens each time an event is delivered to a PM:
-
-1. **Event arrives**: The event store delivers an event from a subscribed stream.
-1. **Load instance**: The framework extracts the correlation value from the event and loads the PM instance by replaying its transition events from the PM's own stream.
-1. **Run handler**: The matched handler method executes with the PM's current state available.
-1. **Issue commands**: The handler can issue commands to drive other aggregates.
-1. **Persist transition**: After the handler completes, the framework captures the PM's field state as a transition event and appends it to the PM's stream.
-
-## Correlation
-
-Correlation determines which PM instance handles each event. Every handler must declare a `correlate` parameter.
-
-### String Correlation
-
-The simplest form names the event field that holds the correlation value:
+Pass `correlate` to every `@handle`, with the name of the event field that identifies the process:
 
 ```
 # fragment
@@ -241,11 +197,7 @@ def on_order_placed(self, event: OrderPlaced) -> None:
     self.order_id = event.order_id
 ```
 
-Here, `event.order_id` is extracted and used to find or create the PM instance.
-
-### Dictionary Correlation
-
-When the event carries the value under a different name than the PM field, use a dictionary:
+When an event holds the value under another name, pass a dictionary. The key is the field of the process manager, and the value is the field of the event:
 
 ```
 # fragment
@@ -254,19 +206,15 @@ def on_payment_received(self, event: ExternalPaymentReceived) -> None:
     ...
 ```
 
-This reads `event.ext_order_ref` and routes the event by that value. The framework reads only the dictionary's value. The key, `order_id`, records which PM field the value belongs to. Events are matched by value, so two handlers can name different event fields as long as those fields hold the same value.
+Protean reads only the value, `ext_order_ref`. It does not set `order_id` for you, so assign the field in the start handler.
 
-## Lifecycle Management
+## Start the process
 
-### Starting a Process
+Mark at least one handler with `start=True`. An event that arrives before the process starts is skipped, so mark each event that can come first.
 
-At least one handler must be marked with `start=True`. When a start event arrives and no PM instance exists for that correlation value, a new instance is created. If a non-start event arrives with no existing PM, it is silently skipped.
+## Complete the process
 
-### Completing a Process
-
-There are two ways to mark a PM as complete:
-
-**Using `end=True`**. The PM is automatically marked complete after the handler runs:
+Pass `end=True` when the process is over after every run of the method:
 
 ```
 # fragment
@@ -275,7 +223,7 @@ def on_payment_failed(self, event: PaymentFailed) -> None:
     self.status = "cancelled"
 ```
 
-**Using `mark_as_complete()`**, call explicitly within a handler for conditional completion:
+`end=True` also completes the process when the method returns early. To complete it on some paths only, leave out `end=True` and call `mark_as_complete()` on those paths:
 
 ```
 # fragment
@@ -285,44 +233,11 @@ def on_shipment_delivered(self, event: ShipmentDelivered) -> None:
     self.mark_as_complete()
 ```
 
-`end=True` completes the PM after every normal return from the handler, including an early `return` from a guard. When a handler should complete the PM on some paths only, call `mark_as_complete()` on those paths and leave out `end=True`.
+Mark at least one handler with `end=True`. `protean check` reports a process manager without one as `PROCESS_MANAGER_UNCLOSED`, and it does not count calls to `mark_as_complete()`.
 
-`protean check` reports a process manager with no `end=True` handler as `PROCESS_MANAGER_UNCLOSED`. It reads only the `end=True` flag, so a process manager that completes through `mark_as_complete()` alone is reported too. Mark at least one terminating handler `end=True`.
+## Handle events from another domain
 
-### Completed Process Managers Skip Events
-
-Once a PM is marked complete, any subsequent events for that correlation value are silently skipped. No new transition is persisted and no handler runs.
-
-## Configuration Options
-
-The [`ProcessManager`](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#process-manager) reference lists each class keyword it accepts. [Stream Sources](#stream-sources) covers `stream_categories` and `aggregates`. `subscription_type`, `subscription_profile` and `subscription_config` work as they do on [event handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/#subscription-options).
-
-### Stream Sources
-
-- **`stream_categories`**: List of stream categories the PM subscribes to. Include every aggregate stream that the PM needs to see events from, both the stream that triggers the workflow and the streams of aggregates the PM issues commands to.
-
-  ```
-  # fragment
-  class OrderFulfillmentPM(
-      ProcessManager,
-      stream_categories=["ecommerce::order", "ecommerce::payment", "ecommerce::shipping"],
-  ):
-      ...
-  ```
-
-- **`aggregates`**: Alternative to `stream_categories`, specify aggregates and Protean infers the stream categories from their stream configurations.
-
-  ```
-  # fragment
-  class OrderFulfillmentPM(ProcessManager, aggregates=[Order, Payment, Shipping]):
-      ...
-  ```
-
-## Handling Events from Other Domains
-
-Process managers often coordinate workflows that span multiple bounded contexts. For example, an order fulfillment PM reacts to events from the Billing and Inventory domains in addition to its own Order domain.
-
-When multiple domains are **co-located in the same repository** and share the same event store, use `register_external_event()` to give the PM typed access to external events:
+When the other domain is in the same repository and shares the event store, define an event class for its event. Register the class with the event's type string:
 
 ```
 # Define external event classes in YOUR domain (no imports from other packages)
@@ -350,7 +265,7 @@ domain.register_external_event(
 )
 ```
 
-Then reference these events in the PM's handlers and include the external streams in `stream_categories`:
+Handle the class in the process manager, and add the other domain's stream to `stream_categories`:
 
 ```
 class OrderFulfillmentPM(
@@ -388,13 +303,13 @@ class OrderFulfillmentPM(
         self.status = "inventory_unavailable"
 ```
 
-`on_inventory_reserved` completes the process only when the order is waiting for inventory, so it calls `mark_as_complete()` inside its guard. With `end=True` instead, an `InventoryReserved` that arrived before the payment would complete the process on the early return. `on_inventory_unavailable` ends the process whatever its state, so `end=True` fits it.
+`on_inventory_reserved` calls `mark_as_complete()` inside its check, because the event can arrive before the payment. With `end=True`, that early event would complete the process.
 
-When domains are **distributed as independent services**, use subscribers instead. The subscriber acts as an anti-corruption layer, translating raw broker payloads into internal commands or events that your PM can react to. See [Multi-Domain Applications, Cross-domain communication](https://docs.proteanhq.com/dev/guides/multi-domain-applications/#cross-domain-communication) for guidance on choosing between `register_external_event()` and subscribers.
+When the other domain runs as a separate service, write a [subscriber](https://docs.proteanhq.com/dev/guides/consume-state/subscribers/index.md) that turns its messages into commands of your domain. [Cross-domain communication](https://docs.proteanhq.com/dev/guides/multi-domain-applications/#cross-domain-communication) helps you choose between the two.
 
-## Error Handling
+## Handle an error
 
-Process managers can define a `handle_error` class method for custom error handling, following the same pattern as [event handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/#error-handling):
+Define a `handle_error` class method. The server calls it with the exception and the message:
 
 ```
 # fragment
@@ -406,18 +321,10 @@ class OrderFulfillmentPM(
 
     @classmethod
     def handle_error(cls, exc: Exception, message):
-        logger.error(f"PM failed to process {message.type}: {exc}")
+        logger.error(f"PM failed to process {message.metadata.headers.type}: {exc}")
 ```
 
-## Transition Events
-
-After each handler runs, Protean auto-generates a transition event that captures:
-
-- **`state`**: A dictionary snapshot of all PM field values
-- **`handler_name`**: The name of the handler method that ran
-- **`is_complete`**: Whether the PM is marked complete
-
-These transition events are stored in the PM's own stream (`<pm_stream_category>-<correlation_value>`) and are used to reconstitute the PM's state when loading.
+[Custom error handling](https://docs.proteanhq.com/dev/guides/server/error-handling/#custom-error-handling) states what happens to the message afterwards.
 
 ______________________________________________________________________
 

@@ -3659,13 +3659,24 @@ for guidance on choosing between the two approaches.</p>
 event store. After each handler runs, the framework captures a snapshot of
 the process manager's fields and appends it to the PM's own stream. Loading
 an instance replays these transitions to rebuild state.</p>
+<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/782018d25475e9e7-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/782018d25475e9e7-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
+
+<p>The stream of an instance is named <code>&lt;stream category&gt;-&lt;correlation value&gt;</code>. Each
+transition event holds three values:</p>
+<ul>
+<li><strong><code>state</code></strong>: The values of all fields of the process manager.</li>
+<li><strong><code>handler_name</code></strong>: The name of the handler method that ran.</li>
+<li><strong><code>is_complete</code></strong>: Whether the process manager is complete.</li>
+</ul>
 <h3 id="process-managers-have-a-lifecycle">Process managers have a lifecycle.</h3>
 <p>Every process manager begins with a <strong>start</strong> event, handled by a handler
 marked with <code>start=True</code>. A process manager can have more than one start
 handler. It runs through intermediate states as subsequent events arrive, and
 ends when a handler marked with <code>end=True</code> returns or a handler calls
 <code>mark_as_complete()</code>. Once complete, subsequent events for that instance are
-skipped. Mark at least one terminating handler <code>end=True</code>: <code>protean check</code>
+skipped. Protean also skips an event that has no instance yet and whose handler
+is not marked <code>start=True</code>. A skipped event runs no handler and stores no
+transition. Mark at least one terminating handler <code>end=True</code>: <code>protean check</code>
 reports a process manager without one as <code>PROCESS_MANAGER_UNCLOSED</code>.</p>
 <h3 id="process-managers-issue-commands-not-mutations">Process managers issue commands, not mutations.</h3>
 <p>Handlers in a process manager issue commands via <code>current_domain.process()</code> to
@@ -3713,7 +3724,7 @@ in an inconsistent intermediate state. Use <code>end=True</code> or
 <h2 id="next-steps">Next steps</h2>
 <p>For practical details on defining and using process managers in Protean, see the guide:</p>
 <ul>
-<li><a href="../../../guides/consume-state/process-managers/">Process Managers</a>: Defining process managers, correlation, lifecycle management, and configuration.</li>
+<li><a href="../../../guides/consume-state/process-managers/">Process Managers</a>: Define a process manager, issue commands, match events to an instance, and complete the process.</li>
 </ul>
 <p>For design guidance:</p>
 <ul>

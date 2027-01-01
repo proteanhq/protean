@@ -2018,6 +2018,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#read-entry-points" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read Entry Points
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#projections-can-aggregate-data-across-aggregates" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3172,6 +3183,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#read-entry-points" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read Entry Points
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#projections-can-aggregate-data-across-aggregates" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3336,12 +3358,43 @@ to evolve independently. The write side can be normalized and optimized for
 business-rule enforcement, while the read side can be denormalized and
 optimized for query performance. Changes to one do not force changes on the
 other.</p>
+<p>An aggregate is shaped for consistency. Loading a whole aggregate to show one row of a
+dashboard reads more data than the row needs. A projection stores that row in the shape
+the reader asks for.</p>
 <h3 id="projections-have-a-dedicated-read-only-query-api">Projections have a dedicated read-only query API.</h3>
 <p><code>domain.view_for(ProjectionClass)</code> returns a <code>ReadView</code>, which reads a
 projection and has no write methods. API endpoints and query handlers read
-projections through it, so a read cannot change the projection. See the
-<a href="../../../guides/consume-state/projections/#readview-api"><code>ReadView</code> API</a> for its
-methods.</p>
+projections through it, so a read cannot change the projection. The
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ReadView&lt;/span&gt;" href="../../../reference/api/read-models/#protean.core.view.ReadView"><code>ReadView</code> reference</a> lists its methods.</p>
+<h3 id="read-entry-points">Projections have three read entry points.</h3>
+<table>
+<thead>
+<tr>
+<th>Entry point</th>
+<th>Returns</th>
+<th>Use it for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>domain.dispatch(query)</code></td>
+<td>What the <a href="../query-handlers/">query handler</a> returns</td>
+<td>A named query with checked parameters</td>
+</tr>
+<tr>
+<td><code>domain.view_for(Projection)</code></td>
+<td>A <code>ReadView</code></td>
+<td>A lookup, a filter or a page of records</td>
+</tr>
+<tr>
+<td><code>domain.connection_for(Projection)</code></td>
+<td>The client of the database or cache</td>
+<td>A query that <code>ReadView</code> cannot run, such as a SQL aggregation</td>
+</tr>
+</tbody>
+</table>
+<p>A projector writes a projection in a database through <code>domain.repository_for(Projection)</code>,
+and a projection in a cache through <code>domain.cache_for(Projection)</code>.</p>
 <h3 id="projections-can-aggregate-data-across-aggregates">Projections can aggregate data across aggregates.</h3>
 <p>A single projection can combine data from multiple aggregate streams. For
 example, an "Order Summary" projection might incorporate data from Order,
@@ -3359,8 +3412,8 @@ suit the specific query use-case the projection serves.</p>
 <h2 id="next-steps">Next steps</h2>
 <p>For practical details on defining and using projections in Protean, see the guide:</p>
 <ul>
-<li><a href="../../../guides/consume-state/projections/">Projections</a>: Defining projections, configuration and storage options, supported field types, and querying.</li>
-<li><a href="../../../guides/consume-state/projectors/">Projectors</a>: Defining projectors, handling events with <code>@on</code>, and testing projectors.</li>
+<li><a href="../../../guides/consume-state/projections/">Projections</a>: Define a projection, choose its storage, and query it.</li>
+<li><a href="../../../guides/consume-state/projectors/">Projectors</a>: Define a projector, handle events with <code>@on</code>, and test it.</li>
 </ul>
 <p>For design guidance:</p>
 <ul>

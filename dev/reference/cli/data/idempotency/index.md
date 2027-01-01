@@ -60,5 +60,5 @@ The `protean idempotency` commands use the same domain discovery mechanism as ot
 
 ## See also
 
-- [Projectors: Opting into built-in deduplication](https://docs.proteanhq.com/dev/guides/consume-state/projectors/#opting-into-built-in-deduplication): Enabling `idempotent=True`.
+- [Projectors: Skip an event that was already applied](https://docs.proteanhq.com/dev/guides/consume-state/projectors/#opting-into-built-in-deduplication): Enabling `idempotent=True`.
 - [ADR-0017](https://docs.proteanhq.com/dev/adr/0017-consume-side-idempotency-for-projectors/index.md): The consume-side idempotency design and its boundaries.

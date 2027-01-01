@@ -2,13 +2,11 @@
 
 CQRS ES
 
-Queries carry read intent, and query handlers process them. They receive a query, access the right projection through a ReadView, and return the result. Query handlers do on the read side what command handlers do on the write side, and they complete the CQRS pipeline.
+Here is how to define a [query](https://docs.proteanhq.com/dev/concepts/building-blocks/queries/index.md), write the class that answers it from a [projection](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md), and send it. To learn when to use a query handler, see [Query Handlers](https://docs.proteanhq.com/dev/concepts/building-blocks/query-handlers/index.md).
 
-For background on how query handlers complete the CQRS read pipeline, see [Query Handlers concept](https://docs.proteanhq.com/dev/concepts/building-blocks/query-handlers/index.md).
+## Define a query
 
-## Defining Queries
-
-A query is an immutable DTO representing a read intent. It is a class that subclasses `Query`, and it must be associated with a projection via `part_of`:
+Subclass `Query`, and name the projection in `part_of`. Add a field for each parameter of the read:
 
 ```
 class OrderSummary(Projection):
@@ -26,26 +24,13 @@ class GetOrdersByCustomer(Query, part_of=OrderSummary):
     page_size: int = 20
 ```
 
-Queries are immutable once created, attempting to modify a field after construction raises `IncorrectUsageError`. An in-place change to a list, dict or set field value raises the same error. [Container fields](https://docs.proteanhq.com/dev/reference/fields/container-fields/#in-place-changes) states which nested values refuse changes. Fields support the same validation constraints as other domain elements (`max_length`, `min_value`, `max_value`, `choices`), and a field with no default is required. Invalid inputs raise `ValidationError` at construction time, before the query reaches the handler.
+Give a parameter a default to make it optional. Set a constraint such as `max_length` or `choices` to check a value before the query reaches its handler. [Queries are named for what they return](https://docs.proteanhq.com/dev/concepts/building-blocks/queries/#queries-are-named-for-what-they-return) lists name patterns.
 
-### Query Naming Conventions
+The Query reference lists every class keyword.
 
-Name queries with the intent they represent, typically starting with `Get`, `Find`, `List`, or `Search`:
+## Define a query handler
 
-| Pattern                   | Example               | Use when                                   |
-| ------------------------- | --------------------- | ------------------------------------------ |
-| `Get<Entity>By<Criteria>` | `GetOrdersByCustomer` | Filtered lookup returning multiple results |
-| `Get<Entity>ById`         | `GetOrderById`        | Single-record lookup by identifier         |
-| `List<Entity>`            | `ListActiveProducts`  | Listing with optional filters              |
-| `Search<Entity>`          | `SearchOrders`        | Full-text or complex multi-field search    |
-
-### Class Keywords
-
-The [`Query`](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#query) reference lists each class keyword it accepts.
-
-## Defining a Query Handler
-
-A query handler is a class that subclasses `QueryHandler`:
+Subclass `QueryHandler`, and name the same projection in `part_of`. Write one method for each query, and decorate it with `@read`. Read through `current_domain.view_for()`, and return the result:
 
 ```
 from protean import Domain, Projection, Query, QueryHandler, current_domain, read
@@ -90,26 +75,13 @@ class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):
         return view.get(query.order_id)
 ```
 
-### The `@read` Decorator
+Use `@read` on every method. `@handle` on a query handler makes `domain.init()` raise `IncorrectUsageError`. Two query handlers that read the same query raise it too.
 
-The `@read` decorator marks methods as query handlers. It accepts a single argument, the query class to handle:
+The QueryHandler reference lists every class keyword. To read a projection without a query, see [Choose an entry point for the read](https://docs.proteanhq.com/dev/guides/consume-state/projections/#three-levels-of-read-access).
 
-```
-# fragment
-@read(GetOrdersByCustomer)
-def get_by_customer(self, query):
-    ...
-```
+## Dispatch a query
 
-Unlike `@handle`, the `@read` decorator:
-
-- Does **not** wrap execution in a UnitOfWork
-- Does **not** accept `start`, `correlate`, or `end` parameters
-- Is intended exclusively for query handlers
-
-## Dispatching Queries
-
-Dispatch queries with `domain.dispatch()`:
+Pass the query to `domain.dispatch()`. It returns what the handler method returns:
 
 ```
 domain.init()
@@ -134,11 +106,9 @@ with domain.domain_context():
     )
 ```
 
-`domain.dispatch()` resolves the registered query handler, invokes the correct method, and returns the result directly.
+### Declare the result type
 
-### Typing the dispatch result
-
-By default `domain.dispatch()` returns `Any`. A query can declare the type its handler returns by subscripting `Query`, and then `dispatch` resolves to that type at the call site:
+Put the type that the handler returns in square brackets after `Query`. A type checker then knows the type of the result:
 
 ```
 from protean import Domain, Projection, Query, QueryHandler, current_domain, read
@@ -174,46 +144,11 @@ with domain.domain_context():
     # order is typed as OrderSummary, not Any
 ```
 
-The result type must match what the handler returns; the query declares it once, next to its fields. This is plain typing, so it works under both mypy and pyright with no plugin. Declaring the result type is optional: a query that does not subscript `Query` keeps dispatching to `Any`, and runtime behavior is identical either way. See the decision record on typed query dispatch, [ADR-0043](https://docs.proteanhq.com/dev/adr/0043-typed-query-dispatch/index.md).
+Protean does not compare the declared type with the value the handler returns. Without a declared type, the type checker sees `Any`.
 
-### Comparison with `domain.process()`
+## Handle an error
 
-| Aspect      | `domain.process(command)` | `domain.dispatch(query)` |
-| ----------- | ------------------------- | ------------------------ |
-| Side        | Write                     | Read                     |
-| UoW         | Yes                       | No                       |
-| Returns     | Optional                  | Always                   |
-| Async       | Supported                 | No (synchronous only)    |
-| Idempotency | Supported                 | Not needed               |
-
-## Workflow
-
-1. **Application dispatches query**: The API layer creates a query object and calls `domain.dispatch()`.
-1. **Domain routes to handler**: The domain resolves the registered query handler and calls the matching `@read`-decorated method.
-1. **Handler accesses ReadView**: The handler method uses `domain.view_for()` to get a read-only facade over the projection.
-1. **Results returned**: The handler returns results, which pass through `domain.dispatch()` back to the caller.
-
-## Three Levels of Read Access
-
-Query handlers are the structured level of the [three levels of read access](https://docs.proteanhq.com/dev/guides/consume-state/projections/#three-levels-of-read-access) to a projection.
-
-## Error Handling
-
-`domain.dispatch()` raises `IncorrectUsageError` when:
-
-- The argument is not a query instance
-- The query class is not registered in the domain
-- No query handler is registered for the query
-
-`domain.init()` raises `IncorrectUsageError` earlier, before any dispatch, when two query handler classes read the same query. A query has at most one handler.
-
-Within handler methods, common runtime errors include:
-
-| Exception             | When it occurs                                                                       |
-| --------------------- | ------------------------------------------------------------------------------------ |
-| `ValidationError`     | Query field validation fails at construction (missing required field, invalid value) |
-| `ObjectNotFoundError` | `view.get(identifier)` finds no matching record                                      |
-| `NotSupportedError`   | `view.query` or `view.find_by()` called on a cache-backed projection                 |
+Catch the exception around `domain.dispatch()`. The exception of the handler method reaches that call:
 
 ```
 from protean.exceptions import IncorrectUsageError, ObjectNotFoundError
@@ -229,18 +164,7 @@ with domain.domain_context():
         ...
 ```
 
-### `@handle` vs. `@read`
-
-Both decorators route messages to handler methods, but they serve different sides of CQRS:
-
-| Aspect       | `@handle`                                                                      | `@read`                       |
-| ------------ | ------------------------------------------------------------------------------ | ----------------------------- |
-| Used in      | Command handlers, event handlers, process managers                             | Query handlers only           |
-| UoW wrapping | Yes, rolls back on error                                                       | No, read-only, no transaction |
-| Side effects | Expected (persist aggregates, raise events)                                    | None, reads only              |
-| Parameters   | `start`, `correlate`, `end` in process managers only, to control the lifecycle | None beyond the query class   |
-
-Using `@handle` on a query-handler method is **not permitted**, `domain.init()` raises `IncorrectUsageError` (naming `@read`), because a query handler must be a stateless read with no UnitOfWork. Use `@read` for every query-handler method.
+A query with an invalid value raises `ValidationError` when you create it, before the dispatch. The Domain.dispatch reference and the ReadView reference list the other exceptions.
 
 ______________________________________________________________________
 

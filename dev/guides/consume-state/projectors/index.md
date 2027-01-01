@@ -2,24 +2,11 @@
 
 CQRS ES
 
-Projectors are specialized event handlers responsible for maintaining [projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md) by listening to domain events and updating projection data accordingly. They apply your domain events to your read models, so each projection reflects the latest changes in your domain.
+Here is how to write the class that fills a [projection](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md) from events. To learn how events reach a projector, and how it differs from an event handler, see [Projectors](https://docs.proteanhq.com/dev/concepts/building-blocks/projectors/index.md).
 
-## How Projectors Work
+## Define a projector
 
-When an aggregate raises an event, the following sequence occurs:
-
-1. An aggregate raises an event and is persisted. The event is written to the event store.
-1. The Protean Engine's subscription detects the new event.
-1. The engine matches the event to all projectors subscribed to that stream category.
-1. Each matching `@on` handler is invoked within its own Unit of Work.
-1. The handler loads or creates the projection record via `current_domain.repository_for()`.
-1. Changes to the projection are committed atomically when the UoW completes.
-
-If the handler raises an exception, the UoW rolls back and the event may be retried depending on the subscription configuration.
-
-## Defining a Projector
-
-A projector is a class that subclasses `Projector`. It must be associated with a specific projection via `projector_for`:
+Subclass `Projector`, and name the projection in `projector_for`. Name the aggregates that raise the events in `aggregates`:
 
 The elements this example uses
 
@@ -144,53 +131,13 @@ class ProductInventoryProjector(
         repository.add(inventory)
 ```
 
-You must also specify which events to listen to, with either `aggregates` or `stream_categories`. `aggregates` takes a list of aggregate classes and Protean derives the [stream categories](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md) automatically, while `stream_categories` takes a list of stream category names for more fine-grained control. When both are specified, `stream_categories` takes precedence.
+Write one method for each event, and decorate it with `@on`. In the method, load or create the record, and save it with `add()`. For a projection in a cache, [write through the cache](https://docs.proteanhq.com/dev/guides/consume-state/projections/#write-a-record).
 
-Required: `projector_for`
+The Projector reference lists every class keyword.
 
-Every projector must specify `projector_for`, the projection class it maintains. Omitting it raises `IncorrectUsageError`.
+## Fill two projections from one event
 
-## Event Handling with `@on`
-
-Projectors use the `@on` decorator (an alias for `@handle`) to specify which events they respond to:
-
-```
-class ProductInventoryProjector(
-    Projector,
-    projector_for=ProductInventory,
-    aggregates=[Product],
-):
-    """Projector that maintains the ProductInventory projection."""
-
-    @on(ProductAdded)
-    def on_product_added(self, event: ProductAdded):
-        """Create inventory record when a new product is added."""
-        repository = domain.repository_for(ProductInventory)
-
-        inventory = ProductInventory(
-            product_id=event.product_id,
-            name=event.name,
-            description=event.description,
-            price=event.price,
-            stock_quantity=event.stock_quantity,
-            last_updated=event._metadata.headers.time,
-        )
-
-        repository.add(inventory)
-
-    @on(StockAdjusted)
-    def on_stock_adjusted(self, event: StockAdjusted):
-        """Update inventory when stock levels change."""
-        repository = domain.repository_for(ProductInventory)
-        inventory = repository.get(event.product_id)
-
-        inventory.stock_quantity = event.new_stock_quantity
-        inventory.last_updated = event._metadata.headers.time
-
-        repository.add(inventory)
-```
-
-A single projector can handle multiple events, and multiple projectors can handle the same event:
+Write one projector for each projection. Each one can handle the same event:
 
 The elements this example uses
 
@@ -274,9 +221,9 @@ class ShippingReportProjector(
         )
 ```
 
-## Cross-Aggregate Projections
+## Read events from several aggregates
 
-Projectors can listen to events from multiple aggregates to create comprehensive views:
+List every aggregate in `aggregates`:
 
 The elements this example uses
 
@@ -368,7 +315,7 @@ class CustomerOrderSummaryProjector(
         repository.add(summary)
 ```
 
-For more granular control, use [stream categories](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md) instead of aggregates. A stream category is qualified with the domain name (`<domain>::<aggregate>`). Protean adds the domain prefix to a value without `::`, so `"order"` registers as `<domain>::order`. Read the category from the registered aggregate's `meta_.stream_category`, so it stays correct when the aggregate sets its own category:
+To name the streams instead, set `stream_categories`. Take each name from `meta_.stream_category`, so that it stays correct when an aggregate sets its own category:
 
 ```
 class SystemMetricsProjector(
@@ -400,9 +347,11 @@ class SystemMetricsProjector(
         return repository.get_or_none("all") or SystemMetrics(name="all")
 ```
 
-## Idempotency
+When you set both, `stream_categories` replaces the streams of `aggregates`.
 
-Projectors should be idempotent to handle duplicate events gracefully:
+## Make the projector safe to run twice
+
+The same event can reach a projector more than once. Look for the record before you create it, and set each value to what the event states:
 
 The elements this example uses
 
@@ -453,15 +402,9 @@ class UserProfileProjector(Projector, projector_for=UserProfile, aggregates=[Use
         repository.add(profile)
 ```
 
-### At-least-once delivery
+### Skip an event that was already applied
 
-Event delivery to projectors is at-least-once: after a publish-then-crash the outbox republishes the message, and a broker can redeliver a message whose read-model write already committed but was not yet acknowledged. The same event therefore reaches a projector more than once, carrying the same `_metadata.headers.id` each time. A projector that accumulates (`total_reviews += 1`) will double-count unless it is made idempotent.
-
-The safest design is an idempotent upsert, as above: recompute or set the value rather than increment it, so re-applying the same event is harmless.
-
-### Opting into built-in deduplication
-
-When a projector genuinely cannot be expressed as an upsert, opt into framework-managed deduplication with `idempotent=True`:
+When a method must add to a value, set `idempotent=True`. Protean then records each event that a method applied, and skips the event when it arrives again:
 
 The elements this example uses
 
@@ -502,19 +445,15 @@ class RatingProjector(
         repository.add(stats)
 ```
 
-Each handler method records a `(message_id, handler)` marker in the same transaction as its read-model write, so a redelivered event is skipped. This is atomic (exactly-once) only when the projection is backed by a transactional provider, since the marker and the read model then share one transaction. For a cache-backed projection the option has no effect and you must write an idempotent upsert instead. The marker table is created only for domains that use the option; run `protean db setup` to create it. See [ADR-0017](https://docs.proteanhq.com/dev/adr/0017-consume-side-idempotency-for-projectors/index.md) for the design and its boundaries.
+1. Store the projection in a relational database. The option has no effect on a projection in a cache.
+1. Create the table that holds the records. Run `protean db setup`, or `protean db migrate` and `protean db upgrade` on a database under [schema migrations](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-migrations/index.md). Do this before you deploy the projector, because the first event fails without the table.
+1. Run [`protean idempotency cleanup`](https://docs.proteanhq.com/dev/reference/cli/data/idempotency/index.md) on a schedule to delete old records.
 
-Protean sends the messages a handler method publishes to a broker after the commit, at least once. A send that fails is repeated only when the event is redelivered. See [Exactly-once effect](https://docs.proteanhq.com/dev/reference/guarantees/#exactly-once-effect) for the cases that leave a message unsent.
+[Exactly-once effect](https://docs.proteanhq.com/dev/reference/guarantees/#exactly-once-effect) states what the option covers on each database, and what happens to messages that the method publishes.
 
-Keep three boundaries in mind:
+## Retry transient failures
 
-- **Use a relational projection in production**: The exactly-once and concurrency guarantees rely on a transactional provider that materializes the marker's unique index. The in-memory provider enforces neither, so there the option only skips ordinary sequential redeliveries.
-- **Adding the option to an existing deployment needs a schema change**: The marker table appears only once a projector or a subscriber sets `idempotent=True`; run `protean db setup` (or, on a database under [schema migrations](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-migrations/index.md), `protean db migrate` and `protean db upgrade`) before deploying, or the first delivery fails querying a missing table.
-- **Markers accumulate**: One row is written per `(message_id, handler)`. Prune markers older than your redelivery/recovery window by running `protean idempotency cleanup` periodically (from cron). The retention window and batch size come from [`[consume_idempotency.cleanup]`](https://docs.proteanhq.com/dev/reference/configuration/#consume_idempotency). Renaming a projector method changes its `handler` identity, orphaning its old markers, which the same cleanup eventually removes.
-
-## Transient-failure retries
-
-A projector can retry a handler method *in place* when it fails with a transient exception, before the message is ever re-delivered or routed to the DLQ. Set `retries` (and optionally `backoff` / `retry_exceptions`) on the projector:
+Set `retries` to run a method again after a transient error. Two runs that create the same record at the same time need one more setting. The second run fails with `TransactionError`, and the retry of version conflicts does not cover that exception. Name it in `retry_exceptions`:
 
 The elements this example uses
 
@@ -561,15 +500,15 @@ class LowStockReportProjector(
         repository.add(report)
 ```
 
-This retry is the natural fix for a concurrency race in which a level-triggered event is delivered twice and both runs take the create path for the same read-model key. The losing run hits a primary-key conflict (a `TransactionError`, which the version/OCC retry does *not* cover). Adding `TransactionError` to `retry_exceptions` lets the losing run retry instead of aborting the command under `event_processing=sync`.
+`retry_exceptions` replaces the configured exceptions, so this projector retries `TransactionError` only. To retry a dropped connection or a timeout too, add `"builtins.ConnectionError"` and `"builtins.TimeoutError"` to the list.
 
-The retry re-runs the *same* handler, so the runs converge automatically only if the handler re-checks existence each time. Write the handler as an idempotent upsert (get-or-create, as under [Idempotency](#idempotency) above) instead of an unconditional `repo.add(...)`. On the retry the winning run's record is now visible, so the handler takes the update path and commits cleanly.
+The method must look for the record each time it runs, as this one does with `get_or_none()`. The second run then finds the record and updates it. [Look for the record before you create it](https://docs.proteanhq.com/dev/concepts/building-blocks/projectors/#concurrent-creates) explains this conflict.
 
-[Transient retry](https://docs.proteanhq.com/dev/guides/server/error-handling/#transient-retry) covers which exceptions count as transient, what each attempt rolls back, and how to turn the retry on for the whole domain.
+[Transient retry](https://docs.proteanhq.com/dev/guides/server/error-handling/#transient-retry) states which exceptions Protean retries, what each attempt rolls back, and how to turn the retry on for the whole domain.
 
-## Event Ordering
+## Handle events that arrive out of order
 
-Be aware that events may not always arrive in the expected order. Design projectors to handle out-of-order events:
+Save the time of the last event on the projection, and skip an event unless it is newer. Skip a repeated `OrderCreated` when the record exists:
 
 The elements this example uses
 
@@ -607,6 +546,10 @@ class OrderStatusProjector(Projector, projector_for=OrderStatus, aggregates=[Ord
     def on_order_created(self, event: OrderCreated):
         repository = current_domain.repository_for(OrderStatus)
 
+        # The same event can arrive twice
+        if repository.get_or_none(event.order_id):
+            return
+
         # Use event timestamp to handle ordering
         status = OrderStatus(
             order_id=event.order_id,
@@ -627,11 +570,13 @@ class OrderStatusProjector(Projector, projector_for=OrderStatus, aggregates=[Ord
             repository.add(status)
 ```
 
-When two events about the same entity must never be applied at the same time, set `sequential_by` to a field every handled event carries, such as `sequential_by="product_id"`. On a broker that supports partitioning and a stream subscription, events in the same stream category that share a value are then processed one at a time and in publish order. Events from different categories are not ordered against each other, so a projector over two aggregates can still apply a `Customer` event and an `Order` event for the same customer at the same time. See [Sequential processing](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md).
+When `OrderShipped` arrives before `OrderCreated`, `get()` raises `ObjectNotFoundError`. The subscription then delivers `OrderShipped` again, up to its retry limit.
 
-## Error Handling
+To apply the events of one entity in order, set `sequential_by` to a field that every handled event has, such as `sequential_by="product_id"`. [Sequential processing](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md) states which brokers and subscriptions support it.
 
-A projector should catch the errors it expects, such as `ObjectNotFoundError`, and log and re-raise any other error:
+## Handle an error
+
+Catch the errors you expect, such as `ObjectNotFoundError`. Log any other error and raise it again, so that the server can retry the event:
 
 The elements this example uses
 
@@ -701,9 +646,9 @@ class ProductInventoryProjector(
             raise
 ```
 
-## Handling Deletions
+## Delete a record
 
-When a projection record should be removed in response to an event, filter the repository's query for it and call `delete()`. `delete()` returns the number of records it removed:
+Filter the repository's query, and call `delete()`. It returns the number of records it deleted:
 
 The elements this example uses
 
@@ -753,11 +698,11 @@ class ActiveOrderProjector(Projector, projector_for=ActiveOrder, aggregates=[Ord
         repository.query.filter(order_id=event.order_id).delete()
 ```
 
-`delete()` removes only the records the query returns, and a query returns at most the projection's `limit` (100 by default). When a filter can match more records than that, call `.limit(None)` before `delete()`.
+When the filter can match more records than the projection's `limit`, which is 100 by default, call `.limit(None)` before `delete()`. Otherwise `delete()` removes only the first records, up to the limit.
 
-## Complete Example
+## Put the steps together
 
-In the example below, two projectors maintain two read models from a single aggregate:
+Here two projectors fill two projections from one aggregate:
 
 ```
 import datetime
@@ -980,18 +925,9 @@ if __name__ == "__main__":
         print("\n✅ All projections updated correctly!")
 ```
 
-This example demonstrates:
+## Test a projector
 
-- **Multiple Projections**: `ProductInventory` for detailed inventory tracking and `ProductCatalog` for simplified browsing
-- **Multiple Projectors**: Each projection has its own dedicated projector
-- **Event Handling**: Both projectors respond to the same events but update different projections
-- **Real-time Updates**: Projections are automatically updated when domain events occur
-
-## Testing Projectors
-
-### Unit Testing
-
-Test individual projector methods by creating events and calling the methods directly:
+To test one method, create an event and call the method with it:
 
 ```
 import pytest
@@ -1028,9 +964,7 @@ def test_product_inventory_projector_on_product_added(test_domain):
     assert inventory.stock_quantity == 10
 ```
 
-### Integration Testing
-
-Test the complete flow by raising events from aggregates:
+To test the whole flow, save an aggregate that raises the event, and read the projection:
 
 ```
 def test_projector_integration(test_domain):

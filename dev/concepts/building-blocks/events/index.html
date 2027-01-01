@@ -1905,6 +1905,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#upcasters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upcasting
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#events-are-timestamped" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3527,6 +3538,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#upcasters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upcasting
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#events-are-timestamped" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3886,6 +3908,12 @@ interoperability and integration between components.</p>
 sync changes throughout the application domain. This allows each domain
 to be modeled in the architecture pattern that is most appropriate for its
 use case.</p>
+<p>Inside a domain, an event carries the metadata that Protean needs for event sourcing and
+tracing. Another system would have to learn that structure to read the event.
+<a href="https://cloudevents.io/">CloudEvents</a> is a standard event format that other systems can
+read. Protean converts an event to a CloudEvent, and back, at the boundary of the
+domain, so the domain model stays the same.
+<a href="../../../guides/consume-state/cloudevents/">CloudEvents Interoperability</a> shows how.</p>
 <h3 id="events-enable-decoupled-communication">Events enable decoupled communication.</h3>
 <p>Systems and components communicate through events, reducing direct dependencies
 and fostering a more modular architecture.</p>
@@ -3917,6 +3945,21 @@ belongs in the metadata.</p>
 <h3 id="events-are-versioned">Events are <strong>versioned</strong>.</h3>
 <p>Each event carries a schema version number, so producers and consumers can
 manage compatibility as the event's structure changes.</p>
+<h3 id="upcasters">Upcasters convert old events when Protean reads them.</h3>
+<p>The event store keeps every event in the schema it was written with, and the event class
+changes over time. An upcaster is a class that converts a stored payload from one version
+to a later one. When a payload is several versions old, Protean runs the upcasters in
+order. An event at the current version goes through no upcaster.</p>
+<p><code>@apply</code> methods, event handlers and projectors then receive only the current schema. They
+need no check for a missing field, and the domain needs no event class for each old
+version. The same holds when Protean replays the stored events, to load an event-sourced
+aggregate or to rebuild a projection.</p>
+<p>The event store keeps the original payload. A snapshot does not go through upcasters, and
+<a href="../../../guides/change-state/snapshots/#snapshots-and-schema-changes">Snapshots and schema changes</a>
+states what happens to one.</p>
+<p><a href="../../../guides/consume-state/event-upcasting/">Event Upcasting</a> shows how to write an
+upcaster, and <a href="../../internals/event-upcasting/">Event Upcasting Internals</a> shows how
+Protean builds and runs the chain.</p>
 <h3 id="events-are-timestamped">Events are <strong>timestamped</strong>.</h3>
 <p>Each event carries a timestamp indicating when the event occurred, which is
 crucial for tracking and ordering events chronologically.</p>

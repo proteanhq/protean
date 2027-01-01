@@ -2024,6 +2024,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#projectors-run-each-handler-method-in-a-unit-of-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transactions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#projectors-are-similar-to-event-handlers-but-target-projections" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2056,6 +2067,17 @@
     <span class="md-ellipsis">
       
         Idempotency
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#concurrent-creates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Concurrent Creates
       
     </span>
   </a>
@@ -3156,6 +3178,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#projectors-run-each-handler-method-in-a-unit-of-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transactions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#projectors-are-similar-to-event-handlers-but-target-projections" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3188,6 +3221,17 @@
     <span class="md-ellipsis">
       
         Idempotency
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#concurrent-creates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Concurrent Creates
       
     </span>
   </a>
@@ -3332,6 +3376,15 @@ a broad set of events across many instances of an aggregate type.</p>
 projectors consume those events (typically asynchronously) and apply the
 corresponding changes to their projection. The projection is eventually
 consistent with the write-side state.</p>
+<p>With <code>event_processing = "async"</code>, the steps run in this order:</p>
+<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/e06277e746ab83d5-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/e06277e746ab83d5-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
+
+<h3 id="projectors-run-each-handler-method-in-a-unit-of-work">Projectors run each handler method in a Unit of Work.</h3>
+<p>On a database with transactions, the writes of one method commit together when the method
+returns, and none of them is saved when it raises. A cache saves each record as soon as the
+method adds it, and the record stays when the method raises later. The
+<a href="../../async-processing/subscriptions/">subscription</a> decides whether a failed event runs
+again.</p>
 <h3 id="projectors-are-similar-to-event-handlers-but-target-projections">Projectors are similar to event handlers but target projections.</h3>
 <p>Both projectors and event handlers consume domain events. The difference is
 intent: event handlers orchestrate side effects and cross-aggregate
@@ -3343,11 +3396,23 @@ domain logic.</p>
 <p>Events may be replayed during recovery, resubscription, or catch-up
 processing. A projector should produce the same projection state whether it
 processes an event once or multiple times.</p>
+<p>Delivery is at least once. The outbox publishes a message again when the process stops
+right after it published the message. A broker delivers a message again when the process
+stops after the projection was saved and before the message was acknowledged. Each copy
+carries the same message id. A method that adds to a total counts the event twice, and a
+method that sets the total gives the same result both times.</p>
+<h3 id="concurrent-creates">Look for the record before you create it.</h3>
+<p>Two runs of a handler can process events for the same new record at the same time. Both
+find no record, and both try to create one. On a database with a primary key, the second
+commit fails with <code>TransactionError</code>. When the handler looks for the record first, a
+second run of the method finds the record and updates it.</p>
 <h3 id="handle-event-ordering-carefully">Handle event ordering carefully.</h3>
 <p>Projections often depend on events arriving in the correct order. An
 "OrderShipped" event makes no sense without the preceding "OrderPlaced." Design
 projectors to handle ordering constraints, and be aware that cross-aggregate
 events may not have a guaranteed global order.</p>
+<p><a href="../../../reference/server/sequential-by/">Sequential processing</a> orders the events of one
+stream category that share a value. Events from two categories still have no fixed order.</p>
 <h3 id="design-projections-for-specific-query-needs">Design projections for specific query needs.</h3>
 <p>Resist the temptation to build a general-purpose projection that serves every
 possible query. Each projection should be tailored to a specific read
@@ -3357,7 +3422,7 @@ perform better than a single monolithic one.</p>
 <h2 id="next-steps">Next steps</h2>
 <p>For practical details on defining and using projectors in Protean, see the guide:</p>
 <ul>
-<li><a href="../../../guides/consume-state/projectors/">Projectors</a>: Projector definition, the @on decorator, error handling, multi-aggregate projectors, and testing.</li>
+<li><a href="../../../guides/consume-state/projectors/">Projectors</a>: Define a projector, read from several aggregates, handle repeated and late events, and test it.</li>
 </ul>
 <p>For design guidance:</p>
 <ul>

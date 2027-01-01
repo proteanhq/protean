@@ -3281,7 +3281,7 @@ in that transaction and published after it commits, so the call runs after the
 write is durable and the outbox retries delivery on its own.</p>
 <p><strong>Sibling methods are independent.</strong> Several methods on one handler class react to
 the same event, each in its own Unit of Work and in no guaranteed order, and one
-that fails does not stop the others. See <a href="../../guides/consume-state/event-handlers/#the-handle-decorator">Event
+that fails does not stop the others. See <a href="../../concepts/building-blocks/event-handlers/#sibling-methods">Event
 Handlers</a>.</p>
 <p><strong>A check flags the shape.</strong> <code>protean check</code> reports
 <a href="../../reference/fitness-functions/#handler-persists-and-calls-out">HANDLER_PERSISTS_AND_CALLS_OUT</a>

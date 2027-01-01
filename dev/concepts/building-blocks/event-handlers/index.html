@@ -1895,6 +1895,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#sibling-methods" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Independent Methods
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sibling-classes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Independent Classes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#event-handlers-enable-eventual-consistency" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3200,6 +3222,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#sibling-methods" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Independent Methods
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sibling-classes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Independent Classes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#event-handlers-enable-eventual-consistency" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3393,28 +3437,57 @@ through a subscription.</p>
 <p>With <code>event_processing = "sync"</code>, the Unit of Work runs the handlers in the
 same process right after it commits. See
 <a href="../../../reference/configuration/#event_processing"><code>event_processing</code></a>.</p>
+<p>This diagram shows the asynchronous flow:</p>
+<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/ae200bc25e91989c-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/ae200bc25e91989c-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
+
 <h3 id="event-handlers-do-not-return-values">Event handlers do not return values.</h3>
 <p>An event can have several handlers, and in the default async mode no caller
 waits for them. Handlers perform their work and either succeed silently or
 raise errors for the infrastructure to manage.</p>
+<p>A handler that has a result to share saves it on an aggregate that callers can
+query, or issues a command.</p>
 <h3 id="each-handler-method-processes-one-event-type">Each handler method processes one event type.</h3>
 <p>A handler class can contain multiple methods, but each method is bound to
 exactly one event type through a decorator. This keeps each piece of reaction
 logic focused and independently testable.</p>
+<p>The wildcard <code>$any</code> is the exception. A <code>$any</code> method handles the events that no other
+method of the class handles. It receives only the events of the stream category the class
+subscribes to. With an <code>event_store</code> subscription, <code>stream_category="$all"</code> gives it the
+events of every category. A class has at most one <code>$any</code> method.</p>
 <h3 id="event-handlers-change-other-aggregates-through-commands">Event handlers change other aggregates through commands.</h3>
 <p>Protean expects an event handler to react to the events of its own
 aggregate. When another aggregate must change, the handler issues a command, and that aggregate's
 command handler does the write. A handler that reacts to another aggregate
 cluster's event couples the two aggregates, and <code>protean check</code> reports it
 as <code>EVENT_HANDLER_FOREIGN_EVENT</code>, a warning. The
-<a href="../../../guides/consume-state/event-handlers/#stream-category">Stream category</a>
-section of the guide shows the setup. For a flow of several steps across
+<a href="../../../guides/consume-state/event-handlers/#defining-an-event-handler">event handlers guide</a>
+shows the setup. For a flow of several steps across
 aggregates, use a <a href="../process-managers/">process manager</a>.</p>
 <h3 id="event-handlers-run-within-a-unit-of-work">Event handlers run within a Unit of Work.</h3>
 <p>Each handler method executes inside its own Unit of Work. If the handler
 modifies an aggregate and persists it through a <a href="../repositories/">repository</a>,
 all changes are committed atomically. If an error occurs, the transaction
 is rolled back.</p>
+<h3 id="sibling-methods">Methods that handle the same event run independently.</h3>
+<p>Several methods of one class can handle the same event. They run one after another in no
+guaranteed order, each in its own Unit of Work. When one method fails, the others still
+run. Two kinds of failure end the run early: a version conflict that remains after its
+retries, and an exception that is no subclass of <code>Exception</code>, such as
+<code>KeyboardInterrupt</code>.</p>
+<p><code>handle_error</code> receives a single failure as itself, and several failures together as an
+<code>ExceptionGroup</code>. With <code>event_processing = "sync"</code>, the code that commits the Unit of Work
+gets a <code>TransactionError</code>, and its <code>__cause__</code> is that failure or group.</p>
+<p>Two steps that must happen in order belong in one method. As an alternative, the first
+step raises an event that the second step handles.</p>
+<h3 id="sibling-classes">Each handler class has its own subscription.</h3>
+<p>Two handler classes can react to the same event. In the default async mode, each class has
+its own subscription and its own position in the stream, so a failure in one class does
+not hold back the other. With <code>event_processing = "sync"</code>, every class also runs when
+another one fails.</p>
+<p>Two classes that both change the same aggregate can run at the same time. They then
+conflict on the aggregate's version, and Protean retries the one that lost. Methods of one
+class run in sequence, so each one loads what the previous one committed. Put reactions
+that change the same aggregate in one class.</p>
 <h3 id="event-handlers-enable-eventual-consistency">Event handlers enable eventual consistency.</h3>
 <p>When a business process spans multiple aggregates, each aggregate commits in
 its own transaction. An event handler reacts to one aggregate's event and
@@ -3454,8 +3527,8 @@ Handlers</a>.</p>
 <td><strong>Consumes</strong></td>
 <td>Domain events</td>
 <td>Domain events</td>
-<td>Raw <code>dict</code> payloads</td>
-<td>Queries (synchronous)</td>
+<td>External messages</td>
+<td>Queries</td>
 </tr>
 <tr>
 <td><strong>Source</strong></td>
@@ -3479,11 +3552,25 @@ Handlers</a>.</p>
 <td><code>@read(QueryClass)</code></td>
 </tr>
 <tr>
+<td><strong>Receives</strong></td>
+<td>Typed event objects</td>
+<td>Typed event objects</td>
+<td>Raw <code>dict</code> payloads</td>
+<td>Typed query objects</td>
+</tr>
+<tr>
 <td><strong>Returns</strong></td>
 <td>Nothing</td>
 <td>Nothing</td>
 <td>Nothing</td>
 <td>Always returns data</td>
+</tr>
+<tr>
+<td><strong>Mode setting</strong></td>
+<td><code>event_processing</code></td>
+<td><code>event_processing</code></td>
+<td><code>message_processing</code></td>
+<td>Always synchronous</td>
 </tr>
 <tr>
 <td><strong>UoW</strong></td>
@@ -3499,6 +3586,11 @@ Handlers</a>.</p>
 <p>Events may be delivered more than once, during retries, resubscriptions, or
 infrastructure recovery. A well-designed handler produces the same outcome
 whether it processes an event once or multiple times.</p>
+<p>Projectors and subscribers have an <code>idempotent=True</code> option, and event handlers have
+none. Protean stores the record of a processed message in the same transaction as the
+handler's writes, so it must know which database those writes go to. A projector writes to
+the database of its projection, and a subscriber names its <code>database</code>. An event handler
+can write to any aggregate, on any database.</p>
 <h3 id="handle-errors-gracefully">Handle errors gracefully.</h3>
 <p>Event handlers can define error-handling logic for when processing fails.
 Unhandled exceptions should not silently disappear; they should be logged,
@@ -3512,7 +3604,7 @@ write.</p>
 <h2 id="next-steps">Next steps</h2>
 <p>For practical details on defining and using event handlers in Protean, see the guide:</p>
 <ul>
-<li><a href="../../../guides/consume-state/event-handlers/">Event Handlers</a>: Defining handlers, configuration options, error handling, and subscription setup.</li>
+<li><a href="../../../guides/consume-state/event-handlers/">Event Handlers</a>: Define a handler, choose its stream, set its subscription options, and handle errors.</li>
 </ul>
 <p>For design guidance:</p>
 <ul>

@@ -2,21 +2,11 @@
 
 DDD CQRS ES
 
-Subscribers consume messages from external message brokers and other systems outside the domain boundary. They bridge external messaging infrastructure and the domain's internal handling, serving as the entry point for inter-system integration at the messaging level.
+Here is how to write the class that receives messages from a broker, such as payment updates from another system. To learn what a subscriber is responsible for, see [Subscribers](https://docs.proteanhq.com/dev/concepts/building-blocks/subscribers/index.md). To react to an event of your own domain, [write an event handler](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md).
 
-Subscribers vs. Event Handlers
+## Define a subscriber
 
-**Event handlers** consume domain events from the internal event store and are associated with an aggregate via `part_of`. Use them to react to changes within your bounded context.
-
-**Subscribers** consume raw `dict` payloads from external brokers and are associated with a `stream`. Use them to consume messages from external systems like payment gateways, shipping providers, or third-party webhooks.
-
-See [Event Handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md) for handling domain events.
-
-For background on how subscribers bridge external systems, see [Subscribers concept](https://docs.proteanhq.com/dev/concepts/building-blocks/subscribers/index.md).
-
-## Defining a Subscriber
-
-A subscriber is a class that subclasses `Subscriber`:
+Subclass `Subscriber`, and name the broker stream in `stream`. Write a `__call__` method that takes the payload:
 
 ```
 import logging
@@ -72,38 +62,15 @@ if __name__ == "__main__":
         print("Payment confirmed successfully!")
 ```
 
-1. The `Subscriber` base class with `stream="payment_gateway"` declares a subscriber that listens to the `"payment_gateway"` broker stream. The default broker is used since no `broker` parameter is specified.
-1. The `__call__` method receives a raw `dict` payload. The structure of the payload depends entirely on what the external system publishes.
-1. The subscriber loads the relevant aggregate from the repository, applies business logic, and persists the changes.
+1. The subscriber reads the `payment_gateway` stream of the default broker.
+1. The payload is a `dict`. The external system decides its structure.
+1. The subscriber loads the aggregate, calls its method, and saves it.
 
-## Subscriber Workflow
+The Subscriber reference lists every class keyword.
 
-1. **External System Publishes Message**: An external system sends a message to the broker on a named stream.
-1. **Broker Stores Message**: The broker stores the message in the stream for later consumption.
-1. **Engine Delivers Messages**: The Protean Engine's broker subscription polls the broker for new messages in batches.
-1. **Engine Invokes Subscriber**: For each message, the engine instantiates the subscriber and calls its `__call__` method with the raw `dict` payload.
-1. **Subscriber Processes Message**: The subscriber extracts data from the payload and performs business logic.
-1. **Load/Update Aggregate**: The subscriber may load and modify aggregates through repositories.
-1. **Persist Changes**: Modified aggregates are persisted.
-1. **Acknowledge/Nack**: On success, the message is acknowledged. On failure, it is negatively acknowledged for potential reprocessing.
+## Read from another broker
 
-## Configuration Options
-
-The [`Subscriber`](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#subscriber) reference lists each class keyword it accepts.
-
-### `stream` (required)
-
-The name of the broker stream this subscriber listens to. This must be specified; omitting it raises an `IncorrectUsageError`.
-
-```
-# fragment
-class ExternalOrderSubscriber(Subscriber, stream="external_orders"):
-    def __call__(self, payload: dict) -> None: ...
-```
-
-### `broker` (optional, default: `"default"`)
-
-The name of the broker to use, as configured in the domain configuration. If not specified, the subscriber uses the `"default"` broker. The domain below configures an `analytics` broker next to the default one:
+Configure the broker, and name it in `broker`:
 
 ```
 from protean import Domain, Subscriber
@@ -127,139 +94,11 @@ class AnalyticsSubscriber(Subscriber, stream="analytics_events", broker="analyti
     def __call__(self, payload: dict) -> None: ...
 ```
 
-Note
+A name that is not configured makes `domain.init()` raise `ConfigurationError`. [Brokers](https://docs.proteanhq.com/dev/reference/adapters/broker/index.md) shows how to configure each broker.
 
-The broker name must correspond to a broker configured in your domain configuration. If the specified broker has not been configured, Protean will raise a `ConfigurationError` during domain initialization.
+## Check the payload
 
-See [Brokers](https://docs.proteanhq.com/dev/reference/adapters/broker/index.md) for details on configuring brokers.
-
-### `idempotent` (optional, default: `False`)
-
-A broker can deliver the same message more than once. With `idempotent=True`, Protean skips a message the subscriber has already processed:
-
-```
-class OrderSubscriber(Subscriber, stream="orders", idempotent=True):
-    def __call__(self, payload: dict) -> None:
-        current_domain.repository_for(Shipment).add(
-            Shipment(order_id=payload["order_id"], items=payload["items"])
-        )
-```
-
-Protean reads the message id from the payload at `metadata.headers.id`, which every event Protean publishes to a broker carries. It runs `__call__` inside a unit of work and, in the same unit of work, records a marker for the pair of that id and the subscriber's fully-qualified class name. When the same payload arrives again, Protean finds the marker and skips `__call__`. When `__call__` raises, its writes and the marker roll back together, so the next delivery runs it again. Two subscribers on the same stream keep separate markers.
-
-The rollback covers writes made through repositories on the subscriber's `database`. It does not cover a command the subscriber issues with `domain.process` on an event store that writes outside the unit of work, such as Message DB: that call stores the command in the event store at once, and the store keeps it after a rollback. A redelivery after a raise then issues the command again. A `sql` event store that shares the `default` database holds the command until the unit of work commits, so a rollback discards it. It also does not cover side effects outside the database, such as an HTTP call. Write the handlers of such commands, and any such side effects, so that they are safe to repeat.
-
-An idempotent subscriber cannot process a command synchronously when that command saves an event-sourced aggregate on such an event store. The marker is a database write, and the event store commits the command's events on its own connection. The commit raises `IncorrectUsageError` before it stores the aggregate's events. The event store already holds the command by then. `protean check` reports such a subscriber as [`ES_APPEND_MIXED_WITH_DATABASE_WRITE`](https://docs.proteanhq.com/dev/reference/fitness-functions/#es-append-mixed-with-database-write). Drop `idempotent=True` and pass the subscriber's name and the message id as the command's `idempotency_key`. Protean then skips a command it has already processed. The key is global, so the name keeps two subscribers of one stream from sharing it:
-
-```
-# fragment
-class PaymentSubscriber(Subscriber, stream="payments"):
-    def __call__(self, payload: dict) -> None:
-        message_id = payload["metadata"]["headers"]["id"]
-        current_domain.process(
-            Deposit(account_id=payload["account_id"], amount=payload["amount"]),
-            idempotency_key=f"PaymentSubscriber:{message_id}",
-        )
-```
-
-The `idempotency_key` needs the Redis idempotency store. See [Commands](https://docs.proteanhq.com/dev/guides/change-state/commands/index.md).
-
-An idempotent subscriber runs inside a unit of work, so Protean sends the messages it publishes after the commit, at least once. A send that fails is repeated only when the payload is redelivered. See [Exactly-once effect](https://docs.proteanhq.com/dev/reference/guarantees/#exactly-once-effect) for the cases that leave a message unsent.
-
-The broker's own delivery id is never used as the key, because a redelivery can carry a new one. A payload whose `metadata.headers.id` is missing, blank, not a string, or longer than 255 characters is an error for an idempotent subscriber: Protean logs it, does not call `__call__`, and treats the message as failed. The Engine passes the `InsufficientDataError` to `handle_error`. In synchronous mode, `publish` raises it.
-
-Protean registers the marker table only when a projector or subscriber sets `idempotent=True`. Run `protean db setup` to create it before you deploy, or on a database under [schema migrations](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-migrations/index.md) run `protean db migrate` and `protean db upgrade`. Without the table, the first delivery fails when it queries the missing table. `protean idempotency cleanup` removes old markers, as it does for projectors.
-
-On the in-memory provider, Protean skips a message whose marker it finds, but it does not stop two concurrent deliveries from both running. A relational provider adds a unique index that stops the second one. See [ADR-0017](https://docs.proteanhq.com/dev/adr/0017-consume-side-idempotency-for-projectors/index.md).
-
-### `database` (optional, default: `"default"`)
-
-The database provider that stores the markers of an `idempotent` subscriber. Use the provider the subscriber writes to, so that the marker and the writes commit in the same transaction. `domain.init()` raises a `ConfigurationError` when an idempotent subscriber names a provider that is not configured, or one with `managed = false`, which has no marker table. Protean ignores this option when `idempotent` is `False`.
-
-## Processing Modes
-
-### Synchronous Processing
-
-When `message_processing` is set to `"sync"`, subscribers are invoked immediately within the `publish()` call. This is useful for development, testing, and simple applications.
-
-```
-# domain.toml
-message_processing = "sync"
-```
-
-In sync mode, when a message is published to a broker stream, the broker looks up all subscribers registered for that stream and invokes them inline before returning.
-
-### Asynchronous Processing
-
-When `message_processing` is set to `"async"` (the default), messages are stored in the broker and processed later by the Protean Engine. This is the recommended mode for production.
-
-```
-# domain.toml
-message_processing = "async"
-```
-
-In async mode, you must run the Protean server to process subscriber messages:
-
-```
-protean server
-```
-
-The engine creates a broker subscription for each registered subscriber, managing consumer groups, message batching, and acknowledgment automatically.
-
-Learn more in [Server](https://docs.proteanhq.com/dev/concepts/async-processing/index.md) and [Subscriptions](https://docs.proteanhq.com/dev/concepts/async-processing/subscriptions/index.md).
-
-## Error Handling
-
-Subscribers support custom error handling through the optional `handle_error` method. This method is called when an exception occurs during message processing, allowing you to implement specialized error handling strategies.
-
-### The `handle_error` Method
-
-You can define a `handle_error` class method in your subscriber to handle exceptions:
-
-```
-import logging
-
-from protean import Domain, Subscriber
-
-logger = logging.getLogger(__name__)
-
-domain = Domain(name="Payments")
-
-
-class PaymentSubscriber(Subscriber, stream="payment_gateway"):
-    def __call__(self, payload: dict) -> None:
-        # Processing logic that might raise exceptions
-        ...
-
-    @classmethod
-    def handle_error(cls, exc: Exception, message: dict) -> None:
-        """Custom error handling for message processing failures."""
-        logger.error(f"Failed to process payment message: {exc}")
-        # Perform recovery: store for retry, notify monitoring, etc.
-```
-
-### How It Works
-
-1. When an exception occurs in a subscriber's `__call__` method, the Protean Engine catches it.
-1. The engine logs detailed error information including stack traces.
-1. The engine calls the subscriber's `handle_error` classmethod, passing:
-1. The original exception that was raised
-1. The message `dict` being processed when the exception occurred
-
-See [Custom error handling](https://docs.proteanhq.com/dev/guides/server/error-handling/#custom-error-handling) for what happens to the message afterwards, and when `handle_error` itself raises.
-
-### Best Practices
-
-1. Keep error handlers simple, and avoid logic that might itself fail.
-1. Use error handlers for logging, notification, and simple recovery.
-1. Do not throw exceptions from error handlers unless absolutely necessary.
-1. Consider implementing retry logic or dead-letter patterns for persistent failures.
-
-## Patterns
-
-### Payload Validation
-
-Subscribers receive raw dicts from external systems. Validate shape and types before trusting the data. In Python, `bool` is a subclass of `int`, so a check for a number must turn away `True` and `False` first:
+Check the fields and their types before you use them. In Python, `bool` is a subclass of `int`, so refuse `True` and `False` before you check for a number:
 
 ```
 class PaymentWebhookSubscriber(Subscriber, stream="payments"):
@@ -288,9 +127,99 @@ class PaymentWebhookSubscriber(Subscriber, stream="payments"):
         )
 ```
 
-### Accessing Message Context
+## Skip a message that arrives twice
 
-The Protean Engine sets `g.message_in_context` during subscriber processing, using the same mechanism as event and command handlers. This gives subscribers access to the message ID and stream name, useful for idempotency checks, audit logging, and debugging:
+Set `idempotent=True`. Protean then records each message it processed, and skips the message when it arrives again:
+
+```
+class OrderSubscriber(Subscriber, stream="orders", idempotent=True):
+    def __call__(self, payload: dict) -> None:
+        current_domain.repository_for(Shipment).add(
+            Shipment(order_id=payload["order_id"], items=payload["items"])
+        )
+```
+
+1. Check that the payload carries an id at `metadata.headers.id`. Every event that Protean publishes to a broker has one. A payload without an id fails.
+1. Set `database` to the database that the subscriber writes to. Leave it out when that is the `default` database.
+1. Create the table that holds the records. Run `protean db setup`, or `protean db migrate` and `protean db upgrade` on a database under [schema migrations](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-migrations/index.md). Do this before you deploy the subscriber, because the first message fails without the table.
+1. Run [`protean idempotency cleanup`](https://docs.proteanhq.com/dev/reference/cli/data/idempotency/index.md) on a schedule to delete old records.
+
+Write any HTTP call and any command handler that the subscriber uses so that it can run twice. [Subscribers can skip a message that arrives twice](https://docs.proteanhq.com/dev/concepts/building-blocks/subscribers/#repeated-messages) states what a rollback covers.
+
+### Skip a repeated command
+
+An idempotent subscriber cannot run a synchronous command that saves an event-sourced aggregate when the event store commits on its own connection, as Message DB does. `protean check` reports it as [`ES_APPEND_MIXED_WITH_DATABASE_WRITE`](https://docs.proteanhq.com/dev/reference/fitness-functions/#es-append-mixed-with-database-write). Leave out `idempotent=True`, and pass an `idempotency_key` with the command:
+
+```
+# fragment
+class PaymentSubscriber(Subscriber, stream="payments"):
+    def __call__(self, payload: dict) -> None:
+        message_id = payload["metadata"]["headers"]["id"]
+        current_domain.process(
+            Deposit(account_id=payload["account_id"], amount=payload["amount"]),
+            idempotency_key=f"PaymentSubscriber:{message_id}",
+        )
+```
+
+Put the subscriber's name in the key. Two subscribers of one stream then use different keys. The key needs the Redis idempotency store, which [Commands](https://docs.proteanhq.com/dev/guides/change-state/commands/#idempotency) shows how to set up.
+
+## Choose when messages are processed
+
+In production, keep the default and run the server:
+
+```
+# domain.toml
+message_processing = "async"
+```
+
+```
+protean server
+```
+
+In development and tests, run each subscriber inside the call to `publish()`:
+
+```
+# domain.toml
+message_processing = "sync"
+```
+
+Inside a Unit of Work, the subscribers run when it commits. [Processing modes](https://docs.proteanhq.com/dev/concepts/building-blocks/subscribers/#processing-modes) states what happens when one of them raises.
+
+[Subscriptions](https://docs.proteanhq.com/dev/concepts/async-processing/subscriptions/index.md) explains how the server reads from a broker.
+
+## Handle an error
+
+Define a `handle_error` class method. The server calls it with the exception and the payload:
+
+```
+import logging
+
+from protean import Domain, Subscriber
+
+logger = logging.getLogger(__name__)
+
+domain = Domain(name="Payments")
+
+
+class PaymentSubscriber(Subscriber, stream="payment_gateway"):
+    def __call__(self, payload: dict) -> None:
+        # Processing logic that might raise exceptions
+        ...
+
+    @classmethod
+    def handle_error(cls, exc: Exception, message: dict) -> None:
+        """Custom error handling for message processing failures."""
+        logger.error(f"Failed to process payment message: {exc}")
+        # Perform recovery: store for retry, notify monitoring, etc.
+```
+
+Use `handle_error` to log the failure or to notify someone. [Custom error handling](https://docs.proteanhq.com/dev/guides/server/error-handling/#custom-error-handling) states what happens to the message afterwards.
+
+With `message_processing = "sync"`, Protean does not call `handle_error`. Catch the exception around `publish()`. When you publish inside a Unit of Work, catch it around the whole `with UnitOfWork()` block. [Processing modes](https://docs.proteanhq.com/dev/concepts/building-blocks/subscribers/#processing-modes) states which exceptions leave the block.
+
+## Read the message id
+
+Read `g.message_in_context` to get the id and the stream of the message. Here the subscriber keeps its own list of the messages it processed:
 
 ```
 import logging
@@ -321,37 +250,13 @@ class OrderSubscriber(Subscriber, stream="orders"):
         repo.add(ProcessedMessage(message_id=message_id))
 ```
 
-The context `Message` wraps the broker metadata:
+The server sets this value. With `message_processing = "sync"`, Protean does not set it. The [`Subscriber` rules](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#subscriber) list its attributes.
 
-| Attribute                     | Description                                                                                                                                                                |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `msg.metadata.headers.id`     | The message identifier: the source message's ID when the payload carries one at `metadata.headers.id` (as messages Protean publishes do), otherwise the broker-assigned ID |
-| `msg.metadata.headers.stream` | The broker stream from which the message was consumed                                                                                                                      |
-| `msg.data`                    | The raw payload `dict`                                                                                                                                                     |
+A command that the subscriber sends with `domain.process()` takes this message id as its `causation_id`. [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/#service-boundary-handling) shows how to trace a message across services.
 
-Because this is the same `message_in_context` used for domain events and commands, any command the subscriber dispatches via `domain.process()` automatically inherits this message ID as its `causation_id`. That `causation_id` links the full trace chain back to the original external message. Protean also preserves the `correlation_id` from the source service automatically, so the causal chain stays connected across service boundaries.
+## Put the steps together
 
-The context is automatically set before `__call__` is invoked and cleaned up afterward, even if the subscriber raises an exception.
-
-For a complete guide on how correlation and causation IDs flow across service boundaries, see [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/#service-boundary-handling).
-
-## Subscribers vs. Event Handlers
-
-| Aspect                | Event Handler                                  | Subscriber                                  |
-| --------------------- | ---------------------------------------------- | ------------------------------------------- |
-| **Base**              | `EventHandler`                                 | `Subscriber`                                |
-| **Message source**    | Internal event store                           | External message broker                     |
-| **Association**       | `part_of` an aggregate                         | `stream` on a broker                        |
-| **Payload type**      | Typed domain event objects                     | Raw `dict` payloads                         |
-| **Dispatch**          | `@handle(EventClass)` per event type           | Single `__call__(payload)` for all messages |
-| **Processing config** | `event_processing`                             | `message_processing`                        |
-| **Use case**          | React to domain changes within bounded context | Consume messages from external systems      |
-
-Use **event handlers** when you need to react to events raised by aggregates within your domain. Use **subscribers** when you need to integrate with external systems that publish messages to a broker.
-
-## Complete Example
-
-Below is a comprehensive example showing two subscribers processing webhooks from different external systems, a payment gateway and a shipping provider:
+Here two subscribers process messages from a payment gateway and a shipping provider:
 
 ```
 import logging
@@ -456,10 +361,10 @@ if __name__ == "__main__":
         print("\nAll webhooks processed successfully!")
 ```
 
-1. `PaymentWebhookSubscriber` listens to the `"payment_gateway"` stream on the default broker.
-1. The `__call__` method receives the raw webhook payload, extracts the order ID and status, and updates the order accordingly.
-1. The `handle_error` classmethod provides custom error handling. If `__call__` raises an exception, this method is invoked with the exception and the original message.
-1. `ShippingUpdateSubscriber` listens to a different stream (`"shipping_updates"`), demonstrating that multiple subscribers can coexist, each consuming from their own stream.
+1. `PaymentWebhookSubscriber` reads the `payment_gateway` stream.
+1. `__call__` takes the order id and the status from the payload, and updates the order.
+1. The server calls `handle_error` when `__call__` raises.
+1. `ShippingUpdateSubscriber` reads its own stream, `shipping_updates`.
 
 ______________________________________________________________________
 

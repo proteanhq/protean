@@ -5201,9 +5201,20 @@ synchronously or asynchronously.</p>
 <p>Supported options are <code>sync</code> and <code>async</code>.</p>
 <p>Default: <code>async</code></p>
 <h3 id="source_uri"><code>source_uri</code></h3>
-<p>Overrides the CloudEvents <code>source</code> URI-reference attribute stamped on
-outgoing event/command envelopes. When unset, Protean derives
-<code>urn:protean:&lt;domain-name&gt;</code> from the domain's name.</p>
+<p>Sets the <code>source</code> attribute of each CloudEvent that <code>Message.to_cloudevent()</code> creates
+while a domain context is active. Without an active context, Protean cannot read the
+setting. When the setting is absent or cannot be read, <code>source</code> is the first of these
+values that applies:</p>
+<ol>
+<li><strong>A domain context is active</strong>: <code>urn:protean:&lt;domain_name&gt;</code>, from the domain's name in
+   lowercase, with an underscore for each run of spaces or punctuation inside the name.
+   <code>My App</code> and <code>My-App</code> give <code>urn:protean:my_app</code>. CamelCase words are not separated, so
+   <code>MyApp</code> gives <code>urn:protean:myapp</code>.</li>
+<li><strong>The message has a stream category that does not start with <code>::</code></strong>:
+   <code>urn:protean:&lt;domain-part&gt;</code>, from the text before the first <code>::</code> in the category. A
+   category with no <code>::</code> is used whole, so <code>user</code> gives <code>urn:protean:user</code>.</li>
+<li><strong>Neither applies</strong>: <code>urn:protean:unknown</code>.</li>
+</ol>
 <p>Default: <code>None</code></p>
 <h3 id="lenient_deserialization"><code>lenient_deserialization</code></h3>
 <p>When <code>true</code>, deserializing a stored event or command payload drops fields that

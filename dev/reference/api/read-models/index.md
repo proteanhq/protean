@@ -2,7 +2,7 @@
 
 Projections are read-optimized views. Projectors maintain them by reacting to domain events. Together, projections and projectors form the read side of CQRS.
 
-**Guides:** [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md)
+**Guides:** [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md) · [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md)
 
 ______________________________________________________________________
 
@@ -286,4 +286,244 @@ class OrderSummaryProjector(
         summary = repo.get(event.order_id)
         summary.status = "shipped"
         repo.add(summary)
+```
+
+______________________________________________________________________
+
+## ReadView
+
+```
+ReadView(domain: Domain, projection_cls: type[_ProjectionT])
+```
+
+Bases: `Generic[_ProjectionT]`
+
+A read-only view of one projection, from `domain.view_for(ProjectionClass)`.
+
+The view has no `add()`, `update()`, `delete()` or `_dao`.
+
+On a database-backed projection every method works. On a cache-backed projection, `query` and `find_by()` raise `NotSupportedError`. A cache is a key-value store and cannot filter by field.
+
+| PARAMETER        | DESCRIPTION                                                  |
+| ---------------- | ------------------------------------------------------------ |
+| `domain`         | The domain that registers the projection. **TYPE:** `Domain` |
+| `projection_cls` | The projection class to read. **TYPE:** `type[_ProjectionT]` |
+
+Source code in `src/protean/core/view.py`
+
+```
+def __init__(
+    self,
+    domain: "Domain",
+    projection_cls: type[_ProjectionT],
+) -> None:
+    self._domain = domain
+    self._projection_cls = projection_cls
+    self._is_cache_backed: bool = bool(projection_cls.meta_.cache)
+```
+
+### query
+
+```
+query: ReadOnlyQuerySet
+```
+
+Return a `ReadOnlyQuerySet` that filters, orders and paginates the records.
+
+| RAISES              | DESCRIPTION                     |
+| ------------------- | ------------------------------- |
+| `NotSupportedError` | The projection is cache-backed. |
+
+### get
+
+```
+get(identifier: Any) -> _ProjectionT
+```
+
+Return the projection record with `identifier`.
+
+`identifier` may be the text form of a `UUID` identity, or of an added `id` on an `integer` domain.
+
+| RAISES                | DESCRIPTION                                                                                                                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ObjectNotFoundError` | No record has identifier.                                                                                                                                                           |
+| `ValidationError`     | The identifier field holds a UUID and identifier is not a UUID, or it is the added id on an integer domain and identifier is neither an int nor digit text. None does not raise it. |
+
+Source code in `src/protean/core/view.py`
+
+```
+def get(self, identifier: Any) -> _ProjectionT:
+    """Return the projection record with ``identifier``.
+
+    ``identifier`` may be the text form of a ``UUID`` identity, or of an
+    added ``id`` on an ``integer`` domain.
+
+    Raises:
+        ObjectNotFoundError: No record has ``identifier``.
+        ValidationError: The identifier field holds a ``UUID`` and
+            ``identifier`` is not a UUID, or it is the added ``id`` on an
+            ``integer`` domain and ``identifier`` is neither an ``int`` nor
+            digit text. ``None`` does not raise it.
+    """
+    if self._is_cache_backed:
+        cache = self._cache()
+        # The key holds the text of the identity the projection holds.
+        identifier = identity_value(id_field(self._projection_cls), identifier)
+        result = cache.get(cache.key_for(self._projection_cls, identifier))
+        if result is None:
+            raise ObjectNotFoundError(
+                f"`{self._projection_cls.__name__}` object with identifier "
+                f"{identifier} does not exist."
+            )
+        return cast(_ProjectionT, result)
+    else:
+        # ``DAO.get`` is typed to return ``Entity``. For a projection's
+        # repository, it returns the projection instance.
+        return cast(_ProjectionT, self._repo()._dao.get(identifier))
+```
+
+### find_by
+
+```
+find_by(**kwargs: Any) -> _ProjectionT
+```
+
+Return the one projection record that matches the field values in `kwargs`.
+
+| RAISES                | DESCRIPTION                     |
+| --------------------- | ------------------------------- |
+| `ObjectNotFoundError` | No record matches.              |
+| `TooManyObjectsError` | More than one record matches.   |
+| `NotSupportedError`   | The projection is cache-backed. |
+
+Source code in `src/protean/core/view.py`
+
+```
+def find_by(self, **kwargs: Any) -> _ProjectionT:
+    """Return the one projection record that matches the field values in ``kwargs``.
+
+    Raises:
+        ObjectNotFoundError: No record matches.
+        TooManyObjectsError: More than one record matches.
+        NotSupportedError: The projection is cache-backed.
+    """
+    if self._is_cache_backed:
+        raise NotSupportedError(
+            f"find_by() is not supported for cache-backed "
+            f"projection `{self._projection_cls.__name__}`. "
+            f"Use get() for key-based lookups."
+        )
+    # ``DAO.find_by`` is typed to return ``Entity``. For a projection's
+    # repository, it returns the projection instance.
+    return cast(_ProjectionT, self._repo()._dao.find_by(**kwargs))
+```
+
+### count
+
+```
+count() -> int
+```
+
+Return the total number of projection records.
+
+| RAISES              | DESCRIPTION                                                                                    |
+| ------------------- | ---------------------------------------------------------------------------------------------- |
+| `NotSupportedError` | The projection is cache-backed and its cache does not support CacheCapabilities.PATTERN_MATCH. |
+
+Source code in `src/protean/core/view.py`
+
+```
+def count(self) -> int:
+    """Return the total number of projection records.
+
+    Raises:
+        NotSupportedError: The projection is cache-backed and its cache
+            does not support ``CacheCapabilities.PATTERN_MATCH``.
+    """
+    if self._is_cache_backed:
+        cache = self._cache()
+        return cache.count(cache.pattern_for(self._projection_cls))
+    else:
+        return self.query.count()
+```
+
+### exists
+
+```
+exists(identifier: Any) -> bool
+```
+
+Return `True` if a record with *identifier* exists.
+
+| RAISES            | DESCRIPTION                     |
+| ----------------- | ------------------------------- |
+| `ValidationError` | get() raises it for identifier. |
+
+Source code in `src/protean/core/view.py`
+
+```
+def exists(self, identifier: Any) -> bool:
+    """Return ``True`` if a record with *identifier* exists.
+
+    Raises:
+        ValidationError: ``get()`` raises it for *identifier*.
+    """
+    try:
+        self.get(identifier)
+        return True
+    except ObjectNotFoundError:
+        return False
+```
+
+______________________________________________________________________
+
+## ReadOnlyQuerySet
+
+```
+ReadOnlyQuerySet(owner_dao: DAO, domain: Domain, entity_cls: type[Entity | Projection], criteria: Q | None = None, offset: int = 0, limit: int | None = None, order_by: list[str] | str | None = None, only_fields: list[str] | None = None)
+```
+
+Bases: `QuerySet`
+
+A QuerySet that refuses every mutation.
+
+`domain.view_for().query` returns one, so a projection stays read-only on the query side. Read operations work as on `QuerySet`. A mutation raises `NotSupportedError`.
+
+Source code in `src/protean/core/queryset.py`
+
+```
+def __init__(
+    self,
+    owner_dao: "DAO",
+    domain: "Domain",
+    entity_cls: type["Entity | Projection"],
+    criteria: Q | None = None,
+    offset: int = 0,
+    limit: int | None = None,
+    order_by: list[str] | str | None = None,
+    only_fields: list[str] | None = None,
+) -> None:
+    self._owner_dao = owner_dao
+    self._domain = domain
+    self._entity_cls = entity_cls
+    self._criteria = criteria or Q()
+    self._result_cache: ResultSet | None = None
+    # The transaction the cache was filled in, and how to fill it again.
+    self._result_cache_transaction: object | None = None
+    self._refill_cache: Callable[[], ResultSet] | None = None
+    self._offset = offset or 0
+
+    # ``only()`` sets the field selection. ``None`` fetches full rows and
+    # builds entities. A list fetches only those attributes and returns
+    # read-only ``Record`` objects.
+    self._only_fields: list[str] | None = only_fields
+
+    self._limit = limit or entity_cls.meta_.limit
+
+    self._order_by: list[str]
+    if order_by:
+        # A copy, so a clone that extends its list leaves this one alone.
+        self._order_by = [order_by] if isinstance(order_by, str) else list(order_by)
+    else:
+        self._order_by = []
 ```

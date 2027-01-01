@@ -3668,10 +3668,54 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#protean.domain.Domain.dispatch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;dispatch
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#protean.domain.Domain.repository_for" class="md-nav__link">
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;repository_for
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.domain.Domain.view_for" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;view_for
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.domain.Domain.connection_for" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;connection_for
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.domain.Domain.register_external_event" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;register_external_event
       
     </span>
   </a>
@@ -4734,10 +4778,54 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#protean.domain.Domain.dispatch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;dispatch
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#protean.domain.Domain.repository_for" class="md-nav__link">
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;repository_for
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.domain.Domain.view_for" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;view_for
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.domain.Domain.connection_for" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;connection_for
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.domain.Domain.register_external_event" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;register_external_event
       
     </span>
   </a>
@@ -5366,9 +5454,10 @@ backward compatibility.</p>
 
     <div class="doc doc-contents ">
 
-        <p>The domain name in lowercase, with underscores between words.</p>
+        <p>The domain name in lowercase, with underscores for spaces and punctuation.</p>
+<p>CamelCase words are not separated.</p>
 <p>Examples:
-- <code>MyDomain</code> -&gt; <code>my_domain</code>
+- <code>MyDomain</code> -&gt; <code>mydomain</code>
 - <code>My Domain</code> -&gt; <code>my_domain</code>
 - <code>My-Domain</code> -&gt; <code>my_domain</code>
 - <code>My Domain 1</code> -&gt; <code>my_domain_1</code>
@@ -5613,9 +5702,7 @@ target the process cannot reach. The error names the link.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">672</span>
-<span class="normal">673</span>
-<span class="normal">674</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">674</span>
 <span class="normal">675</span>
 <span class="normal">676</span>
 <span class="normal">677</span>
@@ -5674,7 +5761,9 @@ target the process cannot reach. The error names the link.</p>
 <span class="normal">730</span>
 <span class="normal">731</span>
 <span class="normal">732</span>
-<span class="normal">733</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">init</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">traverse</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">733</span>
+<span class="normal">734</span>
+<span class="normal">735</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">init</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">traverse</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Load the domain's elements, validate them, and initialize its adapters.</span>
 
 <span class="sd">    Before loading, ``init`` configures logging with ``configure_logging()``.</span>
@@ -5765,16 +5854,16 @@ this domain::</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1262</span>
-<span class="normal">1263</span>
-<span class="normal">1264</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1264</span>
 <span class="normal">1265</span>
 <span class="normal">1266</span>
 <span class="normal">1267</span>
 <span class="normal">1268</span>
 <span class="normal">1269</span>
 <span class="normal">1270</span>
-<span class="normal">1271</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">domain_context</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DomainContext</span><span class="p">:</span>
+<span class="normal">1271</span>
+<span class="normal">1272</span>
+<span class="normal">1273</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">domain_context</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DomainContext</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return a ``DomainContext`` for this domain.</span>
 
 <span class="sd">    A ``with`` block pushes the context, so ``current_domain`` points at</span>
@@ -5857,9 +5946,7 @@ then stays closed.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1558</span>
-<span class="normal">1559</span>
-<span class="normal">1560</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1560</span>
 <span class="normal">1561</span>
 <span class="normal">1562</span>
 <span class="normal">1563</span>
@@ -5903,7 +5990,9 @@ then stays closed.</p>
 <span class="normal">1601</span>
 <span class="normal">1602</span>
 <span class="normal">1603</span>
-<span class="normal">1604</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">element_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">_T</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">type</span><span class="p">[</span><span class="n">_T</span><span class="p">]:</span>
+<span class="normal">1604</span>
+<span class="normal">1605</span>
+<span class="normal">1606</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">element_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">_T</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">type</span><span class="p">[</span><span class="n">_T</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Register an element with the class keywords of its class statement.</span>
 
 <span class="sd">    Returns ``element_cls``.</span>
@@ -5993,9 +6082,7 @@ registers them again.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1058</span>
-<span class="normal">1059</span>
-<span class="normal">1060</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1060</span>
 <span class="normal">1061</span>
 <span class="normal">1062</span>
 <span class="normal">1063</span>
@@ -6023,7 +6110,9 @@ registers them again.</p>
 <span class="normal">1085</span>
 <span class="normal">1086</span>
 <span class="normal">1087</span>
-<span class="normal">1088</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">1088</span>
+<span class="normal">1089</span>
+<span class="normal">1090</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Close the domain's adapter connections, and release its folder and classes.</span>
 
 <span class="sd">    Closes the adapters in reverse initialization order, so dependents close</span>
@@ -6443,9 +6532,7 @@ another domain's unit of work, this failure is only logged, as
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1983</span>
-<span class="normal">1984</span>
-<span class="normal">1985</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1985</span>
 <span class="normal">1986</span>
 <span class="normal">1987</span>
 <span class="normal">1988</span>
@@ -6533,7 +6620,9 @@ another domain's unit of work, this failure is only logged, as
 <span class="normal">2070</span>
 <span class="normal">2071</span>
 <span class="normal">2072</span>
-<span class="normal">2073</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">process</span><span class="p">(</span>
+<span class="normal">2073</span>
+<span class="normal">2074</span>
+<span class="normal">2075</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">process</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">command</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
     <span class="n">asynchronous</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -6633,6 +6722,88 @@ another domain's unit of work, this failure is only logged, as
 <div class="doc doc-object doc-function">
 
 
+<h2 id="protean.domain.Domain.dispatch" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">dispatch</span>
+
+
+</h2>
+          <div class="doc-overloads">
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">dispatch</span><span class="p">(</span><span class="n">query</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Query&lt;/span&gt; (&lt;code&gt;protean.core.query.Query&lt;/code&gt;)" href="../messages/#protean.Query">Query</a></span><span class="p">[</span><span class="n"><span title="protean.domain._QueryResult">_QueryResult</span></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n"><span title="protean.domain._QueryResult">_QueryResult</span></span>
+</code></pre></div><div class="doc-signature highlight"><pre><span></span><code><span class="nf">dispatch</span><span class="p">(</span><span class="n">query</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="typing.Any">Any</span></span>
+</code></pre></div>          </div>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">dispatch</span><span class="p">(</span><span class="n">query</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="typing.Any">Any</span></span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Dispatch a query to its registered query handler and return the result.</p>
+<p>A query that declares its result type as <code>Query[Result]</code> resolves
+to <code>Result</code> at the call site. Anything else resolves to <code>Any</code>, such
+as a bare <code>Query</code> subclass, which means <code>Query[Any]</code>. Both dispatch
+the same way at run time.</p>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">RAISES</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><span title="protean.exceptions.IncorrectUsageError">IncorrectUsageError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p><code>query</code> is no query, its class is not
+registered in this domain, or no query handler reads it.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2237</span>
+<span class="normal">2238</span>
+<span class="normal">2239</span>
+<span class="normal">2240</span>
+<span class="normal">2241</span>
+<span class="normal">2242</span>
+<span class="normal">2243</span>
+<span class="normal">2244</span>
+<span class="normal">2245</span>
+<span class="normal">2246</span>
+<span class="normal">2247</span>
+<span class="normal">2248</span>
+<span class="normal">2249</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">dispatch</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">query</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Dispatch a query to its registered query handler and return the result.</span>
+
+<span class="sd">    A query that declares its result type as ``Query[Result]`` resolves</span>
+<span class="sd">    to ``Result`` at the call site. Anything else resolves to ``Any``, such</span>
+<span class="sd">    as a bare ``Query`` subclass, which means ``Query[Any]``. Both dispatch</span>
+<span class="sd">    the same way at run time.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        IncorrectUsageError: ``query`` is no query, its class is not</span>
+<span class="sd">            registered in this domain, or no query handler reads it.</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_query_processor</span><span class="o">.</span><span class="n">dispatch</span><span class="p">(</span><span class="n">query</span><span class="p">)</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h2 id="protean.domain.Domain.repository_for" class="doc doc-heading">
 <code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">repository_for</span>
 
@@ -6695,9 +6866,7 @@ value object, an event or a command.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2087</span>
-<span class="normal">2088</span>
-<span class="normal">2089</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2089</span>
 <span class="normal">2090</span>
 <span class="normal">2091</span>
 <span class="normal">2092</span>
@@ -6752,7 +6921,9 @@ value object, an event or a command.</p>
 <span class="normal">2141</span>
 <span class="normal">2142</span>
 <span class="normal">2143</span>
-<span class="normal">2144</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">repository_for</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">element_cls</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Repository</span><span class="p">:</span>
+<span class="normal">2144</span>
+<span class="normal">2145</span>
+<span class="normal">2146</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">repository_for</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">element_cls</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Repository</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the repository for ``element_cls``.</span>
 
 <span class="sd">    An event-sourced aggregate gets an event-sourced repository. A</span>
@@ -6810,6 +6981,493 @@ value object, an event or a command.</p>
 
         <span class="n">repository</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">databases</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">element_cls</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">repository</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="protean.domain.Domain.view_for" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">view_for</span>
+
+
+</h2>
+          <div class="doc-overloads">
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">view_for</span><span class="p">(</span><span class="n">projection_cls</span><span class="p">:</span> <span class="n"><span title="type">type</span></span><span class="p">[</span><span class="n"><span title="protean.domain._ProjectionT">_ProjectionT</span></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ReadView&lt;/span&gt; (&lt;code&gt;protean.core.view.ReadView&lt;/code&gt;)" href="../read-models/#protean.core.view.ReadView">ReadView</a></span><span class="p">[</span><span class="n"><span title="protean.domain._ProjectionT">_ProjectionT</span></span><span class="p">]</span>
+</code></pre></div><div class="doc-signature highlight"><pre><span></span><code><span class="nf">view_for</span><span class="p">(</span><span class="n">projection_cls</span><span class="p">:</span> <span class="n"><span title="type">type</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ReadView&lt;/span&gt; (&lt;code&gt;protean.core.view.ReadView&lt;/code&gt;)" href="../read-models/#protean.core.view.ReadView">ReadView</a></span><span class="p">[</span><span class="n"><span title="typing.Any">Any</span></span><span class="p">]</span>
+</code></pre></div>          </div>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">view_for</span><span class="p">(</span><span class="n">projection_cls</span><span class="p">:</span> <span class="n"><span title="type">type</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ReadView&lt;/span&gt; (&lt;code&gt;protean.core.view.ReadView&lt;/code&gt;)" href="../read-models/#protean.core.view.ReadView">ReadView</a></span><span class="p">[</span><span class="n"><span title="typing.Any">Any</span></span><span class="p">]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Return a read-only <code>ReadView</code> for querying a projection.</p>
+<p>Works with both database-backed and cache-backed projections.</p>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">PARAMETER</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>projection_cls</code>
+            </td>
+            <td class="doc-param-details">
+              <div class="doc-md-description">
+                <p>A registered projection class.</p>
+              </div>
+              <p>
+                  <span class="doc-param-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="type">type</span></code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">RETURNS</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <span class="doc-returns-annotation">
+                    <code><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ReadView&lt;/span&gt; (&lt;code&gt;protean.core.view.ReadView&lt;/code&gt;)" href="../read-models/#protean.core.view.ReadView">ReadView</a>[<span title="typing.Any">Any</span>]</code>
+                </span>
+            </td>
+            <td class="doc-returns-details">
+              <div class="doc-md-description">
+                <p>A <code>ReadView</code> bound to the projection's data store.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">RAISES</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><span title="protean.exceptions.IncorrectUsageError">IncorrectUsageError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p><code>projection_cls</code> is a string or a
+non-projection element.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+        <p>Example::</p>
+<pre><code>view = domain.view_for(OrderSummary)
+order = view.get("order-123")
+results = view.query.filter(status="shipped").all()
+</code></pre>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2186</span>
+<span class="normal">2187</span>
+<span class="normal">2188</span>
+<span class="normal">2189</span>
+<span class="normal">2190</span>
+<span class="normal">2191</span>
+<span class="normal">2192</span>
+<span class="normal">2193</span>
+<span class="normal">2194</span>
+<span class="normal">2195</span>
+<span class="normal">2196</span>
+<span class="normal">2197</span>
+<span class="normal">2198</span>
+<span class="normal">2199</span>
+<span class="normal">2200</span>
+<span class="normal">2201</span>
+<span class="normal">2202</span>
+<span class="normal">2203</span>
+<span class="normal">2204</span>
+<span class="normal">2205</span>
+<span class="normal">2206</span>
+<span class="normal">2207</span>
+<span class="normal">2208</span>
+<span class="normal">2209</span>
+<span class="normal">2210</span>
+<span class="normal">2211</span>
+<span class="normal">2212</span>
+<span class="normal">2213</span>
+<span class="normal">2214</span>
+<span class="normal">2215</span>
+<span class="normal">2216</span>
+<span class="normal">2217</span>
+<span class="normal">2218</span>
+<span class="normal">2219</span>
+<span class="normal">2220</span>
+<span class="normal">2221</span>
+<span class="normal">2222</span>
+<span class="normal">2223</span>
+<span class="normal">2224</span>
+<span class="normal">2225</span>
+<span class="normal">2226</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">view_for</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">projection_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ReadView</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Return a read-only `ReadView` for querying a projection.</span>
+
+<span class="sd">    Works with both database-backed and cache-backed projections.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        projection_cls: A registered projection class.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        A ``ReadView`` bound to the projection's data store.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        IncorrectUsageError: ``projection_cls`` is a string or a</span>
+<span class="sd">            non-projection element.</span>
+
+<span class="sd">    Example::</span>
+
+<span class="sd">        view = domain.view_for(OrderSummary)</span>
+<span class="sd">        order = view.get("order-123")</span>
+<span class="sd">        results = view.query.filter(status="shipped").all()</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">projection_cls</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="n">IncorrectUsageError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"Element </span><span class="si">{</span><span class="n">projection_cls</span><span class="si">}</span><span class="s2"> is not registered in domain </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="n">code</span><span class="o">=</span><span class="n">DiagnosticCode</span><span class="o">.</span><span class="n">USAGE_ELEMENT_NOT_REGISTERED</span><span class="p">,</span>
+            <span class="n">location</span><span class="o">=</span><span class="s2">"Domain.view_for"</span><span class="p">,</span>
+        <span class="p">)</span>
+
+    <span class="c1"># Registration adds the ``element_type`` class variable, which a plain</span>
+    <span class="c1"># ``type`` does not declare.</span>
+    <span class="n">projection</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="n">projection_cls</span>
+    <span class="k">if</span> <span class="n">projection</span><span class="o">.</span><span class="n">element_type</span> <span class="o">!=</span> <span class="n">DomainObjects</span><span class="o">.</span><span class="n">PROJECTION</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">IncorrectUsageError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"`view_for` is only available for projections. "</span>
+            <span class="sa">f</span><span class="s2">"Received </span><span class="si">{</span><span class="n">projection</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> "</span>
+            <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">projection</span><span class="o">.</span><span class="n">element_type</span><span class="si">}</span><span class="s2">)."</span><span class="p">,</span>
+            <span class="n">code</span><span class="o">=</span><span class="n">DiagnosticCode</span><span class="o">.</span><span class="n">USAGE_NOT_A_PROJECTION</span><span class="p">,</span>
+            <span class="n">location</span><span class="o">=</span><span class="s2">"Domain.view_for"</span><span class="p">,</span>
+        <span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">ReadView</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">projection_cls</span><span class="p">)</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="protean.domain.Domain.connection_for" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">connection_for</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">connection_for</span><span class="p">(</span><span class="n">projection_cls</span><span class="p">:</span> <span class="n"><span title="type">type</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="typing.Any">Any</span></span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Return the raw database or cache connection for a projection.</p>
+<p>Use it to run queries specific to the backing store. For a
+database-backed projection it returns the provider's connection, such
+as a SQLAlchemy session, an Elasticsearch client, or a
+<code>MemorySession</code>. For a cache-backed projection it returns the cache
+client, such as a <code>redis.Redis</code> instance or a plain <code>dict</code>.</p>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">PARAMETER</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>projection_cls</code>
+            </td>
+            <td class="doc-param-details">
+              <div class="doc-md-description">
+                <p>A registered projection class.</p>
+              </div>
+              <p>
+                  <span class="doc-param-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="type">type</span></code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">RAISES</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><span title="protean.exceptions.ConfigurationError">ConfigurationError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>The projection's database or cache is not
+configured.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><span title="protean.exceptions.IncorrectUsageError">IncorrectUsageError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p><code>projection_cls</code> is a string or a
+non-projection element.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+        <p>Example::</p>
+<pre><code>conn = domain.connection_for(OrderSummary)
+</code></pre>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2258</span>
+<span class="normal">2259</span>
+<span class="normal">2260</span>
+<span class="normal">2261</span>
+<span class="normal">2262</span>
+<span class="normal">2263</span>
+<span class="normal">2264</span>
+<span class="normal">2265</span>
+<span class="normal">2266</span>
+<span class="normal">2267</span>
+<span class="normal">2268</span>
+<span class="normal">2269</span>
+<span class="normal">2270</span>
+<span class="normal">2271</span>
+<span class="normal">2272</span>
+<span class="normal">2273</span>
+<span class="normal">2274</span>
+<span class="normal">2275</span>
+<span class="normal">2276</span>
+<span class="normal">2277</span>
+<span class="normal">2278</span>
+<span class="normal">2279</span>
+<span class="normal">2280</span>
+<span class="normal">2281</span>
+<span class="normal">2282</span>
+<span class="normal">2283</span>
+<span class="normal">2284</span>
+<span class="normal">2285</span>
+<span class="normal">2286</span>
+<span class="normal">2287</span>
+<span class="normal">2288</span>
+<span class="normal">2289</span>
+<span class="normal">2290</span>
+<span class="normal">2291</span>
+<span class="normal">2292</span>
+<span class="normal">2293</span>
+<span class="normal">2294</span>
+<span class="normal">2295</span>
+<span class="normal">2296</span>
+<span class="normal">2297</span>
+<span class="normal">2298</span>
+<span class="normal">2299</span>
+<span class="normal">2300</span>
+<span class="normal">2301</span>
+<span class="normal">2302</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">connection_for</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">projection_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the raw database or cache connection for a projection.</span>
+
+<span class="sd">    Use it to run queries specific to the backing store. For a</span>
+<span class="sd">    database-backed projection it returns the provider's connection, such</span>
+<span class="sd">    as a SQLAlchemy session, an Elasticsearch client, or a</span>
+<span class="sd">    ``MemorySession``. For a cache-backed projection it returns the cache</span>
+<span class="sd">    client, such as a ``redis.Redis`` instance or a plain ``dict``.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        projection_cls: A registered projection class.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        ConfigurationError: The projection's database or cache is not</span>
+<span class="sd">            configured.</span>
+<span class="sd">        IncorrectUsageError: ``projection_cls`` is a string or a</span>
+<span class="sd">            non-projection element.</span>
+
+<span class="sd">    Example::</span>
+
+<span class="sd">        conn = domain.connection_for(OrderSummary)</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">projection_cls</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="n">IncorrectUsageError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"Element </span><span class="si">{</span><span class="n">projection_cls</span><span class="si">}</span><span class="s2"> is not registered in domain </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="n">code</span><span class="o">=</span><span class="n">DiagnosticCode</span><span class="o">.</span><span class="n">USAGE_ELEMENT_NOT_REGISTERED</span><span class="p">,</span>
+            <span class="n">location</span><span class="o">=</span><span class="s2">"Domain.connection_for"</span><span class="p">,</span>
+        <span class="p">)</span>
+
+    <span class="c1"># Registration adds ``element_type`` and ``meta_``, which the plain</span>
+    <span class="c1"># ``type`` annotation does not show.</span>
+    <span class="n">projection</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="n">projection_cls</span>
+    <span class="k">if</span> <span class="n">projection</span><span class="o">.</span><span class="n">element_type</span> <span class="o">!=</span> <span class="n">DomainObjects</span><span class="o">.</span><span class="n">PROJECTION</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">IncorrectUsageError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"`connection_for` is only available for projections. "</span>
+            <span class="sa">f</span><span class="s2">"Received </span><span class="si">{</span><span class="n">projection</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> "</span>
+            <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">projection</span><span class="o">.</span><span class="n">element_type</span><span class="si">}</span><span class="s2">)."</span><span class="p">,</span>
+            <span class="n">code</span><span class="o">=</span><span class="n">DiagnosticCode</span><span class="o">.</span><span class="n">USAGE_NOT_A_PROJECTION</span><span class="p">,</span>
+            <span class="n">location</span><span class="o">=</span><span class="s2">"Domain.connection_for"</span><span class="p">,</span>
+        <span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">projection</span><span class="o">.</span><span class="n">meta_</span><span class="o">.</span><span class="n">cache</span><span class="p">:</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">caches</span><span class="o">.</span><span class="n">get_connection</span><span class="p">(</span><span class="n">projection</span><span class="o">.</span><span class="n">meta_</span><span class="o">.</span><span class="n">cache</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">databases</span><span class="o">.</span><span class="n">get_connection</span><span class="p">(</span><span class="n">projection</span><span class="o">.</span><span class="n">meta_</span><span class="o">.</span><span class="n">database</span><span class="p">)</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="protean.domain.Domain.register_external_event" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">register_external_event</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">register_external_event</span><span class="p">(</span><span class="n">event_cls</span><span class="p">:</span> <span class="n"><span title="type">type</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Event&lt;/span&gt; (&lt;code&gt;protean.core.event.Event&lt;/code&gt;)" href="../messages/#protean.Event">Event</a></span><span class="p">],</span> <span class="n">type_string</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Register an external event with the domain.</p>
+<p>Maps an external event type string to an event class without
+adding it to the domain registry. Every live domain that holds or maps
+the class uses one type string for it.</p>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">RAISES</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><span title="protean.exceptions.IncorrectUsageError">IncorrectUsageError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>When <code>event_cls</code> is no event. Also when
+this domain mapped <code>event_cls</code> under another type string, or
+holds it and gives it another type string at <code>init()</code>. The
+message names the domain and both strings. Also when a live
+domain that holds <code>event_cls</code> set another type string at its
+<code>init()</code>, or another live domain mapped it under another type
+string. The message names both domains. Also when this domain
+mapped another class under <code>type_string</code>, or when
+<code>type_string</code> is any version of the type string of an event or
+command it holds, or of a fact event or transition event it
+generates. The message names the domain, the string and both
+classes. In each case
+<code>__type__</code> keeps its value, and a closed domain stays closed.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1746</span>
+<span class="normal">1747</span>
+<span class="normal">1748</span>
+<span class="normal">1749</span>
+<span class="normal">1750</span>
+<span class="normal">1751</span>
+<span class="normal">1752</span>
+<span class="normal">1753</span>
+<span class="normal">1754</span>
+<span class="normal">1755</span>
+<span class="normal">1756</span>
+<span class="normal">1757</span>
+<span class="normal">1758</span>
+<span class="normal">1759</span>
+<span class="normal">1760</span>
+<span class="normal">1761</span>
+<span class="normal">1762</span>
+<span class="normal">1763</span>
+<span class="normal">1764</span>
+<span class="normal">1765</span>
+<span class="normal">1766</span>
+<span class="normal">1767</span>
+<span class="normal">1768</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register_external_event</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">Event</span><span class="p">],</span> <span class="n">type_string</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Register an external event with the domain.</span>
+
+<span class="sd">    Maps an external event type string to an event class without</span>
+<span class="sd">    adding it to the domain registry. Every live domain that holds or maps</span>
+<span class="sd">    the class uses one type string for it.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        IncorrectUsageError: When ``event_cls`` is no event. Also when</span>
+<span class="sd">            this domain mapped ``event_cls`` under another type string, or</span>
+<span class="sd">            holds it and gives it another type string at ``init()``. The</span>
+<span class="sd">            message names the domain and both strings. Also when a live</span>
+<span class="sd">            domain that holds ``event_cls`` set another type string at its</span>
+<span class="sd">            ``init()``, or another live domain mapped it under another type</span>
+<span class="sd">            string. The message names both domains. Also when this domain</span>
+<span class="sd">            mapped another class under ``type_string``, or when</span>
+<span class="sd">            ``type_string`` is any version of the type string of an event or</span>
+<span class="sd">            command it holds, or of a fact event or transition event it</span>
+<span class="sd">            generates. The message names the domain, the string and both</span>
+<span class="sd">            classes. In each case</span>
+<span class="sd">            ``__type__`` keeps its value, and a closed domain stays closed.</span>
+<span class="sd">    """</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">_type_manager</span><span class="o">.</span><span class="n">register_external_event</span><span class="p">(</span><span class="n">event_cls</span><span class="p">,</span> <span class="n">type_string</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -6884,9 +7542,7 @@ domain.register_event_enricher(add_user_context)
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1797</span>
-<span class="normal">1798</span>
-<span class="normal">1799</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1799</span>
 <span class="normal">1800</span>
 <span class="normal">1801</span>
 <span class="normal">1802</span>
@@ -6923,7 +7579,9 @@ domain.register_event_enricher(add_user_context)
 <span class="normal">1833</span>
 <span class="normal">1834</span>
 <span class="normal">1835</span>
-<span class="normal">1836</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register_event_enricher</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fn</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">1836</span>
+<span class="normal">1837</span>
+<span class="normal">1838</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register_event_enricher</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fn</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Register a callable that adds metadata to every event.</span>
 
 <span class="sd">    `raise_` calls the enricher with ``(event, aggregate)``. The enricher</span>
@@ -7029,9 +7687,7 @@ domain.register_command_enricher(add_request_context)
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1855</span>
-<span class="normal">1856</span>
-<span class="normal">1857</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1857</span>
 <span class="normal">1858</span>
 <span class="normal">1859</span>
 <span class="normal">1860</span>
@@ -7058,7 +7714,9 @@ domain.register_command_enricher(add_request_context)
 <span class="normal">1881</span>
 <span class="normal">1882</span>
 <span class="normal">1883</span>
-<span class="normal">1884</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register_command_enricher</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fn</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">1884</span>
+<span class="normal">1885</span>
+<span class="normal">1886</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register_command_enricher</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fn</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Register a callable that adds metadata to every command.</span>
 
 <span class="sd">    `process` calls the enricher with ``(command,)``. The enricher returns a</span>
@@ -7168,9 +7826,7 @@ def stamp_audit(aggregate):
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1903</span>
-<span class="normal">1904</span>
-<span class="normal">1905</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1905</span>
 <span class="normal">1906</span>
 <span class="normal">1907</span>
 <span class="normal">1908</span>
@@ -7213,7 +7869,9 @@ def stamp_audit(aggregate):
 <span class="normal">1945</span>
 <span class="normal">1946</span>
 <span class="normal">1947</span>
-<span class="normal">1948</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register_aggregate_enricher</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fn</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">1948</span>
+<span class="normal">1949</span>
+<span class="normal">1950</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register_aggregate_enricher</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fn</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Register a callable that sets fields on an aggregate just before a save.</span>
 
 <span class="sd">    The enricher receives the aggregate and changes it in place. Its return</span>

@@ -137,7 +137,7 @@ ______________________________________________________________________
 
 **The outbox delivers the value to the calling method.** The event the persisting method raises is written to the [outbox](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/index.md) in that transaction and published after it commits, so the call runs after the write is durable and the outbox retries delivery on its own.
 
-**Sibling methods are independent.** Several methods on one handler class react to the same event, each in its own Unit of Work and in no guaranteed order, and one that fails does not stop the others. See [Event Handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/#the-handle-decorator).
+**Sibling methods are independent.** Several methods on one handler class react to the same event, each in its own Unit of Work and in no guaranteed order, and one that fails does not stop the others. See [Event Handlers](https://docs.proteanhq.com/dev/concepts/building-blocks/event-handlers/#sibling-methods).
 
 **A check flags the shape.** `protean check` reports [HANDLER_PERSISTS_AND_CALLS_OUT](https://docs.proteanhq.com/dev/reference/fitness-functions/#handler-persists-and-calls-out) when a method calls out after a repository access, the point at which the transaction is already open. It is advisory, because a handler that needs the call's result sometimes has to do both.
 

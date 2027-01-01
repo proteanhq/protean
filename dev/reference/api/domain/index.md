@@ -217,11 +217,13 @@ Examples:
 normalized_name: str
 ```
 
-The domain name in lowercase, with underscores between words.
+The domain name in lowercase, with underscores for spaces and punctuation.
+
+CamelCase words are not separated.
 
 Examples:
 
-- `MyDomain` -> `my_domain`
+- `MyDomain` -> `mydomain`
 - `My Domain` -> `my_domain`
 - `My-Domain` -> `my_domain`
 - `My Domain 1` -> `my_domain_1`
@@ -651,6 +653,46 @@ def process(
     )
 ```
 
+## dispatch
+
+```
+dispatch(query: Query[_QueryResult]) -> _QueryResult
+```
+
+```
+dispatch(query: Any) -> Any
+```
+
+```
+dispatch(query: Any) -> Any
+```
+
+Dispatch a query to its registered query handler and return the result.
+
+A query that declares its result type as `Query[Result]` resolves to `Result` at the call site. Anything else resolves to `Any`, such as a bare `Query` subclass, which means `Query[Any]`. Both dispatch the same way at run time.
+
+| RAISES                | DESCRIPTION                                                                                  |
+| --------------------- | -------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | query is no query, its class is not registered in this domain, or no query handler reads it. |
+
+Source code in `src/protean/domain/__init__.py`
+
+```
+def dispatch(self, query: Any) -> Any:
+    """Dispatch a query to its registered query handler and return the result.
+
+    A query that declares its result type as ``Query[Result]`` resolves
+    to ``Result`` at the call site. Anything else resolves to ``Any``, such
+    as a bare ``Query`` subclass, which means ``Query[Any]``. Both dispatch
+    the same way at run time.
+
+    Raises:
+        IncorrectUsageError: ``query`` is no query, its class is not
+            registered in this domain, or no query handler reads it.
+    """
+    return self._query_processor.dispatch(query)
+```
+
 ## repository_for
 
 ```
@@ -729,6 +771,207 @@ def repository_for(self, element_cls: Any) -> Repository:
 
         repository = self.databases.repository_for(element_cls)
     return repository
+```
+
+## view_for
+
+```
+view_for(projection_cls: type[_ProjectionT]) -> ReadView[_ProjectionT]
+```
+
+```
+view_for(projection_cls: type) -> ReadView[Any]
+```
+
+```
+view_for(projection_cls: type) -> ReadView[Any]
+```
+
+Return a read-only `ReadView` for querying a projection.
+
+Works with both database-backed and cache-backed projections.
+
+| PARAMETER        | DESCRIPTION                                     |
+| ---------------- | ----------------------------------------------- |
+| `projection_cls` | A registered projection class. **TYPE:** `type` |
+
+| RETURNS         | DESCRIPTION                                      |
+| --------------- | ------------------------------------------------ |
+| `ReadView[Any]` | A ReadView bound to the projection's data store. |
+
+| RAISES                | DESCRIPTION                                             |
+| --------------------- | ------------------------------------------------------- |
+| `IncorrectUsageError` | projection_cls is a string or a non-projection element. |
+
+Example::
+
+```
+view = domain.view_for(OrderSummary)
+order = view.get("order-123")
+results = view.query.filter(status="shipped").all()
+```
+
+Source code in `src/protean/domain/__init__.py`
+
+```
+def view_for(self, projection_cls: type) -> ReadView[Any]:
+    """Return a read-only `ReadView` for querying a projection.
+
+    Works with both database-backed and cache-backed projections.
+
+    Args:
+        projection_cls: A registered projection class.
+
+    Returns:
+        A ``ReadView`` bound to the projection's data store.
+
+    Raises:
+        IncorrectUsageError: ``projection_cls`` is a string or a
+            non-projection element.
+
+    Example::
+
+        view = domain.view_for(OrderSummary)
+        order = view.get("order-123")
+        results = view.query.filter(status="shipped").all()
+    """
+    if isinstance(projection_cls, str):
+        raise IncorrectUsageError(
+            f"Element {projection_cls} is not registered in domain {self.name}",
+            code=DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED,
+            location="Domain.view_for",
+        )
+
+    # Registration adds the ``element_type`` class variable, which a plain
+    # ``type`` does not declare.
+    projection: Any = projection_cls
+    if projection.element_type != DomainObjects.PROJECTION:
+        raise IncorrectUsageError(
+            f"`view_for` is only available for projections. "
+            f"Received {projection.__name__} "
+            f"({projection.element_type}).",
+            code=DiagnosticCode.USAGE_NOT_A_PROJECTION,
+            location="Domain.view_for",
+        )
+
+    return ReadView(self, projection_cls)
+```
+
+## connection_for
+
+```
+connection_for(projection_cls: type) -> Any
+```
+
+Return the raw database or cache connection for a projection.
+
+Use it to run queries specific to the backing store. For a database-backed projection it returns the provider's connection, such as a SQLAlchemy session, an Elasticsearch client, or a `MemorySession`. For a cache-backed projection it returns the cache client, such as a `redis.Redis` instance or a plain `dict`.
+
+| PARAMETER        | DESCRIPTION                                     |
+| ---------------- | ----------------------------------------------- |
+| `projection_cls` | A registered projection class. **TYPE:** `type` |
+
+| RAISES                | DESCRIPTION                                             |
+| --------------------- | ------------------------------------------------------- |
+| `ConfigurationError`  | The projection's database or cache is not configured.   |
+| `IncorrectUsageError` | projection_cls is a string or a non-projection element. |
+
+Example::
+
+```
+conn = domain.connection_for(OrderSummary)
+```
+
+Source code in `src/protean/domain/__init__.py`
+
+```
+def connection_for(self, projection_cls: type) -> Any:
+    """Return the raw database or cache connection for a projection.
+
+    Use it to run queries specific to the backing store. For a
+    database-backed projection it returns the provider's connection, such
+    as a SQLAlchemy session, an Elasticsearch client, or a
+    ``MemorySession``. For a cache-backed projection it returns the cache
+    client, such as a ``redis.Redis`` instance or a plain ``dict``.
+
+    Args:
+        projection_cls: A registered projection class.
+
+    Raises:
+        ConfigurationError: The projection's database or cache is not
+            configured.
+        IncorrectUsageError: ``projection_cls`` is a string or a
+            non-projection element.
+
+    Example::
+
+        conn = domain.connection_for(OrderSummary)
+    """
+    if isinstance(projection_cls, str):
+        raise IncorrectUsageError(
+            f"Element {projection_cls} is not registered in domain {self.name}",
+            code=DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED,
+            location="Domain.connection_for",
+        )
+
+    # Registration adds ``element_type`` and ``meta_``, which the plain
+    # ``type`` annotation does not show.
+    projection: Any = projection_cls
+    if projection.element_type != DomainObjects.PROJECTION:
+        raise IncorrectUsageError(
+            f"`connection_for` is only available for projections. "
+            f"Received {projection.__name__} "
+            f"({projection.element_type}).",
+            code=DiagnosticCode.USAGE_NOT_A_PROJECTION,
+            location="Domain.connection_for",
+        )
+
+    if projection.meta_.cache:
+        return self.caches.get_connection(projection.meta_.cache)
+    else:
+        return self.databases.get_connection(projection.meta_.database)
+```
+
+## register_external_event
+
+```
+register_external_event(event_cls: type[Event], type_string: str) -> None
+```
+
+Register an external event with the domain.
+
+Maps an external event type string to an event class without adding it to the domain registry. Every live domain that holds or maps the class uses one type string for it.
+
+| RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | When event_cls is no event. Also when this domain mapped event_cls under another type string, or holds it and gives it another type string at init(). The message names the domain and both strings. Also when a live domain that holds event_cls set another type string at its init(), or another live domain mapped it under another type string. The message names both domains. Also when this domain mapped another class under type_string, or when type_string is any version of the type string of an event or command it holds, or of a fact event or transition event it generates. The message names the domain, the string and both classes. In each case __type__ keeps its value, and a closed domain stays closed. |
+
+Source code in `src/protean/domain/__init__.py`
+
+```
+def register_external_event(self, event_cls: type[Event], type_string: str) -> None:
+    """Register an external event with the domain.
+
+    Maps an external event type string to an event class without
+    adding it to the domain registry. Every live domain that holds or maps
+    the class uses one type string for it.
+
+    Raises:
+        IncorrectUsageError: When ``event_cls`` is no event. Also when
+            this domain mapped ``event_cls`` under another type string, or
+            holds it and gives it another type string at ``init()``. The
+            message names the domain and both strings. Also when a live
+            domain that holds ``event_cls`` set another type string at its
+            ``init()``, or another live domain mapped it under another type
+            string. The message names both domains. Also when this domain
+            mapped another class under ``type_string``, or when
+            ``type_string`` is any version of the type string of an event or
+            command it holds, or of a fact event or transition event it
+            generates. The message names the domain, the string and both
+            classes. In each case
+            ``__type__`` keeps its value, and a closed domain stays closed.
+    """
+    self._type_manager.register_external_event(event_cls, type_string)
 ```
 
 ## register_event_enricher

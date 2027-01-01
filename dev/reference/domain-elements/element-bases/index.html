@@ -1859,6 +1859,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Upcaster">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upcaster-errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
       </ul>
@@ -5654,6 +5671,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Upcaster">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upcaster-errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
       </ul>
@@ -6418,6 +6452,10 @@ raises.</p>
 <td>An event of any other aggregate</td>
 <td><code>&lt;stream&gt;-&lt;version&gt;.&lt;event_number&gt;</code>, such as <code>myapp::order-abc123-0.1</code></td>
 </tr>
+<tr>
+<td>An event built from metadata that already holds an ID</td>
+<td>That ID</td>
+</tr>
 </tbody>
 </table>
 <p>Protean stores the message that a command handler or an event handler handles in
@@ -6471,8 +6509,7 @@ as its <code>causation_id</code>, and takes its <code>correlation_id</code> when
 <p>An immutable read intent targeting a projection. The read-side counterpart of
 commands.</p>
 <p>Options: <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Query&lt;/span&gt;" href="../../api/messages/#protean.Query"><code>Query</code></a>.</p>
-<p>Guide: <a href="../../../guides/consume-state/projections/#querying-projections">Projections,
-Query</a></p>
+<p>Guide: <a href="../../../guides/consume-state/query-handlers/#defining-queries">Query Handlers</a></p>
 <hr />
 <h2 id="handlers">Handlers</h2>
 <h3 id="command-handler"><code>CommandHandler</code></h3>
@@ -6483,8 +6520,9 @@ Query</a></p>
 <h3 id="event-handler"><code>EventHandler</code></h3>
 <p>Reacts to domain events and orchestrates side effects. Uses
 <code>@handle(EventClass)</code> to route events to handler methods. <code>@handle("$any")</code>
-routes every event on the handler's stream to a single catch-all method, under
-both synchronous and asynchronous processing. A handler class has at most one
+routes every event on the handler's stream that no other method of the class
+handles to a single catch-all method, under both synchronous and asynchronous
+processing. A handler class has at most one
 <code>$any</code> method, inherited methods included. A second one makes <code>domain.init()</code>
 raise <code>IncorrectUsageError</code>.</p>
 <p>A <code>stream_category</code> or <code>source_stream</code> with no <code>::</code> gets the domain's name as a prefix.
@@ -6510,9 +6548,13 @@ services. Uses <code>@use_case</code> for automatic Unit of Work wrapping.</p>
 <h2 id="read-models">Read Models</h2>
 <h3 id="projection"><code>Projection</code></h3>
 <p>A denormalized, query-optimized read model used on the read side of CQRS.
-Projections take simple field types and value object fields. They refuse
-fields that hold an entity or an aggregate. A required value object field needs a
-value object in the constructor.</p>
+Projections take simple field types and value object fields. A field whose type
+names an entity or an aggregate raises <code>IncorrectUsageError</code>. The class statement
+raises it for a class. For a quoted name, the class statement or <code>domain.init()</code>
+raises it, whichever resolves the name. A required value object field needs a
+value object in the constructor. The constructor refuses the name of a single column,
+such as <code>shipping_address_city="Pune"</code>, with a <code>ValidationError</code> that names the value
+object to pass. <code>from_dict()</code> takes a dict of the value object's fields.</p>
 <p>A projection has one identifier field. A projection that declares none gets the
 <a href="../identity/#automatic-identity-field">added <code>id</code></a>, also when it serves as a base
 class. Declare a base with the class keyword <code>abstract=True</code> to leave out the
@@ -6560,6 +6602,44 @@ it was stored.</p>
 <h3 id="subscriber"><code>Subscriber</code></h3>
 <p>Consumes messages from external message brokers. Subscribers act as an
 anti-corruption layer, translating external payloads into domain operations.</p>
+<p>While the server runs a subscriber, <code>g.message_in_context</code> holds the message. With
+<code>message_processing = "sync"</code>, Protean does not set it.</p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>metadata.headers.id</code></td>
+<td>The payload's <code>metadata.headers.id</code>, or the id from the broker when the payload has none</td>
+</tr>
+<tr>
+<td><code>metadata.headers.stream</code></td>
+<td>The broker stream the message came from</td>
+</tr>
+<tr>
+<td><code>data</code></td>
+<td>The payload <code>dict</code></td>
+</tr>
+</tbody>
+</table>
+<p>A subscriber with <code>idempotent=True</code> has these rules:</p>
+<ul>
+<li><strong>Message id</strong>: The payload carries a text id of up to 255 characters at
+  <code>metadata.headers.id</code>. Without one, Protean raises <code>InsufficientDataError</code> and does not
+  call the subscriber.</li>
+<li><strong>Database</strong>: <code>domain.init()</code> raises <code>ConfigurationError</code> when <code>database</code> names a
+  provider that is not configured, or one with <code>managed = false</code>.</li>
+<li><strong>Event-sourced aggregates</strong>: The subscriber cannot save an event-sourced aggregate,
+  directly or through a synchronous command, when the event store commits on its own
+  connection. The commit raises <code>IncorrectUsageError</code> and stores none of the aggregate's
+  events. The event store keeps the command.</li>
+</ul>
+<p><a href="../../guarantees/#exactly-once-effect">Exactly-once effect</a> states what the option covers
+on each database.</p>
 <p>Options: <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Subscriber&lt;/span&gt;" href="../../api/event-processing/#protean.Subscriber"><code>Subscriber</code></a>.</p>
 <p>Guide: <a href="../../../guides/consume-state/subscribers/">Subscribers</a></p>
 <hr />
@@ -6637,6 +6717,62 @@ raises <code>IncorrectUsageError</code>. <code>domain.init()</code> raises <code
 <code>event_type</code> is a class the domain does not register and a registered event or command
 has the same class name.</p>
 <p>Options: <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Upcaster&lt;/span&gt;" href="../../api/event-processing/#protean.Upcaster"><code>Upcaster</code></a>.</p>
+<h4 id="upcaster-errors">Errors</h4>
+<table>
+<thead>
+<tr>
+<th>Exception</th>
+<th>When it occurs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>An upcaster has no <code>event_type</code>, <code>from_version</code> or <code>to_version</code>.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td><code>event_type</code> is a class that is no event.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>A version is no positive integer, or both versions are the same.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td><code>event_type</code> is a name or a class, and no registered event or command has that name.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td><code>event_type</code> is a class that the domain has not registered, and a registered event or command has the same name.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td>Two upcasters have the same <code>event_type</code> and <code>from_version</code>.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td>The versions form a cycle, such as <code>1→2</code> and <code>2→1</code>.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td>The upcasters of one event end at two versions, such as <code>1→2</code> and <code>3→4</code>.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td>The upcasters end at a version other than the event's <code>__version__</code>.</td>
+</tr>
+<tr>
+<td><code>DeserializationError</code></td>
+<td>Protean reads a payload at a version that no upcaster converts.</td>
+</tr>
+<tr>
+<td><code>DeserializationError</code></td>
+<td>An upcaster reads a field that the payload lacks.</td>
+</tr>
+</tbody>
+</table>
+<p><code>domain.init()</code> raises each <code>ConfigurationError</code>.</p>
 <p>Guide: <a href="../../../guides/consume-state/event-upcasting/">Event Upcasting</a></p>
 
 

@@ -16,14 +16,14 @@ A subscriber is an anti-corruption layer at the domain boundary. It listens to a
 
 **Meta Options**
 
-| Option            | Type             | Default     | Description                                                                                                                    |
-| ----------------- | ---------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `abstract`        | `bool`           | `False`     | When `True`, the class is a base for other subscribers. A class statement does not register it in a domain.                    |
-| `broker`          | `str`            | `"default"` | The broker to consume from, by its name in the broker config.                                                                  |
-| `stream`          | `str`            | Required    | The external stream or topic to subscribe to.                                                                                  |
-| `suppress_checks` | `tuple` of `str` | `()`        | Diagnostic codes that `protean check` does not report for this subscriber.                                                     |
-| `idempotent`      | `bool`           | `False`     | Records a delivery marker per message, so a redelivered message is applied once. The payload must carry `metadata.headers.id`. |
-| `database`        | `str`            | `"default"` | The `[databases.*]` entry that stores the delivery markers. Protean ignores it when `idempotent` is `False`.                   |
+| Option            | Type             | Default     | Description                                                                                                                                                                                                                    |
+| ----------------- | ---------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `abstract`        | `bool`           | `False`     | When `True`, the class is a base for other subscribers. A class statement does not register it in a domain.                                                                                                                    |
+| `broker`          | `str`            | `"default"` | The broker to consume from, by its name in the broker config.                                                                                                                                                                  |
+| `stream`          | `str`            | Required    | The external stream or topic to subscribe to.                                                                                                                                                                                  |
+| `suppress_checks` | `tuple` of `str` | `()`        | Diagnostic codes that `protean check` does not report for this subscriber.                                                                                                                                                     |
+| `idempotent`      | `bool`           | `False`     | Records a delivery marker per message, so a redelivered message is applied once. The payload must carry `metadata.headers.id`, text of up to 255 characters, or `InsufficientDataError` is raised and `__call__` does not run. |
+| `database`        | `str`            | `"default"` | The `[databases.*]` entry that stores the delivery markers. `domain.init()` raises `ConfigurationError` when it is not configured or has `managed = false`. Protean ignores it when `idempotent` is `False`.                   |
 
 ### __call__
 
@@ -350,9 +350,11 @@ upcast(data: dict[str, Any]) -> dict[str, Any]
 
 Return the event payload `data` converted to the schema of `to_version`.
 
-| PARAMETER | DESCRIPTION                                                                                    |
-| --------- | ---------------------------------------------------------------------------------------------- |
-| `data`    | The raw event payload at from_version, as the event store holds it. **TYPE:** `dict[str, Any]` |
+Protean calls it each time it reads an event stored at `from_version`. The method can change `data` in place or return a new dict. When `data` is the stored payload, a change in place also changes the `data` of the `Message` being read. Return a new dict when your code converts one `Message` more than once.
+
+| PARAMETER | DESCRIPTION                                                                                                                                                                                                                         |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data`    | The raw event payload at from_version. It is the stored payload, or the dict that the previous upcaster of the chain returned. Each stored value is in its serialized form, such as text for a datetime. **TYPE:** `dict[str, Any]` |
 
 Source code in `src/protean/core/upcaster.py`
 
@@ -361,8 +363,17 @@ Source code in `src/protean/core/upcaster.py`
 def upcast(self, data: dict[str, Any]) -> dict[str, Any]:
     """Return the event payload ``data`` converted to the schema of ``to_version``.
 
+    Protean calls it each time it reads an event stored at ``from_version``.
+    The method can change ``data`` in place or return a new dict. When
+    ``data`` is the stored payload, a change in place also changes the
+    ``data`` of the ``Message`` being read. Return a new dict when your code
+    converts one ``Message`` more than once.
+
     Args:
-        data: The raw event payload at ``from_version``, as the event store holds it.
+        data: The raw event payload at ``from_version``. It is the stored
+            payload, or the dict that the previous upcaster of the chain
+            returned. Each stored value is in its serialized form, such as
+            text for a ``datetime``.
     """
     ...
 ```

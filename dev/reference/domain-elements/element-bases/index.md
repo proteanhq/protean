@@ -395,6 +395,7 @@ When the mapping comes before the domain registers the class, `domain.init()` ra
 | A command, from the moment `domain.process()` takes it | A UUID4                                                                |
 | An event of an event-sourced aggregate                 | `<stream>-<version>`, such as `myapp::order-abc123-0`                  |
 | An event of any other aggregate                        | `<stream>-<version>.<event_number>`, such as `myapp::order-abc123-0.1` |
+| An event built from metadata that already holds an ID  | That ID                                                                |
 
 Protean stores the message that a command handler or an event handler handles in `g.message_in_context`, under synchronous and asynchronous processing. A message that the handler raises or dispatches takes the `headers.id` of the handled message as its `causation_id`, and takes its `correlation_id` when the handled message has one.
 
@@ -417,7 +418,7 @@ An immutable read intent targeting a projection. The read-side counterpart of co
 
 Options: Query.
 
-Guide: [Projections, Query](https://docs.proteanhq.com/dev/guides/consume-state/projections/#querying-projections)
+Guide: [Query Handlers](https://docs.proteanhq.com/dev/guides/consume-state/query-handlers/#defining-queries)
 
 ______________________________________________________________________
 
@@ -433,7 +434,7 @@ Guide: [Command Handlers](https://docs.proteanhq.com/dev/guides/change-state/com
 
 ### `EventHandler`
 
-Reacts to domain events and orchestrates side effects. Uses `@handle(EventClass)` to route events to handler methods. `@handle("$any")` routes every event on the handler's stream to a single catch-all method, under both synchronous and asynchronous processing. A handler class has at most one `$any` method, inherited methods included. A second one makes `domain.init()` raise `IncorrectUsageError`.
+Reacts to domain events and orchestrates side effects. Uses `@handle(EventClass)` to route events to handler methods. `@handle("$any")` routes every event on the handler's stream that no other method of the class handles to a single catch-all method, under both synchronous and asynchronous processing. A handler class has at most one `$any` method, inherited methods included. A second one makes `domain.init()` raise `IncorrectUsageError`.
 
 A `stream_category` or `source_stream` with no `::` gets the domain's name as a prefix. In a domain named `ecommerce`, `stream_category="all_orders"` registers as `ecommerce::all_orders`. `$all` and a value that contains `::`, such as `billing::invoice`, stay as written.
 
@@ -463,7 +464,7 @@ ______________________________________________________________________
 
 ### `Projection`
 
-A denormalized, query-optimized read model used on the read side of CQRS. Projections take simple field types and value object fields. They refuse fields that hold an entity or an aggregate. A required value object field needs a value object in the constructor.
+A denormalized, query-optimized read model used on the read side of CQRS. Projections take simple field types and value object fields. A field whose type names an entity or an aggregate raises `IncorrectUsageError`. The class statement raises it for a class. For a quoted name, the class statement or `domain.init()` raises it, whichever resolves the name. A required value object field needs a value object in the constructor. The constructor refuses the name of a single column, such as `shipping_address_city="Pune"`, with a `ValidationError` that names the value object to pass. `from_dict()` takes a dict of the value object's fields.
 
 A projection has one identifier field. A projection that declares none gets the [added `id`](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#automatic-identity-field), also when it serves as a base class. Declare a base with the class keyword `abstract=True` to leave out the `id`, so that a subclass can declare its own identifier.
 
@@ -502,6 +503,22 @@ ______________________________________________________________________
 ### `Subscriber`
 
 Consumes messages from external message brokers. Subscribers act as an anti-corruption layer, translating external payloads into domain operations.
+
+While the server runs a subscriber, `g.message_in_context` holds the message. With `message_processing = "sync"`, Protean does not set it.
+
+| Attribute                 | Value                                                                                    |
+| ------------------------- | ---------------------------------------------------------------------------------------- |
+| `metadata.headers.id`     | The payload's `metadata.headers.id`, or the id from the broker when the payload has none |
+| `metadata.headers.stream` | The broker stream the message came from                                                  |
+| `data`                    | The payload `dict`                                                                       |
+
+A subscriber with `idempotent=True` has these rules:
+
+- **Message id**: The payload carries a text id of up to 255 characters at `metadata.headers.id`. Without one, Protean raises `InsufficientDataError` and does not call the subscriber.
+- **Database**: `domain.init()` raises `ConfigurationError` when `database` names a provider that is not configured, or one with `managed = false`.
+- **Event-sourced aggregates**: The subscriber cannot save an event-sourced aggregate, directly or through a synchronous command, when the event store commits on its own connection. The commit raises `IncorrectUsageError` and stores none of the aggregate's events. The event store keeps the command.
+
+[Exactly-once effect](https://docs.proteanhq.com/dev/reference/guarantees/#exactly-once-effect) states what the option covers on each database.
 
 Options: Subscriber.
 
@@ -569,5 +586,23 @@ Transforms a stored event from one schema version to the next, so handlers recei
 Each version is an integer of at least 1. Any other value, `True` and `False` included, raises `IncorrectUsageError`. `domain.init()` raises `ConfigurationError` when `event_type` is a class the domain does not register and a registered event or command has the same class name.
 
 Options: Upcaster.
+
+#### Errors
+
+| Exception              | When it occurs                                                                                                   |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError`  | An upcaster has no `event_type`, `from_version` or `to_version`.                                                 |
+| `IncorrectUsageError`  | `event_type` is a class that is no event.                                                                        |
+| `IncorrectUsageError`  | A version is no positive integer, or both versions are the same.                                                 |
+| `ConfigurationError`   | `event_type` is a name or a class, and no registered event or command has that name.                             |
+| `ConfigurationError`   | `event_type` is a class that the domain has not registered, and a registered event or command has the same name. |
+| `ConfigurationError`   | Two upcasters have the same `event_type` and `from_version`.                                                     |
+| `ConfigurationError`   | The versions form a cycle, such as `1→2` and `2→1`.                                                              |
+| `ConfigurationError`   | The upcasters of one event end at two versions, such as `1→2` and `3→4`.                                         |
+| `ConfigurationError`   | The upcasters end at a version other than the event's `__version__`.                                             |
+| `DeserializationError` | Protean reads a payload at a version that no upcaster converts.                                                  |
+| `DeserializationError` | An upcaster reads a field that the payload lacks.                                                                |
+
+`domain.init()` raises each `ConfigurationError`.
 
 Guide: [Event Upcasting](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/index.md)

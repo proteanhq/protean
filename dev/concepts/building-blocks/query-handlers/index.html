@@ -2096,6 +2096,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#commands-and-queries-compared" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commands and Queries Compared
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#best-practices" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3172,6 +3183,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#commands-and-queries-compared" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commands and Queries Compared
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#best-practices" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3333,6 +3355,8 @@ query reads state and should never cause side effects.</p>
 optionally return values), query handlers <strong>always</strong> return data. The return
 value from the handler method passes through <code>domain.dispatch()</code> to the
 caller.</p>
+<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/a8126ed25999bf17-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/a8126ed25999bf17-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
+
 <h3 id="query-handlers-are-synchronous-only">Query handlers are synchronous only.</h3>
 <p>Unlike command and event handlers, query handlers have no async mode, no
 stream subscriptions, and no event store involvement. They execute
@@ -3342,6 +3366,48 @@ synchronously and return immediately.</p>
 the same constraint. With one handler per query, routing is never ambiguous.
 When two handler classes read the same query, <code>domain.init()</code> raises
 <code>IncorrectUsageError</code>, and <code>protean check</code> reports the same error.</p>
+<h2 id="commands-and-queries-compared">Commands and Queries Compared</h2>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th><code>domain.process(command)</code></th>
+<th><code>domain.dispatch(query)</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Side</td>
+<td>Write</td>
+<td>Read</td>
+</tr>
+<tr>
+<td>Handler decorator</td>
+<td><code>@handle</code></td>
+<td><code>@read</code></td>
+</tr>
+<tr>
+<td>Unit of Work</td>
+<td>Yes</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Return value</td>
+<td>Optional</td>
+<td>Always</td>
+</tr>
+<tr>
+<td>Asynchronous</td>
+<td>Supported</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Idempotency key</td>
+<td>Supported</td>
+<td>No</td>
+</tr>
+</tbody>
+</table>
 <h2 id="best-practices">Best Practices</h2>
 <h3 id="keep-handlers-thin">Keep handlers thin.</h3>
 <p>Query handlers should delegate to ReadView for data access. They should
@@ -3360,8 +3426,8 @@ before reaching the handler.</p>
 <p>For practical details on defining and using query handlers in Protean, see
 the guide:</p>
 <ul>
-<li><a href="../../../guides/consume-state/query-handlers/">Query Handlers</a>: Defining
-  handlers, using <code>@read</code>, dispatching queries.</li>
+<li><a href="../../../guides/consume-state/query-handlers/">Query Handlers</a>: Define a query
+  and its handler, and dispatch the query.</li>
 </ul>
 <p>For related concepts:</p>
 <ul>

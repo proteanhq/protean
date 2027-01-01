@@ -2,6 +2,369 @@
 
 Message envelope and metadata classes for the event transport layer. These classes define how domain events and commands are serialized, routed, and traced through the system.
 
+A `Message` converts to and from a CloudEvent. The [CloudEvents guide](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/index.md) shows how to use both methods, and [Message IDs](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#message-ids) lists the forms of `metadata.headers.id`.
+
+## Message
+
+Bases: `Element`, `BaseModel`, `OptionsMixin`
+
+A command or event as stored and transported, with its data and metadata.
+
+### to_cloudevent
+
+```
+to_cloudevent() -> dict[str, Any]
+```
+
+Serialize this message as a CloudEvents v1.0 JSON object.
+
+**Required attributes** (always present):
+
+| CE Attribute  | Derived from                              |
+| ------------- | ----------------------------------------- |
+| `specversion` | Literal `"1.0"`                           |
+| `id`          | `metadata.headers.id`                     |
+| `type`        | `metadata.headers.type`                   |
+| `source`      | The active domain, or the stream category |
+
+While a domain context is active, `source` is the domain's `source_uri` setting. When the setting is empty, `source` is `urn:protean:<domain>` with the normalized domain name, such as `my_app` for `My App`. Without an active context, `<domain>` is the text before the first `::` in the message's stream category. A category with no `::` is used whole. `<domain>` is `unknown` when the message has no stream category, or has one that starts with `::`.
+
+**Optional attributes** (included when available):
+
+| CE Attribute      | Derived from                         |
+| ----------------- | ------------------------------------ |
+| `time`            | `metadata.headers.time` (RFC 3339)   |
+| `subject`         | Aggregate ID parsed from stream name |
+| `datacontenttype` | Literal `"application/json"`         |
+
+**Protean extensions** (`protean`-namespaced):
+
+| CE Extension           | Derived from                                                                                                                                                                            |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `traceparent`          | `metadata.headers.traceparent` (W3C)                                                                                                                                                    |
+| `sequence`             | `metadata.domain.sequence_id`                                                                                                                                                           |
+| `proteansequencetype`  | `"DotNotation"` when the sequence holds a dot, else `"Integer"`. An event of an event-sourced aggregate has an integer sequence, and an event of any other aggregate has one with a dot |
+| `proteancorrelationid` | `metadata.domain.correlation_id`                                                                                                                                                        |
+| `proteancausationid`   | `metadata.domain.causation_id`                                                                                                                                                          |
+| `proteanchecksum`      | `metadata.envelope.checksum`                                                                                                                                                            |
+| `proteankind`          | `metadata.domain.kind`                                                                                                                                                                  |
+
+User-supplied extensions from `metadata.extensions` (populated via event/command enrichers) are merged into the top level. Keys that start with `_` are left out.
+
+| RETURNS          | DESCRIPTION                                            |
+| ---------------- | ------------------------------------------------------ |
+| `dict[str, Any]` | A dict conforming to the CloudEvents v1.0 JSON format. |
+| `dict[str, Any]` | Keys with None values are omitted.                     |
+
+Example::
+
+```
+message = Message.from_domain_object(event)
+ce = message.to_cloudevent()
+# {
+#     "specversion": "1.0",
+#     "id": "myapp::order-abc123-1",
+#     "type": "MyApp.OrderPlaced.v1",
+#     "source": "https://orders.example.com",
+#     "time": "2026-03-02T10:30:00+00:00",
+#     "subject": "abc123",
+#     "datacontenttype": "application/json",
+#     "proteankind": "EVENT",
+#     "data": {"order_id": "abc123", ...},
+# }
+```
+
+The [CloudEvents v1.0.2 specification](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md) defines each attribute.
+
+Source code in `src/protean/utils/eventing.py`
+
+```
+def to_cloudevent(self) -> dict[str, Any]:
+    """Serialize this message as a CloudEvents v1.0 JSON object.
+
+    **Required attributes** (always present):
+
+    | CE Attribute | Derived from |
+    |---|---|
+    | ``specversion`` | Literal ``"1.0"`` |
+    | ``id`` | ``metadata.headers.id`` |
+    | ``type`` | ``metadata.headers.type`` |
+    | ``source`` | The active domain, or the stream category |
+
+    While a domain context is active, ``source`` is the domain's
+    ``source_uri`` setting. When the setting is empty, ``source`` is
+    ``urn:protean:<domain>`` with the normalized domain name, such as
+    ``my_app`` for ``My App``. Without an active context, ``<domain>`` is
+    the text before the first ``::`` in the message's stream category. A
+    category with no ``::`` is used whole. ``<domain>`` is ``unknown`` when
+    the message has no stream category, or has one that starts with ``::``.
+
+    **Optional attributes** (included when available):
+
+    | CE Attribute | Derived from |
+    |---|---|
+    | ``time`` | ``metadata.headers.time`` (RFC 3339) |
+    | ``subject`` | Aggregate ID parsed from stream name |
+    | ``datacontenttype`` | Literal ``"application/json"`` |
+
+    **Protean extensions** (``protean``-namespaced):
+
+    | CE Extension | Derived from |
+    |---|---|
+    | ``traceparent`` | ``metadata.headers.traceparent`` (W3C) |
+    | ``sequence`` | ``metadata.domain.sequence_id`` |
+    | ``proteansequencetype`` | ``"DotNotation"`` when the sequence holds a dot, else ``"Integer"``. An event of an event-sourced aggregate has an integer sequence, and an event of any other aggregate has one with a dot |
+    | ``proteancorrelationid`` | ``metadata.domain.correlation_id`` |
+    | ``proteancausationid`` | ``metadata.domain.causation_id`` |
+    | ``proteanchecksum`` | ``metadata.envelope.checksum`` |
+    | ``proteankind`` | ``metadata.domain.kind`` |
+
+    User-supplied extensions from ``metadata.extensions`` (populated
+    via event/command enrichers) are merged into the top level. Keys
+    that start with ``_`` are left out.
+
+    Returns:
+        A dict conforming to the CloudEvents v1.0 JSON format.
+        Keys with ``None`` values are omitted.
+
+    Example::
+
+        message = Message.from_domain_object(event)
+        ce = message.to_cloudevent()
+        # {
+        #     "specversion": "1.0",
+        #     "id": "myapp::order-abc123-1",
+        #     "type": "MyApp.OrderPlaced.v1",
+        #     "source": "https://orders.example.com",
+        #     "time": "2026-03-02T10:30:00+00:00",
+        #     "subject": "abc123",
+        #     "datacontenttype": "application/json",
+        #     "proteankind": "EVENT",
+        #     "data": {"order_id": "abc123", ...},
+        # }
+
+    The [CloudEvents v1.0.2 specification](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md)
+    defines each attribute.
+    """
+    assert self.metadata is not None, "Message must have metadata"
+
+    headers = self.metadata.headers
+
+    ce: dict[str, Any] = {
+        "specversion": "1.0",
+        "id": headers.id if headers else None,
+        "type": headers.type if headers else None,
+        "source": self._derive_source(),
+    }
+
+    if headers and headers.time:
+        ce["time"] = headers.time.isoformat()
+    subject = self._extract_subject()
+    if subject:
+        ce["subject"] = subject
+    ce["datacontenttype"] = "application/json"
+
+    ce["data"] = self.data
+
+    ce.update(self._cloudevent_extensions(self.metadata))
+
+    return {k: v for k, v in ce.items() if v is not None}
+```
+
+### from_cloudevent
+
+```
+from_cloudevent(cloudevent: dict[str, Any]) -> Message
+```
+
+Build a `Message` from a CloudEvents v1.0 JSON object.
+
+The method accepts any valid CloudEvents v1.0 structured-mode JSON object and maps its attributes into Protean's metadata.
+
+**Required attributes**:
+
+| CE Attribute  | Protean Destination                      |
+| ------------- | ---------------------------------------- |
+| `specversion` | `envelope.specversion` (must be `"1.0"`) |
+| `id`          | `headers.id`                             |
+| `type`        | `headers.type`                           |
+| `source`      | `extensions["ce_source"]`                |
+
+**Optional attributes**:
+
+| CE Attribute      | Protean Destination                              |
+| ----------------- | ------------------------------------------------ |
+| `time`            | `headers.time`                                   |
+| `subject`         | `extensions["ce_subject"]`                       |
+| `datacontenttype` | `extensions["ce_datacontenttype"]` (if not JSON) |
+| `dataschema`      | `extensions["ce_dataschema"]`                    |
+
+**Protean extensions**:
+
+| CE Extension           | Protean Destination                                                        |
+| ---------------------- | -------------------------------------------------------------------------- |
+| `traceparent`          | `headers.traceparent`                                                      |
+| `proteancorrelationid` | `domain.correlation_id`                                                    |
+| `proteancausationid`   | `domain.causation_id`                                                      |
+| `proteanchecksum`      | `envelope.checksum`. Without it, Protean computes the checksum from `data` |
+| `proteankind`          | `domain.kind`, which is `"EVENT"` without it                               |
+| `sequence`             | `domain.sequence_id`                                                       |
+
+All other CloudEvents extension attributes are preserved in `metadata.extensions`.
+
+| PARAMETER    | DESCRIPTION                                                                                                 |
+| ------------ | ----------------------------------------------------------------------------------------------------------- |
+| `cloudevent` | A dict conforming to the CloudEvents v1.0 JSON format (structured content mode). **TYPE:** `dict[str, Any]` |
+
+| RETURNS   | DESCRIPTION                                              |
+| --------- | -------------------------------------------------------- |
+| `Message` | A Message ready for dispatch, persistence, or conversion |
+| `Message` | to a domain object via to_domain_object().               |
+
+| RAISES            | DESCRIPTION                                                                              |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| `ValueError`      | If required CloudEvents attributes are missing or specversion is not "1.0".              |
+| `ValidationError` | An extension attribute holds a value JSON cannot hold, such as a datetime, bytes or NaN. |
+
+Example, consuming an external CloudEvent in a subscriber::
+
+```
+class OrderEventsSubscriber(Subscriber, stream="orders"):
+    def __call__(self, payload: dict) -> None:
+        message = Message.from_cloudevent(payload)
+        # Access data
+        order_id = message.data["order_id"]
+```
+
+Example, round-tripping a Protean CloudEvent::
+
+```
+original = Message.from_domain_object(event)
+ce = original.to_cloudevent()
+restored = Message.from_cloudevent(ce)
+domain_event = restored.to_domain_object()
+```
+
+The [CloudEvents v1.0.2 specification](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md) defines each attribute.
+
+Source code in `src/protean/utils/eventing.py`
+
+```
+@classmethod
+def from_cloudevent(cls, cloudevent: dict[str, Any]) -> "Message":
+    """Build a ``Message`` from a CloudEvents v1.0 JSON object.
+
+    The method accepts any valid CloudEvents v1.0 structured-mode JSON object and
+    maps its attributes into Protean's metadata.
+
+    **Required attributes**:
+
+    | CE Attribute | Protean Destination |
+    |---|---|
+    | ``specversion`` | ``envelope.specversion`` (must be ``"1.0"``) |
+    | ``id`` | ``headers.id`` |
+    | ``type`` | ``headers.type`` |
+    | ``source`` | ``extensions["ce_source"]`` |
+
+    **Optional attributes**:
+
+    | CE Attribute | Protean Destination |
+    |---|---|
+    | ``time`` | ``headers.time`` |
+    | ``subject`` | ``extensions["ce_subject"]`` |
+    | ``datacontenttype`` | ``extensions["ce_datacontenttype"]`` (if not JSON) |
+    | ``dataschema`` | ``extensions["ce_dataschema"]`` |
+
+    **Protean extensions**:
+
+    | CE Extension | Protean Destination |
+    |---|---|
+    | ``traceparent`` | ``headers.traceparent`` |
+    | ``proteancorrelationid`` | ``domain.correlation_id`` |
+    | ``proteancausationid`` | ``domain.causation_id`` |
+    | ``proteanchecksum`` | ``envelope.checksum``. Without it, Protean computes the checksum from ``data`` |
+    | ``proteankind`` | ``domain.kind``, which is ``"EVENT"`` without it |
+    | ``sequence`` | ``domain.sequence_id`` |
+
+    All other CloudEvents extension attributes are preserved in
+    ``metadata.extensions``.
+
+    Args:
+        cloudevent: A dict conforming to the CloudEvents v1.0 JSON
+            format (structured content mode).
+
+    Returns:
+        A ``Message`` ready for dispatch, persistence, or conversion
+        to a domain object via ``to_domain_object()``.
+
+    Raises:
+        ValueError: If required CloudEvents attributes are missing
+            or ``specversion`` is not ``"1.0"``.
+        ValidationError: An extension attribute holds a value JSON
+            cannot hold, such as a ``datetime``, ``bytes`` or ``NaN``.
+
+    Example, consuming an external CloudEvent in a subscriber::
+
+        class OrderEventsSubscriber(Subscriber, stream="orders"):
+            def __call__(self, payload: dict) -> None:
+                message = Message.from_cloudevent(payload)
+                # Access data
+                order_id = message.data["order_id"]
+
+    Example, round-tripping a Protean CloudEvent::
+
+        original = Message.from_domain_object(event)
+        ce = original.to_cloudevent()
+        restored = Message.from_cloudevent(ce)
+        domain_event = restored.to_domain_object()
+
+    The [CloudEvents v1.0.2 specification](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md)
+    defines each attribute.
+    """
+    cls._check_cloudevent_required(cloudevent)
+
+    ce_data: dict[str, Any] = cloudevent.get("data", {})
+
+    traceparent_raw = cloudevent.get("traceparent")
+    checksum = cloudevent.get("proteanchecksum")
+
+    ce_time = cls._parse_cloudevent_time(cloudevent.get("time"))
+
+    traceparent: TraceParent | None = None
+    if traceparent_raw and isinstance(traceparent_raw, str):
+        traceparent = TraceParent.build(traceparent_raw)
+
+    headers = MessageHeaders(
+        id=cloudevent["id"],
+        type=cloudevent["type"],
+        time=ce_time,
+        traceparent=traceparent,
+    )
+
+    envelope = MessageEnvelope(
+        specversion=cloudevent["specversion"],
+        checksum=checksum or MessageEnvelope.compute_checksum(ce_data),
+    )
+
+    domain_meta = DomainMeta(
+        kind=cloudevent.get("proteankind", MessageType.EVENT.value),
+        correlation_id=cloudevent.get("proteancorrelationid"),
+        causation_id=cloudevent.get("proteancausationid"),
+        sequence_id=cloudevent.get("sequence"),
+    )
+
+    metadata = Metadata(
+        headers=headers,
+        envelope=envelope,
+        domain=domain_meta,
+        extensions=cls._extensions_from_cloudevent(cloudevent),
+    )
+
+    return cls(data=ce_data, metadata=metadata)
+```
+
+______________________________________________________________________
+
 ## MessageEnvelope
 
 ```

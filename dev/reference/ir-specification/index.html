@@ -6401,7 +6401,7 @@ depends on the handler kind and the broker; see
 <h3 id="event-handler">Event Handler</h3>
 <p>Event handlers include a <code>handlers</code> map, an optional <code>source_stream</code> for origin
 filtering, <code>stream_category</code>, and a <code>subscription</code> block. The <code>$any</code> wildcard
-key means the handler processes all events on its stream.</p>
+key holds the method for the events on the stream that no other key names.</p>
 <p>Event handlers carry an optional <code>sequential_by</code> too, with the same meaning
 and type as on command handlers.</p>
 <h3 id="other-cluster-elements">Other Cluster Elements</h3>

@@ -145,3 +145,78 @@ class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):
 
 result = domain.dispatch(GetOrdersByCustomer(customer_id="123"))
 ```
+
+______________________________________________________________________
+
+## Decorators
+
+### handle
+
+```
+handle(target_cls: type | str, start: bool = False, correlate: str | dict[str, str] | None = None, end: bool = False)
+```
+
+Mark a handler method of an event handler, command handler or process manager.
+
+An event handler or a command handler passes only `target_cls`::
+
+```
+@handle(OrderPlaced)
+def on_order_placed(self, event): ...
+```
+
+A process manager handler must also pass `correlate`. `start` and `end` control the process manager lifecycle::
+
+```
+@handle(OrderPlaced, start=True, correlate="order_id")
+def on_order_placed(self, event): ...
+```
+
+| PARAMETER    | DESCRIPTION                                                                                                                                                                                                                                                                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `target_cls` | The message class. An event handler also accepts a string, and every other handler refuses one at domain.init(). The string is an event type such as "Customers.CustomerFact.v1" for an event with no local class, or "$any" for a wildcard handler that receives every event in the stream that no other method of the class handles. **TYPE:** \`type |
+| `start`      | Whether the method creates a process manager instance when none exists for the event's correlation value. **TYPE:** `bool` **DEFAULT:** `False`                                                                                                                                                                                                         |
+| `correlate`  | Required for a process manager. The name of the event field that holds the correlation value, or a mapping of a process manager field to that event field. Only the event field is read from the mapping. **TYPE:** \`str                                                                                                                               |
+| `end`        | Whether the process manager is complete after the method returns. **TYPE:** `bool` **DEFAULT:** `False`                                                                                                                                                                                                                                                 |
+
+Source code in `src/protean/utils/mixins.py`
+
+```
+def __init__(
+    self,
+    target_cls: type | str,
+    start: bool = False,
+    correlate: str | dict[str, str] | None = None,
+    end: bool = False,
+) -> None:
+    self._target_cls = target_cls
+    self._start = start
+    self._correlate = correlate
+    self._end = end
+```
+
+### read
+
+```
+read(target_cls: type)
+```
+
+Mark a handler method of a query handler.
+
+Unlike `@handle`, it runs the method with no `UnitOfWork`, because reads are stateless and must not cause side effects. It takes only `target_cls`, because `start`, `correlate` and `end` belong to process managers::
+
+```
+@read(GetOrdersByCustomer)
+def get_by_customer(self, query): ...
+```
+
+| PARAMETER    | DESCRIPTION                                          |
+| ------------ | ---------------------------------------------------- |
+| `target_cls` | The query class the method handles. **TYPE:** `type` |
+
+Source code in `src/protean/utils/mixins.py`
+
+```
+def __init__(self, target_cls: type) -> None:
+    self._target_cls = target_cls
+```

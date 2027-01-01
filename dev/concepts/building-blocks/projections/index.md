@@ -32,9 +32,21 @@ Projections do not decide how they are built; [projectors](https://docs.proteanh
 
 By decoupling the read model from the write model, projections allow each side to evolve independently. The write side can be normalized and optimized for business-rule enforcement, while the read side can be denormalized and optimized for query performance. Changes to one do not force changes on the other.
 
+An aggregate is shaped for consistency. Loading a whole aggregate to show one row of a dashboard reads more data than the row needs. A projection stores that row in the shape the reader asks for.
+
 ### Projections have a dedicated read-only query API.
 
-`domain.view_for(ProjectionClass)` returns a `ReadView`, which reads a projection and has no write methods. API endpoints and query handlers read projections through it, so a read cannot change the projection. See the [`ReadView` API](https://docs.proteanhq.com/dev/guides/consume-state/projections/#readview-api) for its methods.
+`domain.view_for(ProjectionClass)` returns a `ReadView`, which reads a projection and has no write methods. API endpoints and query handlers read projections through it, so a read cannot change the projection. The ReadView reference lists its methods.
+
+### Projections have three read entry points.
+
+| Entry point                         | Returns                                                                                                           | Use it for                                                    |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `domain.dispatch(query)`            | What the [query handler](https://docs.proteanhq.com/dev/concepts/building-blocks/query-handlers/index.md) returns | A named query with checked parameters                         |
+| `domain.view_for(Projection)`       | A `ReadView`                                                                                                      | A lookup, a filter or a page of records                       |
+| `domain.connection_for(Projection)` | The client of the database or cache                                                                               | A query that `ReadView` cannot run, such as a SQL aggregation |
+
+A projector writes a projection in a database through `domain.repository_for(Projection)`, and a projection in a cache through `domain.cache_for(Projection)`.
 
 ### Projections can aggregate data across aggregates.
 
@@ -54,8 +66,8 @@ ______________________________________________________________________
 
 For practical details on defining and using projections in Protean, see the guide:
 
-- [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md): Defining projections, configuration and storage options, supported field types, and querying.
-- [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md): Defining projectors, handling events with `@on`, and testing projectors.
+- [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md): Define a projection, choose its storage, and query it.
+- [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md): Define a projector, handle events with `@on`, and test it.
 
 For design guidance:
 

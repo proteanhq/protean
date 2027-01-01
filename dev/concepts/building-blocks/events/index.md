@@ -44,6 +44,8 @@ Events define a clear and consistent structure for data that is shared between d
 
 Events propagate information across bounded contexts, thus helping to sync changes throughout the application domain. This allows each domain to be modeled in the architecture pattern that is most appropriate for its use case.
 
+Inside a domain, an event carries the metadata that Protean needs for event sourcing and tracing. Another system would have to learn that structure to read the event. [CloudEvents](https://cloudevents.io/) is a standard event format that other systems can read. Protean converts an event to a CloudEvent, and back, at the boundary of the domain, so the domain model stays the same. [CloudEvents Interoperability](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/index.md) shows how.
+
 ### Events enable decoupled communication.
 
 Systems and components communicate through events, reducing direct dependencies and fostering a more modular architecture.
@@ -69,6 +71,16 @@ An event enricher is a function that you register on the domain. `raise_()` call
 ### Events are **versioned**.
 
 Each event carries a schema version number, so producers and consumers can manage compatibility as the event's structure changes.
+
+### Upcasters convert old events when Protean reads them.
+
+The event store keeps every event in the schema it was written with, and the event class changes over time. An upcaster is a class that converts a stored payload from one version to a later one. When a payload is several versions old, Protean runs the upcasters in order. An event at the current version goes through no upcaster.
+
+`@apply` methods, event handlers and projectors then receive only the current schema. They need no check for a missing field, and the domain needs no event class for each old version. The same holds when Protean replays the stored events, to load an event-sourced aggregate or to rebuild a projection.
+
+The event store keeps the original payload. A snapshot does not go through upcasters, and [Snapshots and schema changes](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#snapshots-and-schema-changes) states what happens to one.
+
+[Event Upcasting](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/index.md) shows how to write an upcaster, and [Event Upcasting Internals](https://docs.proteanhq.com/dev/concepts/internals/event-upcasting/index.md) shows how Protean builds and runs the chain.
 
 ### Events are **timestamped**.
 

@@ -1968,6 +1968,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#processing-modes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Processing Modes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#repeated-messages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repeated Messages
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#subscribers-support-error-handling" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3117,6 +3139,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#processing-modes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Processing Modes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#repeated-messages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repeated Messages
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#subscribers-support-error-handling" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3257,6 +3301,36 @@ starts a domain operation: it submits a command, invokes an
 <a href="../application-services/">application service</a>, or loads and changes an
 <a href="../aggregates/">aggregate</a> directly through its
 <a href="../repositories/">repository</a>.</p>
+<h3 id="processing-modes">Subscribers process messages asynchronously by default.</h3>
+<p>With the default <code>message_processing = "async"</code>, the broker stores a message, and the
+server delivers it to the subscriber later:</p>
+<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/c7c882e258df31a7-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/c7c882e258df31a7-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
+
+<p>With <code>message_processing = "sync"</code>, the call to <code>publish()</code> runs each subscriber of the
+stream before it returns. When one subscriber raises, the subscribers after it do not run,
+and the exception reaches the code that called <code>publish()</code>.</p>
+<p>Inside a Unit of Work, <code>publish()</code> only records the message, and the subscribers run when
+the Unit of Work commits. The writes of the Unit of Work are already saved at that point.
+An exception in a subscriber then reaches the code that commits in one of two forms:</p>
+<ul>
+<li><strong>Unchanged</strong>: A <code>TransactionError</code>, an <code>ExpectedVersionError</code> or a <code>ConfigurationError</code>.</li>
+<li><strong>As the cause of a <code>TransactionError</code></strong>: Any other exception.</li>
+</ul>
+<p>A Unit of Work can also hold a command that runs
+<a href="../../../guides/change-state/commands/#synchronous-vs-asynchronous-processing">after the commit</a>.
+When that command fails too, the code that commits gets a <code>TransactionError</code> for every type
+of subscriber exception. Its cause is an <code>ExceptionGroup</code> that holds both failures.</p>
+<h3 id="repeated-messages">Subscribers can skip a message that arrives twice.</h3>
+<p>A broker can deliver the same message more than once. A subscriber with <code>idempotent=True</code>
+runs in a Unit of Work, and Protean records the message id in the same transaction as the
+subscriber's writes. When the message arrives again, Protean finds the record and skips
+the subscriber. When the subscriber raises, its writes and the record roll back together,
+so the next delivery runs it again. Two subscribers of one stream keep separate records.</p>
+<p>The rollback covers the writes to the subscriber's <code>database</code>. It does not undo an HTTP
+call, or a command that the event store saved on its own connection. Such work must be
+safe to repeat.</p>
+<p>Protean takes the id from the payload, because a broker can give a new delivery id to the
+same message.</p>
 <h3 id="subscribers-support-error-handling">Subscribers support error handling.</h3>
 <p>Subscribers can define error-handling logic for when message processing fails.
 This allows the system to log failures, route messages to a dead-letter queue,
@@ -3270,7 +3344,7 @@ integration boundaries and should not be confused.</p>
 <h2 id="next-steps">Next steps</h2>
 <p>For practical details on defining and using subscribers in Protean, see the guide:</p>
 <ul>
-<li><a href="../../../guides/consume-state/subscribers/">Subscribers</a>: Defining subscribers, configuration, processing modes, and error handling.</li>
+<li><a href="../../../guides/consume-state/subscribers/">Subscribers</a>: Define a subscriber, check its payload, skip repeated messages, and handle errors.</li>
 </ul>
 <p>For design guidance:</p>
 <ul>

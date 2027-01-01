@@ -3316,7 +3316,11 @@ aggregate. A query therefore belongs to the read side, because it describes a
 read against the denormalized views that projectors maintain.</p>
 <h3 id="queries-are-immutable">Queries are immutable.</h3>
 <p>Once constructed, a query's fields cannot be changed, assigning to a field
-raises <code>IncorrectUsageError</code>. To issue a different read, build a new query.</p>
+raises <code>IncorrectUsageError</code>. A change inside a list, dict or set field raises the
+same error.
+<a href="../../../reference/fields/container-fields/#in-place-changes">Container fields</a>
+states which nested values refuse a change. To issue a different read, build a new
+query.</p>
 <h3 id="queries-are-validated-at-construction">Queries are validated at construction.</h3>
 <p>Field constraints (required fields, <code>min_value</code>, <code>max_value</code>, <code>choices</code>, and so on) are
 enforced when the query is created, before it reaches a handler. An invalid query
@@ -3327,6 +3331,37 @@ It cannot contain entities or aggregates.</p>
 <h3 id="queries-are-named-for-what-they-return">Queries are named for what they return.</h3>
 <p>Commands are imperative (<code>PlaceOrder</code>); queries are named for their result
 (<code>GetOrderById</code>, <code>SearchOrders</code>, <code>ListActiveCustomers</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Example</th>
+<th>Use it for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Get&lt;Entity&gt;ById</code></td>
+<td><code>GetOrderById</code></td>
+<td>One record by its identifier</td>
+</tr>
+<tr>
+<td><code>Get&lt;Entity&gt;By&lt;Criteria&gt;</code></td>
+<td><code>GetOrdersByCustomer</code></td>
+<td>The records that match a filter</td>
+</tr>
+<tr>
+<td><code>List&lt;Entity&gt;</code></td>
+<td><code>ListActiveProducts</code></td>
+<td>A list with optional filters</td>
+</tr>
+<tr>
+<td><code>Search&lt;Entity&gt;</code></td>
+<td><code>SearchOrders</code></td>
+<td>A search over the text or several fields</td>
+</tr>
+</tbody>
+</table>
 <h3 id="queries-are-lightweight">Queries are lightweight.</h3>
 <p>Unlike commands and events, queries carry no metadata, stream, or event-store
 concerns. They are plain read-intent DTOs, dispatched synchronously and answered
@@ -3349,8 +3384,8 @@ validate more precisely.</p>
 <h2 id="next-steps">Next steps</h2>
 <p>For practical details on defining queries and answering them, see the guide:</p>
 <ul>
-<li><a href="../../../guides/consume-state/query-handlers/">Query Handlers</a>: Defining
-  queries, the <code>@read</code> decorator, and dispatching with <code>domain.dispatch()</code>.</li>
+<li><a href="../../../guides/consume-state/query-handlers/">Query Handlers</a>: Define a query
+  and its handler, and dispatch the query.</li>
 </ul>
 <p>For related concepts:</p>
 <ul>

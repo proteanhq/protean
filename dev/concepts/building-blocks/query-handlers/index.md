@@ -32,6 +32,17 @@ Unlike command and event handlers, query handlers have no async mode, no stream 
 
 Each query can only be handled by one handler method. Command handlers follow the same constraint. With one handler per query, routing is never ambiguous. When two handler classes read the same query, `domain.init()` raises `IncorrectUsageError`, and `protean check` reports the same error.
 
+## Commands and Queries Compared
+
+| Aspect            | `domain.process(command)` | `domain.dispatch(query)` |
+| ----------------- | ------------------------- | ------------------------ |
+| Side              | Write                     | Read                     |
+| Handler decorator | `@handle`                 | `@read`                  |
+| Unit of Work      | Yes                       | No                       |
+| Return value      | Optional                  | Always                   |
+| Asynchronous      | Supported                 | No                       |
+| Idempotency key   | Supported                 | No                       |
+
 ## Best Practices
 
 ### Keep handlers thin.
@@ -52,7 +63,7 @@ ______________________________________________________________________
 
 For practical details on defining and using query handlers in Protean, see the guide:
 
-- [Query Handlers](https://docs.proteanhq.com/dev/guides/consume-state/query-handlers/index.md): Defining handlers, using `@read`, dispatching queries.
+- [Query Handlers](https://docs.proteanhq.com/dev/guides/consume-state/query-handlers/index.md): Define a query and its handler, and dispatch the query.
 
 For related concepts:
 

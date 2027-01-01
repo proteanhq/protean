@@ -4844,13 +4844,13 @@ into domain operations.</p>
 <td><code>idempotent</code></td>
 <td><code>bool</code></td>
 <td><code>False</code></td>
-<td>Records a delivery marker per message, so a redelivered message is applied once. The payload must carry <code>metadata.headers.id</code>.</td>
+<td>Records a delivery marker per message, so a redelivered message is applied once. The payload must carry <code>metadata.headers.id</code>, text of up to 255 characters, or <code>InsufficientDataError</code> is raised and <code>__call__</code> does not run.</td>
 </tr>
 <tr>
 <td><code>database</code></td>
 <td><code>str</code></td>
 <td><code>"default"</code></td>
-<td>The <code>[databases.*]</code> entry that stores the delivery markers. Protean ignores it when <code>idempotent</code> is <code>False</code>.</td>
+<td>The <code>[databases.*]</code> entry that stores the delivery markers. <code>domain.init()</code> raises <code>ConfigurationError</code> when it is not configured or has <code>managed = false</code>. Protean ignores it when <code>idempotent</code> is <code>False</code>.</td>
 </tr>
 </tbody>
 </table>
@@ -5778,6 +5778,11 @@ class changed.</p>
     <div class="doc doc-contents ">
 
         <p>Return the event payload <code>data</code> converted to the schema of <code>to_version</code>.</p>
+<p>Protean calls it each time it reads an event stored at <code>from_version</code>.
+The method can change <code>data</code> in place or return a new dict. When
+<code>data</code> is the stored payload, a change in place also changes the
+<code>data</code> of the <code>Message</code> being read. Return a new dict when your code
+converts one <code>Message</code> more than once.</p>
 
 
 <table>
@@ -5794,7 +5799,10 @@ class changed.</p>
             </td>
             <td class="doc-param-details">
               <div class="doc-md-description">
-                <p>The raw event payload at <code>from_version</code>, as the event store holds it.</p>
+                <p>The raw event payload at <code>from_version</code>. It is the stored
+payload, or the dict that the previous upcaster of the chain
+returned. Each stored value is in its serialized form, such as
+text for a <code>datetime</code>.</p>
               </div>
               <p>
                   <span class="doc-param-annotation">
@@ -5817,12 +5825,30 @@ class changed.</p>
 <span class="normal">78</span>
 <span class="normal">79</span>
 <span class="normal">80</span>
-<span class="normal">81</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@abstractmethod</span>
+<span class="normal">81</span>
+<span class="normal">82</span>
+<span class="normal">83</span>
+<span class="normal">84</span>
+<span class="normal">85</span>
+<span class="normal">86</span>
+<span class="normal">87</span>
+<span class="normal">88</span>
+<span class="normal">89</span>
+<span class="normal">90</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@abstractmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">upcast</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the event payload ``data`` converted to the schema of ``to_version``.</span>
 
+<span class="sd">    Protean calls it each time it reads an event stored at ``from_version``.</span>
+<span class="sd">    The method can change ``data`` in place or return a new dict. When</span>
+<span class="sd">    ``data`` is the stored payload, a change in place also changes the</span>
+<span class="sd">    ``data`` of the ``Message`` being read. Return a new dict when your code</span>
+<span class="sd">    converts one ``Message`` more than once.</span>
+
 <span class="sd">    Args:</span>
-<span class="sd">        data: The raw event payload at ``from_version``, as the event store holds it.</span>
+<span class="sd">        data: The raw event payload at ``from_version``. It is the stored</span>
+<span class="sd">            payload, or the dict that the previous upcaster of the chain</span>
+<span class="sd">            returned. Each stored value is in its serialized form, such as</span>
+<span class="sd">            text for a ``datetime``.</span>
 <span class="sd">    """</span>
     <span class="o">...</span>
 </code></pre></div></td></tr></table></div>
