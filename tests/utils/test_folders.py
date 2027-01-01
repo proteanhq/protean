@@ -1,4 +1,5 @@
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -7,7 +8,10 @@ from protean.utils import folders
 
 pytestmark = [
     pytest.mark.no_test_domain,
-    pytest.mark.skipif(os.geteuid() == 0, reason="root reads folders of any mode"),
+    pytest.mark.skipif(
+        sys.platform == "win32" or os.geteuid() == 0,
+        reason="chmod does not lock a folder for root or on Windows",
+    ),
 ]
 
 FIXES = (
@@ -76,6 +80,74 @@ class TestDirectoriesIn:
         lock(shop / name, mode)
 
         assert folders.directories_in(shop) == [str(shop), str(shop / "orders")]
+
+    @pytest.mark.parametrize("name", ["domain.toml", "pyvenv.cfg"])
+    @pytest.mark.parametrize("mode", [0o000, 0o444], ids=oct)
+    def test_a_marker_in_a_folder_that_cannot_be_searched_does_not_skip_it(
+        self, shop, lock, name, mode
+    ):
+        locked = lock(shop / "locked", mode, name)
+
+        with pytest.raises(PermissionError) as exc:
+            folders.directories_in(shop)
+
+        assert exc.value.filename == str(locked)
+
+    @pytest.mark.parametrize("name", ["domain.toml", "pyvenv.cfg"])
+    def test_a_marker_in_a_folder_that_can_only_be_searched_skips_it(
+        self, shop, lock, name
+    ):
+        lock(shop / "locked", 0o111, name)
+
+        assert folders.directories_in(shop) == [str(shop), str(shop / "orders")]
+
+    @pytest.mark.parametrize("mode", [0o000, 0o444, 0o111], ids=oct)
+    def test_an_unreadable_root_raises_with_the_one_fix_that_applies(
+        self, shop, lock, mode
+    ):
+        locked = lock(shop / "root", mode)
+
+        with pytest.raises(PermissionError) as exc:
+            folders.directories_in(locked)
+
+        message = str(exc.value)
+        assert exc.value.filename == str(locked)
+        assert [fix for fix in FIXES if fix in message] == ["Correct the permissions"]
+
+    @pytest.mark.parametrize("name", ["domain.toml", "pyvenv.cfg"])
+    def test_a_marker_that_links_into_an_unreadable_folder_raises(
+        self, shop, lock, tmp_path, name
+    ):
+        link = shop / "orders" / name
+        link.symlink_to(tmp_path / "outside" / name)
+        outside = lock(tmp_path / "outside", 0o000, name)
+
+        with pytest.raises(PermissionError) as exc:
+            folders.directories_in(shop)
+
+        message = str(exc.value)
+        assert exc.value.filename == str(link)
+        assert [fix for fix in FIXES if fix not in message] == []
+
+        outside.chmod(0o755)
+        assert folders.directories_in(shop) == [str(shop)]
+
+    def test_a_marker_that_links_to_a_missing_file_does_not_count(self, shop, tmp_path):
+        (shop / "orders" / "domain.toml").symlink_to(tmp_path / "missing.toml")
+
+        assert folders.directories_in(shop) == [str(shop), str(shop / "orders")]
+
+    def test_a_folder_deleted_during_the_walk_is_no_permission_error(
+        self, shop, monkeypatch
+    ):
+        def delete(path):
+            path.rmdir()
+            return False
+
+        monkeypatch.setattr(folders, "holds_config", delete)
+
+        with pytest.raises(FileNotFoundError):
+            folders.directories_in(shop)
 
     def test_a_link_into_an_unreadable_folder_is_left_out(self, shop, lock, tmp_path):
         outside = tmp_path / "outside"

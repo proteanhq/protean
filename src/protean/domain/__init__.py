@@ -723,8 +723,10 @@ class Domain:
                 an aggregate or entity names, as a class, an entity that a
                 later entity of the same name replaced.
             PermissionError: When ``traverse`` is on and the process cannot list
-                or search a subfolder of the domain's folder. The error names
-                the subfolder.
+                or search the domain's folder, or a subfolder that the traversal
+                enters. The error names that folder. Also when a file that marks
+                a subfolder as skipped, such as ``domain.toml``, is a link whose
+                target the process cannot reach. The error names the link.
         """
         self._init(traverse)
 
@@ -878,8 +880,8 @@ class Domain:
                 ``register_external_event()`` call on this domain gave another
                 class any version of the type string of an event or command the
                 domain holds or generates.
-            PermissionError: When ``traverse`` is on and the process cannot list
-                or search a subfolder, as in
+            PermissionError: When ``traverse`` is on and the process cannot read
+                a folder or reach a link, as in
                 [`init`][protean.domain.Domain.init].
         """
         if traverse and not self._root_dir().is_dir():

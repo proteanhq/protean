@@ -122,23 +122,51 @@ def directories_in(root: Path) -> list[str]:
     The walk goes depth first and sorts the names in each folder.
 
     Raises:
-        PermissionError: When the process cannot list or search a folder below
-            *root* that lies in its folder. The error names that folder.
+        PermissionError: When the process cannot list or search *root* or a
+            folder below it that lies in its folder. The error names that
+            folder. Also when a marker or config file in a folder below *root*
+            is a link whose target the process cannot reach. The error names
+            that link.
     """
-    directories = [str(root)]
+    _check_readable(root, _ROOT_MESSAGE)
+    return _walk(root)
+
+
+def _walk(folder: Path) -> list[str]:
+    directories = [str(folder)]
     # Sorted, so modules load, and enrichers register, in the same order on
     # every filesystem.
-    for name in sorted(os.listdir(root)):
-        path = root / name
+    for name in sorted(os.listdir(folder)):
+        path = folder / name
         # The skip test comes first, because ``is_dir()`` raises before Python
         # 3.14 for a link into a folder that cannot be searched.
         if not is_skipped(path) and path.is_dir() and not holds_config(path):
-            _check_readable(path)
-            directories.extend(directories_in(path))
+            _check_readable(path, _SUBFOLDER_MESSAGE)
+            _check_links(path)
+            directories.extend(_walk(path))
     return directories
 
 
-def _check_readable(path: Path) -> None:
+_ROOT_MESSAGE = (
+    "Permission denied. Protean cannot list or search the domain folder. "
+    "Correct the permissions. Unreadable folder"
+)
+_SUBFOLDER_MESSAGE = (
+    "Permission denied. Protean cannot list or search a subfolder of the domain "
+    "folder. Correct the permissions. If the subfolder holds no domain code, you "
+    "can also move the folder out of the domain folder, or start its name with "
+    "'.'. Unreadable folder"
+)
+_LINK_MESSAGE = (
+    "Permission denied. Protean cannot reach the target of a link, so it cannot "
+    "tell whether the folder of the link belongs to the domain. Correct the "
+    "permissions of the target. If the folder of the link holds no code of this "
+    "domain, you can also move the folder out of the domain folder, or start its "
+    "name with '.'. Unreachable link"
+)
+
+
+def _check_readable(path: Path, message: str) -> None:
     """Raise ``PermissionError`` when folder *path* cannot be listed or searched."""
     try:
         # A listing needs only read permission. Looking up a name in the folder
@@ -146,13 +174,19 @@ def _check_readable(path: Path) -> None:
         os.stat(os.path.join(path, "."))
         os.listdir(path)
     except PermissionError as exc:
-        raise PermissionError(
-            exc.errno,
-            "Permission denied. domain.init() reads every subfolder of the domain "
-            "folder. Correct the permissions, move the folder out of the domain "
-            "folder, or start its name with '.'. Unreadable folder",
-            str(path),
-        ) from exc
+        raise PermissionError(exc.errno, message, str(path)) from exc
+
+
+def _check_links(path: Path) -> None:
+    """Raise ``PermissionError`` when a marker or config file of *path* links out of reach."""
+    for name in (*TOOL_MARKERS, *CONFIG_FILES):
+        try:
+            os.stat(path / name)
+        except PermissionError as exc:
+            raise PermissionError(exc.errno, _LINK_MESSAGE, str(path / name)) from exc
+        except OSError:
+            # A missing file, or a link whose target does not exist, marks nothing.
+            continue
 
 
 @functools.lru_cache(maxsize=4096)

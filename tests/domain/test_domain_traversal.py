@@ -129,8 +129,11 @@ class TestMultiFolderStructureTraversal:
 
 
 @pytest.mark.no_test_domain
-@pytest.mark.skipif(os.geteuid() == 0, reason="root reads folders of any mode")
-class TestUnreadableSubfolder:
+@pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0,
+    reason="chmod does not lock a folder for root or on Windows",
+)
+class TestUnreadableFolder:
     @pytest.fixture
     def shop(self, tmp_path):
         root = tmp_path / "unreadable_shop"
@@ -144,6 +147,7 @@ class TestUnreadableSubfolder:
             root / "orders" / "models.py",
         )
         yield root
+        root.chmod(0o755)
         for path in root.iterdir():
             path.chmod(0o755)
         _purge_test_modules("unreadable_shop")
@@ -173,6 +177,24 @@ class TestUnreadableSubfolder:
         assert list(domain.registry.aggregates) == [
             "unreadable_shop.orders.models.Stray"
         ]
+
+    @pytest.mark.parametrize("mode", [0o000, 0o444, 0o111], ids=oct)
+    @pytest.mark.parametrize("call", ["init", "check"])
+    def test_an_unreadable_domain_folder_raises(self, shop, domain, call, mode):
+        shop.chmod(mode)
+
+        with pytest.raises(PermissionError) as exc:
+            getattr(domain, call)()
+
+        assert exc.value.filename == str(shop)
+        assert "Correct the permissions" in str(exc.value)
+
+    def test_init_without_traverse_reads_no_folder(self, shop, domain):
+        (shop / "orders").chmod(0o000)
+
+        domain.init(traverse=False)
+
+        assert list(domain.registry.aggregates) == []
 
     def test_check_raises_for_an_unreadable_subfolder(self, shop, domain):
         (shop / "orders").chmod(0o444)

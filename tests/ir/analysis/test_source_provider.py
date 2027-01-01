@@ -350,7 +350,10 @@ class TestEnumeration:
 
         assert _provider_for(root).modules() == ("vanishpkg", "vanishpkg.models")
 
-    @pytest.mark.skipif(os.geteuid() == 0, reason="root reads folders of any mode")
+    @pytest.mark.skipif(
+        sys.platform == "win32" or os.geteuid() == 0,
+        reason="chmod does not lock a folder for root or on Windows",
+    )
     @pytest.mark.parametrize("mode", [0o000, 0o444], ids=oct)
     def test_an_unreadable_subdirectory_is_left_out(self, tmp_path, mode):
         root = _build_package(tmp_path, "lockedpkg")

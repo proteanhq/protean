@@ -146,13 +146,21 @@ at every depth. It skips these folders:
 - a subfolder that holds `domain.toml`, `.domain.toml` or `pyproject.toml`,
   which starts the folder of another domain
 
-`domain.init()` raises `PermissionError` when the process cannot list or search
-any other subfolder. The error names the subfolder. Fix it in one of these ways:
+A file in this list counts only when the process can search the folder that
+holds it.
 
-- Correct the permissions of the subfolder. The process needs read and execute
-  permission on it.
+`domain.init()` raises `PermissionError` when the process cannot list or search
+the domain's folder, or a subfolder that it does not skip. The error names that
+folder. Correct its permissions: the process needs read and execute permission
+on it. For a subfolder that holds no domain code, there are two other fixes:
+
 - Move the subfolder out of the domain folder.
 - Start the name of the subfolder with a dot.
+
+`domain.init()` also raises `PermissionError` when one of the listed files in a
+subfolder is a link and the process cannot reach its target. The error names
+the link.
+The same fixes apply, and the permissions to correct are those of the target.
 
 ### Reloaded modules { #reloaded-modules }
 

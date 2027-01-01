@@ -52,7 +52,9 @@ def test_each_import_is_looked_up_on_the_file_system_once(
 ) -> None:
     root = tmp_path / "project"
     write(root, FILES | {f"shop/order{n}.py": ORDER for n in range(4)}, None)
-    checked = _count_by_path(monkeypatch, Path, "is_file", lambda path: path)
+    checked = _count_by_path(
+        monkeypatch, project_module.os.path, "isfile", lambda path: path
+    )
 
     results = scan(root)
 
