@@ -1327,7 +1327,8 @@ def _run_affected(
 ) -> int:
     """Run or list the core tests that the changes since `base` can affect.
 
-    Returns 0 when no test is affected.
+    Returns the exit code of pytest when it runs the tests, 0 when it lists them or no
+    test is affected, and 1 when collecting the tests to select fails.
     """
     checkout = _current_checkout()
     if checkout not in (None, REPO_ROOT.resolve()):
@@ -1370,7 +1371,9 @@ def _run_affected(
             ],
             cwd=REPO_ROOT,
         )
-    return 0 if exit_code == NO_TESTS_EXIT_CODE else exit_code
+    if exit_code == NO_TESTS_EXIT_CODE:
+        print("No selected test was collected.")
+    return exit_code
 
 
 def _print_tests(tests: Mapping[str, str]) -> None:
