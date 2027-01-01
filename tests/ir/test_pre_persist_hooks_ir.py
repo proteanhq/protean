@@ -1,4 +1,5 @@
 import copy
+import datetime
 import json
 
 import jsonschema
@@ -8,7 +9,7 @@ from typer.testing import CliRunner
 from protean import Aggregate
 from protean.cli import app
 from protean.domain import Domain
-from protean.fields import Date, DateTime, String
+from protean.fields import field, timestamp
 from protean.ir import SCHEMA_PATH
 from protean.ir.builder import IRBuilder
 from protean.ir.diff import diff_ir
@@ -17,11 +18,10 @@ pytestmark = pytest.mark.no_test_domain
 
 
 class Account(Aggregate):
-    name: String(max_length=50)
-    created_at: DateTime(auto_now_add=True)
-    updated_at: DateTime(auto_now=True)
-    opened_on: Date(auto_now_add=True)
-    closed_at: DateTime()
+    name: str | None = field(max_length=50, default=None)
+    created_at: datetime.datetime = timestamp(on="create")
+    updated_at: datetime.datetime = timestamp(on="save")
+    closed_at: datetime.datetime | None = None
 
 
 def stamp_actor(aggregate):
@@ -74,35 +74,52 @@ def _schema():
     return json.loads(SCHEMA_PATH.read_text())
 
 
-class TestAutoNowFlags:
-    @pytest.mark.parametrize(
-        ("field", "flag", "other_flag"),
-        [
-            ("updated_at", "auto_now", "auto_now_add"),
-            ("created_at", "auto_now_add", "auto_now"),
-            ("opened_on", "auto_now_add", "auto_now"),
-        ],
-    )
-    def test_only_the_flag_that_is_set_is_recorded(self, field, flag, other_flag):
-        entry = _account_fields(_build())[field]
-        assert entry[flag] is True
-        assert other_flag not in entry
+REMOVED_KEYS = ("auto_now", "auto_now_add", "deprecated_pickled")
 
-    def test_a_plain_temporal_field_carries_neither_flag(self):
+
+def _property_names(node):
+    """Yield each property name that a JSON schema declares at any depth."""
+    if isinstance(node, dict):
+        yield from node.get("properties", {})
+        for value in node.values():
+            yield from _property_names(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _property_names(value)
+
+
+class TestTimeRoles:
+    def test_each_time_role_is_recorded_under_timestamp(self):
+        fields = _account_fields(_build())
+        assert fields["created_at"]["timestamp"] == "create"
+        assert fields["updated_at"]["timestamp"] == "save"
+
+    def test_a_plain_temporal_field_carries_no_time_role(self):
         closed_at = _account_fields(_build())["closed_at"]
         assert closed_at == {"kind": "standard", "type": "DateTime", "nullable": True}
 
-    def test_turning_a_flag_on_shows_in_the_diff(self):
+    def test_no_entry_holds_a_removed_key(self):
+        ir = _build()
+        assert {"created_at", "updated_at"} <= set(_account_fields(ir))
+        text = json.dumps(ir)
+        assert [key for key in REMOVED_KEYS if f'"{key}"' in text] == []
+        jsonschema.validate(ir, _schema())
+
+    def test_the_schema_declares_no_removed_key(self):
+        names = set(_property_names(_schema()))
+        assert "timestamp" in names
+        assert names.isdisjoint(REMOVED_KEYS)
+
+    def test_adding_a_time_role_shows_in_the_diff(self):
         left = _build()
         right = copy.deepcopy(left)
-        right_fields = _account_fields(right)
-        right_fields["closed_at"]["auto_now"] = True
+        _account_fields(right)["closed_at"]["timestamp"] = "save"
 
         result = diff_ir(left, right)
 
         cluster_delta = result["clusters"]["changed"][f"{__name__}.Account"]
         field_delta = cluster_delta["aggregate"]["fields"]["changed"]["closed_at"]
-        assert field_delta == {"auto_now": {"left": None, "right": True}}
+        assert field_delta == {"timestamp": {"left": None, "right": "save"}}
         assert result["summary"]["has_changes"] is True
 
 
@@ -138,7 +155,7 @@ class TestEnrichersSection:
     def test_enrichers_change_the_checksum(self):
         assert _build()["checksum"] != _build(aggregate=[stamp_actor])["checksum"]
 
-    def test_ir_with_enrichers_and_flags_validates_against_the_schema(self):
+    def test_ir_with_enrichers_and_time_roles_validates_against_the_schema(self):
         ir = _build(
             aggregate=[stamp_actor], command=[add_request_id], event=[add_trace]
         )
@@ -153,11 +170,15 @@ class TestSchemaRejectsMalformedEntries:
     @pytest.mark.parametrize(
         ("enrichers", "path", "value"),
         [
-            ({}, ("updated_at", "auto_now"), "yes"),
+            ({}, ("updated_at", "timestamp"), "yes"),
             ({"aggregate": [stamp_actor]}, ("enrichers", "query"), ["app.stamp"]),
             ({"aggregate": [stamp_actor]}, ("enrichers", "command"), []),
         ],
-        ids=["non-boolean-flag", "unknown-enricher-kind", "empty-enricher-list"],
+        ids=[
+            "unknown-time-role",
+            "unknown-enricher-kind",
+            "empty-enricher-list",
+        ],
     )
     def test_a_malformed_entry_is_rejected(self, enrichers, path, value):
         ir = _build(**enrichers)

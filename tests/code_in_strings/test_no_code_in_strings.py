@@ -94,6 +94,10 @@ EXEMPT: dict[str, str] = {
         "broken on purpose: it imports a module that does not exist, so "
         "locate_domain raises NoDomainException"
     ),
+    "tests/cli/test_upgrade.py::TestOpportunitiesCLI._old_project#1": (
+        "broken on purpose: it imports removed field functions, so the domain "
+        "does not load"
+    ),
     "tests/docs/test_docs_src_is_tested.py::"
     "TestCoverageGuard.test_a_from_import_of_a_package_module_loads_it#1": _COVERAGE_GUARD_INPUT,
     "tests/docs/test_docs_src_is_tested.py::"
@@ -158,7 +162,7 @@ EXEMPT: dict[str, str] = {
     "test_default_fragment_reproduces_plan_add_slice#1": _ADD_PLAN_INPUT,
     "tests/scaffold/test_slice_identity.py::project#1": _ADD_PLAN_INPUT,
     "tests/scaffold/test_slice_identity.py::"
-    "test_a_field_is_written_as_protean_upgrade_writes_it#1": (
+    "test_a_field_is_written_as_protean_upgrade_writes_it#2": (
         "parse-only: protean upgrade rewrites the source without importing it, "
         "and nothing runs it"
     ),
@@ -243,6 +247,10 @@ EXEMPT_FILES: dict[str, str] = {
         "and never imports or runs it."
     ),
     "tests/upgrade/test_identifier_length.py": (
+        "Writes source to a file only so protean upgrade parses it, "
+        "and never imports or runs it."
+    ),
+    "tests/upgrade/test_leftover_imports.py": (
         "Writes source to a file only so protean upgrade parses it, "
         "and never imports or runs it."
     ),

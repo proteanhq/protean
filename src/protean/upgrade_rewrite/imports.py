@@ -64,6 +64,8 @@ class ImportChanges:
     project: set[str] = field(default_factory=set)
     # The local names that a statement no longer needs to bind.
     unused: dict[ast.ImportFrom, set[str]] = field(default_factory=dict)
+    # The modules that a plain ``import`` statement no longer needs to import.
+    dropped: dict[ast.Import, set[Alias]] = field(default_factory=dict)
 
     def require(self, module: str, name: str, asname: str | None = None) -> None:
         """Add ``name`` to a ``from`` import unless another pass already added it."""
@@ -88,6 +90,7 @@ class ImportChanges:
         self.project.update(other.project)
         for statement, names in other.unused.items():
             self.unused.setdefault(statement, set()).update(names)
+        self.dropped.update(other.dropped)
 
     def bindings(self) -> Iterator[tuple[str, str]]:
         """Yield the local name of each added import, with the path it stands for."""
@@ -279,6 +282,10 @@ def import_edits(
         for statement, names in changes.unused.items()
         if _module_of(statement) not in modules
     )
+    edits.extend(
+        _drop_modules(source, statement, unused)
+        for statement, unused in changes.dropped.items()
+    )
     standard = [each for each in new if _standard_text(each[0])]
     other = [each for each in new if not _standard_text(each[0])]
     edits.extend(_standard_import_edits(source, standard))
@@ -456,7 +463,19 @@ def _separate_alias(alias: Alias, removed: set[str]) -> bool:
     return alias == ("ValueObject", FIELD_ALIAS) and alias[0] in removed
 
 
-def _delete_import(source: SourceFile, statement: ast.ImportFrom) -> Edit:
+def _drop_modules(
+    source: SourceFile, statement: ast.Import, unused: set[Alias]
+) -> Edit:
+    """Return the edit that removes each of ``unused`` from ``statement``."""
+    aliases = [(alias.name, alias.asname) for alias in statement.names]
+    kept = [alias for alias in aliases if alias not in unused]
+    if not kept:
+        return _delete_import(source, statement)
+    names = ", ".join(map(alias_text, kept))
+    return Edit(source.start(statement), source.end(statement), f"import {names}")
+
+
+def _delete_import(source: SourceFile, statement: ast.Import | ast.ImportFrom) -> Edit:
     start, end = source.statement_lines(statement)
     # Another statement on the same line stays: drop the import and one `;`.
     before = source.text[start : source.start(statement)]

@@ -1,4 +1,4 @@
-"""SQLite stores a ``DateTime`` field as UTC and loads it UTC-aware.
+"""SQLite stores a ``datetime`` field as UTC and loads it UTC-aware.
 
 Each lookup case stores one ``Slot`` at 12:00 UTC and filters it with a value
 that carries a different UTC offset, or no offset at all.

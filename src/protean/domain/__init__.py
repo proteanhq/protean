@@ -75,7 +75,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
-from protean.fields import HasMany, HasOne, Reference
+from protean.fields.association import _HasMany, _HasOne, _Reference
 from protean.fields.child import wire_child_links
 from protean.infra.broker import Brokers
 from protean.infra.causation import CausationNode
@@ -615,7 +615,7 @@ class Domain:
 
         # A class name can match two classes, so this step waits for resolved
         # classes. It runs before ``wire_child_links``, which looks up the parent
-        # ``Reference`` of each child that a parent field holds.
+        # ``_Reference`` of each child that a parent field holds.
         self._add_parent_references()
 
         # A child's link takes its name from the parent's field, so every
@@ -1701,9 +1701,9 @@ class Domain:
         self._validator.check_unresolved_references()
 
     def _add_parent_references(self) -> None:
-        """Add the parent ``Reference`` to each concrete entity that needs one.
+        """Add the parent ``_Reference`` to each concrete entity that needs one.
 
-        An entity needs none when it declares a ``Reference`` to its resolved
+        An entity needs none when it declares a ``_Reference`` to its resolved
         ``part_of`` class, or a field under the parent's name.
         """
         for record in self.registry.entities.values():
@@ -2581,7 +2581,7 @@ def _record_pending_field_resolutions(
     ``pending`` is keyed by class name. ``domain.init()`` resolves its entries.
     """
     for field_obj in declared_fields(new_cls).values():
-        if isinstance(field_obj, (HasOne, HasMany, Reference)) and isinstance(
+        if isinstance(field_obj, (_HasOne, _HasMany, _Reference)) and isinstance(
             field_obj.to_cls, str
         ):
             pending[field_obj.to_cls].append(("Association", (field_obj, new_cls)))

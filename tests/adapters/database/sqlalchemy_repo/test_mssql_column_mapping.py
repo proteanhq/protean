@@ -34,7 +34,7 @@ from protean.adapters.database.sqlalchemy import (
 )
 from protean.core.index import Index
 from protean.exceptions import IncorrectUsageError
-from protean.fields import String, Text, field
+from protean.fields import FieldSpec, field
 from protean.utils.consume_idempotency import ProcessedMessage
 from protean.utils.outbox import Outbox
 from protean.utils.query import Q
@@ -250,13 +250,13 @@ def user(*indexes):
 
     class User(Aggregate, indexes=list(indexes)):
         name: str | None = field(max_length=100, default=None)
-        city: String(max_length=None)
-        bio: Text()
+        city = FieldSpec(str)
+        bio = FieldSpec(str, field_kind="text")
         prefs: dict[str, Any] | list[Any] = field(default_factory=dict)
         tags: list[Any] = field(default_factory=list)
         zip_code: str | None = field(max_length=255, default=None)
         summary: str | None = field(max_length=200, default=None)
-        alias: String(max_length=None)
+        alias = FieldSpec(str)
         windows: list[Window] = field(default_factory=list)
 
     return User
@@ -371,7 +371,7 @@ class TestIndexKeyColumnsOnSqlServer:
 
 
 class Place(Aggregate, indexes=[Index("window__opens_at", "city", name="ix_place")]):
-    city: String(max_length=None)
+    city = FieldSpec(str)
     window: Window | None = None
 
 
@@ -390,7 +390,7 @@ class TestValueObjectNameInAKeyOnSqlServer:
 
 
 class Doc(Aggregate, indexes=[Index("slug", name="ix_slug")]):
-    slug: String(max_length=None)
+    slug = FieldSpec(str)
 
 
 def doc_model(database_type):
@@ -429,16 +429,16 @@ def note_index_names(index, **engine_args):
     """
 
     class Note(Aggregate, indexes=[index]):
-        summary: String(max_length=None)
-        body: String(max_length=None)
-        digest: String(max_length=None)
-        blob: String(max_length=None)
-        wide: String(max_length=None)
-        nwide: String(max_length=None)
-        doc: String(max_length=None)
-        tags: String(max_length=None)
-        legacy: String(max_length=None)
-        nlegacy: String(max_length=None)
+        summary = FieldSpec(str)
+        body = FieldSpec(str)
+        digest = FieldSpec(str)
+        blob = FieldSpec(str)
+        wide = FieldSpec(str)
+        nwide = FieldSpec(str)
+        doc = FieldSpec(str)
+        tags = FieldSpec(str)
+        legacy = FieldSpec(str)
+        nlegacy = FieldSpec(str)
 
     class NoteModel(DatabaseModel, part_of=Note, database_type="mssql"):
         summary = Column(sa_types.Text(200))
@@ -588,7 +588,7 @@ class TestAssociationKeyColumnOnSqlServer:
 
 
 class Coupon(Aggregate):
-    code: String(unique=True, max_length=None)
+    code = FieldSpec(str, unique=True)
 
 
 def coupon_table(declared, provider_cls=MssqlDatabase, uri=MSSQL_URI):

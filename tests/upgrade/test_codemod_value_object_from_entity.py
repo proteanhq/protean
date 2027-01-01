@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from protean import fields
 from tests.support.project_tests import passed_count, run_tests_in
 from tests.support.upgrade_cases import Result, case, modules, python, run
 from tests.support.upgrade_roles import INTEGER, STRING, UUID, upgrade
@@ -126,9 +125,12 @@ class TestOneModule:
         assert result.exit_code == 0
         text = result.after["shop.py"]
         assert "from protean.fields import field\n" in text
-        old = {name for name in vars(fields) if name[:1].isupper()}
-        assert {"HasMany", "Identifier"} <= old
-        old.add("ValueObjectFromEntity")
+        old = {
+            *("Auto", "Boolean", "Date", "DateTime", "Decimal", "Dict", "Field"),
+            *("FieldBase", "Float", "HasMany", "HasOne", "Identifier", "Integer"),
+            *("List", "Reference", "Status", "String", "Text", "ValueObject"),
+            *("FieldSpec", "ResolvedField", "ValueObjectList", "ValueObjectFromEntity"),
+        }
         assert not old & set(re.findall(r"(\w+)\(", text))
 
     def test_the_class_goes_above_the_comment_of_the_class_that_uses_it(self, tmp_path):

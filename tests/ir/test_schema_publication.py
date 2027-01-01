@@ -7,6 +7,7 @@
 They fail when a runtime schema change lands without a re-published docs copy.
 """
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -18,6 +19,15 @@ from protean.ir import SCHEMA_URL, load_schema
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _RUNTIME_SCHEMA_ROOT = _REPO_ROOT / "src" / "protean" / "ir" / "schema"
 _PUBLISHED_SCHEMA_ROOT = _REPO_ROOT / "docs" / "assets" / "ir"
+
+
+# IR files that earlier releases wrote validate against these schemas, so they never change.
+_RELEASED_SCHEMAS = {
+    "v0.1.0": "52c31decdbd448d423c42f5b6b2f421dd0d5dd83fd24aca659dfc781ee214f9d",
+    "v0.2.0": "2862f31e85519153a0a2bfbb52456db8742afb2044ace5d661a805078dbf2870",
+    "v0.3.0": "750d5f44ae4a47664d7148d8f5a8db656030820cd751a07cd8b76b427b35d6c8",
+    "v0.4.0": "44485b04e9aa7eaba3bf219ec43abd7b8b9aacc55e5cbc294cc47e2604273506",
+}
 
 
 def _runtime_schema_files() -> list[Path]:
@@ -63,6 +73,14 @@ class TestSchemaPublication:
         assert schema["$id"] == (
             f"https://docs.proteanhq.com/assets/ir/{version_dir}/schema.json"
         )
+
+    @pytest.mark.parametrize("version", sorted(_RELEASED_SCHEMAS))
+    def test_a_released_schema_never_changes(self, version):
+        text = (_RUNTIME_SCHEMA_ROOT / version / "schema.json").read_text("utf-8")
+
+        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+        assert digest == _RELEASED_SCHEMAS[version]
 
     def test_schema_url_is_the_current_schema_id(self):
         assert load_schema()["$id"] == SCHEMA_URL

@@ -17,7 +17,7 @@ from protean.exceptions import (
     ObjectNotFoundError,
     ValidationError,
 )
-from protean.fields import HasMany, HasOne
+from protean.fields.association import _HasMany, _HasOne
 from protean.fields.tempdata import (
     HasManyChanges,
     HasOneChanges,
@@ -235,13 +235,11 @@ class Repository(Element, OptionsMixin):
         Raises:
             IncorrectUsageError: The aggregate is inside an open ``atomic_change``
                 block. Also raised inside a ``pre`` invariant that a write to the
-                aggregate runs, and inside a ``post`` invariant that a ``HasOne``
-                assignment or a change to a child list runs. No row is written.
-            ValidationError: A new object in a ``HasOne`` field has the identity of
+                aggregate runs, and inside a ``post`` invariant that assigning
+                one child or changing a child list runs. No row is written.
+            ValidationError: A new object in a single child field has the identity of
                 the stored child, and an invariant fails without the stored
-                entities that the save deletes. Also raised when another ``HasOne``
-                field of the same entity still holds that stored child. No row is
-                written.
+                entities that the save deletes. No row is written.
             TransactionError: The active Unit of Work started in another
                 domain, or no Unit of Work is active and another domain's
                 context is. No row is written.
@@ -327,7 +325,7 @@ class Repository(Element, OptionsMixin):
 
         That is a child that was edited, added or removed, or a held child that
         has no row: a new one, or one whose row an earlier save deleted. The
-        assignment of a ``HasOne`` child on ``entity`` itself is not checked,
+        assignment of a ``_HasOne`` child on ``entity`` itself is not checked,
         because it marks ``entity`` changed. The flags of the child it holds are
         checked.
         """
@@ -336,7 +334,7 @@ class Repository(Element, OptionsMixin):
         # version could otherwise both be stored and together break an
         # invariant that each one passed.
         #
-        # A new ``HasOne`` child marks its parent changed, and the save of the parent
+        # A new ``_HasOne`` child marks its parent changed, and the save of the parent
         # clears that flag. When the insert of the child then fails on a provider that
         # keeps the parent's row, only the child's own flag shows the pending insert.
         return _has_pending_add_or_remove(entity) or any(
@@ -357,7 +355,7 @@ class Repository(Element, OptionsMixin):
         ``entity`` hold is written once.
 
         The association temp caches of ``entity`` are cleared after its DAO
-        operations succeed. A child added to a ``HasMany`` field leaves its cache
+        operations succeed. A child added to a ``_HasMany`` field leaves its cache
         earlier, once its row is written. On a failure, ``add`` rolls back a Unit of
         Work it started itself. A caller's Unit of Work rolls back when the
         caller's ``with`` block exits on the exception. On a provider that undoes
@@ -384,17 +382,17 @@ class Repository(Element, OptionsMixin):
         _delete_replaced_in_another_has_one(self, entity, rows, held)
 
         for field_name, field in association_fields(entity).items():
-            if isinstance(field, HasMany):
+            if isinstance(field, _HasMany):
                 _sync_has_many(self, entity, field_name, field, rows, held)
                 cache_clears.append((entity, field_name))
                 _sync_grandchildren(self, entity, field_name, field, rows)
             else:
-                # ``HasOne`` and ``HasMany`` are the only association fields.
-                assert isinstance(field, HasOne)
+                # ``_HasOne`` and ``_HasMany`` are the only association fields.
+                assert isinstance(field, _HasOne)
                 if _sync_has_one(self, entity, field_name, field, rows, held):
                     cache_clears.append((entity, field_name))
                 _sync_grandchildren(self, entity, field_name, field, rows)
-            # A ``HasOne`` tracker keeps its change until ``_clear_caches`` runs, so the
+            # A ``_HasOne`` tracker keeps its change until ``_clear_caches`` runs, so the
             # trackers do not tell the next field which children this one wrote.
             held.synced.update(
                 (cast("Any", field).to_cls, id(child))
@@ -407,7 +405,7 @@ class Repository(Element, OptionsMixin):
         """Load every association field of ``aggregate`` into the field cache.
 
         Loading an aggregate returns the whole aggregate boundary. Reading each
-        ``HasMany`` and ``HasOne`` descriptor fetches the child entities once
+        ``_HasMany`` and ``_HasOne`` descriptor fetches the child entities once
         and caches them, so a later read makes no database round-trip.
         """
         if not has_association_fields(aggregate):
@@ -596,7 +594,7 @@ def _raise_fact_event(repo: Repository, item: Any) -> None:
 
 
 def _has_pending_add_or_remove(entity: Any) -> bool:
-    """Return whether a ``HasMany`` field of ``entity`` has a child to insert or delete."""
+    """Return whether a ``_HasMany`` field of ``entity`` has a child to insert or delete."""
     # The flags of the held children do not show every such change. A removed child
     # has left the collection, and an added one can be stored already. A repository
     # also saves projections, which have no association fields and no
@@ -611,13 +609,13 @@ def _has_pending_add_or_remove(entity: Any) -> bool:
 def _direct_children(entity: Any) -> Iterator[Any]:
     """Yield the child entities of ``entity`` one level down, field by field.
 
-    An unset ``HasOne`` yields nothing.
+    An unset ``_HasOne`` yields nothing.
     """
     for field_name, field in association_fields(entity).items():
-        if isinstance(field, HasMany):
+        if isinstance(field, _HasMany):
             yield from getattr(entity, field_name)
         else:
-            # ``HasOne`` and ``HasMany`` are the only association fields.
+            # ``_HasOne`` and ``_HasMany`` are the only association fields.
             child = getattr(entity, field_name)
             if child is not None:
                 yield child
@@ -627,11 +625,11 @@ def _sync_has_many(
     repo: Repository,
     entity: Any,
     field_name: str,
-    field: HasMany,
+    field: _HasMany,
     rows: _SavedRows,
     held: _HeldRows,
 ) -> None:
-    """Write the removals, updates and additions of one ``HasMany``, in that order.
+    """Write the removals, updates and additions of one ``_HasMany``, in that order.
 
     An added child that already has a row under ``entity`` is updated, unless an
     earlier field wrote it. A held child whose row an earlier save deleted is
@@ -780,8 +778,8 @@ def _kept_rows(entity: Any) -> set[tuple[type[Any], Any]]:
     moved = _moved_children(entity) if entity._temp_cache else set()
     for field_name, field in association_fields(entity).items():
         stored = stored_children(entity, field_name)
-        # ``HasOne`` and ``HasMany`` are the only association fields.
-        assert isinstance(field, (HasMany, HasOne))
+        # ``_HasOne`` and ``_HasMany`` are the only association fields.
+        assert isinstance(field, (_HasMany, _HasOne))
         child_cls = cast("type[Any]", field.to_cls)
         for child in _loaded_children(entity, field_name):
             key = (child_cls, _identity_of(child))
@@ -805,15 +803,15 @@ def _loaded_children(entity: Any, field_name: str) -> list[Any]:
 def _stored_in_place(entity: Any) -> set[tuple[type[Any], Any]]:
     """Return the ``(class, identity)`` of each held child of ``entity`` whose row does not wait for this save.
 
-    A child assigned to a ``HasOne`` counts when it has a row. A child added to a
-    ``HasMany`` since the last save does not count.
+    A child assigned to a ``_HasOne`` counts when it has a row. A child added to a
+    ``_HasMany`` since the last save does not count.
     """
     keys: set[tuple[type[Any], Any]] = set()
     for field_name, field in association_fields(entity).items():
-        # ``HasOne`` and ``HasMany`` are the only association fields.
-        assert isinstance(field, (HasMany, HasOne))
+        # ``_HasOne`` and ``_HasMany`` are the only association fields.
+        assert isinstance(field, (_HasMany, _HasOne))
         children = [c for c in _loaded_children(entity, field_name) if has_row(c)]
-        if isinstance(field, HasMany):
+        if isinstance(field, _HasMany):
             stored = stored_children(entity, field_name)
             children = [c for c in children if stored.get(child_key(c)) is c]
         keys.update(_keys(cast("type[Any]", field.to_cls), children))
@@ -827,22 +825,22 @@ def _identity_of(entity: Any) -> Any:
 def _moved_children(entity: Any) -> set[tuple[type[Any], Any]]:
     """Return the ``(class, identity)`` of each child that one field of ``entity`` removed and another field holds.
 
-    A new object in a ``HasOne`` field replaces the stored child of its identity that
-    another ``HasOne`` field removed, so that child is left out.
+    A new object in a ``_HasOne`` field replaces the stored child of its identity that
+    another ``_HasOne`` field removed, so that child is left out.
     """
     new: set[tuple[type[Any], Any]] = set()
     replaceable: set[tuple[type[Any], Any]] = set()
     held: dict[tuple[type[Any], Any], str] = {}
     removed: dict[tuple[type[Any], Any], str] = {}
     for field_name, field in association_fields(entity).items():
-        # ``HasOne`` and ``HasMany`` are the only association fields.
-        assert isinstance(field, (HasMany, HasOne))
+        # ``_HasOne`` and ``_HasMany`` are the only association fields.
+        assert isinstance(field, (_HasMany, _HasOne))
         # Associations resolve ``to_cls`` to a class when the domain initializes.
         child_cls = cast("type[Any]", field.to_cls)
         current, gone = _held_and_removed(entity, field_name, field)
         held.update(dict.fromkeys(_keys(child_cls, current), field_name))
         removed.update(dict.fromkeys(_keys(child_cls, gone), field_name))
-        if isinstance(field, HasOne):
+        if isinstance(field, _HasOne):
             new.update(_keys(child_cls, [c for c in current if _is_new(c)]))
             replaceable.update(_keys(child_cls, gone))
     moved = {key for key, name in removed.items() if held.get(key, name) != name}
@@ -854,11 +852,11 @@ def _is_new(child: Any) -> bool:
 
 
 def _held_and_removed(
-    entity: Any, field_name: str, field: HasMany | HasOne
+    entity: Any, field_name: str, field: _HasMany | _HasOne
 ) -> tuple[list[Any], list[Any]]:
     """Return the children ``field`` holds and the children it removed since the last save."""
     cache = entity._temp_cache.get(field_name)
-    if isinstance(field, HasMany):
+    if isinstance(field, _HasMany):
         gone = list(cache.removed.values()) if cache else []
         return list(getattr(entity, field_name)), gone
     gone = [cache.old_value] if isinstance(cache, HasOneChanges) else []
@@ -873,11 +871,11 @@ def _sync_has_one(
     repo: Repository,
     entity: Any,
     field_name: str,
-    field: HasOne,
+    field: _HasOne,
     rows: _SavedRows,
     held: _HeldRows,
 ) -> bool:
-    """Write the change of one ``HasOne``, and return whether its cache needs clearing.
+    """Write the change of one ``_HasOne``, and return whether its cache needs clearing.
 
     The cache needs clearing only when it recorded an assignment.
     """
@@ -916,16 +914,16 @@ def _sync_has_one(
 def _delete_replaced_in_another_has_one(
     repo: Repository, entity: Any, rows: _SavedRows, held: _HeldRows
 ) -> None:
-    """Delete each stored child that a ``HasOne`` of ``entity`` removed and a new object in another one replaces.
+    """Delete each stored child that a ``_HasOne`` of ``entity`` removed and a new object in another one replaces.
 
-    Each stored entity given to a new object in a ``HasOne`` of ``entity`` is then
+    Each stored entity given to a new object in a ``_HasOne`` of ``entity`` is then
     marked deleted when its row was deleted.
     """
     new: list[Any] = []
     replaces = False
     for field_name, field in association_fields(entity).items():
         item = entity.state_.fields_cache.get(field_name)
-        if not isinstance(field, HasOne) or not _is_new(item):
+        if not isinstance(field, _HasOne) or not _is_new(item):
             continue
         new.append(item)
         child_cls = cast("type[Any]", field.to_cls)
@@ -947,7 +945,7 @@ def _write_kept_from_inside(
     """Write and flush each changed child of ``entity`` that comes from inside ``replaced`` and keeps its row."""
     written = False
     for field_name, field in association_fields(entity).items():
-        child_cls = cast("type[Any]", cast("HasMany | HasOne", field).to_cls)
+        child_cls = cast("type[Any]", cast("_HasMany | _HasOne", field).to_cls)
         for child in _loaded_children(entity, field_name):
             key = (child_cls, _identity_of(child))
             if (
@@ -968,7 +966,7 @@ def _write_kept_from_inside(
 def _replaced_in_another_has_one(
     entity: Any, field_name: str, new: Any
 ) -> Iterator[Any]:
-    """Yield each stored child with the identity of ``new`` that a ``HasOne`` beside ``field_name`` removed."""
+    """Yield each stored child with the identity of ``new`` that a ``_HasOne`` beside ``field_name`` removed."""
     for other_name, other in _has_one_beside(entity, field_name):
         cache = entity._temp_cache.get(other_name)
         child = cache.old_value if cache is not None else None
@@ -980,12 +978,12 @@ def _replaced_in_another_has_one(
             yield child
 
 
-def _has_one_beside(entity: Any, field_name: str) -> Iterator[tuple[str, HasOne]]:
-    """Yield ``(name, field)`` for each other ``HasOne`` of ``entity`` with the target class of ``field_name``."""
+def _has_one_beside(entity: Any, field_name: str) -> Iterator[tuple[str, _HasOne]]:
+    """Yield ``(name, field)`` for each other ``_HasOne`` of ``entity`` with the target class of ``field_name``."""
     fields = association_fields(entity)
-    target = cast("HasOne", fields[field_name]).to_cls
+    target = cast("_HasOne", fields[field_name]).to_cls
     for name, field in fields.items():
-        if name != field_name and isinstance(field, HasOne) and field.to_cls is target:
+        if name != field_name and isinstance(field, _HasOne) and field.to_cls is target:
             yield name, field
 
 
@@ -998,7 +996,7 @@ def _sync_has_one_change(
     rows: _SavedRows,
     held: _HeldRows,
 ) -> None:
-    """Write the ``change`` a ``HasOne`` recorded: an add, an update or a delete.
+    """Write the ``change`` a ``_HasOne`` recorded: an add, an update or a delete.
 
     ``replaced`` is the stored child to delete, or ``None``. An ``item`` that an
     earlier field wrote is not written again.
@@ -1010,7 +1008,7 @@ def _sync_has_one_change(
             _replace_child(repo, child_cls, item, replaced, rows, held)
         elif not held.is_written(child_cls, item):
             # A prior save can clear the entity's ``is_changed`` flag after
-            # ``HasOne.__set__`` recorded the change in ``_temp_cache``.
+            # ``_HasOne.__set__`` recorded the change in ``_temp_cache``.
             if not item.state_.is_changed:
                 item.state_.mark_changed()
             repo._persist_child(child_cls, item)
@@ -1059,7 +1057,7 @@ def _replace_child(
     _persist_unless_written(repo, child_cls, item, held)
 
 
-def _stored_outside_field(entity: Any, field: HasMany | HasOne, child: Any) -> bool:
+def _stored_outside_field(entity: Any, field: _HasMany | _HasOne, child: Any) -> bool:
     """Return whether ``child`` is stored, unchanged, and not linked to ``entity`` by ``field``.
 
     A child with no attribute for the link counts as linked.
@@ -1074,19 +1072,19 @@ def _stored_outside_field(entity: Any, field: HasMany | HasOne, child: Any) -> b
 
 
 def _refuse_partial_replacement(repo: Repository, item: Any) -> None:
-    """Refuse a new ``HasOne`` child while another ``HasOne`` holds the stored child it replaces.
+    """Refuse a new ``_HasOne`` child while another ``_HasOne`` holds the stored child it replaces.
 
     Every loaded entity under ``item`` is checked, except the ones that
     ``_drop_loaded_children`` takes out.
 
     Raises:
-        ValidationError: Two ``HasOne`` fields of one entity hold a new object and a
+        ValidationError: Two ``_HasOne`` fields of one entity hold a new object and a
             stored child of the same class and identity.
     """
     for entity in _tree_to_save(item):
         for name, field in association_fields(entity).items():
             new = entity.state_.fields_cache.get(name)
-            if not isinstance(field, HasOne) or not _is_new(new):
+            if not isinstance(field, _HasOne) or not _is_new(new):
                 continue
             # ``new`` can be an instance of a subclass, which has its own repository.
             child_cls = cast("type[Any]", field.to_cls)
@@ -1114,17 +1112,17 @@ def _tree_to_save(entity: Any, *, replaces: bool = False) -> Iterator[Any]:
 
 
 def _in_replacement(field: Any, child: Any, replaces: bool) -> bool:
-    """Return whether ``child`` of ``field`` is a new ``HasOne`` child, or a new entity under one.
+    """Return whether ``child`` of ``field`` is a new ``_HasOne`` child, or a new entity under one.
 
     ``replaces`` is the answer for the parent of ``child``.
     """
-    return _is_new(child) and (replaces or isinstance(field, HasOne))
+    return _is_new(child) and (replaces or isinstance(field, _HasOne))
 
 
 def _holds_stored(
     repo: Repository, entity: Any, field_name: str, child_cls: type[Any], new: Any
 ) -> bool:
-    """Return whether a ``HasOne`` field of ``entity`` holds the stored ``child_cls`` with the identity of ``new``.
+    """Return whether a ``_HasOne`` field of ``entity`` holds the stored ``child_cls`` with the identity of ``new``.
 
     On a new ``entity``, a child that the field only loaded does not count.
     """
@@ -1165,7 +1163,7 @@ def _partial_replacement_error(
 
 
 def _drop_loaded_children(repo: Repository, item: Any) -> None:
-    """Take the loaded entities out of each new ``HasOne`` child in the tree under ``item``.
+    """Take the loaded entities out of each new ``_HasOne`` child in the tree under ``item``.
 
     A new child can have the identity of the stored child it replaces. A read of a
     field that its constructor did not set then loads the entities enclosed in the
@@ -1197,7 +1195,7 @@ def _take_loaded_children(
 ) -> Iterator[tuple[Any, str, dict[int, Any]]]:
     """Take the loaded children out, and yield ``(entity, field name, children)`` for each field that had any.
 
-    ``replaces`` is true for a new entity that a ``HasOne`` holds, and for the new
+    ``replaces`` is true for a new entity that a ``_HasOne`` holds, and for the new
     entities under it. Only loaded fields are followed.
     """
     for field_name, field in association_fields(entity).items():
@@ -1220,7 +1218,7 @@ def _mark_deleted_children(repo: Repository, item: Any, rows: _SavedRows) -> Non
     """
     for field_name, field in association_fields(item).items():
         # Associations resolve ``to_cls`` to a class when the domain initializes.
-        child_cls = cast("type[Any]", cast("HasMany | HasOne", field).to_cls)
+        child_cls = cast("type[Any]", cast("_HasMany | _HasOne", field).to_cls)
         for child in given_children(item, field_name):
             if child.state_.is_new:
                 _mark_deleted_children(repo, child, rows)
@@ -1271,8 +1269,8 @@ def _descendants_of(entity: Any) -> Iterator[tuple[type[Any], Any]]:
     A child held in both the field and the temp cache is yielded twice.
     """
     for field_name, field in association_fields(entity).items():
-        # ``HasOne`` and ``HasMany`` are the only association fields.
-        assert isinstance(field, (HasMany, HasOne))
+        # ``_HasOne`` and ``_HasMany`` are the only association fields.
+        assert isinstance(field, (_HasMany, _HasOne))
         # Associations resolve ``to_cls`` to a class when the domain initializes.
         child_cls = cast("type[Any]", field.to_cls)
         for child in _children_in_field(entity, field_name, field):
@@ -1300,7 +1298,7 @@ def _is_enclosed_in(entity: Any, key: tuple[type[Any], Any]) -> bool:
 
 
 def _children_in_field(
-    entity: Any, field_name: str, field: HasMany | HasOne
+    entity: Any, field_name: str, field: _HasMany | _HasOne
 ) -> list[Any]:
     """Return the children one association field holds or has removed, ``None`` included.
 
@@ -1308,7 +1306,7 @@ def _children_in_field(
     temp cache holds the children removed from it.
     """
     cache = entity._temp_cache.get(field_name)
-    if isinstance(field, HasMany):
+    if isinstance(field, _HasMany):
         children = list(getattr(entity, field_name))
         if isinstance(cache, HasManyChanges):
             children.extend(cache.removed.values())
@@ -1324,7 +1322,7 @@ def _sync_grandchildren(
     repo: Repository,
     entity: Any,
     field_name: str,
-    field: HasMany | HasOne,
+    field: _HasMany | _HasOne,
     rows: _SavedRows,
 ) -> None:
     """Flush, then sync the children of each child in one association field.
@@ -1337,7 +1335,7 @@ def _sync_grandchildren(
     # The flush writes this level's child rows in the transaction before any
     # grandchild insert refers to them.
     repo._dao.flush()
-    if isinstance(field, HasMany):
+    if isinstance(field, _HasMany):
         for item in getattr(entity, field_name):
             repo._sync_children(item, rows)
     elif getattr(entity, field_name):
@@ -1353,7 +1351,7 @@ def _clear_caches(provider_name: str, cache_clears: list[tuple[Any, str]]) -> No
     for ent, fname in cache_clears:
         cache = ent._temp_cache.get(fname)
         if cache is not None:
-            # ``_sync_children`` recorded each ``HasMany`` tracker before its writes.
+            # ``_sync_children`` recorded each ``_HasMany`` tracker before its writes.
             if isinstance(cache, HasOneChanges):
                 current_uow._state_undo.record_tracker(provider_name, ent, fname, cache)
             cache.clear()

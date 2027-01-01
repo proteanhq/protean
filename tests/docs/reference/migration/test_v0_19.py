@@ -44,7 +44,6 @@ from protean import (
     ValueObject,
     on,
 )
-from protean import fields as field_functions
 from protean._deprecation import RemovedInProtean021Warning
 from protean.adapters.database.sqlalchemy import render_index_ddl
 from protean.cli import app
@@ -58,7 +57,7 @@ from protean.exceptions import (
     TransactionError,
     ValidationError,
 )
-from protean.fields import auto, field
+from protean.fields import FieldSpec, auto, field
 from protean.infra import EventStore
 from protean.port.event_store import EventStorePort
 from protean.server import Engine
@@ -68,6 +67,7 @@ from protean.utils.mixins import handle
 from protean.utils.outbox import _CLAIM_ORDER, OUTBOX_INDEXES, Outbox, OutboxStatus
 from protean.utils.reflection import fields
 from tests.docs.support import DOCS_SRC, load_example
+from tests.field.test_removed_names import REMOVED
 from tests.shared import MSSQL_URI, POSTGRES_URI, provider_adapter
 from tests.support.anchors import anchors, declared_ids, headings, slug, unfenced_lines
 from tests.support.migrations import (
@@ -1022,7 +1022,7 @@ def _is_event_sourced_option() -> None:
 
 def _caching_a_projection_with_no_identifier() -> None:
     class CartSummary(Projection, cache="default"):
-        cart_id = field_functions.Auto(identifier=True, default=None)
+        cart_id = FieldSpec(str, identifier=True, default=None)
 
     domain = _domain()
     domain.register(CartSummary)
@@ -2563,6 +2563,7 @@ class TestPageShape:
         "a-unique-field-with-referenced_as-rejects-a-duplicate": "A unique field with a stored name rejects a duplicate",
         "a-dict-passed-as-a-value-object-or-hasone-entity-gets-dotted-error-keys": "A dict passed to `from_dict` for a child entity gets dotted error keys",
         "mypy-with-the-plugin-applies-auto_add_id_fieldfalse-to-a-decorated-class": "mypy with the plugin adds no `id` for `auto_add_id_field=False` or `abstract=True`",
+        "a-child-removed-from-one-of-two-fields-stays-in-the-other": "A child links to one field of its parent",
     }
 
     def test_each_row_id_is_the_slug_of_its_label(self):
@@ -2576,6 +2577,33 @@ class TestPageShape:
                 mismatched[row_id] = title.strip().strip("*")
 
         assert mismatched == self.RENAMED
+
+
+class TestRemovedFieldNames:
+    """Each removed field form has its old form on the page."""
+
+    @staticmethod
+    def _section() -> str:
+        _, _, rest = _page().partition(
+            "\n## The type-named field functions are removed\n"
+        )
+        return rest.partition("\n## ")[0]
+
+    def _before_cells(self) -> list[str]:
+        table = [
+            _cells(line)[0]
+            for line in self._section().splitlines()
+            if line.startswith("| `")
+        ]
+        assert table
+        return table
+
+    @pytest.mark.parametrize("form", [*REMOVED, "auto_now", "auto_now_add", "pickled"])
+    def test_the_table_maps_the_removed_form(self, form):
+        assert any(re.search(rf"\b{form}\b", cell) for cell in self._before_cells())
+
+    def test_the_section_gives_the_upgrade_command(self):
+        assert "\nprotean upgrade src/\n" in self._section()
 
 
 class TestRewriteOfDatetimeText:

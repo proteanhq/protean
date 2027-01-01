@@ -1,12 +1,13 @@
+from fa_shop.order import Order
 from protean import Projection
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Reference, auto
+from protean.fields import auto
 
 try:
 
     class OrderView(Projection):
         order_id: str = auto(identifier=True)
-        order = Reference("Order")
+        order: Order
 
 except IncorrectUsageError as exc:
     # The kept exception holds the half-built class through its traceback.

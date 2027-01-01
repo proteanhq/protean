@@ -592,8 +592,8 @@ def refuse_unindexable_unique_value_objects(element_cls: type) -> None:
     Each field of the value object that is not ``@computed`` must refuse
     ``None`` and store one plain column. One declared by a ``str`` annotation
     needs a ``max_length``, and one annotated with a class whose ``serializer``
-    returns ``str`` raises. ``String(max_length=None, required=True)`` passes, as
-    it does for a plain unique field.
+    returns ``str`` raises. ``FieldSpec(str, required=True)`` passes, as it does
+    for a plain unique field.
 
     Call it after the element's string references are resolved, as
     ``Domain.init()`` does.
@@ -635,8 +635,7 @@ def _unique_part_problem(
         return "accepts `None`", (
             f"SQL databases differ on whether two values with an empty column "
             f"are equal. Make `{inner_name}` required, with no `| None` in its "
-            f"annotation, or with `required=True` in a field function such as "
-            f"`String()`. {_identifying_parts_advice(owner, 'Or move')}"
+            f"annotation. {_identifying_parts_advice(owner, 'Or move')}"
         )
     if is_unbounded_annotated_str(inner_obj, owner):
         return "is a `str` with no `max_length`", (

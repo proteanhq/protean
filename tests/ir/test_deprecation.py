@@ -26,7 +26,7 @@ from protean import (
     ValueObject,
 )
 from protean.exceptions import ConfigurationError
-from protean.fields import String, auto, field
+from protean.fields import FieldSpec, auto, field
 from protean.ir.builder import IRBuilder
 from protean.ir.diff import (
     _check_deprecations,
@@ -239,16 +239,16 @@ class TestFieldDeprecated:
     def test_string_field_deprecated(
         self, options: dict[str, object], expected: dict[str, str] | None
     ) -> None:
-        assert String(**options).deprecated == expected
+        assert FieldSpec(str, **options).deprecated == expected
 
     def test_invalid_deprecated_raises(self) -> None:
         with pytest.raises(ConfigurationError, match="'since' key"):
-            String(deprecated={"removal": "0.18"})
+            FieldSpec(str, deprecated={"removal": "0.18"})
 
     def test_deprecated_preserved_in_field_attribute(self) -> None:
-        from protean.fields.association import Reference
+        from protean.fields.association import _Reference
 
-        field = Reference("SomeClass", deprecated={"since": "0.15", "removal": "0.18"})
+        field = _Reference("SomeClass", deprecated={"since": "0.15", "removal": "0.18"})
         assert field.deprecated == {"since": "0.15", "removal": "0.18"}
 
 
@@ -309,7 +309,6 @@ class TestNormalizerParity:
     def test_acceptance_parity(self, value: str | dict[str, str]) -> None:
         from protean.fields.spec import FieldSpec
 
-        field_result = String(deprecated=value).deprecated
         fieldspec_result = FieldSpec(str, deprecated=value).deprecated
 
         class Order(Aggregate, deprecated=value):
@@ -317,7 +316,7 @@ class TestNormalizerParity:
 
         self.domain.register(Order)
 
-        assert field_result == fieldspec_result == Order.meta_.deprecated
+        assert fieldspec_result == Order.meta_.deprecated
 
     @pytest.mark.parametrize("value", [{"removal": "0.18"}, True, 42])
     def test_rejection_parity(self, value: object) -> None:
@@ -328,7 +327,7 @@ class TestNormalizerParity:
         # such as one from a reordered "unknown option" check, would not match
         # and would fail this test.
         with pytest.raises(ConfigurationError, match="deprecated"):
-            String(deprecated=value)
+            FieldSpec(str, deprecated=value)
 
         with pytest.raises(ConfigurationError, match="deprecated"):
             FieldSpec(str, deprecated=value)
@@ -354,7 +353,7 @@ class TestNormalizerParity:
         from protean.fields.spec import FieldSpec
 
         with pytest.raises(ConfigurationError, match=re.escape(expected)):
-            String(deprecated=value)
+            FieldSpec(str, deprecated=value)
 
         with pytest.raises(ConfigurationError, match=re.escape(expected)):
             FieldSpec(str, deprecated=value)
@@ -371,7 +370,7 @@ class TestNormalizerParity:
 
     def test_deprecated_true_raises_actionable_message(self) -> None:
         with pytest.raises(ConfigurationError, match="Invalid `deprecated`"):
-            String(deprecated=True)
+            FieldSpec(str, deprecated=True)
 
         with pytest.raises(ConfigurationError, match="Invalid `deprecated`"):
 
@@ -383,7 +382,6 @@ class TestNormalizerParity:
 
         self.domain.register(OrderNotDeprecated)
 
-        assert String(deprecated=False).deprecated is None
         assert FieldSpec(str, deprecated=False).deprecated is None
         assert OrderNotDeprecated.meta_.deprecated is None
 
@@ -402,8 +400,8 @@ class TestNormalizerParity:
         # `Field._clone` passes the normalized dict back through the normalizer.
         # An unchanged result shows the normalizer is idempotent.
         # `String()` returns a `FieldSpec`, which has no `_clone`. `ValueObjectList`
-        # is a `Field` subclass. Its constructor needs no extra positional
-        # arguments, so `Field._clone` can rebuild it with `self.__class__(**kwargs)`.
+        # is a `_Field` subclass. Its constructor needs no extra positional
+        # arguments, so `_Field._clone` can rebuild it with `self.__class__(**kwargs)`.
         from protean.fields.basic import ValueObjectList
 
         field = ValueObjectList(deprecated={"since": "0.15", "removal": "0.18"})
@@ -413,13 +411,13 @@ class TestNormalizerParity:
     def test_reference_field_invalid_deprecated_raises_configuration_error(
         self,
     ) -> None:
-        # `Reference` calls `Field.__init__` in base.py directly. It is the only
-        # `Field` subclass in this parity suite. The other field-level checks
-        # above go through `String()`, a `FieldSpec` factory.
-        from protean.fields.association import Reference
+        # `_Reference` calls `_Field.__init__` in base.py directly. It is the only
+        # `_Field` subclass in this parity suite. The other field-level checks
+        # above go through `FieldSpec`.
+        from protean.fields.association import _Reference
 
         with pytest.raises(ConfigurationError, match="deprecated"):
-            Reference("SomeClass", deprecated={"removal": "0.18"})
+            _Reference("SomeClass", deprecated={"removal": "0.18"})
 
 
 class DeprecatedOrder(

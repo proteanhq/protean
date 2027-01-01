@@ -2,41 +2,42 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Integer, Reference, String
+from protean.fields import field
+from protean.fields.association import _Reference
 from protean.utils.reflection import reference_fields
 
 
 class Account(Aggregate):
-    email: String(max_length=255, required=True)
-    password: String(max_length=255, required=True)
+    email: str = field(max_length=255)
+    password: str = field(max_length=255)
 
 
 class Author(Entity, part_of="Post"):
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50)
-    account = Reference(Account)
+    first_name: str = field(max_length=50)
+    last_name: str | None = field(max_length=50, default=None)
+    account = _Reference(Account)
 
 
 class Post(Aggregate):
-    title: String(max_length=100, required=True)
-    content: String(max_length=500)
-    author = Reference(Author)
+    title: str = field(max_length=100)
+    content: str | None = field(max_length=500, default=None)
+    author = _Reference(Author)
 
 
 class PersonWithoutReferences(Aggregate):
-    name: String(max_length=50, required=True)
-    age: Integer()
+    name: str = field(max_length=50)
+    age: int | None = None
 
 
 class ArticleWithMultipleRefs(Aggregate):
-    title: String(max_length=100)
-    author = Reference(Author)
-    reviewer = Reference(Author)
+    title: str | None = field(max_length=100, default=None)
+    author = _Reference(Author)
+    reviewer = _Reference(Author)
 
 
 class BookWithStringRef(Aggregate):
-    title: String(max_length=100)
-    author = Reference("Author")
+    title: str | None = field(max_length=100, default=None)
+    author = _Reference("Author")
 
 
 def test_reference_fields():
@@ -44,7 +45,7 @@ def test_reference_fields():
 
     assert len(ref_fields) == 1
     assert "account" in ref_fields
-    assert isinstance(ref_fields["account"], Reference)
+    assert isinstance(ref_fields["account"], _Reference)
 
 
 def test_reference_fields_multiple_references():
@@ -54,7 +55,7 @@ def test_reference_fields_multiple_references():
     assert len(ref_fields) == 2
     assert "author" in ref_fields
     assert "reviewer" in ref_fields
-    assert all(isinstance(field, Reference) for field in ref_fields.values())
+    assert all(isinstance(field, _Reference) for field in ref_fields.values())
 
 
 def test_reference_fields_on_element_without_references():
@@ -70,10 +71,10 @@ def test_reference_fields_on_instance(test_domain):
     author = Author(first_name="John", last_name="Doe")
     ref_fields = reference_fields(author)
 
-    # ``Author`` declares no ``Reference`` to its parent ``Post``, so
+    # ``Author`` declares no link to its parent ``Post``, so
     # registration adds the generated ``post`` link.
     assert set(ref_fields) == {"account", "post"}
-    assert all(isinstance(field, Reference) for field in ref_fields.values())
+    assert all(isinstance(field, _Reference) for field in ref_fields.values())
 
 
 def test_reference_fields_excludes_non_reference_fields():
@@ -83,7 +84,7 @@ def test_reference_fields_excludes_non_reference_fields():
     assert "author" in ref_fields
     assert "title" not in ref_fields
     assert "content" not in ref_fields
-    assert isinstance(ref_fields["author"], Reference)
+    assert isinstance(ref_fields["author"], _Reference)
 
 
 def test_reference_fields_on_non_element():
@@ -105,4 +106,4 @@ def test_reference_fields_with_string_reference():
 
     assert len(ref_fields) == 1
     assert "author" in ref_fields
-    assert isinstance(ref_fields["author"], Reference)
+    assert isinstance(ref_fields["author"], _Reference)

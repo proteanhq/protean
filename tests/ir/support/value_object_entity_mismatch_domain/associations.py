@@ -1,7 +1,8 @@
 """An aggregate with association fields, and a payload that carries a value for each."""
 
 from protean import Aggregate, Command, CommandHandler, Entity, ValueObject, handle
-from protean.fields import Reference, field
+from protean.fields import field
+from protean.fields.association import _Reference
 
 
 class Vendor(Aggregate):
@@ -9,7 +10,7 @@ class Vendor(Aggregate):
 
 
 class Order(Aggregate):
-    vendor = Reference(Vendor)
+    vendor = _Reference(Vendor)
     items: list["OrderItem"] = field(default_factory=list)
     gift_wrap: "GiftWrap | None" = None
 

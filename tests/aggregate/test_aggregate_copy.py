@@ -9,7 +9,7 @@ from protean import Aggregate, Entity, Event, ValueObject
 from protean.core.aggregate import apply, atomic_change
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import HasMany, HasOne, auto, field
+from protean.fields import auto, field
 
 
 class BoxPacked(Event, part_of="Box"):
@@ -623,7 +623,8 @@ class TestUpdateOfAnAssociation:
             source.model_copy(update={name: value()}, deep=deep)
 
         message = str(exc.value)
-        assert f"`Box.{name}`" in message
+        kind = "child list" if "append" in advice else "child entity"
+        assert f"`Box.{name}` is a {kind}, so" in message
         assert f"Remove `{name}` from `update`" in message
         assert advice in message
         assert ("append" in message) is (name == "items")
@@ -711,12 +712,12 @@ class TestUpdateOfAnAssociation:
         assert _skus(source) == ["first"]
         assert source.label.text == "fragile"
 
-    def test_the_call_raises_for_fields_declared_with_has_one_and_has_many(
+    def test_the_call_raises_for_a_child_list_and_a_single_child(
         self, test_domain, deep
     ):
         class Purchase(Aggregate):
-            lines = HasMany("PurchaseLine")
-            note = HasOne("PurchaseNote")
+            lines: list["PurchaseLine"] = field(default_factory=list)
+            note: "PurchaseNote | None" = None
 
         class PurchaseLine(Entity, part_of=Purchase):
             code: str | None = None
@@ -741,7 +742,7 @@ class TestUpdateOfAnAssociation:
         self, test_domain, deep
     ):
         class Document(Aggregate, abstract=True):
-            pages = HasMany("Page")
+            pages: list["Page"] = field(default_factory=list)
 
         class Invoice(Document):
             number: str | None = None

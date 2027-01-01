@@ -18,7 +18,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import Auto, auto, field
+from protean.fields import auto, field
 from protean.utils.reflection import fields
 
 
@@ -252,13 +252,6 @@ def test_auto_is_refused_on_a_value_object(test_domain):
             key: str = auto()
 
     assert "key" in str(exc.value)
-
-
-def test_legacy_auto_remains_valid_on_a_value_object(test_domain):
-    class AccountKey(ValueObject):
-        key = Auto()
-
-    assert isinstance(AccountKey().key, str)
 
 
 def test_auto_inside_a_shared_type_is_refused(test_domain):

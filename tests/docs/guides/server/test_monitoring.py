@@ -8,7 +8,7 @@ from typer.testing import CliRunner
 
 from protean import Aggregate, Domain, Event, EventHandler, handle
 from protean.cli import app
-from protean.fields import Identifier
+from protean.fields import auto
 from protean.server.observatory import Observatory, metrics
 from tests.docs.support import DOCS, DOCS_SRC, load_example
 
@@ -81,11 +81,11 @@ def test_the_observatory_command_passes_localhost_and_its_port_to_the_server(
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class ReceiptHandler(EventHandler, part_of=Order):

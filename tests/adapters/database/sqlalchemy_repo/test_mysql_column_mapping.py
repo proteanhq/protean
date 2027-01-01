@@ -42,9 +42,7 @@ from protean.adapters.database.sqlalchemy import (
 from protean.core.index import RENDERED_INDEX_DIALECTS
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import (
-    List,
-    String,
-    Text,
+    FieldSpec,
     ValueObjectList,
     field,
 )
@@ -276,7 +274,7 @@ class TestColumnTypes:
 
 
 class Unbounded(Aggregate):
-    slug: String(max_length=None, unique=True)
+    slug = FieldSpec(str, unique=True)
 
 
 class TooWide(Aggregate):
@@ -372,7 +370,7 @@ class Composite(Aggregate, indexes=[Index("first", "second", name="ix_both")]):
 
 
 class Prose(Aggregate, indexes=[Index("essay", name="ix_essay")]):
-    essay: Text()
+    essay = FieldSpec(str, field_kind="text")
 
 
 class Fits(Aggregate, indexes=[Index("slug", name="ix_fits")]):
@@ -718,7 +716,7 @@ def json_holder(*indexes):
 
 
 class Tagged(Aggregate):
-    labels: List(identifier=True)
+    labels: FieldSpec(list[Any], default=list, identifier=True)
 
 
 def cart_indexed_on_items(pickled):
@@ -750,7 +748,7 @@ class TestJsonKeyColumns:
 
     @pytest.mark.parametrize("field_name", ["payload", "labels"])
     def test_an_index_over_a_json_field_is_rejected(self, field_name):
-        """A ``Dict`` and a ``List`` both map to JSON on MySQL."""
+        """A ``dict`` field and a ``list`` field both map to JSON on MySQL."""
         with pytest.raises(IncorrectUsageError) as exc:
             table_for(json_holder(Index(field_name, name="ix_json")))
 

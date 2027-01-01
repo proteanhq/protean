@@ -8,7 +8,7 @@ from pydantic import BaseModel, StringConstraints, field_validator
 from protean import Aggregate, Entity, Projection, Query, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import List, String, field
+from protean.fields import FieldSpec, field
 from protean.ir.builder import IRBuilder
 from tests.field.empty_value_future_note import FutureItem, FutureLine
 
@@ -93,9 +93,9 @@ class TestAMixinBeforeABaseElementThatHasTheField:
             "body": ["String should have at least 5 characters"]
         }
 
-    def test_an_optional_field_function_of_the_base_still_accepts_none(self, register):
+    def test_an_optional_field_spec_of_the_base_still_accepts_none(self, register):
         class Note(Aggregate):
-            body = String()
+            body = FieldSpec(str)
 
         class Memo(BodyMixin, Note):
             pass
@@ -122,9 +122,9 @@ class TestAMixinBeforeABaseElementThatHasTheField:
         "declared",
         [
             lambda: field(choices=["", "a"], min_length=0),
-            lambda: String(choices=["", "a"]),
+            lambda: FieldSpec(str, choices=["", "a"]),
         ],
-        ids=["field", "field-function"],
+        ids=["field", "field-spec"],
     )
     def test_a_base_field_with_the_empty_choice_refuses_it(self, register, declared):
         class Note(Aggregate):
@@ -194,11 +194,11 @@ class TestAMixinBeforeABaseElementThatHasTheField:
         assert _messages(memo_cls, tags=[""]) == {"tags": [f"item 0: {_TOO_SHORT}"]}
         assert memo_cls(tags=["a"]).tags == ["a"]
 
-    def test_a_list_function_of_the_base_keeps_its_default_and_refuses_an_empty_item(
+    def test_a_list_spec_of_the_base_keeps_its_default_and_refuses_an_empty_item(
         self, register
     ):
         class Note(Aggregate):
-            tags = List(content_type=String)
+            tags = FieldSpec(list[str], default=list)
 
         class Memo(TagsMixin, Note):
             pass
@@ -227,10 +227,10 @@ class TestAMixinBeforeABaseElementThatHasTheField:
         "declared",
         [
             lambda: field(min_length=0, sanitize=True),
-            lambda: String(sanitize=True),
+            lambda: FieldSpec(str, sanitize=True),
             lambda: field(min_length=0),
         ],
-        ids=["field", "field-function", "domain-default"],
+        ids=["field", "field-spec", "domain-default"],
     )
     def test_a_sanitized_base_field_refuses_a_value_that_sanitizing_empties(
         self, test_domain, register, declared, body

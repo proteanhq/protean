@@ -10,7 +10,7 @@ from jsonschema import validate
 
 from protean import Aggregate
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Dict, List, String, field
+from protean.fields import FieldSpec, field
 from protean.ir import load_schema
 from protean.ir.builder import IRBuilder
 from protean.ir.generators.schema import generate_element_schema
@@ -30,16 +30,16 @@ class Basket(Aggregate):
     stock: dict[str, int] | None = field(max_length=1)
     payload: dict[str, Any] | list[Any] | None = field(max_length=1)
     labels: list[str] | None = None
-    legacy_map = Dict(max_length=1)
-    legacy_names = List(content_type=String(), max_length=2)
+    attributes: dict[str, Any] | list[Any] = field(max_length=1, default_factory=dict)
+    names: list[str] = field(max_length=2, default_factory=list)
 
 
 class Crate(Aggregate):
     codes: set[str] | None = field(min_length=2)
     stock: dict[str, int] | None = field(min_length=2)
     payload: dict[str, Any] | list[Any] | None = field(min_length=2)
-    legacy_map = Dict(min_length=2)
-    legacy_names = List(content_type=String(), min_length=2)
+    attributes: dict[str, Any] | list[Any] = field(min_length=2, default_factory=dict)
+    names: list[str] = field(min_length=2, default_factory=list)
 
 
 @pytest.fixture
@@ -70,9 +70,9 @@ class TestCountsBoundTheValue:
             ("stock", {"a": 1}, {"a": 1, "b": 2}),
             ("payload", {"a": 1}, {"a": 1, "b": 2}),
             ("payload", [1], [1, 2]),
-            ("legacy_map", {"a": 1}, {"a": 1, "b": 2}),
-            ("legacy_map", [1], [1, 2]),
-            ("legacy_names", ["a", "b"], ["a", "b", "c"]),
+            ("attributes", {"a": 1}, {"a": 1, "b": 2}),
+            ("attributes", [1], [1, 2]),
+            ("names", ["a", "b"], ["a", "b", "c"]),
         ],
     )
     def test_a_value_at_the_limit_builds_and_one_over_fails(
@@ -98,9 +98,9 @@ class TestCountsBoundTheValue:
             ("stock", {"a": 1, "b": 2}, {"a": 1}),
             ("payload", {"a": 1, "b": 2}, {"a": 1}),
             ("payload", [1, 2], [1]),
-            ("legacy_map", {"a": 1, "b": 2}, {"a": 1}),
-            ("legacy_map", [1, 2], [1]),
-            ("legacy_names", ["a", "b"], ["a"]),
+            ("attributes", {"a": 1, "b": 2}, {"a": 1}),
+            ("attributes", [1, 2], [1]),
+            ("names", ["a", "b"], ["a"]),
         ],
     )
     def test_a_value_at_min_length_builds_and_one_under_fails(
@@ -113,8 +113,8 @@ class TestCountsBoundTheValue:
             "codes": {"a", "b"},
             "stock": {"a": 1, "b": 2},
             "payload": None,
-            "legacy_map": {"a": 1, "b": 2},
-            "legacy_names": ["a", "b"],
+            "attributes": {"a": 1, "b": 2},
+            "names": ["a", "b"],
         }
         assert getattr(Crate(**{**values, name: at_limit}), name) == at_limit
 
@@ -164,8 +164,8 @@ class TestCountsInTheIR:
         assert fields["tags"]["min_length"] == 1
         assert fields["stock"]["max_length"] == 1
         assert fields["payload"]["max_length"] == 1
-        assert fields["legacy_map"]["max_length"] == 1
-        assert fields["legacy_names"]["max_length"] == 2
+        assert fields["attributes"]["max_length"] == 1
+        assert fields["names"]["max_length"] == 2
 
     def test_a_set_holds_its_counts(self, test_domain):
         class Bin(Aggregate):
@@ -333,10 +333,13 @@ class TestCountsFitCheck:
 
     @pytest.mark.parametrize(
         "declaration",
-        [Dict(max_length=-1), String(max_length=-1)],
+        [
+            FieldSpec(dict | list, max_length=-1, default=dict),
+            FieldSpec(str, max_length=-1),
+        ],
         ids=["dict", "string"],
     )
-    def test_a_legacy_negative_count_raises(self, declaration):
+    def test_a_negative_count_on_a_field_spec_raises(self, declaration):
         with pytest.raises(IncorrectUsageError, match="`max_length` as `-1`"):
             type("Widget", (Aggregate,), {"__module__": __name__, "tags": declaration})
 

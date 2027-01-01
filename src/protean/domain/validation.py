@@ -24,9 +24,8 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
-from protean.fields import HasMany, HasOne
+from protean.fields.association import _HasMany, _HasOne
 from protean.fields.ir_mapping import unwrap_type
-from protean.fields.spec import _UNSET
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import DomainObjects, folders, fqn
 from protean.utils.class_form import HELD_BY, is_exempt_from_holding
@@ -52,35 +51,6 @@ def _in_event_sourced_cluster(element_cls: Any) -> bool:
     # A projection has no cluster.
     aggregate_cls = getattr(element_cls.meta_, "aggregate_cluster", None)
     return aggregate_cls is not None and bool(aggregate_cls.meta_.is_event_sourced)
-
-
-def _auto_field_uses_domain_identity_function(domain: Domain) -> bool:
-    """Whether a concrete element has an ``Auto`` field that exempts the domain's function.
-
-    Such a field, identifier or not, sets the ``function`` strategy and has no
-    function or default of its own.
-    """
-    function_strategy = domain.IdentityStrategy.FUNCTION.value
-    for elements in domain.registry._elements.values():
-        for record in elements.values():
-            meta = getattr(record.cls, "meta_", None)
-            # Nothing instantiates an abstract element. A concrete subclass
-            # inherits the field spec and is checked in its own right.
-            if meta is not None and meta.abstract:
-                continue
-            specs = getattr(record.cls, "__protean_field_meta__", {})
-            for spec in specs.values():
-                # An identifier or surrogate ``Auto`` field with these options
-                # falls back to the domain's identity function.
-                if (
-                    spec.field_kind == "auto"
-                    and spec.default is _UNSET
-                    and spec.default_factory is None
-                    and getattr(spec, "_identity_strategy", None) == function_strategy
-                    and not getattr(spec, "_identity_function", None)
-                ):
-                    return True
-    return False
 
 
 def _annotated_auto_fields(domain: Domain) -> Iterator[tuple[type, str, Any]]:
@@ -125,7 +95,7 @@ def _reference_text(target_name: str, resolution_type: str, params: Any) -> str:
             return (
                 f"`{owner_cls.__name__}.{field_obj.field_name}` "
                 f"references `{target_name}` via "
-                f"{type(field_obj).__name__}"
+                f"a {field_obj.noun}"
                 + _inherited_association_hint(owner_cls, field_obj.field_name)
             )
         case "ValueObjectAnnotation" | "ElementAnnotation":
@@ -421,7 +391,6 @@ class DomainValidator:
             domain._identity_function
             and domain.config["identity_strategy"]
             != domain.IdentityStrategy.FUNCTION.value
-            and not _auto_field_uses_domain_identity_function(domain)
         ):
             raise ConfigurationError(
                 {
@@ -547,7 +516,7 @@ class DomainValidator:
                     yield element_type, record.cls
 
     def _validate_association_fields(self) -> None:
-        """Require each ``HasOne`` and ``HasMany`` target to be an entity.
+        """Require each ``_HasOne`` and ``_HasMany`` target to be an entity.
 
         The target must be resolved, never a dangling string reference. It must
         also belong to the owner's aggregate cluster.
@@ -559,7 +528,7 @@ class DomainValidator:
         for _, element in owner_elements:
             owner_cls = element.cls
             for field_obj in declared_fields(owner_cls).values():
-                if isinstance(field_obj, (HasOne, HasMany)):
+                if isinstance(field_obj, (_HasOne, _HasMany)):
                     _check_association_target(owner_cls, field_obj)
 
     def _validate_event_sourced_aggregates(self) -> None:
@@ -842,7 +811,7 @@ class DomainValidator:
 
         A stored name that starts with ``-`` is rejected too. A value object
         field stores one column per field of the value object, so its columns
-        can take the name of another field's column. A ``Reference`` and a
+        can take the name of another field's column. A ``_Reference`` and a
         declared field may share a column, which is then one attribute.
         """
         registry = self._domain.registry
@@ -1090,8 +1059,7 @@ def _check_association_target(owner_cls: Any, field_obj: Any) -> None:
             f"points to `{field_obj.to_cls.__name__}` which belongs to "
             f"a different aggregate "
             f"`{field_obj.to_cls.meta_.aggregate_cluster.__name__}`. "
-            f"HasOne/HasMany associations must target entities within "
-            f"the same aggregate cluster."
+            f"A child field holds an entity of its own aggregate."
         )
 
 
@@ -1148,7 +1116,7 @@ def _refuse_stored_column_clash(element_cls: type) -> None:
     Raises:
         IncorrectUsageError: Naming the column and both fields.
     """
-    # A ``Reference`` may share its link column with a declared field on
+    # A ``_Reference`` may share its link column with a declared field on
     # purpose, so only a clash that involves a value object field raises.
     embedded = value_object_fields(element_cls)
     owners: dict[str, str] = {}

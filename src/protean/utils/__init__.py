@@ -620,7 +620,7 @@ def _field_info_is_identifier(value: Any) -> bool:
     return isinstance(extra, dict) and bool(extra.get("identifier"))
 
 
-# ``Identifier(identifier=True)`` as a string annotation, under
+# ``FieldSpec(str, identifier=True)`` as a string annotation, under
 # ``from __future__ import annotations``.
 _IDENTIFIER_KEYWORD = re.compile(r"\bidentifier\s*=\s*True\b")
 
@@ -653,10 +653,10 @@ def _annotated_is_identifier(annotation: Any) -> bool:
 
 def _declares_identifier(value: Any, annotation: Any) -> bool:
     """Return whether one field's class attribute or annotation marks it as the identifier."""
-    from protean.fields.base import Field  # noqa: PLC0415
+    from protean.fields.base import _Field  # noqa: PLC0415
     from protean.fields.spec import FieldSpec, _FieldDeclaration  # noqa: PLC0415
 
-    if isinstance(value, (FieldSpec, Field)):
+    if isinstance(value, (FieldSpec, _Field)):
         return value.identifier
     if isinstance(value, _FieldDeclaration):
         return bool(value.options.get("identifier"))
@@ -681,7 +681,7 @@ def refuse_id_without_identifier_role(
         IncorrectUsageError: The class declares ``id``, and the declaration
             does not set ``identifier=True`` or is a ``@computed`` method.
     """
-    from protean.fields.base import Field  # noqa: PLC0415
+    from protean.fields.base import _Field  # noqa: PLC0415
     from protean.fields.computed import computed  # noqa: PLC0415
     from protean.fields.spec import FieldSpec, _FieldDeclaration  # noqa: PLC0415
 
@@ -692,7 +692,7 @@ def refuse_id_without_identifier_role(
     if _is_class_var(annotation):
         return
     if "id" not in annotations and not isinstance(
-        value, (FieldSpec, Field, _FieldDeclaration, FieldInfo)
+        value, (FieldSpec, _Field, _FieldDeclaration, FieldInfo)
     ):
         return
     if _declares_identifier(value, annotation):
@@ -1016,12 +1016,9 @@ def _to_identity_form(value: Any) -> Any:
     return value
 
 
-def _generate_uuid_identity(identity_type: str | None) -> str | int | UUID:
-    """Generate a UUID-based identity of the type that *identity_type* names.
-
-    Without *identity_type*, the function uses the domain's configured type.
-    """
-    id_type = identity_type or current_domain.config["identity_type"]
+def _generate_uuid_identity() -> str | int | UUID:
+    """Generate a UUID-based identity of the domain's configured type."""
+    id_type = current_domain.config["identity_type"]
 
     if id_type == IdentityType.INTEGER.value:
         return uuid4().int
@@ -1032,40 +1029,24 @@ def _generate_uuid_identity(identity_type: str | None) -> str | int | UUID:
     raise ConfigurationError(f"Unknown Identity Type '{id_type}'")
 
 
-def _generate_function_identity(
-    identity_function: Callable[[], Any] | None,
-    identity_type: str | None,
-) -> Any:
-    """Call *identity_function*, falling back to the domain's identity function."""
-    id_function = identity_function or current_domain._identity_function
-    # This strategy ignores the identity type. The read stays so that, with no
-    # active domain, a call that passes a function but no identity type raises
-    # AttributeError.
-    _ = identity_type or current_domain.config["identity_type"]
-
+def _generate_function_identity() -> Any:
+    """Call the domain's identity function."""
+    id_function = current_domain._identity_function
     if callable(id_function):
         return id_function()
     raise ConfigurationError("Identity function is invalid")
 
 
-def _generate_identity(
-    identity_strategy: str | None = None,
-    identity_function: Callable[[], Any] | None = None,
-    identity_type: str | None = None,
-) -> str | int | UUID:
-    """Generate a unique identity from the given or configured strategy and type.
-
-    A given *identity_strategy* or *identity_type* overrides the domain's
-    configuration.
-    """
+def _generate_identity() -> str | int | UUID:
+    """Generate a unique identity from the domain's configured strategy and type."""
     id_value: str | int | UUID | None = None
 
-    id_strategy = identity_strategy or current_domain.config["identity_strategy"]
+    id_strategy = current_domain.config["identity_strategy"]
 
     if id_strategy == IdentityStrategy.UUID.value:
-        id_value = _generate_uuid_identity(identity_type)
+        id_value = _generate_uuid_identity()
     elif id_strategy == IdentityStrategy.FUNCTION.value:
-        id_value = _generate_function_identity(identity_function, identity_type)
+        id_value = _generate_function_identity()
     else:
         raise ConfigurationError(f"Unknown Identity Strategy {id_strategy}")
 

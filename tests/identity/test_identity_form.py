@@ -15,7 +15,8 @@ from protean.exceptions import (
     ObjectNotFoundError,
     ValidationError,
 )
-from protean.fields import Auto, Reference, String, auto, field
+from protean.fields import FieldSpec, auto, field
+from protean.fields.association import _Reference
 from protean.fields.resolved import identity_value
 from protean.utils import _to_identity_form
 from protean.utils.eventing import Message, MessageEnvelope
@@ -35,21 +36,12 @@ class TextKeyed(Aggregate):
     account_key: str = auto()
 
 
-class OldForm(Aggregate):
-    ref = Auto(identifier=True)
-    code = Auto()
-
-
 class Ledger(Aggregate, event_sourced=True):
     balance: str | None = field(max_length=10, default=None)
 
 
 class Book(Aggregate, event_sourced=True):
     ref: UUID = auto(identifier=True)
-
-
-class OldFormBook(Aggregate, event_sourced=True):
-    ref = Auto(identifier=True)
 
 
 class TextBook(Aggregate, event_sourced=True):
@@ -63,7 +55,7 @@ class Catalogue(Aggregate, event_sourced=True):
 
 
 class Tag(Aggregate, event_sourced=True):
-    name = String(identifier=True)
+    name = FieldSpec(str, max_length=255, identifier=True)
 
 
 class Journal(Aggregate, event_sourced=True):
@@ -160,8 +152,8 @@ class Depot(Aggregate, fact_events=True):
 
 
 class Delivery(Aggregate):
-    consignment = Reference(Consignment)
-    depot = Reference(Depot)
+    consignment = _Reference(Consignment)
+    depot = _Reference(Depot)
 
 
 @contextmanager
@@ -189,7 +181,6 @@ class TestAddedIdOnAUUIDDomain:
         uuid_domain.register(Person)
         uuid_domain.register(Coded)
         uuid_domain.register(TextKeyed)
-        uuid_domain.register(OldForm)
         uuid_domain.init(traverse=False)
 
     def test_text_with_a_lone_surrogate_raises(self):
@@ -231,12 +222,6 @@ class TestAddedIdOnAUUIDDomain:
         assert type(keyed.account_key) is str
         UUID(keyed.ref)
         UUID(keyed.account_key)
-
-    def test_old_form_auto_fields_hold_text(self):
-        old = OldForm()
-
-        assert type(old.ref) is str
-        assert type(old.code) is str
 
 
 class TestRegisteredAggregateOnAUUIDDomain:
@@ -308,7 +293,7 @@ class TestFunctionStrategyOnAUUIDDomain:
 class TestCreateNewOnAUUIDDomain:
     @pytest.fixture(autouse=True)
     def register(self, uuid_domain):
-        for cls in (Ledger, Book, OldFormBook, TextBook, Catalogue, Tag):
+        for cls in (Ledger, Book, TextBook, Catalogue, Tag):
             uuid_domain.register(cls)
         uuid_domain.init(traverse=False)
 
@@ -337,16 +322,15 @@ class TestCreateNewOnAUUIDDomain:
         assert type(book.ref) is UUID
         assert book.ref == provided
 
-    def test_an_old_form_auto_identifier_is_text(self):
-        assert type(OldFormBook._create_new().ref) is str
-
     def test_a_str_auto_identifier_is_uuid_text(self):
         ref = TextBook._create_new().ref
 
         assert type(ref) is str
         UUID(ref)
 
-    def test_an_identifier_with_no_default_factory_gets_a_generated_value(self):
+    def test_an_identifier_field_spec_with_no_default_factory_gets_a_generated_value(
+        self,
+    ):
         assert type(Tag._create_new().name) is str
 
     def test_a_generated_value_fails_the_identifier_field_validation(self):
@@ -384,7 +368,7 @@ class TestCreateNewWithAFieldIdentifier:
     def test_the_added_id_is_still_generated(self):
         assert Ledger._create_new().id
 
-    def test_an_old_form_identifier_is_still_generated(self):
+    def test_an_identifier_field_spec_is_still_generated(self):
         assert Tag._create_new().name
 
 

@@ -21,7 +21,7 @@ from protean.core.process_manager import ProcessManager
 from protean.core.projection import Projection
 from protean.core.query import Query
 from protean.core.value_object import ValueObject
-from protean.fields import HasMany, HasOne, Reference, auto, field, timestamp
+from protean.fields import field
 from protean.fields.spec import _ARGUMENT_KEYS, ErrorMessages, FieldSpec
 from protean.utils.eventing import BaseMessageType
 from tests.ext.test_typed_dispatch import _parse_pyright_report
@@ -210,10 +210,10 @@ class TestKeywordsTheTwoMypyRunsTreatDifferently:
             'Unexpected keyword argument "id" for "Order"  [call-arg]'
         ]
 
-    def test_plugin_keeps_factory_field_keywords_optional(self) -> None:
+    def test_plugin_keeps_the_keyword_of_a_call_in_an_annotation_optional(self) -> None:
         path = _EXT_DIR / "fixtures" / "class_form_optional_keywords.py"
         assert _call_errors(path, _PLUGIN) == [
-            'Missing named argument "size" for "OldForm"  [call-arg]',
+            'Missing named argument "size" for "CallInAnnotation"  [call-arg]',
         ]
 
 
@@ -238,12 +238,10 @@ class TestDataclassTransform:
         # The metaclass of entities is a subclass, and it inherits the transform.
         assert isinstance(base, type(ValueObject))
 
-    def test_entity_lists_its_associations_too(self) -> None:
+    def test_entity_lists_field_spec_too(self) -> None:
         transform = Entity.__dict__["__dataclass_transform__"]
         assert transform["kw_only_default"] is True
-        specifiers = transform["field_specifiers"]
-        assert {field, FieldSpec, HasMany, HasOne, Reference} <= set(specifiers)
-        assert not {auto, timestamp} & set(specifiers)
+        assert set(transform["field_specifiers"]) == {FieldSpec, field}
 
 
 class TestErrorMessages:

@@ -31,7 +31,8 @@ from protean import (
     handle,
     read,
 )
-from protean.fields import HasMany, Reference, auto, field
+from protean.fields import auto, field
+from protean.fields.association import _HasMany, _Reference
 from protean.utils import DomainObjects
 from protean.utils.class_form import HELD_BY, PENDING_INIT
 from protean.utils.reflection import declared_fields, has_fields
@@ -45,7 +46,7 @@ class Money(ValueObject):
 
 class Order(Aggregate, stream_category="orders"):
     name: str | None = None
-    lines = HasMany("Line")
+    lines = _HasMany("Line")
     total: "Money | None" = None
 
 
@@ -55,7 +56,7 @@ class Line(Entity, part_of=Order):
 
 class Customer(Aggregate):
     name: str | None = None
-    order = Reference("Order")
+    order = _Reference("Order")
 
 
 class CartOpened(Event, part_of="Cart"):

@@ -27,7 +27,7 @@ from protean import (
     read,
 )
 from protean.core.aggregate import apply
-from protean.fields import HasMany, auto, field
+from protean.fields import auto, field
 
 shop = Domain(name="Shop")
 
@@ -55,7 +55,7 @@ class Order(Aggregate, domain=shop):
     status: str = "DRAFT"
     tags: list[str] = field(default_factory=list)
     discount: Money | None = None
-    items: list[LineItem] = HasMany(LineItem)
+    items: list[LineItem] = field(default_factory=list)
 
     def total(self) -> float:
         return sum(item.price.amount * item.quantity for item in self.items)

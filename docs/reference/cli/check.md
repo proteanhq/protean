@@ -92,26 +92,25 @@ check report under `data`, and the diagnostics list at the top level.
 ```json
 {
   "version": "0.1.0",
-  "status": "fail",
+  "status": "pass",
   "data": {
     "domain": "my_app",
-    "status": "warn",
+    "status": "info",
     "errors": [],
-    "counts": { "errors": 0, "warnings": 1, "infos": 0 }
+    "counts": { "errors": 0, "warnings": 0, "infos": 1 }
   },
   "diagnostics": [
     {
       "category": "aggregate_design",
-      "code": "CROSS_AGGREGATE_REFERENCE",
+      "code": "AGGREGATE_TOO_LARGE",
       "element": "my_app.ordering.Order",
-      "field": "customer",
-      "level": "warning",
-      "message": "Order.customer references another aggregate root",
+      "level": "info",
+      "message": "Aggregate `Order` has 7 entities (limit: 5)",
       "rule": {
-        "rationale": "Aggregates coordinate other aggregates by identity, not by object reference...",
-        "fix": "Hold the other aggregate by its identifier instead of a Reference..."
+        "rationale": "A large aggregate is a consistency boundary and contention hotspot...",
+        "fix": "Split the aggregate into smaller aggregates, or raise `[lint] aggregate_size_limit`..."
       },
-      "suggestion": "Hold the other aggregate by its identifier instead of a Reference..."
+      "suggestion": "Split the aggregate into smaller aggregates, or raise `[lint] aggregate_size_limit`..."
     }
   ]
 }
@@ -143,7 +142,7 @@ On a usage/environment error (`status: "error"`, exit 2) `data` carries a single
 | Field | Type | Description |
 |-------|------|-------------|
 | `category` | str | Rule category, one of `aggregate_design`, `bounded_context`, `handler_completeness`, `naming_conventions`, `persistence`, `versioning`, `deprecation`, or `custom`. |
-| `code` | str | The rule code (e.g. `CROSS_AGGREGATE_REFERENCE`). See the [catalog](../fitness-functions.md). |
+| `code` | str | The rule code (e.g. `AGGREGATE_TOO_LARGE`). See the [catalog](../fitness-functions.md). |
 | `element` | str | Fully-qualified name of the offending element. |
 | `field` | str | The offending field, on field-scoped rules only. |
 | `level` | str | `error`, `warning` or `info`. |

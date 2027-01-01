@@ -8,61 +8,61 @@ import pytest
 from protean import Aggregate, Entity, Event
 from protean.core.aggregate import apply
 from protean.domain import Domain
-from protean.fields import HasMany, Identifier, String, field
+from protean.fields import auto, field
 from protean.ir.builder import IRBuilder
 from protean.ir.diff import classify_changes, diff_ir
 
 
 class CartOpened(Event, part_of="Cart"):
-    cart_id: Identifier(required=True)
+    cart_id: str
 
 
 class ItemAdded(Event, part_of="Cart"):
     """A retired event whose handler still appends to the removed ``items`` association."""
 
-    cart_id: Identifier(required=True)
-    name: String(required=True)
+    cart_id: str
+    name: str
 
 
 class ItemRemoved(Event, part_of="Cart"):
-    cart_id: Identifier(required=True)
-    name: String(required=True)
+    cart_id: str
+    name: str
 
 
 class ItemsRead(Event, part_of="Cart"):
-    cart_id: Identifier(required=True)
-    name: String(required=True)
+    cart_id: str
+    name: str
 
 
 class GhostAdded(Event, part_of="Cart"):
-    cart_id: Identifier(required=True)
-    name: String(required=True)
+    cart_id: str
+    name: str
 
 
 class AddOnAdded(Event, part_of="Cart"):
-    cart_id: Identifier(required=True)
-    name: String(required=True)
+    cart_id: str
+    name: str
 
 
 class NestedItemAdded(Event, part_of="Cart"):
-    cart_id: Identifier(required=True)
-    name: String(required=True)
+    cart_id: str
+    name: str
 
 
 class ListCallsMade(Event, part_of="Cart"):
     """A retired event whose handler still changes the removed ``items`` list."""
 
-    cart_id: Identifier(required=True)
-    name: String(required=True)
+    cart_id: str
+    name: str
 
 
 class LiveItemAdded(Event, part_of="LiveCart"):
-    cart_id: Identifier(required=True)
-    name: String(required=True)
+    cart_id: str
+    name: str
 
 
 class CartItem(Entity, part_of="LiveCart"):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 # Return values of the list calls made inside the handlers below, so a test
@@ -71,7 +71,7 @@ call_results: list = []
 
 
 class Cart(Aggregate, event_sourced=True, reserved=["items", "add_on"]):
-    cart_id: Identifier(identifier=True)
+    cart_id: str = auto(identifier=True)
 
     @apply
     def opened(self, event: CartOpened):
@@ -126,8 +126,8 @@ class Cart(Aggregate, event_sourced=True, reserved=["items", "add_on"]):
 class LiveCart(Aggregate, event_sourced=True):
     """A cart that still has its ``items`` association."""
 
-    cart_id: Identifier(identifier=True)
-    items = HasMany(CartItem)
+    cart_id: str = auto(identifier=True)
+    items: list[CartItem] = field(via="live_cart_cart_id", default_factory=list)
 
     @apply
     def item_added(self, event: LiveItemAdded):
@@ -431,19 +431,19 @@ def _basket_domain(with_items: bool):
         options["reserved"] = ["items"]
 
     class BasketOpened(Event, part_of="Basket", domain=domain):
-        basket_id = Identifier(required=True)
+        basket_id: str
 
     class BasketItemAdded(Event, part_of="Basket", domain=domain):
-        basket_id = Identifier(required=True)
-        name = String(required=True)
+        basket_id: str
+        name: str
 
     class BasketItem(Entity, part_of="Basket", domain=domain):
-        name = String()
+        name: str | None = None
 
     class Basket(Aggregate, domain=domain, **options):
-        basket_id = Identifier(identifier=True)
+        basket_id: str = auto(identifier=True)
         if with_items:
-            items = HasMany(BasketItem)
+            items: list[BasketItem] = field(default_factory=list)
 
         @apply
         def opened(self, event: BasketOpened):
@@ -457,7 +457,7 @@ def _basket_domain(with_items: bool):
     return domain, Basket, BasketOpened, BasketItemAdded
 
 
-def test_removing_a_reserved_has_many_is_safe_and_old_streams_still_load():
+def test_removing_a_reserved_child_list_is_safe_and_old_streams_still_load():
     before, basket_before, opened_cls, added_cls = _basket_domain(with_items=True)
     after, basket_after, _, _ = _basket_domain(with_items=False)
 

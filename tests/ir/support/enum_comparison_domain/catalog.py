@@ -18,7 +18,7 @@ from protean import (
     ValueObject,
     handle,
 )
-from protean.fields import Status, String, auto, field
+from protean.fields import FieldSpec, auto, field
 from protean.utils.globals import current_domain
 from tests.ir.support.enum_comparison_domain import config
 
@@ -248,8 +248,8 @@ class Address(ValueObject):
 
 
 class TextOrder(Aggregate):
-    status = Status(OrderStatus)
-    kind = String(choices=OrderStatus)
+    status = FieldSpec(str, field_kind="status", choices=OrderStatus)
+    kind = FieldSpec(str, choices=OrderStatus)
 
     def status_field(self):
         return self.status == "shipped"

@@ -1,5 +1,6 @@
 import pytest
 
+from protean import Domain
 from protean.exceptions import ConfigurationError
 from protean.utils import (
     _convert_str_values_to_list,
@@ -35,25 +36,34 @@ def test_convert_str_values_to_list():
         _convert_str_values_to_list(TestObject())
 
 
+def _identity_domain(identity_function=None, **config):
+    return Domain(
+        name="Identity", config=config, identity_function=identity_function
+    ).domain_context()
+
+
 def test_unknown_identity_type_raises_exception():
-    with pytest.raises(ConfigurationError) as exc:
-        _generate_identity(identity_type="foo")
+    with _identity_domain(identity_type="foo"):
+        with pytest.raises(ConfigurationError) as exc:
+            _generate_identity()
 
     assert str(exc.value) == "Unknown Identity Type 'foo'"
 
 
 def test_unknown_identity_strategy_raises_exception():
-    with pytest.raises(ConfigurationError) as exc:
-        _generate_identity(identity_strategy="unknown")
-    assert "Unknown Identity Strategy" in str(exc.value)
+    with _identity_domain(identity_strategy="unknown"):
+        with pytest.raises(ConfigurationError) as exc:
+            _generate_identity()
+
+    assert str(exc.value) == "Unknown Identity Strategy unknown"
 
 
 def test_function_identity_strategy_with_invalid_function():
-    with pytest.raises(ConfigurationError) as exc:
-        _generate_identity(
-            identity_strategy="function", identity_function="not_callable"
-        )
-    assert "Identity function is invalid" in str(exc.value)
+    with _identity_domain("not_callable", identity_strategy="function"):
+        with pytest.raises(ConfigurationError) as exc:
+            _generate_identity()
+
+    assert str(exc.value) == "Identity function is invalid"
 
 
 def test_function_identity_strategy_with_valid_function():
@@ -63,21 +73,16 @@ def test_function_identity_strategy_with_valid_function():
         counter[0] += 1
         return f"custom-{counter[0]}"
 
-    result = _generate_identity(
-        identity_strategy="function", identity_function=custom_id_fn
-    )
-    assert result == "custom-1"
+    with _identity_domain(custom_id_fn, identity_strategy="function"):
+        assert _generate_identity() == "custom-1"
+        assert _generate_identity() == "custom-2"
 
 
 @pytest.mark.no_test_domain
-def test_function_identity_strategy_without_type_needs_an_active_domain():
-    # With no identity type passed, the function strategy reads the identity type
-    # from the active domain, so it raises when no domain is active.
+def test_generating_an_identity_needs_an_active_domain():
     with pytest.warns(UserWarning, match="Working outside of domain context"):
         with pytest.raises(AttributeError):
-            _generate_identity(
-                identity_strategy="function", identity_function=lambda: "custom-1"
-            )
+            _generate_identity()
 
 
 def test_get_version():

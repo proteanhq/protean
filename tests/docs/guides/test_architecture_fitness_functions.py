@@ -1,7 +1,7 @@
 import pytest
 
 from protean import Aggregate, Domain, Index
-from protean.fields import Text, field
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 from tests.docs.support import load_example
@@ -26,7 +26,7 @@ def test_the_same_note_without_suppress_checks_is_flagged():
     domain = Domain(name="UnsuppressedNotes")
 
     class Note(Aggregate, indexes=[Index("body")]):
-        body = Text()
+        body: bytes
 
     domain.register(Note)
 

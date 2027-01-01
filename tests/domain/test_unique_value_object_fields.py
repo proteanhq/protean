@@ -11,7 +11,7 @@ import pytest
 
 from protean import Aggregate, Domain, Entity, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Integer, String, auto, computed, field
+from protean.fields import FieldSpec, auto, computed, field
 
 
 class Phone(ValueObject):
@@ -98,8 +98,8 @@ class OptionalWithNoDefault(ValueObject):
     part: str | None = field(max_length=4)
 
 
-class OptionalByFunction(ValueObject):
-    part: String(max_length=4)
+class OptionalBySpec(ValueObject):
+    part: FieldSpec(str, max_length=4)
 
 
 class NestedPart(ValueObject):
@@ -155,8 +155,7 @@ class TestARefusedInnerField:
             f"{kind} `Shop` declares the value object field `held` with "
             "`unique=True`, and its field `OptionalPart.part` accepts `None`. SQL "
             "databases differ on whether two values with an empty column are equal. "
-            "Make `part` required, with no `| None` in its annotation, or with "
-            "`required=True` in a field function such as `String()`. Or move the "
+            "Make `part` required, with no `| None` in its annotation. Or move the "
             "fields that identify `OptionalPart` into a value object of their own, "
             "and declare that one with `unique=True`."
         )
@@ -165,7 +164,7 @@ class TestARefusedInnerField:
         ("value_object_cls", "fault"),
         [
             (OptionalWithNoDefault, "accepts `None`"),
-            (OptionalByFunction, "accepts `None`"),
+            (OptionalBySpec, "accepts `None`"),
             (DefaultedOptionalPart, "accepts `None`"),
             (NestedPart, "holds another value object"),
             (DictPart, "holds a dict"),
@@ -264,7 +263,7 @@ class TestAnAcceptedField:
         class Checksum(ValueObject):
             digest: str = field(max_length=64)
             algorithm: str = field(default="sha256", max_length=20)
-            rounds: Integer(default=1)
+            rounds: int = 1
 
         shop_cls = register_aggregate(test_domain, *unique_field(Checksum))
 

@@ -30,7 +30,7 @@ from protean.exceptions import (
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import HasMany, HasOne, Reference
+from protean.fields.association import _HasMany, _HasOne, _Reference
 from protean.fields.computed import computed
 from protean.fields.computed_fields import (
     check_computed_methods,
@@ -100,7 +100,7 @@ class Projection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
     Projections are mutable. Two projections are equal when their
     identifiers are equal. They accept basic field types and value
-    objects. ``Reference``, ``HasOne`` and ``HasMany`` fields are not allowed.
+    objects. A field that holds an entity or an aggregate is not allowed.
     A projection has exactly one identifier. It declares at most one field
     marked ``identifier=True``, and a projection that declares none gets an
     added ``id`` field. A field named ``id`` is always the identifier.
@@ -192,9 +192,9 @@ class Projection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         validate_default=True,
         extra="forbid",
         ignored_types=(
-            HasOne,
-            HasMany,
-            Reference,
+            _HasOne,
+            _HasMany,
+            _Reference,
             FieldSpec,
             _FieldDeclaration,
             computed,
@@ -247,7 +247,7 @@ class Projection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
     @classmethod
     def __validate_for_basic_field_types(cls) -> None:
-        """Raise ``IncorrectUsageError`` for a ``Reference``, ``HasOne`` or ``HasMany`` field."""
+        """Raise ``IncorrectUsageError`` for a ``_Reference``, ``_HasOne`` or ``_HasMany`` field."""
         for field_name, field_obj in vars(cls).items():
             refuse_association_field(
                 cls.__name__, DomainObjects.PROJECTION, field_name, field_obj

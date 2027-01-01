@@ -54,16 +54,16 @@ class TestHasManyWithHasOneWithHasOne:
 
     def test_1st_level_associations(self):
         assert (
-            declared_fields(University)["departments"].__class__.__name__ == "HasMany"
+            declared_fields(University)["departments"].__class__.__name__ == "_HasMany"
         )
         assert declared_fields(University)["departments"].field_name == "departments"
         assert declared_fields(University)["departments"].to_cls == Department
 
-        assert declared_fields(Department)["dean"].__class__.__name__ == "HasOne"
+        assert declared_fields(Department)["dean"].__class__.__name__ == "_HasOne"
         assert declared_fields(Department)["dean"].field_name == "dean"
         assert declared_fields(Department)["dean"].to_cls == Dean
 
-        assert declared_fields(Dean)["office"].__class__.__name__ == "HasOne"
+        assert declared_fields(Dean)["office"].__class__.__name__ == "_HasOne"
         assert declared_fields(Dean)["office"].field_name == "office"
         assert declared_fields(Dean)["office"].to_cls == Office
 

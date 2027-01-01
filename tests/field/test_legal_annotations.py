@@ -31,7 +31,8 @@ from protean import (
     ValueObject,
 )
 from protean.exceptions import IncorrectUsageError
-from protean.fields import HasMany, String, field
+from protean.fields import FieldSpec, field
+from protean.fields.association import _HasMany
 from protean.fields.embedded import _RefusesDict
 from protean.utils.class_form import FRAMEWORK_BUILT
 from protean.utils.mixins import handle
@@ -384,7 +385,7 @@ class TestPydanticFieldDefault:
         with pytest.raises(IncorrectUsageError, match="Pydantic `Field"):
 
             class Order(Aggregate):
-                name: String(required=True) = Field(default="x", alias="n")
+                name: FieldSpec(str, required=True) = Field(default="x", alias="n")
 
 
 class TestRefusedAnnotationWithAFieldDefault:
@@ -465,8 +466,8 @@ class TestSkippedNames:
         class Budget(Aggregate):
             _cache: dict
             _map: ClassVar[dict[str, Any]] = {}
-            name = String()
-            label: String(max_length=10)
+            name: str | None = None
+            label: str | None = field(max_length=10, default=None)
             cost: Money | None = None
 
         assert set(declared_fields(Budget)) == {"id", "name", "label", "cost"}
@@ -476,7 +477,7 @@ class TestSkippedNames:
 
             class Budget(Aggregate):
                 _cache: dict
-                name = String()
+                name: str | None = None
                 notes: dict
 
 
@@ -494,10 +495,10 @@ class TestDescriptorDefaults:
 
         assert "`dict[str, T]`" in message
 
-    def test_a_field_function_default_skips_the_annotation(self):
+    def test_a_field_spec_default_skips_the_annotation(self):
         class Budget(Aggregate):
-            notes: dict = String()
-            lines: list = HasMany("Line")
+            notes: dict = FieldSpec(str)
+            lines: list = _HasMany("Line")
 
         assert {"notes", "lines"} <= set(declared_fields(Budget))
 

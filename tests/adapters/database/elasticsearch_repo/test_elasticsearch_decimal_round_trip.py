@@ -9,8 +9,8 @@ from elasticsearch.helpers import scan
 
 from protean import Aggregate, DatabaseModel, Entity, Projection, ValueObject
 from protean.exceptions import DatabaseError, IncorrectUsageError, ObjectNotFoundError
-from protean.fields import Decimal as DecimalField
-from protean.fields import Reference, field
+from protean.fields import FieldSpec, field
+from protean.fields.association import _Reference
 from protean.utils.query import Q
 from tests.shared import provider_adapter
 
@@ -44,7 +44,7 @@ class LedgerInvoiceModel(
 
 
 class LedgerRate(Aggregate):
-    value = DecimalField(identifier=True)
+    value = FieldSpec(Decimal, identifier=True)
     label: str | None = field(max_length=50, default=None)
     tiers: list["LedgerTier"] = field(via="ledger_rate_value", default_factory=list)
 
@@ -55,7 +55,7 @@ class LedgerTier(Entity, part_of=LedgerRate):
 
 class LedgerQuote(Aggregate):
     customer: str | None = field(max_length=50, default=None)
-    rate = Reference(LedgerRate)
+    rate = _Reference(LedgerRate)
 
 
 class LedgerBalance(Projection):

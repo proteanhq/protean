@@ -11,7 +11,7 @@ from protean import Aggregate, Domain, Event, EventHandler, handle
 from protean.cli import app
 from protean.cli.result import EXIT_USAGE
 from protean.exceptions import NoDomainException
-from protean.fields import Identifier
+from protean.fields import auto
 from protean.server.subscription_status import SubscriptionStatus
 from tests.cli._envelope import assert_envelope
 from tests.shared import change_working_directory_to
@@ -389,11 +389,11 @@ class TestSubscriptionsStatus:
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class ReceiptHandler(EventHandler, part_of=Order):

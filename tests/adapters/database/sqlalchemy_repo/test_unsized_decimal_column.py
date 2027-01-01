@@ -28,7 +28,8 @@ from protean.adapters.database.sqlalchemy import (
 )
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Decimal, FieldSpec, Reference, auto, computed, field
+from protean.fields import FieldSpec, auto, computed, field
+from protean.fields.association import _Reference
 from tests.shared import MARIADB_URI, MSSQL_URI, MYSQL_URI, POSTGRES_URI
 from tests.support.ddl import unquoted_collations
 
@@ -116,15 +117,15 @@ class Shipment(Aggregate):
 
 
 class Rate(Aggregate):
-    value = Decimal(identifier=True)
+    value = FieldSpec(decimal.Decimal, identifier=True)
 
 
 class Quote(Aggregate):
-    rate = Reference(Rate)
+    rate = _Reference(Rate)
 
 
 class RateBook(Aggregate):
-    value = Decimal(identifier=True)
+    value = FieldSpec(decimal.Decimal, identifier=True)
     quotes: list["BookQuote"] = field(via="value", default_factory=list)
 
 

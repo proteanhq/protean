@@ -24,7 +24,7 @@ from protean.adapters.database.sqlalchemy import (
     _resolve_python_type,
 )
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Integer, List, Status, field
+from protean.fields import FieldSpec, field
 from protean.utils.reflection import attributes
 from tests.adapters.database.sqlalchemy_repo.test_choices_column_mapping import (
     compiled_type,
@@ -121,12 +121,28 @@ def holder_with(**annotations):
     )
 
 
+def list_field(content_type):
+    """Return a list field whose items take ``content_type``, a type or a ``FieldSpec``.
+
+    An annotation refuses some of these item types, and ``FieldSpec`` accepts them.
+    """
+    item_type = content_type
+    if isinstance(content_type, FieldSpec):
+        item_type = content_type.resolve_type()
+    return FieldSpec(list[item_type], content_type=content_type, default=list)
+
+
+def status_item(enum_cls):
+    """Return the item spec of a list that holds the values of ``enum_cls``."""
+    return FieldSpec(str, field_kind="status", choices=enum_cls, required=True)
+
+
 def holder_of_content(content_type):
     """Build an aggregate whose ``items`` list has the given ``content_type``."""
     return type(
         "Holder",
         (Aggregate,),
-        {"__module__": __name__, "items": List(content_type=content_type)},
+        {"__module__": __name__, "items": list_field(content_type)},
     )
 
 
@@ -316,7 +332,7 @@ class TestArrayColumns:
     @pytest.mark.parametrize(
         ("content_type", "expected"),
         [
-            (Integer(choices=[2, 10]), "INTEGER[]"),
+            (FieldSpec(int, choices=[2, 10], required=True), "INTEGER[]"),
             (Literal[2, 10] | None, "INTEGER[]"),
             (CountLiteral, "INTEGER[]"),
             (CountLiteral | None, "INTEGER[]"),
@@ -326,13 +342,13 @@ class TestArrayColumns:
             (Annotated[Literal[2, 10], "crew size"] | None, "INTEGER[]"),
             (Annotated[CountLiteral, "crew size"] | None, "INTEGER[]"),
             (Literal[2, None] | None, "INTEGER[]"),  # noqa: PYI061
-            (Status(Size), "INTEGER[]"),
+            (status_item(Size), "INTEGER[]"),
             (Literal[2, "a"] | None, "VARCHAR[]"),
             (Literal[2] | Literal["a"], "VARCHAR[]"),  # noqa: PYI030
             (Literal[2] | str, "VARCHAR[]"),
             (Literal[True, 1] | None, "VARCHAR[]"),
             (Literal[None] | None, "VARCHAR[]"),  # noqa: PYI061
-            (Status(MixedStage), "VARCHAR[]"),
+            (status_item(MixedStage), "VARCHAR[]"),
             (SelfReference, "VARCHAR[]"),
             (Unresolved, "VARCHAR[]"),
         ],

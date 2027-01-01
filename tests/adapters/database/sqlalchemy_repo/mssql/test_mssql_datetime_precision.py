@@ -1,7 +1,7 @@
-"""``DateTime`` fields keep microseconds on SQL Server.
+"""``datetime`` fields keep microseconds on SQL Server.
 
 SQL Server's ``DATETIME`` rounds to increments of about 3 ms. The provider maps
-``DateTime`` to ``DATETIME2``, so two values 100 microseconds apart read back
+``datetime`` to ``DATETIME2``, so two values 100 microseconds apart read back
 exactly as written.
 """
 

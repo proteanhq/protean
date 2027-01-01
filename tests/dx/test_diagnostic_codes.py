@@ -199,14 +199,13 @@ _FAMILY_CODE_TEACHING_SKILLS = {
         "AGGREGATE_TOO_LARGE",
         "AGGREGATE_WITHOUT_COMMAND_HANDLER",
         "COMMAND_HANDLER_CROSS_CLUSTER",
-        "CROSS_AGGREGATE_REFERENCE",
         "EVENT_HANDLER_FOREIGN_EVENT",
         "HANDLER_PERSISTS_AND_CALLS_OUT",
         "HANDLER_TOO_BROAD",
     ],
     "refactor-introduce-events": ["EVENT_WITHOUT_DATA", "UNRAISED_EVENT"],
     "refactor-move-logic-to-aggregate": ["AGGREGATE_NO_INVARIANTS"],
-    "split-aggregate": ["AGGREGATE_TOO_LARGE", "CROSS_AGGREGATE_REFERENCE"],
+    "split-aggregate": ["AGGREGATE_TOO_LARGE"],
 }
 
 _FAMILY_NO_CODE_SKILLS = [
@@ -313,7 +312,6 @@ _BUILDING_BLOCK_CODE_TEACHING_SKILLS = {
         "AGGREGATE_NO_INVARIANTS",
         "AGGREGATE_TOO_LARGE",
         "AGGREGATE_WITHOUT_COMMAND_HANDLER",
-        "CROSS_AGGREGATE_REFERENCE",
     ],
     "value-object": ["VALUE_OBJECT_INVARIANT_FAILED", "VALUE_OBJECT_ENTITY_MISMATCH"],
     "command": ["COMMAND_NOT_IMPERATIVE", "UNUSED_COMMAND"],
@@ -495,14 +493,14 @@ def test_skill_diagnostic_codes_reads_block_list(tmp_path, monkeypatch):
         "  category: x\n"
         "  diagnostic_codes:\n"
         "    - AGGREGATE_NO_INVARIANTS\n"
-        "    - CROSS_AGGREGATE_REFERENCE\n"
+        "    - AGGREGATE_TOO_LARGE\n"
         "---\n\n# Demo\n",
     )
     monkeypatch.setattr(pack, "pack_files", lambda: tmp_path)
 
     assert pack.skill_diagnostic_codes("demo") == [
         "AGGREGATE_NO_INVARIANTS",
-        "CROSS_AGGREGATE_REFERENCE",
+        "AGGREGATE_TOO_LARGE",
     ]
 
 
@@ -581,7 +579,7 @@ def test_skill_diagnostic_codes_ignores_blank_lines_before_the_fence(
 
 def test_block_list_skips_a_blank_line(tmp_path, monkeypatch):
     # In YAML a block sequence continues past a blank line, so the scan has to
-    # reach CROSS_AGGREGATE_REFERENCE.
+    # reach AGGREGATE_TOO_LARGE.
     _write_skill(
         tmp_path,
         "demo",
@@ -590,14 +588,14 @@ def test_block_list_skips_a_blank_line(tmp_path, monkeypatch):
         "  diagnostic_codes:\n"
         "    - AGGREGATE_NO_INVARIANTS\n"
         "\n"
-        "    - CROSS_AGGREGATE_REFERENCE\n"
+        "    - AGGREGATE_TOO_LARGE\n"
         "---\n",
     )
     monkeypatch.setattr(pack, "pack_files", lambda: tmp_path)
 
     assert pack.skill_diagnostic_codes("demo") == [
         "AGGREGATE_NO_INVARIANTS",
-        "CROSS_AGGREGATE_REFERENCE",
+        "AGGREGATE_TOO_LARGE",
     ]
 
 
@@ -614,14 +612,14 @@ def test_block_list_skips_a_comment_line(tmp_path, monkeypatch):
         "    - AGGREGATE_NO_INVARIANTS\n"
         "    # the next one is the interesting case\n"
         "# and this one is unindented\n"
-        "    - CROSS_AGGREGATE_REFERENCE\n"
+        "    - AGGREGATE_TOO_LARGE\n"
         "---\n",
     )
     monkeypatch.setattr(pack, "pack_files", lambda: tmp_path)
 
     assert pack.skill_diagnostic_codes("demo") == [
         "AGGREGATE_NO_INVARIANTS",
-        "CROSS_AGGREGATE_REFERENCE",
+        "AGGREGATE_TOO_LARGE",
     ]
 
 
@@ -636,14 +634,14 @@ def test_block_list_ignores_a_comment_only_item(tmp_path, monkeypatch):
         "  diagnostic_codes:\n"
         "    - AGGREGATE_NO_INVARIANTS\n"
         "    - # placeholder, no code yet\n"
-        "    - CROSS_AGGREGATE_REFERENCE\n"
+        "    - AGGREGATE_TOO_LARGE\n"
         "---\n",
     )
     monkeypatch.setattr(pack, "pack_files", lambda: tmp_path)
 
     assert pack.skill_diagnostic_codes("demo") == [
         "AGGREGATE_NO_INVARIANTS",
-        "CROSS_AGGREGATE_REFERENCE",
+        "AGGREGATE_TOO_LARGE",
     ]
 
 
@@ -658,14 +656,14 @@ def test_block_list_ignores_a_bare_null_item(tmp_path, monkeypatch):
         "  diagnostic_codes:\n"
         "    - AGGREGATE_NO_INVARIANTS\n"
         "    -\n"
-        "    - CROSS_AGGREGATE_REFERENCE\n"
+        "    - AGGREGATE_TOO_LARGE\n"
         "---\n",
     )
     monkeypatch.setattr(pack, "pack_files", lambda: tmp_path)
 
     assert pack.skill_diagnostic_codes("demo") == [
         "AGGREGATE_NO_INVARIANTS",
-        "CROSS_AGGREGATE_REFERENCE",
+        "AGGREGATE_TOO_LARGE",
     ]
 
 
@@ -709,14 +707,14 @@ def test_key_with_a_trailing_comment_then_block_reads_the_block(tmp_path, monkey
         "metadata:\n"
         "  diagnostic_codes: # the codes this skill teaches\n"
         "    - AGGREGATE_NO_INVARIANTS\n"
-        "    - CROSS_AGGREGATE_REFERENCE\n"
+        "    - AGGREGATE_TOO_LARGE\n"
         "---\n",
     )
     monkeypatch.setattr(pack, "pack_files", lambda: tmp_path)
 
     assert pack.skill_diagnostic_codes("demo") == [
         "AGGREGATE_NO_INVARIANTS",
-        "CROSS_AGGREGATE_REFERENCE",
+        "AGGREGATE_TOO_LARGE",
     ]
 
 
@@ -783,14 +781,14 @@ def test_block_list_reads_items_at_the_key_indentation(tmp_path, monkeypatch):
         "metadata:\n"
         "  diagnostic_codes:\n"
         "  - AGGREGATE_NO_INVARIANTS\n"
-        "  - CROSS_AGGREGATE_REFERENCE\n"
+        "  - AGGREGATE_TOO_LARGE\n"
         "---\n",
     )
     monkeypatch.setattr(pack, "pack_files", lambda: tmp_path)
 
     assert pack.skill_diagnostic_codes("demo") == [
         "AGGREGATE_NO_INVARIANTS",
-        "CROSS_AGGREGATE_REFERENCE",
+        "AGGREGATE_TOO_LARGE",
     ]
 
 
@@ -819,7 +817,7 @@ def test_block_list_stops_at_a_dedented_item(tmp_path, monkeypatch):
         "metadata:\n"
         "  diagnostic_codes:\n"
         "    - AGGREGATE_NO_INVARIANTS\n"
-        "  - CROSS_AGGREGATE_REFERENCE\n"
+        "  - AGGREGATE_TOO_LARGE\n"
         "---\n",
     )
     monkeypatch.setattr(pack, "pack_files", lambda: tmp_path)
@@ -942,14 +940,14 @@ def test_block_item_strips_a_comment_and_quotes(tmp_path, monkeypatch):
         "metadata:\n"
         "  diagnostic_codes:\n"
         "    - AGGREGATE_NO_INVARIANTS  # the invariants nudge\n"
-        '    - "CROSS_AGGREGATE_REFERENCE"\n'
+        '    - "AGGREGATE_TOO_LARGE"\n'
         "---\n",
     )
     monkeypatch.setattr(pack, "pack_files", lambda: tmp_path)
 
     assert pack.skill_diagnostic_codes("demo") == [
         "AGGREGATE_NO_INVARIANTS",
-        "CROSS_AGGREGATE_REFERENCE",
+        "AGGREGATE_TOO_LARGE",
     ]
 
 

@@ -2,7 +2,8 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.exceptions import IncorrectUsageError
-from protean.fields import HasMany, field
+from protean.fields import field
+from protean.fields.association import _HasMany
 from protean.utils.reflection import attributes, declared_fields
 
 
@@ -16,7 +17,7 @@ class Comment(Entity, part_of=Post):
 
 
 class InvalidAggregate(Aggregate):
-    post = HasMany(Post)
+    post = _HasMany(Post)
 
 
 @pytest.fixture(autouse=True)

@@ -1,4 +1,4 @@
-"""An ``Integer`` field with ``choices`` gets an ``INTEGER`` column on PostgreSQL.
+"""An ``int`` field with ``choices`` gets an ``INTEGER`` column on PostgreSQL.
 
 A ``VARCHAR`` column loads the value back as a string, which fails the field's
 ``Literal[1, 2, 3]`` check.

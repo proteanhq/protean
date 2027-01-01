@@ -14,7 +14,7 @@ import pytest
 from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
 from protean.domain import Domain
-from protean.fields import Dict, auto, field
+from protean.fields import FieldSpec, auto, field
 from protean.ir import load_schema
 from protean.ir.diff import classify_changes, diff_ir
 from protean.ir.generators.avro import generate_avro_schema, generate_avro_schemas
@@ -42,7 +42,7 @@ class Contact(Aggregate):
     contact_id: str = auto(identifier=True)
     address_book: dict[str, Address] = field(default_factory=dict)
     tags: dict[str, Any] | list[Any] = field(default_factory=dict)
-    notes = Dict()
+    notes = FieldSpec(dict, default=dict)
 
 
 class Customer(Aggregate):

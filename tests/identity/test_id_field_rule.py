@@ -4,7 +4,7 @@ import pytest
 
 from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, String, field
+from protean.fields import FieldSpec, field
 from protean.utils.reflection import _FIELDS, id_field
 
 
@@ -40,11 +40,11 @@ class TestAnIdWithNoRole:
         assert str(exc.value) == _message("Order")
 
     @pytest.mark.parametrize("base", [Aggregate, Entity])
-    def test_an_id_declared_with_a_field_class_raises(self, base):
+    def test_an_id_declared_with_a_field_spec_raises(self, base):
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Order(base):
-                id = String(max_length=20)
+                id = FieldSpec(str, max_length=20)
 
         assert str(exc.value) == _message("Order")
 
@@ -57,11 +57,11 @@ class TestAnIdWithNoRole:
 
         assert str(exc.value) == _message("Order")
 
-    def test_an_id_annotated_with_identifier_and_no_flag_raises(self):
+    def test_an_id_annotated_with_an_identifier_spec_and_no_flag_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Order(Aggregate):
-                id: Identifier()
+                id: FieldSpec(str, field_kind="identifier")
 
         assert str(exc.value) == _message("Order")
 

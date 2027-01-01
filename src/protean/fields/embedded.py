@@ -7,8 +7,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Union, get_args, get_origin, o
 from pydantic import GetCoreSchemaHandler
 from pydantic_core import CoreSchema, PydanticKnownError, core_schema
 
-from protean.fields import Field
-from protean.fields.base import _FieldValidatorError, dict_refusal_message
+from protean.fields.base import _Field, _FieldValidatorError, dict_refusal_message
 from protean.utils import DomainObjects
 from protean.utils.reflection import declared_fields
 
@@ -16,7 +15,7 @@ if TYPE_CHECKING:
     from protean.core.value_object import ValueObject
 
 
-class _ShadowField(Field):
+class _ShadowField(_Field):
     """Describe one stored column of an embedded value object.
 
     ``attributes()`` returns one per field of the value object. The element
@@ -27,7 +26,7 @@ class _ShadowField(Field):
         self,
         owner: Any,
         field_name: str,
-        field_obj: Field,
+        field_obj: _Field,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)

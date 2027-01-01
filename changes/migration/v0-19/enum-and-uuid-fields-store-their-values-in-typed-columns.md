@@ -29,8 +29,7 @@ it stores:
 
 An item type gets `choices` from a
 [shared field type](../../reference/fields/defining-fields.md#shared-field-types), as in
-`list[Size]` with `type Size = Annotated[int, field(choices=[2, 10])]`, or from the
-`content_type` of a `List`, as in `List(content_type=Integer(choices=[2, 10]))`.
+`list[Size]` with `type Size = Annotated[int, field(choices=[2, 10])]`.
 
 A UUID column is `CHAR(32)` on SQLite, MySQL and MariaDB, `UUID` on PostgreSQL
 and `UNIQUEIDENTIFIER` on SQL Server. A `list[uuid.UUID]` field keeps its

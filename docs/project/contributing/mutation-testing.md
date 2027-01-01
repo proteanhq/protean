@@ -20,7 +20,7 @@ make mutation TARGET=entity         # a different module
 MUT_FILTER="_run_invariants|_validate_status_transition" make mutation TARGET=entity
 ```
 
-Targets currently defined include `outbox`, `entity`, `status-field`,
+Targets currently defined include `outbox`, `entity`,
 `event-sourcing`, `repositories-dao`, `upcaster`, `unit-of-work` (the transaction
 boundary), `sync-dispatch` (breadth-first synchronous event dispatch, ADR-0053),
 `checkpoint` (the `$all` gap-safe checkpoint path in the event-store

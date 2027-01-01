@@ -8,36 +8,12 @@ usage examples, definition styles, and field arguments table.
 
 <div class="grid cards" markdown>
 
--   **:material-format-text: Simple Fields**
+-   **:material-cog: `auto()` and FieldSpec**
 
     ---
 
-    Scalar field factories: String, Integer, Float, Boolean, Date, DateTime, and more.
+    The function that declares a generated value, and the internal field declaration object.
 
-    [:material-arrow-right-box: Simple Fields](simple.md)
-
--   **:material-code-array: Container Fields**
-
-    ---
-
-    List and Dict fields for collection-typed attributes.
-
-    [:material-arrow-right-box: Container Fields](containers.md)
-
--   **:material-link-variant: Association Fields**
-
-    ---
-
-    HasOne, HasMany, and Reference for relationships between domain elements.
-
-    [:material-arrow-right-box: Association Fields](association.md)
-
--   **:material-cog: FieldSpec**
-
-    ---
-
-    The internal field declaration object that every field factory returns.
-
-    [:material-arrow-right-box: FieldSpec](spec.md)
+    [:material-arrow-right-box: `auto()` and FieldSpec](spec.md)
 
 </div>

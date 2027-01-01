@@ -112,7 +112,7 @@ or its digit text. Any other value except `None` raises `ValidationError` under
 both types.
 
 Under `integer`, these lookups convert digit text to an `int` in a filter on `id`,
-or on the link that a `Reference` adds for that `id`:
+or on the link to that `id` that a child entity holds:
 
 | Lookup | What it converts |
 |---|---|
@@ -149,7 +149,7 @@ context, the added `id` keeps the type of the value it is given.
 | `IncorrectUsageError` | `_create_new()` runs on an aggregate with a Pydantic `@field_validator` or `@validator` that names the identifier or `"*"`, or with a `model_config` that differs from the one Protean sets. An inherited validator or setting counts. Check the identity with `field(validators=[...])`, or with `auto(identifier=True, validators=[...])` if Protean generates it. To change the identity, normalize it in a factory method before you pass it to `_create_new()`. |
 | `IncorrectUsageError` | An aggregate, an entity or a projection declares a field named `id` without `identifier=True`. Mark `id` with `identifier=True`, or rename the field. Raised when the class is created. |
 | `ConfigurationError` | The domain's `identity_strategy` is `"function"` and `Domain(...)` gets no `identity_function`, even when every identifier has a `default_factory`. Raised by `Domain.init()`. |
-| `ConfigurationError` | `Domain(...)` gets an `identity_function`, but the domain's `identity_strategy` is not `"function"`, and no field declared in the 0.18 form uses the function. Raised by `Domain.init()`. |
+| `ConfigurationError` | `Domain(...)` gets an `identity_function`, but the domain's `identity_strategy` is not `"function"`. Raised by `Domain.init()`. |
 | `ConfigurationError` | An unknown `identity_strategy` or `identity_type` value is set in configuration. |
 | `ConfigurationError` | A concrete aggregate, entity or database-backed projection relies on the added `id` on the `function` strategy with the `string` identity type. Raised by `Domain.init()`. |
 | `ConfigurationError` | On a SQL provider, a generated identifier gets an `integer` identity under the `uuid` strategy. Raised by `Domain.init()`. |

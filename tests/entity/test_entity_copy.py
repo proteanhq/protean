@@ -493,7 +493,8 @@ class TestUpdateOfAnAssociation:
             source.model_copy(update={name: value()}, deep=deep)
 
         message = str(exc.value)
-        assert f"`Item.{name}`" in message
+        kind = "child list" if "append" in advice else "child entity"
+        assert f"`Item.{name}` is a {kind}, so" in message
         assert f"Remove `{name}` from `update`" in message
         assert advice in message
         assert ("append" in message) is (name == "parts")

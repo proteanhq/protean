@@ -1,9 +1,4 @@
-"""The typed-annotation style declares the same fields as the assignment style.
-
-Every field kind is declared twice, once as ``name = Field(...)`` and once as
-``name: <type> = Field(...)``. Both domains must report the same field
-classes, the same attributes, and the same IR.
-"""
+"""Each annotated field kind gives its field class, its attributes and its IR entry."""
 
 from datetime import date, datetime
 from decimal import Decimal
@@ -12,129 +7,114 @@ from typing import Any
 import pytest
 
 from protean import Aggregate, Domain, Entity
-from protean.fields import (
-    Boolean,
-    Date,
-    DateTime,
-    Dict,
-    Float,
-    HasMany,
-    HasOne,
-    Identifier,
-    Integer,
-    List,
-    Reference,
-    String,
-    Text,
-)
-from protean.fields import Decimal as DecimalField
+from protean.fields import field
 from protean.ir.builder import IRBuilder
+from protean.utils import fqn
 from protean.utils.reflection import attributes, declared_fields
 
 
-def _build_domain(typed: bool) -> tuple[Domain, dict[str, type]]:
-    """Build the same model in one of the two styles.
+@pytest.fixture(scope="module")
+def shop() -> tuple[Domain, dict[str, type]]:
+    domain = Domain(name="Shop")
 
-    Both branches create classes with the same names and qualified names, so
-    the IR of the two domains can be compared directly.
-    """
-    domain = Domain(name="Parity")
+    class Cart(Aggregate, domain=domain):
+        s: str | None = None
+        n: int | None = None
+        f: float | None = None
+        b: bool | None = None
+        dd: date | None = None
+        dt: datetime | None = None
+        dec: Decimal | None = None
+        tags: list[str] = field(default_factory=list)
+        extra: dict[str, Any] | list[Any] = field(default_factory=dict)
+        entries: list["Entry"] = field(default_factory=list)
+        note: "Note | None" = None
 
-    if typed:
-
-        class Cart(Aggregate, domain=domain):
-            s: str | None = String()
-            t: str | None = Text()
-            i: str | None = Identifier()
-            n: int | None = Integer()
-            f: float | None = Float()
-            b: bool | None = Boolean()
-            dd: date | None = Date()
-            dt: datetime | None = DateTime()
-            dec: Decimal | None = DecimalField()
-            tags: list[str] = List(content_type=String())
-            extra: dict[str, Any] = Dict()
-            entries: list["Entry"] = HasMany("Entry")
-            note: "Note | None" = HasOne("Note")
-
-        class Entry(Entity, domain=domain, part_of=Cart):
-            sku: str = String(required=True)
-            parts: list["Part"] = HasMany("Part")
-            cart: "Cart | None" = Reference("Cart")
-
-    else:
-
-        class Cart(Aggregate, domain=domain):  # type: ignore[no-redef]
-            s = String()
-            t = Text()
-            i = Identifier()
-            n = Integer()
-            f = Float()
-            b = Boolean()
-            dd = Date()
-            dt = DateTime()
-            dec = DecimalField()
-            tags = List(content_type=String())
-            extra = Dict()
-            entries = HasMany("Entry")
-            note = HasOne("Note")
-
-        class Entry(Entity, domain=domain, part_of=Cart):  # type: ignore[no-redef]
-            sku = String(required=True)
-            parts = HasMany("Part")
-            cart = Reference("Cart")
+    class Entry(Entity, domain=domain, part_of=Cart):
+        sku: str
+        parts: list["Part"] = field(default_factory=list)
 
     class Note(Entity, domain=domain, part_of=Cart):
-        text: str | None = String()
+        text: str | None = None
 
     class Part(Entity, domain=domain, part_of=Entry):
-        code: str | None = String()
+        code: str | None = None
 
     domain.init(traverse=False)
     return domain, {"Cart": Cart, "Entry": Entry, "Note": Note, "Part": Part}
 
 
-@pytest.fixture(scope="module")
-def assigned() -> tuple[Domain, dict[str, type]]:
-    return _build_domain(typed=False)
-
-
-@pytest.fixture(scope="module")
-def typed() -> tuple[Domain, dict[str, type]]:
-    return _build_domain(typed=True)
+CART_COLUMNS = {"s", "n", "f", "b", "dd", "dt", "dec", "tags", "extra", "id"}
 
 
 @pytest.mark.no_test_domain
-@pytest.mark.parametrize("element", ["Cart", "Entry", "Note", "Part"])
-def test_declared_fields_have_the_same_classes(assigned, typed, element) -> None:
-    assigned_fields = declared_fields(assigned[1][element])
-    typed_fields = declared_fields(typed[1][element])
-
-    assert len(assigned_fields) > 0
-    # Compared as mappings: the auto-injected ``id`` lands at a different
-    # position in the two styles, which is unrelated to the field classes.
-    assert {name: type(f).__name__ for name, f in typed_fields.items()} == {
-        name: type(f).__name__ for name, f in assigned_fields.items()
+@pytest.mark.parametrize(
+    ("element", "associations"),
+    [
+        ("Cart", {"entries": "_HasMany", "note": "_HasOne"}),
+        ("Entry", {"parts": "_HasMany", "cart": "_Reference"}),
+        ("Note", {"cart": "_Reference"}),
+        ("Part", {"entry": "_Reference"}),
+    ],
+)
+def test_declared_fields_have_their_classes(shop, element, associations) -> None:
+    declared = {
+        name: type(field_obj).__name__
+        for name, field_obj in declared_fields(shop[1][element]).items()
+        if not name.startswith("_")
     }
 
-
-@pytest.mark.no_test_domain
-@pytest.mark.parametrize("element", ["Cart", "Entry", "Note", "Part"])
-def test_attributes_match(assigned, typed, element) -> None:
-    assert sorted(attributes(typed[1][element])) == sorted(
-        attributes(assigned[1][element])
-    )
+    assert {k: v for k, v in declared.items() if v != "ResolvedField"} == associations
 
 
 @pytest.mark.no_test_domain
-def test_reference_flattens(typed) -> None:
-    assert "cart_id" in attributes(typed[1]["Entry"])
+@pytest.mark.parametrize(
+    ("element", "expected"),
+    [
+        ("Cart", CART_COLUMNS),
+        ("Entry", {"sku", "id", "cart_id"}),
+        ("Note", {"text", "id", "cart_id"}),
+        ("Part", {"code", "id", "entry_id"}),
+    ],
+)
+def test_attributes_hold_the_link_and_no_association(shop, element, expected) -> None:
+    assert {
+        name for name in attributes(shop[1][element]) if not name.startswith("_")
+    } == expected
 
 
 @pytest.mark.no_test_domain
-def test_ir_matches(assigned, typed) -> None:
-    assigned_ir = IRBuilder(assigned[0]).build()
-    typed_ir = IRBuilder(typed[0]).build()
+def test_the_ir_records_each_kind(shop) -> None:
+    domain, classes = shop
+    cluster = IRBuilder(domain).build()["clusters"][fqn(classes["Cart"])]
 
-    assert assigned_ir["clusters"]
-    assert typed_ir["clusters"] == assigned_ir["clusters"]
+    fields = cluster["aggregate"]["fields"]
+    assert {
+        name: (entry["kind"], entry["type"], entry.get("content_type"))
+        for name, entry in fields.items()
+        if "type" in entry
+    } == {
+        "s": ("standard", "String", None),
+        "n": ("standard", "Integer", None),
+        "f": ("standard", "Float", None),
+        "b": ("standard", "Boolean", None),
+        "dd": ("standard", "Date", None),
+        "dt": ("standard", "DateTime", None),
+        "dec": ("standard", "Decimal", None),
+        "tags": ("standard", "List", "String"),
+        "extra": ("standard", "Dict", "Any"),
+        "id": ("auto", "String", None),
+    }
+    assert fields["entries"] == {"kind": "has_many", "target": fqn(classes["Entry"])}
+    assert fields["note"] == {
+        "kind": "has_one",
+        "nullable": True,
+        "target": fqn(classes["Note"]),
+    }
+    assert cluster["entities"][fqn(classes["Entry"])]["fields"]["cart"] == {
+        "auto_generated": True,
+        "kind": "reference",
+        "linked_attribute": "id",
+        "links": {"cart_id": "cart_id"},
+        "target": fqn(classes["Cart"]),
+    }

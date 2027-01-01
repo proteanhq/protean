@@ -79,7 +79,7 @@ class TestColumnTypeFromPythonType:
     @on_both
     @pytest.mark.parametrize("attribute", ["settings", "counts"])
     def test_a_dict_field_is_a_json_column(self, dialect_name, attribute):
-        """Map ``Dict()``, which is ``dict | list``, by its first arm.
+        """Map ``dict | list`` by its first arm.
 
         ``dict[str, int]`` maps without its type arguments.
         """

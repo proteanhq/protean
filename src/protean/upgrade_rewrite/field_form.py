@@ -40,6 +40,7 @@ from protean.upgrade_rewrite.field_defaults import DefaultSorter
 from protean.upgrade_rewrite.field_names import (
     ELEMENT_FIELDS,
     FIELD_MODULES,
+    GONE_MODULES,
     IDENTITY_FIELDS,
     OTHER_FIELDS,
     POSITIONAL,
@@ -105,7 +106,7 @@ from protean.upgrade_rewrite.written_value_objects import (
 IDENTIFIER_SCALARS = {"String", "Text", "Integer"}
 # The module that defines each function the pass writes.
 WRITTEN_FUNCTIONS = {
-    "auto": "protean.fields.simple",
+    "auto": "protean.fields.spec",
     "field": "protean.fields.spec",
     "timestamp": "protean.fields.spec",
 }
@@ -618,6 +619,21 @@ class _Rewriter:
                 module, name, local_names, rewritten
             ) and local_names.isdisjoint(remaining):
                 self._discard(module, name)
+        self._remove_module_imports(remaining)
+
+    def _remove_module_imports(self, remaining: set[str]) -> None:
+        """Remove each top-level ``import`` of a module that is gone and that no name in ``remaining`` reads."""
+        for statement in self.source.tree.body:
+            if not isinstance(statement, ast.Import):
+                continue
+            unused = {
+                (alias.name, alias.asname)
+                for alias in statement.names
+                if alias.name in GONE_MODULES
+                and (alias.asname or alias.name.split(".")[0]) not in remaining
+            }
+            if unused:
+                self.changes.dropped[statement] = unused
 
     def _discard(self, module: str, name: str) -> None:
         """Remove ``name`` from the imports of ``module``."""
@@ -678,7 +694,7 @@ def _replaced_import(
 ) -> bool:
     """Return whether the pass replaces the imported ``name``, given the names it rewrote."""
     if module in FIELD_MODULES:
-        return name in SUPPORTED
+        return name in SUPPORTED or f"{module}.{name}" in GONE_MODULES
     if module in FUNCTION_MODULES and name == FUNCTION:
         return local_names <= rewritten
     return (

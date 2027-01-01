@@ -5,7 +5,7 @@ from protean import Aggregate, Domain, Event, ValueObject
 from protean.core.aggregate import apply
 from protean.domain.context import has_domain_context
 from protean.exceptions import ConfigurationError, ValidationError
-from protean.fields import String, field
+from protean.fields import FieldSpec, field
 
 
 class RawVO(ValueObject):
@@ -69,9 +69,9 @@ class ChoiceNameVO(ValueObject):
 
 def test_sanitization_option_for_string_fields():
     # Unset by default (the framework default is False, resolved at validation).
-    assert String().sanitize is None
-    assert String(sanitize=True).sanitize is True
-    assert String(sanitize=False).sanitize is False
+    assert FieldSpec(str).sanitize is None
+    assert FieldSpec(str, sanitize=True).sanitize is True
+    assert FieldSpec(str, sanitize=False).sanitize is False
 
 
 def test_that_unset_string_values_are_not_cleaned_by_default():

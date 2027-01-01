@@ -12,7 +12,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
-from protean.fields.base import FieldBase
+from protean.fields.base import _FieldBase
 from protean.fields.computed import computed
 from protean.fields.computed_fields import (
     check_computed_methods,
@@ -77,8 +77,8 @@ class Query(
     Name a query with a descriptive verb, such as ``GetOrdersByCustomer``. A
     query handler processes it. Setting a field after construction raises
     ``IncorrectUsageError``. A query accepts only basic field types and
-    value objects. A ``Reference`` or association field raises
-    ``IncorrectUsageError`` when the class is defined.
+    value objects. A field that holds an entity or an aggregate
+    raises ``IncorrectUsageError`` when the class is defined.
 
     A query may declare the type its handler returns by subscripting the base:
     ``class GetOrderSummary(Query[OrderSummary])``. ``domain.dispatch`` then
@@ -157,7 +157,7 @@ class Query(
         ignored_types=(
             FieldSpec,
             _FieldDeclaration,
-            FieldBase,
+            _FieldBase,
             computed,
             str,
             int,

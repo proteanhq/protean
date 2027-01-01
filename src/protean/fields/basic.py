@@ -5,21 +5,7 @@ from collections.abc import Callable
 from typing import Any, ClassVar, cast, override
 
 from protean.exceptions import ValidationError
-from protean.fields import Field
-
-# Re-exported so that ``from protean.fields.basic import String`` keeps working.
-from protean.fields.containers import Dict, List
-from protean.fields.simple import (
-    Auto,
-    Boolean,
-    Date,
-    DateTime,
-    Float,
-    Identifier,
-    Integer,
-    String,
-    Text,
-)
+from protean.fields.base import _Field
 
 _SUPPORTED_CONTENT_TYPES = (
     bool,
@@ -32,13 +18,13 @@ _SUPPORTED_CONTENT_TYPES = (
 )
 
 
-class ValueObjectList(Field):
+class ValueObjectList(_Field):
     """A list of primitive values.
 
     Args:
         content_type: The primitive item type.
         pickled: Whether the list is pickled when stored.
-        **kwargs: Options passed on to ``Field``.
+        **kwargs: The options every field takes, such as ``required``.
 
     Raises:
         ValidationError: ``content_type`` is not a supported type.
@@ -97,17 +83,4 @@ class ValueObjectList(Field):
         return list(value)
 
 
-__all__ = [
-    "Auto",
-    "Boolean",
-    "Date",
-    "DateTime",
-    "Dict",
-    "Float",
-    "Identifier",
-    "Integer",
-    "List",
-    "String",
-    "Text",
-    "ValueObjectList",
-]
+__all__ = ["ValueObjectList"]

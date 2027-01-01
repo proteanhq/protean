@@ -12,7 +12,7 @@ import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import List, field
+from protean.fields import FieldSpec, field
 from protean.utils.query import F, Q
 
 MESSAGE = (
@@ -56,8 +56,11 @@ class Desk(CheckedMixin, Aggregate):
     named: dict[str, time] | None = None
     notes: dict[str, Any] | None = None
     aliased: list[ClockTime] = field(default_factory=list)
-    nested = List(content_type=List(content_type=time))
-    grid = List(content_type=List(content_type=int))
+    # An annotation refuses a list of lists, and ``FieldSpec`` accepts one.
+    nested = FieldSpec(
+        list[list[time]], content_type=FieldSpec(list[time]), default=list
+    )
+    grid = FieldSpec(list[list[int]], content_type=FieldSpec(list[int]), default=list)
 
 
 @pytest.fixture(autouse=True)

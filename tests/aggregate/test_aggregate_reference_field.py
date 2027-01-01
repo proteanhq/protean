@@ -17,8 +17,7 @@ class TestReferenceFieldAssociation:
         author = Author(first_name="John", last_name="Doe", account=account)
 
         assert all(
-            key in author.__dict__
-            for key in ["first_name", "last_name", "account_email"]
+            key in author.__dict__ for key in ["first_name", "last_name", "account_id"]
         )
         assert author.account.email == account.email
 
@@ -39,9 +38,9 @@ class TestReferenceFieldAssociation:
         author = Author(first_name="John", last_name="Doe", account=account)
         test_domain.repository_for(Author)._dao.save(author)
 
-        assert all(key in author.__dict__ for key in ["account", "account_email"])
+        assert all(key in author.__dict__ for key in ["account", "account_id"])
         assert author.account.email == account.email
-        assert author.account_email == account.email
+        assert author.account_id == account.email
 
     def test_save_after_value_assignment_during_initialization(self, test_domain):
         account = Account(email="john.doe@gmail.com", password="a1b2c3")
@@ -49,9 +48,9 @@ class TestReferenceFieldAssociation:
         author = Author(first_name="John", last_name="Doe", account=account)
         test_domain.repository_for(Author)._dao.save(author)
 
-        assert all(key in author.__dict__ for key in ["account", "account_email"])
+        assert all(key in author.__dict__ for key in ["account", "account_id"])
         assert author.account.email == account.email
-        assert author.account_email == account.email
+        assert author.account_id == account.email
 
     def test_save_after_explicit_reference_value_assignment(self, test_domain):
         account = Account(email="john.doe@gmail.com", password="a1b2c3")
@@ -59,13 +58,13 @@ class TestReferenceFieldAssociation:
 
         author = Author(first_name="John", last_name="Doe")
         assert "account" not in author.__dict__
-        assert author.account_email is None
+        assert author.account_id is None
 
         author.account = account
         test_domain.repository_for(Author)._dao.save(author)
 
-        assert all(key in author.__dict__ for key in ["account", "account_email"])
-        assert author.account_email == account.email
+        assert all(key in author.__dict__ for key in ["account", "account_id"])
+        assert author.account_id == account.email
 
     def test_fetch_after_save_links_the_reference_to_the_loaded_parent(
         self, test_domain
@@ -82,7 +81,7 @@ class TestReferenceFieldAssociation:
 
         assert author.__dict__["account"] is loaded
         assert author.account is loaded
-        assert author.account_email == account.email
+        assert author.account_id == account.email
 
     def test_value_assignment_via_shadow_attribute_during_initialization(
         self, test_domain
@@ -90,18 +89,18 @@ class TestReferenceFieldAssociation:
         account = Account(email="john.doe@gmail.com", password="a1b2c3")
         test_domain.repository_for(Account)._dao.save(account)
 
-        author = Author(first_name="John", last_name="Doe", account_email=account.email)
-        assert "account_email" in author.__dict__
+        author = Author(first_name="John", last_name="Doe", account_id=account.email)
+        assert "account_id" in author.__dict__
         assert "account" not in author.__dict__
 
         test_domain.repository_for(Author)._dao.save(author)
 
         assert author.account.email == account.email
-        assert author.account_email == account.email
+        assert author.account_id == account.email
 
-        # This `keys` test coming after checking `account_email` values is important
+        # This `keys` test coming after checking `account_id` values is important
         #   because accessing the property will load the key into __dict__
-        assert all(key in author.__dict__ for key in ["account", "account_email"])
+        assert all(key in author.__dict__ for key in ["account", "account_id"])
 
     def test_value_assignment_via_shadow_attribute_post_initialization(
         self, test_domain
@@ -110,15 +109,15 @@ class TestReferenceFieldAssociation:
         test_domain.repository_for(Account)._dao.save(account)
 
         author = Author(first_name="John", last_name="Doe")
-        author.account_email = account.email
+        author.account_id = account.email
         assert "account" not in author.__dict__
 
         test_domain.repository_for(Author)._dao.save(author)
 
         assert author.account.email == account.email
-        assert author.account_email == account.email
+        assert author.account_id == account.email
 
-        # This `keys` test coming after checking `account_email` values is important
+        # This `keys` test coming after checking `account_id` values is important
         #   because accessing the property will load the key into __dict__
         assert "account" in author.__dict__
 
@@ -130,14 +129,12 @@ class TestReferenceFieldAssociation:
         author = Author(first_name="John", last_name="Doe", account=account)
 
         assert author.account.email == account.email
-        assert author.account_email == account.email
+        assert author.account_id == account.email
 
         author.account = None
-        assert (
-            any(key in author.__dict__ for key in ["account", "account_email"]) is False
-        )
+        assert any(key in author.__dict__ for key in ["account", "account_id"]) is False
         assert author.account is None
-        assert "account_email" not in author.__dict__
+        assert "account_id" not in author.__dict__
 
     def test_that_setting_shadow_attribute_to_none_resets_reference_field_too(
         self, test_domain
@@ -147,17 +144,15 @@ class TestReferenceFieldAssociation:
         author = Author(first_name="John", last_name="Doe", account=account)
 
         assert author.account.email == account.email
-        assert author.account_email == account.email
+        assert author.account_id == account.email
 
-        assert "account_email" in attributes(author)
-        author.account_email = None
+        assert "account_id" in attributes(author)
+        author.account_id = None
 
-        assert (
-            any(key in author.__dict__ for key in ["account", "account_email"]) is False
-        )
+        assert any(key in author.__dict__ for key in ["account", "account_id"]) is False
         assert author.account is None
-        assert author.account_email is None
-        assert "account_email" not in author.__dict__
+        assert author.account_id is None
+        assert "account_id" not in author.__dict__
 
     def test_that_resetting_the_reference_field_resets_shadow_attribute_too(
         self, test_domain
@@ -167,12 +162,10 @@ class TestReferenceFieldAssociation:
         author = Author(first_name="John", last_name="Doe", account=account)
 
         del author.account
-        assert (
-            any(key in author.__dict__ for key in ["account", "account_email"]) is False
-        )
+        assert any(key in author.__dict__ for key in ["account", "account_id"]) is False
         assert author.account is None
-        assert author.account_email is None
-        assert "account_email" not in author.__dict__
+        assert author.account_id is None
+        assert "account_id" not in author.__dict__
 
     def test_that_resetting_the_shadow_attribute_resets_reference_field_too(
         self, test_domain
@@ -181,13 +174,11 @@ class TestReferenceFieldAssociation:
         test_domain.repository_for(Account)._dao.save(account)
         author = Author(first_name="John", last_name="Doe", account=account)
 
-        del author.account_email
-        assert (
-            any(key in author.__dict__ for key in ["account", "account_email"]) is False
-        )
+        del author.account_id
+        assert any(key in author.__dict__ for key in ["account", "account_id"]) is False
         assert author.account is None
-        assert author.account_email is None
-        assert "account_email" not in author.__dict__
+        assert author.account_id is None
+        assert "account_id" not in author.__dict__
 
     def test_that_subsequent_accesses_after_first_retrieval_do_not_fetch_record_again(
         self, test_domain
@@ -196,7 +187,7 @@ class TestReferenceFieldAssociation:
             email="john.doe@gmail.com", password="a1b2c3", username="johndoe"
         )
         test_domain.repository_for(Account)._dao.save(account)
-        author = Author(first_name="John", last_name="Doe", account_email=account.email)
+        author = Author(first_name="John", last_name="Doe", account_id=account.email)
 
         for _ in range(3):
             author.account

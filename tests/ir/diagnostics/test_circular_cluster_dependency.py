@@ -3,7 +3,8 @@ from typing import Annotated
 import pytest
 
 from protean import Aggregate, Domain, Entity, ValueObject
-from protean.fields import Auto, Identifier, Reference, auto, field
+from protean.fields import auto, field
+from protean.fields.association import _Reference
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 from tests.ir.diagnostics._helpers import (
@@ -151,7 +152,7 @@ class Cart(Aggregate):
 
 class InvoiceLine(Entity, part_of="Invoice"):
     sku: str | None = field(max_length=50, default=None)
-    parent = Reference("Invoice")
+    parent = _Reference("Invoice")
 
 
 class Invoice(Aggregate):
@@ -299,7 +300,7 @@ class TestCircularClusterDependency:
             domain.close()
 
     def test_auto_generated_back_pointer_is_not_an_edge(self):
-        """An entity declared with ``part_of`` gets a generated ``Reference`` to its root.
+        """An entity declared with ``part_of`` gets a generated ``_Reference`` to its root.
 
         That reference targets the entity's own cluster FQN. The guard
         ``target != cluster_fqn`` must drop it, so no self-loop cycle is
@@ -464,17 +465,17 @@ class PaymentWithParent(Aggregate):
 
 class ShipmentWithReference(Aggregate):
     shipment_id: ShipmentId = auto(identifier=True)
-    order = Reference(OrderWithShipment)
+    order = _Reference(OrderWithShipment)
 
 
 class OrderWithReference(Aggregate):
     name: str | None = None
-    customer = Reference("CustomerWithReference")
+    customer = _Reference("CustomerWithReference")
 
 
 class CustomerWithReference(Aggregate):
     name: str | None = None
-    latest_order = Reference("OrderWithReference")
+    latest_order = _Reference("OrderWithReference")
 
 
 class ShipmentWithCarrier(Aggregate):
@@ -512,18 +513,18 @@ class ShipmentWithPlainAlias(Aggregate):
 
 
 class OrderKeyedByAutoFunction(Aggregate):
-    order_id: OrderId = Auto(identifier=True)
+    order_id: str = auto(identifier=True)
     shipment_id: ShipmentId | None = None
 
 
 class OrderKeyedByIdentifierFunction(Aggregate):
-    order_id: OrderId = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
     shipment_id: ShipmentId | None = None
 
 
 class OrderWithIdentifierFunctionLink(Aggregate):
     order_id: OrderId = auto(identifier=True)
-    shipment_id: ShipmentId = Identifier()
+    shipment_id: str | None = None
 
 
 class OrderKeyedByField(Aggregate):

@@ -8,7 +8,7 @@ import pytest
 
 from protean import Aggregate, Domain, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Integer, field
+from protean.fields import FieldSpec, field
 from protean.fields.resolved import ResolvedField
 from protean.utils.reflection import id_field
 
@@ -49,7 +49,7 @@ class Price(Aggregate):
     price: decimal.Decimal = field(precision=5, scale=2)
 
 
-class LegacyWithDeprecatedCode(Aggregate):
+class WithDeprecatedCode(Aggregate):
     code: str = field(deprecated="0.20")
 
 
@@ -66,8 +66,8 @@ class Invoice(Aggregate):
     amount: decimal.Decimal | None = field(greater_than=0)
 
 
-class LegacyWithIntegerFactory(Aggregate):
-    count = Integer(max_length=5)
+class WithIntegerSpec(Aggregate):
+    count = FieldSpec(int, max_length=5)
 
 
 class Flags(Aggregate):
@@ -171,7 +171,7 @@ class TestKeywordsReachFieldSpec:
         assert list(exc.value.messages) == ["price"]
 
     def test_deprecated_reaches_the_spec(self):
-        assert LegacyWithDeprecatedCode.__protean_field_meta__["code"].deprecated == {
+        assert WithDeprecatedCode.__protean_field_meta__["code"].deprecated == {
             "since": "0.20"
         }
 
@@ -299,9 +299,9 @@ class TestFitCheck:
         assert meta["code"].max_length == 5
         assert meta["amount"].greater_than == 0
 
-    def test_a_type_named_factory_keeps_its_behaviour(self, test_domain):
-        _ready(test_domain, LegacyWithIntegerFactory)
-        assert LegacyWithIntegerFactory(count=3).count == 3
+    def test_a_field_spec_accepts_a_keyword_that_does_not_fit(self, test_domain):
+        _ready(test_domain, WithIntegerSpec)
+        assert WithIntegerSpec(count=3).count == 3
 
     def test_unique_and_description_fit_any_type(self):
         assert Flags.__protean_field_meta__["flag"].unique is True

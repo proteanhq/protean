@@ -2,7 +2,7 @@ from enum import Enum
 
 from protean import Aggregate, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, String, field
+from protean.fields import field
 
 
 class Email(ValueObject):
@@ -87,8 +87,8 @@ class Building(ValueObject):
 
 
 class PolymorphicConnection(ValueObject):
-    connected_id: Identifier()
-    connected_type: String(max_length=15)
+    connected_id: str | None = None
+    connected_type: str | None = field(max_length=15, default=None)
 
 
 class PolymorphicOwner(Aggregate):

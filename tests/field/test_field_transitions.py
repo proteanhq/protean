@@ -8,7 +8,12 @@ import pytest
 from protean import Aggregate, Entity, Event, atomic_change
 from protean.core.aggregate import apply
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import HasMany, Status, String, auto, field
+from protean.fields import FieldSpec, auto, field
+
+
+def _status_spec(choices: type[Enum], **options: Any) -> FieldSpec:
+    """Return a status field spec, whose map also takes member values."""
+    return FieldSpec(str, field_kind="status", choices=choices, **options)
 
 
 class OrderStatus(Enum):
@@ -130,7 +135,7 @@ class OptionalOrderWithEmptyMap(Aggregate):
 
 
 class StatusOrderWithEmptyMap(Aggregate):
-    status = Status(OrderStatus, default="DRAFT", transitions={})
+    status = _status_spec(OrderStatus, default="DRAFT", transitions={})
 
 
 class TestEmptyMap:
@@ -162,7 +167,7 @@ class TestEmptyMap:
             order.status = OrderStatus.CONFIRMED
         assert "'PLACED' is a terminal state" in _messages(exc, "status")
 
-    def test_status_with_empty_map_refuses_a_change(self, test_domain):
+    def test_status_spec_with_empty_map_refuses_a_change(self, test_domain):
         test_domain.register(StatusOrderWithEmptyMap)
 
         test_domain.init(traverse=False)
@@ -230,7 +235,7 @@ class LineItem(Entity, part_of="OrderWithItems"):
 
 
 class OrderWithItems(Aggregate):
-    items = HasMany("LineItem")
+    items: list["LineItem"] = field(default_factory=list)
 
 
 class TestChildEntity:
@@ -298,45 +303,30 @@ class TestEventSourcedReplay:
         assert replayed.status in (OrderStatus.DRAFT, "DRAFT")
 
 
-class TypedOrder(Aggregate):
+class OrderWithMap(Aggregate):
     status: OrderStatus = field(default=OrderStatus.DRAFT, transitions=TRANSITIONS)
 
 
-class StatusOrder(Aggregate):
-    status = Status(OrderStatus, default="DRAFT", transitions=TRANSITIONS)
-
-
-class TypedTerminal(Aggregate):
+class TerminalOrder(Aggregate):
     status: OrderStatus = field(default=OrderStatus.DRAFT, transitions={})
-
-
-class StatusTerminal(Aggregate):
-    status = Status(OrderStatus, default="DRAFT", transitions={})
 
 
 class TestCanTransitionTo:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        test_domain.register(TypedOrder)
-        test_domain.register(StatusOrder)
-        test_domain.register(TypedTerminal)
-        test_domain.register(StatusTerminal)
-
-        self.pairs = [(TypedOrder, StatusOrder), (TypedTerminal, StatusTerminal)]
+        test_domain.register(OrderWithMap)
+        test_domain.register(TerminalOrder)
         test_domain.init(traverse=False)
 
-    def test_both_forms_give_the_same_answers(self):
-        answers = []
-        for typed_cls, status_cls in self.pairs:
-            for target in OrderStatus:
-                typed = typed_cls().can_transition_to("status", target)
-                status = status_cls().can_transition_to("status", target)
-                answers.append((typed_cls.__name__, target, typed))
-                assert typed == status
+    def test_only_a_target_in_the_map_is_allowed(self):
+        allowed = {
+            (cls, target)
+            for cls in (OrderWithMap, TerminalOrder)
+            for target in OrderStatus
+            if cls().can_transition_to("status", target)
+        }
 
-        assert answers
-        allowed = {(name, target) for name, target, ok in answers if ok}
-        assert allowed == {("TypedOrder", OrderStatus.PLACED)}
+        assert allowed == {(OrderWithMap, OrderStatus.PLACED)}
 
 
 class OptionalOrderWithTransitions(Aggregate):
@@ -353,11 +343,11 @@ class TestFieldFormChecksAtClassCreation:
         assert "Field `status` of `Order` declares `transitions`" in str(exc.value)
         assert "annotation is `str`" in str(exc.value)
 
-    def test_map_on_a_string_field_raises(self):
+    def test_map_on_a_string_spec_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Order(Aggregate):
-                status = String(transitions={"DRAFT": ["PLACED"]})
+                status = FieldSpec(str, transitions={"DRAFT": ["PLACED"]})
 
         assert "Field `status` of `Order` declares `transitions` and has no Enum" in (
             str(exc.value)
@@ -441,7 +431,7 @@ class TestFieldFormChecksAtClassCreation:
 
 
 class StatusOrderWithMixedKeys(Aggregate):
-    status = Status(
+    status = _status_spec(
         OrderStatus,
         transitions={OrderStatus.DRAFT: ["PLACED"], "PLACED": ["CONFIRMED"]},
     )
@@ -455,11 +445,11 @@ class OrderWithIteratorTargets(Aggregate):
 
 
 class StatusOrderWithValueMap(Aggregate):
-    status = Status(OrderStatus, transitions={"DRAFT": ["PLACED"]})
+    status = _status_spec(OrderStatus, transitions={"DRAFT": ["PLACED"]})
 
 
 class StatusGauge(Aggregate):
-    level = Status(Level, default=1, transitions={1: [2]})
+    level = _status_spec(Level, default=1, transitions={1: [2]})
 
 
 class TestStatusMembership:
@@ -475,7 +465,7 @@ class TestStatusMembership:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Order(Aggregate):
-                status = Status(
+                status = _status_spec(
                     OrderStatus,
                     default="DRAFT",
                     transitions={OrderStatus.DRAFT: [PaymentStatus.PAID]},
@@ -488,7 +478,7 @@ class TestStatusMembership:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Order(Aggregate):
-                status = Status(
+                status = _status_spec(
                     OrderStatus,
                     transitions={OrderStatus.DRAFT: [PaymentStatus.PLACED]},
                 )
@@ -499,7 +489,7 @@ class TestStatusMembership:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Order(Aggregate):
-                status = Status(
+                status = _status_spec(
                     OrderStatus,
                     transitions={OrderStatus.DRAFT: iter([PaymentStatus.PLACED])},
                 )
@@ -520,7 +510,7 @@ class TestStatusMembership:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Order(Aggregate):
-                status = Status(OrderStatus, transitions={"DRAFT": ["NOPE"]})
+                status = _status_spec(OrderStatus, transitions={"DRAFT": ["NOPE"]})
 
         assert "`status`" in str(exc.value)
         assert "`'NOPE'`" in str(exc.value)
@@ -563,16 +553,6 @@ class TestMalformedMap:
             "`transitions` takes a mapping from each state to a list of states."
         )
 
-    def test_list_on_status_raises(self):
-        with pytest.raises(IncorrectUsageError) as exc:
-
-            class Order(Aggregate):
-                status = Status(OrderStatus, transitions=[])
-
-        assert "Field `status` of `Order` declares `transitions` as a `list`" in str(
-            exc.value
-        )
-
     def test_scalar_target_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
@@ -591,7 +571,7 @@ class TestMalformedMap:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Order(Aggregate):
-                status = Status(OrderStatus, transitions={"DRAFT": "PLACED"})
+                status = _status_spec(OrderStatus, transitions={"DRAFT": "PLACED"})
 
         assert "targets of `'DRAFT'` that are not a list" in str(exc.value)
 
@@ -611,6 +591,6 @@ class TestMalformedMap:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Place(Command):
-                status = Status(OrderStatus, transitions=[])
+                status = _status_spec(OrderStatus, transitions=[])
 
         assert "Field `status` of `Place` declares `transitions`" in str(exc.value)

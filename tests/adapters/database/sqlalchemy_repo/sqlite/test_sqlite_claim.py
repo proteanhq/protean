@@ -5,7 +5,7 @@ import pytest
 
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import Auto, field
+from protean.fields import FieldSpec, field
 from protean.infra import dao as dao_module
 from protean.port.dao import HoldBack
 from protean.port.database import DatabaseCapabilities
@@ -21,7 +21,7 @@ class ClaimJob(Aggregate):
 
 
 class IntKeyedJob(Aggregate):
-    job_id: Auto(identifier=True)
+    job_id = FieldSpec(str, field_kind="auto", identifier=True)
     status: str = field(max_length=20, default="ready")
     key: str | None = field(max_length=20, default=None)
     seq: int
@@ -114,7 +114,7 @@ class TestSqliteClaimHoldBackWithIntegerIdentity:
         self, domain, monkeypatch
     ):
         # An integer column hands ``only()`` records an ``int`` id, while the
-        # ``Auto`` field gives the entity a ``str`` one.
+        # entity's field holds a ``str`` one.
         with domain.domain_context():
             repo = domain.repository_for(IntKeyedJob)
             dao = repo._dao

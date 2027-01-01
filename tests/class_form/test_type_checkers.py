@@ -8,7 +8,7 @@ A second fixture holds ``timestamp()`` declarations. Each checker reports the
 call with no ``on`` and the call with an unknown ``on``, and accepts a
 constructor call that passes no time-role field.
 
-A third fixture holds ``Auto()`` declarations. Each checker reports the calls that
+A third fixture holds ``auto()`` declarations. Each checker reports the calls that
 pass ``increment``.
 """
 

@@ -33,7 +33,7 @@ from protean.exceptions import (
     NotSupportedError,
     ValidationError,
 )
-from protean.fields.association import HasMany, HasOne, Reference
+from protean.fields.association import _HasMany, _HasOne, _Reference
 from protean.fields.computed import computed
 from protean.fields.computed_fields import (
     ComputedField,
@@ -361,9 +361,9 @@ class ValueObject(
     aggregates or entities and cannot exist on their own. Setting an attribute
     after construction raises ``IncorrectUsageError``.
 
-    Fields are declared with Python type annotations and optional ``Field``
-    constraints. A value object cannot hold an ``identifier`` or ``unique``
-    field, or an association (``HasOne``, ``HasMany``).
+    Fields are declared with Python type annotations and optional ``field()``
+    rules. A value object cannot hold an ``identifier`` or ``unique``
+    field, or a child entity.
 
     Methods decorated with ``@invariant.post`` hold validation rules, checked
     after construction.
@@ -436,9 +436,9 @@ class ValueObject(
             FieldSpec,
             _FieldDeclaration,
             computed,
-            HasOne,
-            HasMany,
-            Reference,
+            _HasOne,
+            _HasMany,
+            _Reference,
             str,
             int,
             float,
@@ -756,7 +756,7 @@ def value_object_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> t
 
 
 def _resolved_target[T](
-    entity_cls: type[Any], key: str, field: Any, target: str | type[T]
+    entity_cls: type[Any], key: str, target: str | type[T]
 ) -> type[T]:
     """Return ``target``, or raise ``IncorrectUsageError`` while it is a name string."""
     # A projection can run before ``domain.init()`` replaces a string target
@@ -764,8 +764,8 @@ def _resolved_target[T](
     if isinstance(target, str):
         raise IncorrectUsageError(
             f"Cannot project {entity_cls.__name__}.{key}: its target "
-            f"'{target}' is not resolved yet. Pass the class itself "
-            f"to {type(field).__name__}, or project after domain.init()"
+            f"'{target}' is not resolved yet. Name the class itself "
+            f"in the annotation, or project after domain.init()"
         )
     return target
 
@@ -773,11 +773,11 @@ def _resolved_target[T](
 def _project_association(
     entity_cls: type[Any],
     key: str,
-    value: HasOne | HasMany,
+    value: _HasOne | _HasMany,
     annotations: dict[str, Any],
     namespace: dict[str, Any],
 ) -> None:
-    """Project a ``HasOne`` or ``HasMany`` field onto a value object field.
+    """Project a ``_HasOne`` or ``_HasMany`` field onto a value object field.
 
     The associated entity becomes a value object of its own. The function adds
     the field's annotation and default to ``annotations`` and ``namespace``.
@@ -785,10 +785,10 @@ def _project_association(
     string that the domain has not resolved to a class.
     """
     child_vo_cls = _value_object_from_entity(
-        _resolved_target(entity_cls, key, value, value.to_cls)
+        _resolved_target(entity_cls, key, value.to_cls)
     )
 
-    if isinstance(value, HasOne):
+    if isinstance(value, _HasOne):
         annotations[key] = child_vo_cls | None
         namespace[key] = None
         return
@@ -975,7 +975,7 @@ def _copied_readers(
 
 
 def _refuses_choice_text(entity_cls: type[Any], key: str, value: ResolvedField) -> bool:
-    """Return whether ``value`` is a ``Status`` field, or a list of ``Status`` items that takes no text for a value that is no ``str``."""
+    """Return whether ``value`` is a field of kind ``status``, or a list of ``status`` items that takes no text for a value that is no ``str``."""
     if value.field_kind == "status":
         return True
     spec: FieldSpec | None = (
@@ -1053,7 +1053,7 @@ def _value_object_from_entity(
         exclude: Field names to leave out of the value object.
 
     Raises:
-        IncorrectUsageError: A projected ``HasOne`` or ``HasMany`` field still
+        IncorrectUsageError: A projected child entity field still
             names its target as a string, because the domain has not resolved
             it yet.
     """
@@ -1075,10 +1075,10 @@ def _project(
     time_roles = set(time_role_fields(entity_cls))
 
     for key, value in get_fields(entity_cls).items():
-        if key in exclude or isinstance(value, Reference) or key.startswith("_"):
+        if key in exclude or isinstance(value, _Reference) or key.startswith("_"):
             continue
 
-        if isinstance(value, (HasOne, HasMany)):
+        if isinstance(value, (_HasOne, _HasMany)):
             _project_association(entity_cls, key, value, annotations, namespace)
         elif isinstance(value, ResolvedField):
             finfo = _projected_info(value, model_field_info.get(key))

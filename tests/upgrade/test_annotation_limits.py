@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.support import removed_fields
 from tests.support.upgrade_roles import fields, upgrade
 
 SOURCES = Path(__file__).parent / "source_trees" / "annotation_limits"
@@ -52,7 +53,10 @@ def _left_reason(root: Path, declaration: str) -> str:
     path.write_text(OLD_MODULE + f"    {declaration}\n")
     result = upgrade(path)
     assert f"    {declaration}" in path.read_text().splitlines()
-    listed = [line for line in result.stdout.splitlines() if "old.py:" in line]
+    number = path.read_text().splitlines().index(f"    {declaration}") + 1
+    listed = [
+        line for line in result.stdout.splitlines() if f"old.py:{number}:" in line
+    ]
     assert len(listed) == 1, result.stdout
     return listed[0]
 
@@ -223,8 +227,9 @@ def test_the_values_of_an_enum_are_read_in_its_own_module(tmp_path):
 
 
 @pytest.mark.parametrize("case", ["options", "enums"])
-def test_each_class_of_the_rewritten_module_builds(request, case):
+def test_each_class_of_the_rewritten_module_builds(request, monkeypatch, case):
     path, _ = request.getfixturevalue(case)
+    removed_fields.bind(monkeypatch)
 
     classes = runpy.run_path(str(path))
 

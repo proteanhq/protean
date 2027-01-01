@@ -14,7 +14,8 @@ from protean import (
 )
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ValidationError
-from protean.fields import Reference, field
+from protean.fields import field
+from protean.fields.association import _Reference
 from protean.port.dao import HoldBack
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
@@ -113,7 +114,7 @@ class BasketLine(Entity, part_of=Basket):
 
 class Note(Aggregate):
     text: str | None = field(max_length=50, default=None)
-    basket = Reference(Basket)
+    basket = _Reference(Basket)
 
 
 class Employer(Aggregate):
@@ -127,7 +128,7 @@ class Person(Aggregate):
 
 class Job(Entity, part_of=Person):
     title: str | None = field(max_length=50, default=None)
-    employer = Reference(Employer)
+    employer = _Reference(Employer)
 
 
 def _names(result):

@@ -30,7 +30,7 @@ from protean.core.index import Index, RawIndex
 from protean.core.value_object import ValueObject
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import ir_mapping
-from protean.fields.association import HasMany, HasOne, Reference
+from protean.fields.association import _HasMany, _HasOne, _Reference
 from protean.fields.basic import ValueObjectList
 from protean.fields.child import child_rules
 from protean.fields.computed_fields import (
@@ -240,7 +240,7 @@ FILTER_PATH_QUERY_METHODS = frozenset({"filter", "get", "find", "find_by", "excl
 # - A ``has_one`` or ``has_many`` association stores its data in the table of
 #   the related element. The owning element's table has no column for it.
 # - A ``reference`` persists one FK column. The column takes the shadow
-#   attribute name from ``Reference.get_attribute_name()``, such as ``vendor_id``
+#   attribute name from ``_Reference.get_attribute_name()``, such as ``vendor_id``
 #   for ``vendor``. The column never has the declared name, and ``Index`` and
 #   queries name the link.
 # The rule checks scalar fields only, the same scope as the sibling
@@ -349,7 +349,7 @@ def validate_lint_table(lint_config: Any) -> str | None:
 
 def _authored_error_messages(field_obj: Any) -> dict[str, str]:
     """Return the ``error_messages`` of a field descriptor that differ from its class defaults."""
-    # ``Field.__init__`` merges the class defaults into ``error_messages``, so
+    # ``_Field.__init__`` merges the class defaults into ``error_messages``, so
     # a message the author repeats word for word cannot be told apart.
     defaults: dict[str, str] = {}
     for klass in reversed(type(field_obj).__mro__):
@@ -361,10 +361,10 @@ def _authored_error_messages(field_obj: Any) -> dict[str, str]:
     }
 
 
-def _child_list_floor(field_obj: HasOne | HasMany) -> int | None:
+def _child_list_floor(field_obj: _HasOne | _HasMany) -> int | None:
     """Return ``1`` for a required child entity list with no declared ``min_length``, else ``None``."""
     rules = child_rules(field_obj)
-    if rules is None or not isinstance(field_obj, HasMany):
+    if rules is None or not isinstance(field_obj, _HasMany):
         return None
     return 1 if rules.required and rules.min_length is None else None
 
@@ -565,7 +565,7 @@ class _FieldNames(NamedTuple):
 
     ``stored`` holds the declared fields and the attributes they store, except
     names that start with ``_``. ``data`` holds the stored names that are not
-    associations. ``containers`` holds the ``List`` and ``Dict`` fields, whose
+    associations. ``containers`` holds the list and dict fields, whose
     in-place changes the rule reports. It leaves out set fields.
     """
 
@@ -793,7 +793,7 @@ def _field_names(cls: type) -> _FieldNames:
 
 
 def _holds_container(field_obj: ResolvedField) -> bool:
-    """Return whether a field holds a list or a dict, such as a ``List`` or ``Dict`` field."""
+    """Return whether a field holds a list or a dict, such as a ``list`` or ``dict`` field."""
     python_type: Any = field_obj._python_type
     base = ir_mapping.unwrap_type(python_type)
     return (typing.get_origin(base) or base) in (list, dict)
@@ -876,7 +876,7 @@ def _state_changes(
 
     A field counts once, at its first change in source order. A change is an
     assignment, an augmented assignment or a ``del`` of ``receiver.<field>`` for
-    a stored field, or an in-place change to a ``List`` or ``Dict`` field. A
+    a stored field, or an in-place change to a list or dict field. A
     method that rebinds ``receiver`` changes nothing on it.
     """
     if receiver in _rebound_names(node):
@@ -1275,7 +1275,7 @@ class IRBuilder:
     def _resolved_class(target: type | str) -> type:
         """Return an association target class.
 
-        Association fields (``HasOne``, ``HasMany``, ``Reference``) hold their
+        Association fields (``_HasOne``, ``_HasMany``, ``_Reference``) hold their
         target as a class, or as a string name before resolution. IRBuilder requires an initialized domain, where
         every target is a class. The ``str`` check is a defensive guard.
         """
@@ -1310,7 +1310,7 @@ class IRBuilder:
                 if deprecated is not None:
                     entry["deprecated"] = deprecated
 
-            # Classic ``Field`` and ``ResolvedField`` both hold ``renamed_from``
+            # ``_Field`` and ``ResolvedField`` both hold ``renamed_from``
             # on the field object, so it is read here for every field type.
             renamed_from = getattr(field_obj, "renamed_from", None)
             if renamed_from:
@@ -1467,9 +1467,9 @@ class IRBuilder:
         """
         if isinstance(field_obj, ValueObjectList):
             return self._primitive_list_entry(field_obj)
-        if isinstance(field_obj, (HasOne, HasMany)):
+        if isinstance(field_obj, (_HasOne, _HasMany)):
             return self._association_entry(field_obj)
-        if isinstance(field_obj, Reference):
+        if isinstance(field_obj, _Reference):
             return self._reference_entry(field_obj)
         if isinstance(field_obj, ResolvedField):
             return self._resolved_field_entry(cls, field_obj, spec)
@@ -1542,15 +1542,15 @@ class IRBuilder:
             entry["description"] = field_obj.description
         return entry
 
-    def _association_entry(self, field_obj: HasOne | HasMany) -> dict[str, Any]:
-        """Return the IR entry of a ``HasOne`` or ``HasMany`` field.
+    def _association_entry(self, field_obj: _HasOne | _HasMany) -> dict[str, Any]:
+        """Return the IR entry of a ``_HasOne`` or ``_HasMany`` field.
 
-        A ``HasOne`` descriptor is never required, so its entry is nullable. A
-        ``HasOne`` built from an annotation is nullable when the annotation
+        A ``_HasOne`` descriptor is never required, so its entry is nullable. A
+        ``_HasOne`` built from an annotation is nullable when the annotation
         accepts ``None``.
         """
         entry: dict[str, Any] = {
-            "kind": "has_one" if isinstance(field_obj, HasOne) else "has_many",
+            "kind": "has_one" if isinstance(field_obj, _HasOne) else "has_many",
             "target": self._resolved_fqn(field_obj.to_cls),
         }
         if field_obj.via is not None:
@@ -1563,14 +1563,14 @@ class IRBuilder:
             entry["min_length"] = min_length
         if rules is not None and rules.max_length is not None:
             entry["max_length"] = rules.max_length
-        if isinstance(field_obj, HasOne) and (rules is None or rules.accepts_none):
+        if isinstance(field_obj, _HasOne) and (rules is None or rules.accepts_none):
             entry["nullable"] = True
         if field_obj.description:
             entry["description"] = field_obj.description
         return entry
 
-    def _reference_entry(self, field_obj: Reference) -> dict[str, Any]:
-        """Return the IR entry of a ``Reference`` field."""
+    def _reference_entry(self, field_obj: _Reference) -> dict[str, Any]:
+        """Return the IR entry of a ``_Reference`` field."""
         entry: dict[str, Any] = {
             "kind": "reference",
             "target": self._resolved_fqn(field_obj.to_cls),
@@ -1843,13 +1843,9 @@ class IRBuilder:
 
     @staticmethod
     def _add_behaviour_flags(field: Any, entry: dict[str, Any]) -> None:
-        """Add the sparse sanitize, auto-now and description keys."""
+        """Add the sparse sanitize and description keys."""
         if field.sanitize:
             entry["sanitize"] = True
-        if field.auto_now:
-            entry["auto_now"] = True
-        if field.auto_now_add:
-            entry["auto_now_add"] = True
         if getattr(field, "description", None):
             entry["description"] = field.description
 
@@ -1989,8 +1985,8 @@ class IRBuilder:
     def _collection_origin(self, python_type: Any) -> type | None:
         """Return ``list``, ``set`` or ``dict`` for a field of that collection, else ``None``.
 
-        Bare ``dict``, ``dict[K, V]`` and
-        ``dict | list`` (from an untyped ``Dict()`` field) count as a dict.
+        Bare ``dict``, ``dict[K, V]`` and a union with a bare ``dict`` member, such as
+        ``dict | list`` from ``FieldSpec(dict | list)``, count as a dict.
         """
         base = self._unwrap_type(python_type)
         if base is dict or typing.get_origin(base) is dict:
@@ -3437,7 +3433,6 @@ class IRBuilder:
         self._diagnose_projection_without_projector(ir)
         self._diagnose_unsourced_projection_field(ir)
         self._diagnose_upcaster_gap(ir)
-        self._diagnose_cross_aggregate_reference(ir)
         self._diagnose_es_aggregate_no_events(ir)
         self._diagnose_circular_cluster_dependencies(ir)
         self._diagnose_infra_imports(ir)
@@ -4248,10 +4243,13 @@ class IRBuilder:
         """Report UNBOUNDED_INDEXED_STRING for each indexed string or bytes field with no bound.
 
         The rule checks the aggregate fields a declared index includes. A
-        ``"String"`` or ``"Bytes"`` field with no ``max_length`` key is
-        unbounded. The rule skips a field of kind ``auto``. An index on an
-        unbounded field produces DDL that fails on SQL Server, needs a prefix
-        length on MySQL, and is inefficient on PostgreSQL.
+        ``"String"`` or ``"Bytes"`` field with no ``max_length`` key counts as
+        unbounded: an Enum field with string values, a ``FieldSpec(str)`` field, a
+        ``bytes`` field, or a field whose serializer returns ``bytes``. The rule
+        skips a field of kind ``auto``. An index over a column with no length
+        produces DDL that fails on SQL Server, needs a prefix length on MySQL, and
+        is inefficient on PostgreSQL. A ``FieldSpec(str, identifier=True)`` field
+        counts too, although its column has length 255.
 
         The rule emits one finding per flagged field per index. A field in two
         indexes yields two findings. A composite index over one bounded and one
@@ -4298,21 +4296,22 @@ class IRBuilder:
                     "providers refuse the index, unless a custom database model "
                     "declares a sized column for the field"
                 )
-                suggestion = (
-                    f"Leave {field_name} out of the index, or declare a sized "
-                    f"column for it in a custom database model"
-                )
             else:
                 problem = (
                     f"is an unbounded string (`{field_type}`). SQL Server rejects "
                     f"indexes on unbounded strings, MySQL requires an explicit "
                     f"prefix length"
                 )
-                suggestion = (
-                    f"{field_name}: str = field(max_length=255)  "
-                    f"# size to the field's domain"
-                )
 
+            suggestion = (
+                f"Leave {field_name} out of the index, or declare a sized "
+                f"column for it in a custom database model"
+            )
+            # An Enum field and a ``bytes`` field take no ``max_length``.
+            if field_type == "String" and "enum_type" not in field:
+                suggestion = (
+                    f"Set a max_length on {field_name}, or leave it out of the index"
+                )
             self._diagnostics.append(
                 build_diagnostic(
                     DiagnosticCode.UNBOUNDED_INDEXED_STRING,
@@ -4881,62 +4880,6 @@ class IRBuilder:
             if getattr(record.cls.meta_, "abstract", False)
         }
 
-    def _diagnose_cross_aggregate_reference(self, ir: dict[str, Any]) -> None:
-        """Report CROSS_AGGREGATE_REFERENCE for a reference to another aggregate's root.
-
-        The rule applies Vernon's Rule 3 for aggregate design to ``Reference``
-        fields: aggregates reference each other by identity. A child entity often
-        references its own aggregate root. That reference stays inside one
-        aggregate. Its ``target`` equals the enclosing cluster key, and the rule
-        never flags it. The rule checks only ``kind == "reference"`` fields and
-        leaves out ``has_one`` and ``has_many`` associations. It skips
-        framework-injected back-references (``auto_generated``) and abstract
-        aggregates.
-        """
-        cluster_keys = set(ir["clusters"])
-        abstract_fqns = self._abstract_aggregate_fqns()
-        for own, cluster in ir["clusters"].items():
-            if cluster["aggregate"]["fqn"] in abstract_fqns:
-                continue
-            # The root and every child entity belong to this cluster, so the own
-            # cluster of any field found here is the current cluster key.
-            owners = [(cluster["aggregate"]["fqn"], cluster["aggregate"]["fields"])]
-            owners.extend(
-                (entity["fqn"], entity["fields"])
-                for entity in cluster["entities"].values()
-            )
-            for element_fqn, fields in owners:
-                self._diagnose_cross_references_in(
-                    element_fqn, fields, own, cluster_keys
-                )
-
-    def _diagnose_cross_references_in(
-        self,
-        element_fqn: str,
-        fields: dict[str, Any],
-        own: str,
-        cluster_keys: set[str],
-    ) -> None:
-        """Report CROSS_AGGREGATE_REFERENCE for each field that targets another root."""
-        for field_name, field in fields.items():
-            if field.get("kind") != "reference":
-                continue
-            if field.get("auto_generated"):
-                continue
-            target = field.get("target")
-            if target in cluster_keys and target != own:
-                self._diagnostics.append(
-                    build_diagnostic(
-                        DiagnosticCode.CROSS_AGGREGATE_REFERENCE,
-                        element=element_fqn,
-                        message=f"Reference `{field_name}` points at a "
-                        f"different aggregate's root `{target}`; "
-                        f"aggregates should reference each other by "
-                        f"identity, not by `Reference`.",
-                        field=field_name,
-                    )
-                )
-
     def _diagnose_es_aggregate_no_events(self, ir: dict[str, Any]) -> None:
         """Report ES_AGGREGATE_NO_EVENTS for an event-sourced aggregate with no events.
 
@@ -4976,12 +4919,12 @@ class IRBuilder:
         The rule reads the methods written in the body of each event-sourced
         aggregate and of each entity in its cluster. It reports a method that
         assigns, augments or deletes ``self.<field>``.
-        It also reports an in-place change to a ``List`` or ``Dict`` field: a
+        It also reports an in-place change to a list or dict field: a
         call such as ``self.tags.append(tag)``, an item assignment or an item
         ``del``. It does not report a set method call such as
         ``self.labels.add(label)``, which raises at run time. ``self`` is the
         method's first parameter. A field is a declared field of the class or an
-        attribute one stores, such as the ``<name>_id`` of a ``Reference``.
+        attribute one stores, such as the ``<name>_id`` of a ``_Reference``.
 
         The rule skips abstract aggregates, ``@apply`` methods, dunder methods,
         ``model_post_init``, class methods and static methods. A

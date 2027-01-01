@@ -4,7 +4,7 @@ order: 100
 ---
 **An unused `identity_function` raises at `domain.init()`**
 
-A domain with an `identity_function` and the default `identity_strategy`, `uuid`, makes `domain.init()` raise `ConfigurationError`, unless a field declared in the 0.18 form uses the function.
+A domain with an `identity_function` and the default `identity_strategy`, `uuid`, makes `domain.init()` raise `ConfigurationError`.
 `protean check` reports the same error.
 
 ---fix---

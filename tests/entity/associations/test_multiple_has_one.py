@@ -29,11 +29,11 @@ def register_elements(test_domain):
 
 
 def test_multiple_has_one_associations():
-    assert declared_fields(Department)["dean"].__class__.__name__ == "HasOne"
+    assert declared_fields(Department)["dean"].__class__.__name__ == "_HasOne"
     assert declared_fields(Department)["dean"].field_name == "dean"
     assert declared_fields(Department)["dean"].to_cls == Dean
 
-    assert declared_fields(Department)["location"].__class__.__name__ == "HasOne"
+    assert declared_fields(Department)["location"].__class__.__name__ == "_HasOne"
     assert declared_fields(Department)["location"].field_name == "location"
     assert declared_fields(Department)["location"].to_cls == Location
 

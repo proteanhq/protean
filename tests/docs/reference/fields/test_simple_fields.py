@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, auto
+from protean.fields import auto, field
 from protean.utils.reflection import declared_fields
 from tests.docs.support import load_example
 from tests.shared import FrozenClock
@@ -217,9 +217,9 @@ def test_auto_field_holds_an_int_under_integer_identity_type():
     }
 
 
-def test_identifier_takes_no_identity_type_argument():
+def test_field_takes_no_identity_type_argument():
     with pytest.raises(TypeError):
-        Identifier(identity_type="foo")
+        field(identity_type="foo")
 
 
 def test_status_defaults_to_draft_and_rejects_an_unknown_value():

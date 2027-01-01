@@ -19,7 +19,6 @@ metadata:
     - AGGREGATE_TOO_LARGE
     - AGGREGATE_WITHOUT_COMMAND_HANDLER
     - COMMAND_HANDLER_CROSS_CLUSTER
-    - CROSS_AGGREGATE_REFERENCE
     - EVENT_HANDLER_FOREIGN_EVENT
     - HANDLER_PERSISTS_AND_CALLS_OUT
     - HANDLER_TOO_BROAD
@@ -54,7 +53,6 @@ Through the MCP server, call the `check` tool instead. Do not pass `--level=warn
 | Code | Level | What it reports | Severity | Fix |
 |------|-------|-----------------|----------|-----|
 | `COMMAND_HANDLER_CROSS_CLUSTER` | warning | A command handler processes another cluster's command | HIGH | [command-handler](../command-handler/SKILL.md) |
-| `CROSS_AGGREGATE_REFERENCE` | warning | A field holds a `Reference` to another aggregate root | HIGH | [split-aggregate](../split-aggregate/SKILL.md) |
 | `EVENT_HANDLER_FOREIGN_EVENT` | warning | An event handler reacts to another cluster's event | MEDIUM | [event-handler](../event-handler/SKILL.md) |
 | `AGGREGATE_TOO_LARGE` | info | The aggregate's cluster has more child entities than `[lint] aggregate_size_limit` (default 5) | MEDIUM, or HIGH with the category 4 signals | [split-aggregate](../split-aggregate/SKILL.md) |
 | `HANDLER_PERSISTS_AND_CALLS_OUT` | info | A handler method persists and then calls an external system while the transaction is open | MEDIUM | [command-handler](../command-handler/SKILL.md) |

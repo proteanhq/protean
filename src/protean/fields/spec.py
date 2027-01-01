@@ -31,6 +31,7 @@ from dataclasses import dataclass, replace
 from dataclasses import field as dataclass_field
 from enum import Enum
 from typing import (
+    TYPE_CHECKING,
     Annotated,
     Any,
     ClassVar,
@@ -85,11 +86,11 @@ from pydantic_core import (
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.exceptions import ValidationError as ProteanValidationError
 from protean.fields import ir_mapping
-from protean.fields.association import Association, Reference, _ReferenceField
+from protean.fields.association import Association, _Reference, _ReferenceField
 from protean.fields.base import (
     AWARE_TIME_MESSAGE,
     EMPTY_VALUES,
-    FieldBase,
+    _FieldBase,
     _FieldValidatorError,
     normalize_field_renamed_from,
 )
@@ -167,8 +168,8 @@ _TIME_ROLES: tuple[TimeRole, ...] = ("create", "save")
 class FieldSpec:
     """Carry a field's declared type and options until its class is built.
 
-    A ``FieldSpec`` records a declaration such as ``String(max_length=50)``. During
-    class creation, ``resolve_fieldspecs`` turns it into a Pydantic
+    A ``FieldSpec`` records a type and its options, such as
+    ``FieldSpec(str, max_length=50)``. During class creation, ``resolve_fieldspecs`` turns it into a Pydantic
     ``Annotated[type, Field(...)]`` annotation and drops it from the class. A
     ``FieldSpec`` is not a descriptor.
 
@@ -205,13 +206,12 @@ class FieldSpec:
             ``scale``.
         scale: The number of digits after the decimal point of a ``Decimal``.
             It needs a ``precision``.
-        content_type: The item type of a ``List``.
-        sanitize: For a string or text field, as on
-            [`String`][protean.fields.simple.String].
-        auto_now_add: For a date or datetime field: set the value to the current
-            time on the first save.
-        auto_now: For a date or datetime field: set the value to the current time
-            on every save.
+        content_type: The item type of a list field.
+        sanitize: For a string or text field: ``True`` cleans HTML out of the
+            value with ``bleach`` before storing it. Without ``bleach``
+            installed, the value stays raw. ``False`` stores the raw input.
+            ``None`` follows the domain's ``[field_defaults] sanitize`` setting,
+            which is off by default.
         validators: Callables that check the value. A validator fails by raising
             ``ValidationError``.
         error_messages: Texts that replace the default message of a check,
@@ -248,10 +248,7 @@ class FieldSpec:
             field declared with ``field(converter=..., serializer=...)``.
 
     Raises:
-        ValidationError: ``auto_now`` or ``auto_now_add`` is set on a field that is
-            not a date or datetime, both are set, ``auto_now`` is set with
-            ``frozen``, or the field is also required.
-            ``min_value``, ``max_value``, ``greater_than`` or ``less_than`` is
+        ValidationError: ``min_value``, ``max_value``, ``greater_than`` or ``less_than`` is
             NaN or infinite, a
             ``decimal.Decimal`` or numeric string too large for a float where
             the IR writes it as one, or an integer with more digits than Python
@@ -261,17 +258,11 @@ class FieldSpec:
         TypeError: A removed or unknown keyword is passed.
     """
 
-    # The ``Auto`` factory sets these on the instance, and this class reads them
-    # with ``getattr`` and a default. ``__init__`` does not set them.
-    _identity_strategy: str | None
-    _identity_function: Callable[..., Any] | str | None
-    _identity_type: str | None
     # The ``auto`` factory sets this marker through its declaration. It keeps
-    # the annotation-driven factory distinct from ``Auto``, which shares its kind.
+    # the annotation-driven factory distinct from a ``FieldSpec`` of the same kind.
     _annotated_auto: bool
     # Set on a field its annotation declares, with or without ``field()``. It
-    # keeps ``name: str`` distinct from ``String(max_length=None)``, which builds
-    # the same spec.
+    # keeps such a field distinct from one declared with a ``FieldSpec``.
     _from_annotation: bool
     # A spec built from an annotation sets both. ``_default_is_value`` passes a
     # callable ``default`` to Pydantic as a value. ``_accepts_none`` records the
@@ -305,8 +296,6 @@ class FieldSpec:
         scale: int | None = None,
         content_type: Any = None,
         sanitize: bool | None = None,
-        auto_now_add: bool = False,
-        auto_now: bool = False,
         validators: Iterable[Callable[..., Any]] = (),
         error_messages: dict[str, str] | None = None,
         transitions: Mapping[Any, Iterable[Any]] | None = None,
@@ -353,8 +342,6 @@ class FieldSpec:
         self.scale = scale
         self.content_type = content_type
         self.sanitize = sanitize
-        self.auto_now_add = auto_now_add
-        self.auto_now = auto_now
         self.validators = list(validators)
         # A copy, so a change to the caller's dict skips no class-creation check.
         self.error_messages = (
@@ -402,7 +389,6 @@ class FieldSpec:
                 stacklevel=3,
             )
 
-        _check_auto_now(self)
         _check_new_rules(self)
         _check_bounds(self)
 
@@ -412,8 +398,8 @@ class FieldSpec:
         ``choices`` become a ``Literal`` of their values. A spec built from an
         annotation is Optional when the annotation has ``| None``. For any other
         spec, a field that is not required, has no default and is not an
-        identifier becomes Optional. A field declared with a field function such as
-        ``Integer(default=None)`` is Optional when its default is ``None``, so
+        identifier becomes Optional. A field declared with ``FieldSpec``, such as
+        ``FieldSpec(int, default=None)``, is Optional when its default is ``None``, so
         the validated default passes.
         """
         resolved: Any = _with_item_floor(self)
@@ -625,63 +611,6 @@ def _callable_name(fn: Callable[..., Any]) -> str:
 _BOUND_NAMES = ("min_value", "max_value", "greater_than", "less_than")
 
 
-def _check_auto_now(spec: FieldSpec) -> None:
-    """Raise when ``auto_now`` or ``auto_now_add`` is set on a field that cannot take it.
-
-    Raises:
-        ValidationError: The field is not a date or datetime, ``auto_now`` is
-            set with ``frozen`` or with ``auto_now_add``, or the field is required.
-    """
-    if spec.auto_now or spec.auto_now_add:
-        if spec.python_type not in (_dt.datetime, _dt.date):
-            raise ProteanValidationError(
-                {
-                    "auto_now": [
-                        (
-                            "auto_now/auto_now_add are only supported on "
-                            "DateTime and Date fields"
-                        )
-                    ]
-                }
-            )
-        if spec.auto_now and spec.frozen:
-            raise ProteanValidationError(
-                {
-                    "auto_now": [
-                        (
-                            "auto_now and frozen cannot be combined: auto_now "
-                            "changes the value on every save, and a frozen "
-                            "field never changes after it is built"
-                        )
-                    ]
-                }
-            )
-        if spec.auto_now and spec.auto_now_add:
-            raise ProteanValidationError(
-                {
-                    "auto_now": [
-                        (
-                            "auto_now and auto_now_add are mutually exclusive: "
-                            "auto_now stamps on every save, auto_now_add only on "
-                            "create"
-                        )
-                    ]
-                }
-            )
-        if spec.required:
-            raise ProteanValidationError(
-                {
-                    "auto_now": [
-                        (
-                            "auto_now/auto_now_add fields cannot be required: the "
-                            "value is stamped at save time, so the field must be "
-                            "optional (drop required=True)"
-                        )
-                    ]
-                }
-            )
-
-
 def _bounded_type(spec: FieldSpec) -> Any:
     """Return the type a value bound limits: the serializer's return type on a converted field."""
     return spec.conversion.stored_type if spec.conversion else spec.python_type
@@ -694,16 +623,17 @@ def _check_new_rules(spec: FieldSpec) -> None:
         IncorrectUsageError: An exclusive bound is set on a type other than
             ``int``, ``float`` or ``Decimal``, it shares a side with
             ``min_value`` or ``max_value``, or ``pattern`` is set on a field
-            other than ``String``, is not a string or does not compile.
+            other than a ``str`` of kind ``standard``, is not a string or does
+            not compile.
     """
-    factory = _factory_name(spec)
+    declarer = _declarer(spec)
     for exclusive in ("greater_than", "less_than"):
         if getattr(spec, exclusive) is not None and not any(
             _bounded_type(spec) is tp for tp in _NUMERIC_TYPES
         ):
             raise IncorrectUsageError(
-                f"`{factory}` declares `{exclusive}`, which fits only `Integer`, "
-                f"`Float` and `Decimal`."
+                f"{declarer} declares `{exclusive}`, which fits only `int`, "
+                f"`float` and `Decimal`."
             )
     for inclusive, exclusive in _ONE_SIDE_BOUNDS:
         if (
@@ -711,16 +641,23 @@ def _check_new_rules(spec: FieldSpec) -> None:
             and getattr(spec, exclusive) is not None
         ):
             raise IncorrectUsageError(
-                f"`{factory}` declares both `{inclusive}` and `{exclusive}`, which "
+                f"{declarer} declares both `{inclusive}` and `{exclusive}`, which "
                 f"bound the same side of the value. Keep one."
             )
     if spec.pattern is None:
         return
-    if factory != "String":
+    if spec.python_type is not str or spec.field_kind != "standard":
         raise IncorrectUsageError(
-            f"`{factory}` declares `pattern`, which fits only `String`."
+            f"{declarer} declares `pattern`, which fits only a `str` of kind "
+            f"`standard`."
         )
-    _check_pattern(f"`{factory}`", spec.pattern)
+    _check_pattern(declarer, spec.pattern)
+
+
+def _declarer(spec: FieldSpec) -> str:
+    """Return the ``FieldSpec`` call that an error message names, with its type and kind."""
+    kind = "" if spec.field_kind == "standard" else f", field_kind={spec.field_kind!r}"
+    return f"`FieldSpec({_type_name(spec.python_type)}{kind})`"
 
 
 def _check_bounds(spec: FieldSpec) -> None:
@@ -845,7 +782,7 @@ def _is_collection_type(python_type: Any) -> bool:
     """Return whether the type is a ``list``, a ``set``, a ``dict``, or a union of lists and dicts.
 
     The union covers the free-form JSON type ``dict[str, Any] | list[Any]`` and
-    the ``dict | list`` of ``Dict()``.
+    the ``dict | list`` of a ``FieldSpec(dict | list)``.
     """
     origin = get_origin(python_type)
     if origin is types.UnionType or origin is Union:
@@ -880,7 +817,7 @@ def _effective_min_length(spec: FieldSpec) -> int | None:
 
     An explicit ``min_length`` wins. A ``str`` built from an annotation with no
     ``| None`` has a floor of 1, and so does a list, set or dict built from an
-    annotation with no default. A field function such as ``String()`` has a
+    annotation with no default. A field such as ``FieldSpec(str)`` has a
     floor of 1 only on a required string.
     """
     if spec.min_length is not None:
@@ -931,21 +868,10 @@ def _set_identity_default(spec: FieldSpec, kwargs: dict[str, Any]) -> None:
         kwargs["default_factory"] = lambda: (
             str(v) if isinstance(v := _generate_identity(), UUID) else v
         )
-    elif spec._annotated_auto:
-        kwargs["default_factory"] = lambda: _generate_identity()
     else:
-        _id_strategy = getattr(spec, "_identity_strategy", None)
-        _id_function = getattr(spec, "_identity_function", None)
-        _id_type = getattr(spec, "_identity_type", None)
-        kwargs["default_factory"] = lambda s=_id_strategy, f=_id_function, t=_id_type: (
-            _generate_identity(
-                identity_strategy=s,
-                identity_function=f,
-                identity_type=t,
-            )
-        )
-    # Validation checks the generated value against the annotation. On an old
-    # factory, it also lets ``_coerce_to_str`` turn the value into a string.
+        kwargs["default_factory"] = lambda: _generate_identity()
+    # Validation checks the generated value against the annotation. On a
+    # ``FieldSpec``, it also lets ``_coerce_to_str`` turn the value into a string.
     kwargs["validate_default"] = True
 
 
@@ -955,11 +881,6 @@ def _add_identifier_default(
     if not spec.identifier:
         return
     json_extra["identifier"] = True
-    # The SQL adapter types the identifier column from it.
-    if getattr(spec, "_identity_type", None):
-        json_extra["_identity_type"] = spec._identity_type
-    if getattr(spec, "_identity_strategy", None):
-        json_extra["_identity_strategy"] = spec._identity_strategy
     if spec.default is not _UNSET or spec.default_factory is not None:
         return
     if spec.field_kind in ("identifier", "auto"):
@@ -1008,10 +929,6 @@ def _add_protean_flags(spec: FieldSpec, json_extra: dict[str, Any]) -> None:
     # by the domain setting at validation time. The field declares nothing about it.
     if spec.sanitize is True:
         json_extra["sanitize"] = True
-    if spec.auto_now:
-        json_extra["auto_now"] = True
-    if spec.auto_now_add:
-        json_extra["auto_now_add"] = True
     if spec._auto_generated:
         json_extra["_auto_generated"] = True
     if spec._annotated_auto:
@@ -1047,8 +964,8 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
     validators: list[Any] = []
 
     # Pydantic's strict mode rejects an int or a UUID for a string identity.
-    # ``_coerce_to_str`` turns the value into a string first. The ``field_kind`` check covers an
-    # ``Identifier()`` used as a reference.
+    # ``_coerce_to_str`` turns the value into a string first. The ``field_kind`` check
+    # also covers a field of kind ``identifier`` that is a reference.
     # An annotation-driven ``auto`` field validates the value without this coercion.
     if (
         spec.python_type is str
@@ -1078,8 +995,8 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
             BeforeValidator(functools.partial(_reject_bool_each, depth=depth))
         )
 
-    # ``dict | list`` is the untyped ``Dict()``, and ``List(content_type=Dict())``
-    # holds a list of them. Their content is stored as JSON. Before, not after:
+    # A ``FieldSpec(dict | list)`` holds free-form JSON, and so does each item of a
+    # list whose ``content_type`` is one. Before, not after:
     # Pydantic's lax mode turns a top-level set or tuple into a list.
     if spec.python_type == dict | list:
         validators.append(BeforeValidator(_require_json_content))
@@ -1090,8 +1007,8 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
     elif spec._accepts_none is not None and (
         json_check := _free_form_json_validator(spec.python_type)
     ):
-        # Only a spec built from an annotation sets ``_accepts_none``. ``List()``
-        # also resolves to ``list[Any]`` and keeps its unchecked content.
+        # Only a spec built from an annotation sets ``_accepts_none``. A declared
+        # ``FieldSpec(list[Any])`` leaves it unset and keeps its unchecked content.
         validators.append(json_check)
 
     return validators
@@ -1133,7 +1050,7 @@ def _datetime_validators(spec: FieldSpec) -> list[Any]:
     elif (parse := _datetime_reader(spec.python_type, _parse_utc_datetime)) and (
         convert := _datetime_reader(spec.python_type, _utc_datetime)
     ):
-        # A ``set``, a ``dict``, a ``list[datetime | None]``, or a ``List()`` of these.
+        # A ``set``, a ``dict``, a ``list[datetime | None]``, or a list field of these.
         if _is_set_type(spec.python_type):
             validators.append(BeforeValidator(_merge_equal_instants))
         validators.append(BeforeValidator(parse))
@@ -2001,6 +1918,56 @@ def timestamp(
     return declaration
 
 
+# The runtime signature hides the parameters, so type checkers read this one.
+if TYPE_CHECKING:
+
+    def auto(
+        *,
+        max_length: int | None = None,
+        min_length: int | None = None,
+        min_value: float | decimal.Decimal | None = None,
+        max_value: float | decimal.Decimal | None = None,
+        greater_than: float | decimal.Decimal | None = None,
+        less_than: float | decimal.Decimal | None = None,
+        precision: int | None = None,
+        scale: int | None = None,
+        pattern: str | None = None,
+        choices: list[Any] | None = None,
+        unique: bool = False,
+        identifier: bool = False,
+        sanitize: bool | None = None,
+        validators: Iterable[Callable[..., Any]] = (),
+        description: str = "",
+        deprecated: str | dict[str, Any] | None = None,
+        renamed_from: str | list[str] | tuple[str, ...] | None = None,
+        init: bool = True,
+        frozen: bool = False,
+        error_messages: ErrorMessages | None = None,
+        transitions: Mapping[Any, Sequence[Any]] | None = None,
+    ) -> Any:
+        """Declare a field whose value comes from the domain's identity settings."""
+        ...
+
+else:
+
+    def auto(**kwargs: Any) -> Any:
+        """Declare a field whose value comes from the domain's identity settings.
+
+        The annotation states the field's type. ``auto`` takes the options of
+        ``field()``, and each option must fit that type. ``default`` and
+        ``default_factory`` raise ``TypeError``.
+        """
+        if "default" in kwargs or "default_factory" in kwargs:
+            raise TypeError(
+                "auto() generates its value and takes neither `default` nor "
+                "`default_factory`. Use `field(default_factory=...)` for a custom "
+                "default."
+            )
+        declaration = field(**kwargs)
+        declaration._auto = True
+        return declaration
+
+
 _NUMERIC_TYPES: tuple[type, ...] = (int, float, decimal.Decimal)
 
 # The annotated types each ``field()`` rule keyword fits, compared exactly.
@@ -2192,7 +2159,7 @@ def _check_counts(owner: str, name: str, spec: FieldSpec) -> None:
             f"{spec.min_length}, above its `max_length` of {spec.max_length}, "
             f"so no value fits."
         )
-    # A field function such as ``String()`` keeps its behaviour.
+    # A field such as ``FieldSpec(str)`` keeps its behaviour.
     if (
         spec._accepts_none is not None
         and spec.min_length is None
@@ -2237,7 +2204,7 @@ def _check_decimal_digits(owner: str, name: str, spec: FieldSpec) -> None:
     """Raise when a field that holds ``Decimal``, or its item spec, sets digit counts it cannot take.
 
     A spec passed as ``content_type``, such as the item spec of a legacy
-    ``List``, is checked under the field's name.
+    list field, is checked under the field's name.
 
     Raises:
         IncorrectUsageError: A ``Decimal`` sets only one of ``precision`` and
@@ -2654,7 +2621,7 @@ def _check_choice_types(owner: str, name: str, spec: FieldSpec) -> None:
 
     A status field takes the values of its Enum, of any type, and is skipped.
     A spec passed as ``content_type``, such as the item spec of a legacy
-    ``List``, is checked under the field's name.
+    list field, is checked under the field's name.
 
     Raises:
         IncorrectUsageError: The field's type is one that
@@ -2688,14 +2655,14 @@ def _is_enum_class(tp: Any) -> TypeGuard[type[Enum]]:
 def _check_transition_states(owner: str, name: str, spec: FieldSpec) -> None:
     """Raise when a state in the field's transition map is not a member of its Enum.
 
-    A ``Status`` field names its Enum in ``choices`` and also accepts the value
+    A field of kind ``status`` names its Enum in ``choices`` and also accepts the value
     of a member. Any other field names its Enum in its annotation and accepts
     members only.
 
     Raises:
         IncorrectUsageError: The map is not a mapping from each state to a list
             of states, the field has no Enum, or a state is neither a member
-            nor, on a ``Status`` field, the value of a member.
+            nor, on a field of kind ``status``, the value of a member.
     """
     declared = spec._declared_transitions
     if declared is None:
@@ -2867,7 +2834,7 @@ def _check_pattern(declarer: str, pattern: Any) -> None:
 
 # A bare annotation of one of these types, alone, in a ``list`` or ``set``, or
 # as the value of a ``str``-keyed ``dict``, builds a spec with the checks of the
-# matching factory. A bare ``str`` sets no ``max_length``, where ``String()`` sets 255.
+# matching ``FieldSpec``.
 _FACTORY_TYPES: tuple[type, ...] = (
     str,
     int,
@@ -3116,7 +3083,7 @@ class _PassedOverValue(_NoClassValue):
 def _is_descriptor(value: Any) -> bool:
     """Return whether a class attribute declares a field in its own way.
 
-    A Pydantic ``FieldInfo``, a Protean descriptor such as ``HasMany``, and any
+    A Pydantic ``FieldInfo``, a Protean descriptor such as ``_HasMany``, and any
     other object that defines ``__set__`` or ``__set_name__`` count. A function
     defines only ``__get__``, so a function default does not count.
     """
@@ -3143,7 +3110,7 @@ def _spec_from_annotation(
     python_type, accepts_none = _split_optional(annotation)
     none_default = default is None and accepts_none
     if none_default:
-        # ``T | None = None`` is an optional field, the same spec as ``String()``.
+        # ``T | None = None`` declares an optional field, so the spec holds no default.
         default = _UNSET
         required = False
     elif accepts_none and options and options.get("init") is False:
@@ -3160,7 +3127,7 @@ def _spec_from_annotation(
         required=required,
         default=default,
         default_factory=default_factory,
-        # ``List(int)`` records the element type the same way.
+        # A ``FieldSpec`` the author writes takes its element type in ``content_type`` too.
         content_type=next(iter(get_args(python_type)), None)
         if get_origin(python_type) is list
         else None,
@@ -3257,7 +3224,7 @@ def _spec_from_declaration(
             f"call. Annotate it with the plain type, and state its rules in "
             f"`field()`."
         )
-    if isinstance(python_type, (FieldSpec, FieldBase)):
+    if isinstance(python_type, (FieldSpec, _FieldBase)):
         raise IncorrectUsageError(
             f"Field `{name}` is annotated with a field declaration, "
             f"`{python_type!r}`. Annotate it with its type, as in "
@@ -3639,14 +3606,14 @@ def _holds_type_statement(annotation: Any) -> bool:
 def add_late_value_checks(cls: type[BaseModel], namespace: Mapping[str, Any]) -> bool:
     """Add the checks of a ``time`` and a ``timedelta`` to the fields of ``cls`` whose type did not resolve at class creation.
 
-    The type is a plain annotation, or the item type of a ``List``. A type that
+    The type is a plain annotation, or the item type of a list field. A type that
     still does not resolve in ``namespace`` is left as it is. The caller rebuilds
     the model when the function returns ``True``, which means that a field got
     the check in this call, or in an earlier call with no rebuild after it.
 
     Raises:
         IncorrectUsageError: The default of a plain annotation, or a plain value
-            that replaces the default of an inherited ``List``, fails the
+            that replaces the default of an inherited list field, fails the
             field's validation. No field of ``cls`` gets the check. The
             function does not validate the default of a field with a ``before``,
             ``wrap`` or ``plain`` Pydantic validator.
@@ -3710,7 +3677,7 @@ def _value_checked_list(
             Annotated[annotation, *metadata],
             _type_name(annotation),
         )
-    # A ``FieldInfo`` built from the annotation loses the options of the ``List``,
+    # A ``FieldInfo`` built from the annotation loses the options of the list field,
     # such as its description and default factory.
     checked_info = copy.copy(info)
     checked_info.annotation = annotation
@@ -3876,7 +3843,7 @@ def _expand_shared_types(
     for name, annotation in evaluated.items():
         if name.startswith("_") or annotation is _UNRESOLVED:
             continue
-        if isinstance(annotation, (str, FieldSpec, FieldBase)):
+        if isinstance(annotation, (str, FieldSpec, _FieldBase)):
             continue
         field_type, use = _expand_field_type(cls.__name__, name, annotation)
         if use is not None:
@@ -4133,12 +4100,12 @@ def _specs_from_shared_types(
 ) -> dict[str, FieldSpec]:
     """Return the spec of each field that uses a shared type and takes a ``FieldSpec``.
 
-    An embedded element and a field function used with an optionless shared type
+    An embedded element and a ``FieldSpec`` used with an optionless shared type
     keep their existing declaration paths. A plain default becomes the spec's default.
 
     Raises:
-        IncorrectUsageError: A field declared with a field function such as
-            ``String()`` uses a shared type that holds a ``field()`` call.
+        IncorrectUsageError: A field declared with a ``FieldSpec`` such as
+            ``FieldSpec(str)`` uses a shared type that holds a ``field()`` call.
     """
     specs: dict[str, FieldSpec] = {}
     namespace = vars(cls)
@@ -4148,12 +4115,12 @@ def _specs_from_shared_types(
             not isinstance(value, _FieldDeclaration)
             and not use.declares_options()
             and (
-                isinstance(value, (FieldSpec, FieldBase))
+                isinstance(value, (FieldSpec, _FieldBase))
                 or _names_associated_element(annotations[name])
             )
         ):
             continue
-        if isinstance(value, (FieldSpec, FieldBase)):
+        if isinstance(value, (FieldSpec, _FieldBase)):
             raise IncorrectUsageError(
                 f"Field `{name}` of `{cls.__name__}` uses the shared type "
                 f"`{(use.levels or use.item_levels)[-1].name}` and is declared "
@@ -4948,7 +4915,7 @@ def _hide_mixin_values(
     """Hide each value a plain mixin holds for a field that ``cls`` declares itself.
 
     ``annotated`` names the fields that ``cls`` annotates, and
-    ``with_call_or_value`` those it gives a field call, a field function or a plain
+    ``with_call_or_value`` those it gives a field call, a ``FieldSpec`` or a plain
     default. A bare annotation hides the value only when a plain mixin declares the field with
     ``field()``.
     """
@@ -4975,7 +4942,7 @@ def refuse_reserved_field_name(cls: type) -> None:
     that does not evaluate passes only when it starts with ``ClassVar[`` or
     ``Annotated[ClassVar[``, with or without a module prefix. A quoted ``ClassVar``
     inside an unquoted ``Annotated`` counts as a field. The link that a
-    ``Reference`` stores under the name passes.
+    ``_Reference`` stores under the name passes.
 
     Raises:
         IncorrectUsageError: ``cls`` or a base declares the field.
@@ -5005,9 +4972,9 @@ def _declares_field(cls: type, name: str, enclosing: Mapping[str, Any] | None) -
     A string annotation can use the names in ``enclosing``.
     """
     value = vars(cls).get(name)
-    # ``domain.init()`` sets the link of a ``Reference`` with a string target on
+    # ``domain.init()`` sets the link of a ``_Reference`` with a string target on
     # the class, and a later subclass finds it there.
-    if isinstance(value, (FieldSpec, FieldBase, _FieldDeclaration)) and not isinstance(
+    if isinstance(value, (FieldSpec, _FieldBase, _FieldDeclaration)) and not isinstance(
         value, _ReferenceField
     ):
         return True
@@ -5036,7 +5003,7 @@ def adopt_mixin_declarations(cls: type) -> None:
     written.
 
     A plain value for the name on ``cls``, or on a class before the mixin in the
-    MRO, replaces the declaration's default. A field function or a descriptor
+    MRO, replaces the declaration's default. A ``FieldSpec`` or a descriptor
     there keeps the declaration off ``cls``.
 
     Raises:
@@ -5084,7 +5051,7 @@ def _mixin_declaration(cls: type, mixin: type, name: str) -> _FieldDeclaration |
         return None
     if override is _UNSET:
         return declaration
-    if isinstance(override, (FieldSpec, FieldBase)) or _is_descriptor(override):
+    if isinstance(override, (FieldSpec, _FieldBase)) or _is_descriptor(override):
         return None
     if "time_role" in declaration.options:
         raise _time_role_default_error(cls, name, override, mixin)
@@ -5151,7 +5118,7 @@ def _replace_inherited_defaults(
             ``dict`` or ``set``. A mixin holds a Pydantic ``Field(...)``. A value
             other than ``...`` replaces the value of a ``field(identifier=True)`` or
             ``auto(identifier=True)``. A value reaches a field that the base holds
-            as a descriptor, such as ``HasMany()``.
+            as a descriptor, such as ``_HasMany()``.
     """
     replaced = _ReplacedDefaults()
     if _is_framework_class(cls):
@@ -5217,10 +5184,7 @@ def _metadata_with_default(info: FieldInfo, value: Any) -> list[Any]:
 def _with_status_value(
     inherited: _InheritedValue, spec: FieldSpec | None
 ) -> _InheritedValue:
-    """Return ``inherited`` with an Enum member over a ``Status()`` field as the member's value.
-
-    ``Status()`` stores the member's value for its own default too.
-    """
+    """Return ``inherited`` with an Enum member over a field of kind ``status`` as the member's value."""
     is_status = spec is not None and spec.field_kind == "status"
     if is_status and isinstance(inherited.value, Enum):
         return inherited._replace(value=inherited.value.value)
@@ -5248,7 +5212,7 @@ def inherited_descriptors(bases: Iterable[type]) -> dict[str, type]:
     """Return the first class in ``bases`` that has each descriptor field, by field name.
 
     These are the fields that an entity keeps as a class attribute, such as
-    ``Reference()``, ``HasOne()`` and ``HasMany()``.
+    ``_Reference()``, ``_HasOne()`` and ``_HasMany()``.
     """
     found: dict[str, type] = {}
     for base in bases:
@@ -5257,7 +5221,7 @@ def inherited_descriptors(bases: Iterable[type]) -> dict[str, type]:
             attributes = {**vars(held), **attributes}
         for name, value in attributes.items():
             # The field that stores a reference's identifier has no declaration.
-            if isinstance(value, FieldBase) and not isinstance(value, _ReferenceField):
+            if isinstance(value, _FieldBase) and not isinstance(value, _ReferenceField):
                 found.setdefault(name, base)
     return found
 
@@ -5275,11 +5239,12 @@ def _refuse_values_over_descriptors(cls: type, own_annots: Mapping[str, Any]) ->
         holder = _plain_value_holder(cls, name, base)
         if holder is None:
             continue
-        kind = type(inspect.getattr_static(base, name)).__name__
+        descriptor = inspect.getattr_static(base, name)
+        kind = descriptor.noun or f"`{type(descriptor).__name__}` field"
         raise IncorrectUsageError(
             f"Field `{name}` of `{cls.__name__}` gets the plain value "
             f"`{reprlib.repr(vars(holder)[name])}` from `{holder.__name__}`, and "
-            f"`{base.__name__}` has it as a `{kind}` field, which takes no default. "
+            f"`{base.__name__}` has it as a {kind}, which takes no default. "
             f"Remove the value or rename it."
         )
 
@@ -5377,7 +5342,7 @@ def _is_replaced(cls: type, holder: type, name: str) -> bool:
 
 def is_plain_value(value: Any) -> bool:
     """Return whether a class attribute is a value, and declares no field or computed attribute."""
-    if isinstance(value, (FieldSpec, FieldBase, _FieldDeclaration)):
+    if isinstance(value, (FieldSpec, _FieldBase, _FieldDeclaration)):
         return False
     if _is_descriptor(value):
         return False
@@ -5560,7 +5525,7 @@ def _mixin_defaults(
         if (
             name.startswith("_")
             or _is_class_variable(annotation, raw)
-            or isinstance(value, (FieldSpec, FieldBase))
+            or isinstance(value, (FieldSpec, _FieldBase))
         ):
             continue
         default, validated = _plain_default(value, annotation)
@@ -5625,8 +5590,8 @@ def _check_defaults(
     that is not a Pydantic model. It also covers a plain value with no annotation
     that the class body assigns to an inherited field, unless
     ``_replace_inherited_defaults`` checked that value. A ``ClassVar``, a name
-    that starts with ``_`` and a field declared with a field function such as
-    ``String()`` keep their default unchecked. So does every field of a class the
+    that starts with ``_`` and a field declared with a ``FieldSpec`` such as
+    ``FieldSpec(str)`` keep their default unchecked. So does every field of a class the
     framework builds, whose defaults are copies of a source element's. A default
     whose annotation does not resolve gets no type check, and neither does the
     default of a field that a ``before``, ``wrap`` or ``plain`` validator
@@ -5803,8 +5768,8 @@ def _check_each_annotation(
                 owner.__name__, getattr(cls, "element_type", None), name, annotation
             )
             # A ``Field(...)`` default on a field declaration annotation, such as
-            # ``name: String() = Field(alias="n")``, still reaches Pydantic.
-            if isinstance(annotation, (FieldSpec, FieldBase)) and isinstance(
+            # ``name: FieldSpec(str) = Field(alias="n")``, still reaches Pydantic.
+            if isinstance(annotation, (FieldSpec, _FieldBase)) and isinstance(
                 default, FieldInfo
             ):
                 refuse_pydantic_default(owner.__name__, name, annotation)
@@ -5861,7 +5826,7 @@ def _check_element_reference(
 def _check_beside(
     cls: type, owner: type, name: str, annotation: Any, reader: _AnnotationReader
 ) -> None:
-    """Raise when the annotation beside a field function, or the value of a ``type`` statement in it, names an entity or aggregate ``cls`` cannot hold.
+    """Raise when the annotation beside a field declaration, such as ``FieldSpec(str)``, or the value of a ``type`` statement in it, names an entity or aggregate ``cls`` cannot hold.
 
     The annotation, and the value of each statement, is judged on its own. A
     value that does not evaluate passes. When one quoted name does not resolve,
@@ -5887,22 +5852,21 @@ def _check_beside(
 
 
 def _states_a_field_type(name: str, annotation: Any, default: Any) -> bool:
-    """Return whether ``annotation`` is a type written beside a field function, such as ``g: str = String()``."""
-    # The annotation beside an association field gives a type checker the
-    # field's type, such as ``order: Order | None = Reference(Order)``, and
-    # the association field's own rules judge its target.
+    """Return whether ``annotation`` is a type written beside a ``FieldSpec``, such as ``g: str = FieldSpec(str)``."""
+    # The annotation beside a link gives a type checker the type the link
+    # reads as. The link's own rules judge its target.
     return (
-        isinstance(default, (FieldSpec, FieldBase))
-        and not isinstance(default, (Association, Reference))
+        isinstance(default, (FieldSpec, _FieldBase))
+        and not isinstance(default, (Association, _Reference))
         and not name.startswith("_")
         and annotation is not _UNRESOLVED
-        and not isinstance(annotation, (FieldSpec, FieldBase))
+        and not isinstance(annotation, (FieldSpec, _FieldBase))
         and not _is_class_variable(annotation, annotation)
     )
 
 
 def _check_assigned_references(cls: type, assigned: Mapping[str, FieldSpec]) -> None:
-    """Raise when a field function, such as ``List(content_type=Item)`` as the value or the annotation, holds an entity or aggregate ``cls`` cannot hold."""
+    """Raise when a ``FieldSpec``, such as ``FieldSpec(list[Item])`` as the value or the annotation, has a type that holds an entity or aggregate ``cls`` cannot hold."""
     kind = getattr(cls, "element_type", None)
     for name, spec in assigned.items():
         check_element_reference(cls.__name__, kind, name, spec.python_type)
@@ -5917,13 +5881,13 @@ def _skips_legal_check(name: str, annotation: Any, default: Any) -> bool:
     """Return whether an annotation is something other than a type the author wrote.
 
     A private name, a ``ClassVar``, a name that does not resolve, a field
-    declaration such as ``String()`` in the annotation or as the default, and the ``id`` Protean injects are skipped.
+    declaration such as ``FieldSpec(str)`` in the annotation or as the default, and the ``id`` Protean injects are skipped.
     """
     if name.startswith("_") or annotation is _UNRESOLVED:
         return True
     if _is_class_variable(annotation, annotation):
         return True
-    if isinstance(annotation, (FieldSpec, FieldBase)):
+    if isinstance(annotation, (FieldSpec, _FieldBase)):
         return True
     if isinstance(default, FieldInfo):
         extra = default.json_schema_extra
@@ -5932,7 +5896,7 @@ def _skips_legal_check(name: str, annotation: Any, default: Any) -> bool:
             and isinstance(extra, dict)
             and bool(extra.get("_auto_generated"))
         )
-    return isinstance(default, (FieldSpec, FieldBase))
+    return isinstance(default, (FieldSpec, _FieldBase))
 
 
 def _collection_floors(
@@ -6335,7 +6299,7 @@ def refuse_init_false(cls: type, kwargs: Mapping[str, Any]) -> None:
         TypeError: A key in ``kwargs`` is an ``init=False`` field of ``cls``.
     """
     specs: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
-    # A child entity field keeps its rules on its ``HasMany`` or ``HasOne``.
+    # A child entity field keeps its rules on its ``_HasMany`` or ``_HasOne``.
     children: Mapping[str, Any] = getattr(cls, "__container_fields__", {})
     refused = [
         name
@@ -6422,8 +6386,8 @@ def resolve_fieldspecs(
 
     Each domain element base class calls it from ``__init_subclass__``. It reads
     ``name: str = field()``, a bare annotation such as ``name: str`` with or
-    without a plain default, and the ``FieldSpec`` styles ``name = String()`` and
-    ``name: String()``. When a field uses both ``FieldSpec`` styles, the
+    without a plain default, and the ``FieldSpec`` styles ``name = FieldSpec(str)`` and
+    ``name: FieldSpec(str)``. When a field uses both ``FieldSpec`` styles, the
     assignment wins and a warning is emitted. A string annotation is evaluated
     against the class's module and the class body. The specs go to
     ``cls.__protean_field_meta__`` for adapters and reflection. A ``field()``
@@ -6437,14 +6401,14 @@ def resolve_fieldspecs(
     ``datetime | None``, ``time | None`` or ``timedelta | None``. A bare
     annotation with a name that does not resolve here goes to Pydantic, and
     ``Domain.init()`` adds the ``time`` or ``timedelta`` check to it.
-    ``Domain.init()`` also adds the check to a ``List`` whose ``content_type`` is
-    or holds a string or a ``type`` statement that does not evaluate here, when
-    the resolved type is or holds a ``time`` or a ``timedelta``. Any other
-    legal annotation goes to Pydantic as written. So do a name that starts
+    ``Domain.init()`` also adds the check to a ``FieldSpec`` whose type holds a
+    string or a ``type`` statement that does not evaluate here, such as
+    ``FieldSpec(list["Slot"])``, when the resolved type holds a ``time`` or a
+    ``timedelta``. Any other legal annotation goes to Pydantic as written. So do a name that starts
     with ``_``, a ``ClassVar``, a name whose class attribute is a descriptor, and
     every bare annotation of a class the framework builds, such as a fact event.
     A free-form JSON annotation that goes to Pydantic, such as ``dict[str, Any]``,
-    gets the JSON content check that ``Dict()`` runs on build and assignment. An
+    gets a check on build and assignment that refuses content that is not JSON. An
     annotation that holds a value object, such as ``list[Address]``, gets a check
     that refuses a dict in place of the value object. So does either one with no
     value or a plain default on a base that is not a Pydantic model, such as a
@@ -6477,12 +6441,12 @@ def resolve_fieldspecs(
     field's default. The value comes from the class body, or from a plain mixin
     or another element class before or after the base in the MRO. A field that a
     Pydantic model outside Protean declares does not follow this rule. A field that
-    the base holds as a descriptor, such as ``HasMany()``, takes no plain value.
+    the base holds as a descriptor, such as ``_HasMany()``, takes no plain value.
 
     Raises:
         IncorrectUsageError: A ``field()`` declaration has no annotation, or
             an annotation that takes no ``field()``: a ``ClassVar``, an
-            ``Annotated[...]``, a field declaration such as ``String()``, an
+            ``Annotated[...]``, a field declaration such as ``FieldSpec(str)``, an
             aggregate class, an entity class on an owner other than an
             aggregate or entity, or a name that starts with ``_``. ``build_child_fields``
             has already replaced a child entity annotation on an aggregate or
@@ -6492,7 +6456,7 @@ def resolve_fieldspecs(
             bounds on one side, or a ``pattern`` that does not compile. A
             transition map that is not a mapping from each state to a list of
             states, or a state in it that is not a member of the field's
-            Enum, or, on a ``Status`` field, the value of a member. A
+            Enum, or, on a field of kind ``status``, the value of a member. A
             ``max_length`` or ``min_length`` that is not an ``int`` of zero
             or more, or a ``min_length`` above ``max_length``. A ``Decimal``
             field or collection item that sets only one of ``precision`` and
@@ -6516,8 +6480,8 @@ def resolve_fieldspecs(
             ``content_type``. A ``field()`` call inside an ``Annotated[...]``
             that no ``type`` statement holds. A shared type that holds two
             ``field()`` calls, refers to itself or has a value that raises
-            when it is read. A field declared with a field function, such as
-            ``String()``, on a shared type that holds a ``field()`` call. A
+            when it is read. A field declared with a ``FieldSpec``, such as
+            ``FieldSpec(str)``, on a shared type that holds a ``field()`` call. A
             shared type whose ``field()`` passes an option that describes
             one field, such as ``identifier`` or ``default``. A shared type and the
             field, or two nested shared types, that set the same option
@@ -6533,8 +6497,8 @@ def resolve_fieldspecs(
             missing, does not evaluate, or is neither a scalar type nor a
             free-form JSON form. A plain value over an inherited field that
             breaks a rule of the field, or that replaces the value of a
-            ``timestamp()`` field, or of a ``Reference()``,
-            ``HasOne()`` or ``HasMany()`` field of an entity or a projection. A
+            ``timestamp()`` field, or of a ``_Reference()``,
+            ``_HasOne()`` or ``_HasMany()`` field of an entity or a projection. A
             ``list``, ``dict`` or ``set`` in the class body over an inherited
             field. A plain value other than ``...`` over an inherited
             ``field(identifier=True)`` or ``auto(identifier=True)``.
@@ -6560,7 +6524,7 @@ def resolve_fieldspecs(
     shared_specs = _specs_from_shared_types(cls, evaluated, shared_uses)
     assigned, deferred = _specs_from_namespace(cls, evaluated, shared_specs)
     annotated, plain_defaults = _specs_from_annotations(cls, evaluated, assigned)
-    # The legal-type check skipped a field function written as the annotation.
+    # The legal-type check skipped a ``FieldSpec`` written as the annotation.
     declared = {
         name: spec for name, spec in annotated.items() if spec is evaluated[name]
     }
@@ -6756,7 +6720,7 @@ def _add_mixin_checks(
 
     A free-form JSON field gets the JSON content check. A field that holds a value
     object gets the check that refuses a dict. A field that the mixin declares
-    with a field function gets no check. Neither does a ``field()`` on a mixin
+    with a ``FieldSpec`` gets no check. Neither does a ``field()`` on a mixin
     that a Pydantic base already holds, nor a name in ``body_names``, the names
     that ``cls`` already holds.
     """
@@ -6779,7 +6743,7 @@ def _add_mixin_checks(
 def _add_mixin_check(cls: type, name: str, check: Any) -> None:
     holder = _value_holder(cls, name)
     if holder is not None and isinstance(
-        vars(holder)[name], (FieldSpec, FieldBase, _FieldDeclaration)
+        vars(holder)[name], (FieldSpec, _FieldBase, _FieldDeclaration)
     ):
         return
     info = _rebuilt_field(cls, name)
@@ -6916,7 +6880,7 @@ def _keeps_its_field(
         return False
     value = vars(holder)[name]
     # A ``field()`` of a class that does not declare the field counts as no value.
-    return isinstance(value, (FieldSpec, FieldBase)) or (
+    return isinstance(value, (FieldSpec, _FieldBase)) or (
         isinstance(value, _FieldDeclaration) and holder is declarer
     )
 
@@ -7012,16 +6976,18 @@ def _stored_choice_validators(spec: FieldSpec) -> list[Any]:
 
 
 def _item_choice_validators(spec: FieldSpec) -> list[Any]:
-    """Return the before-validators that read the items of a ``List()`` whose ``content_type`` has ``choices``.
+    """Return the before-validator that reads the items of a list field annotated with a ``Literal`` item type.
 
-    A ``content_type`` nested in other ``List()`` fields counts too. A list of
-    ``Status`` or datetime items gets no reader here.
+    Returns an empty list when ``_literal_reader`` has no reader for the type of the
+    list, such as ``list[date]`` or ``list[Literal["a"]]``. Returns one too when no
+    ``content_type`` declares ``choices``, and for ``status`` or datetime items. The
+    ``content_type`` of an inner ``FieldSpec(list[...])`` counts.
     """
     content = _innermost_content(spec)
     if (
         content is None
         or content.choices is None
-        # A ``Status`` field refuses the text of a value that is no ``str``.
+        # A field of kind ``status`` refuses the text of a value that is no ``str``.
         or content.field_kind == "status"
         # ``_datetime_validators`` adds the reader of these items.
         or _is_datetime_list(spec.python_type)
@@ -7034,7 +7000,7 @@ def _item_choice_validators(spec: FieldSpec) -> list[Any]:
 
 
 def _innermost_content(spec: FieldSpec) -> FieldSpec | None:
-    """Return the field function that declares the items of a ``List()``, through nested ``List()`` fields."""
+    """Return the ``FieldSpec`` that declares the items of a list field, through each inner ``FieldSpec(list[...])``."""
     content = spec.content_type
     while isinstance(content, FieldSpec) and get_origin(content.python_type) is list:
         content = content.content_type
@@ -7042,9 +7008,9 @@ def _innermost_content(spec: FieldSpec) -> FieldSpec | None:
 
 
 def _status_items_refuse_text(spec: FieldSpec) -> bool:
-    """Return whether ``spec`` is a ``List()`` of ``Status`` items that takes no text for a value that is no ``str``.
+    """Return whether ``spec`` is a list field of ``status`` items that takes no text for a value that is no ``str``.
 
-    Returns ``False`` for ``Status`` items over UTC-aware datetimes, because
+    Returns ``False`` for ``status`` items over UTC-aware datetimes, because
     ``_datetime_validators`` reads their text.
     """
     content = _innermost_content(spec)
@@ -7470,9 +7436,9 @@ def _reject_bool_each(v: Any, depth: int = 1) -> Any:
 
 
 def _untyped_dict_list_depth(spec: FieldSpec) -> int:
-    """Return how many ``List`` specs deep ``spec`` nests before an untyped ``Dict()``.
+    """Return how many ``list[...]`` specs deep ``spec`` nests before a ``FieldSpec(dict | list)``.
 
-    Returns 0 when ``spec`` is not a list of untyped dicts.
+    Returns 0 when the innermost ``content_type`` is any other type.
     """
     content = spec.content_type
     if get_origin(spec.python_type) is not list or not isinstance(content, FieldSpec):

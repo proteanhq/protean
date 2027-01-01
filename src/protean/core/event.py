@@ -49,8 +49,8 @@ class Event(BaseMessageType):
     An event carries metadata for tracing: correlation ID, causation ID and
     stream position.
 
-    Fields are declared with Python type annotations and optional ``Field``
-    constraints. See the events guide.
+    Fields are declared with Python type annotations and optional ``field()``
+    rules. See the events guide.
 
     **Meta Options**
 

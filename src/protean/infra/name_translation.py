@@ -4,7 +4,7 @@ A query names a field by its name, a link by ``<field>_<linked attribute>``,
 such as ``order_id``, and a value object's attribute by a path, such as
 ``ship__city``. The link of a parent's annotated field with no ``via`` goes by
 ``<parent>_id``, whatever the parent's identifier is called. When a
-``Reference`` holds more than one link, each goes by its own name. A ``via``
+``_Reference`` holds more than one link, each goes by its own name. A ``via``
 link that Protean adds goes by its own name when the child has another field, or
 stores another attribute, under the default name. A ``via`` link that the child
 declares as a field goes by that field's name. A DAO class receives stored names
@@ -32,8 +32,8 @@ from protean.utils.reflection import (
 )
 
 if TYPE_CHECKING:
-    from protean.fields.association import Reference
-    from protean.fields.base import Field
+    from protean.fields.association import _Reference
+    from protean.fields.base import _Field
     from protean.port.dao import HoldBack
 
 _VERSION = "_version"
@@ -52,7 +52,7 @@ class QueryName:
     attribute: str
     """The name ``attributes()`` returns."""
 
-    field: Field
+    field: _Field
     """The field ``attributes()`` returns: a ``_ShadowField`` for a value object's attribute."""
 
     @property
@@ -139,7 +139,7 @@ class QueryNames:
         self._links: dict[str, list[str]] = {
             field_name: [
                 key
-                for link, _ in cast("Reference", reference).link_fields()
+                for link, _ in cast("_Reference", reference).link_fields()
                 # A link that ``via`` names can take another domain name.
                 if (key := self._key_by_attribute.get(link, link)) in self.names
             ]

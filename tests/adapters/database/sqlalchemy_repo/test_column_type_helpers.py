@@ -16,7 +16,7 @@ from protean.adapters.database.sqlalchemy import (
     _postgresql_array_item_type,
     _union_column_arm,
 )
-from protean.fields import Dict, Float, field
+from protean.fields import FieldSpec, field
 from protean.fields.basic import ValueObjectList
 
 pytestmark = pytest.mark.no_test_domain
@@ -43,12 +43,15 @@ class TestPostgresqlArrayItemType:
         assert _postgresql_array_item_type(Address, pickled=True) is sa_types.PickleType
 
     def test_field_spec_item_maps_its_python_type(self):
-        assert _postgresql_array_item_type(Float(), pickled=False) is sa_types.Float
+        assert (
+            _postgresql_array_item_type(FieldSpec(float), pickled=False)
+            is sa_types.Float
+        )
 
     def test_field_spec_union_item_maps_the_first_arm(self):
-        # ``Dict()`` resolves to ``dict | list``. The item takes the column of
-        # the first type, ``dict``.
-        assert _postgresql_array_item_type(Dict(), pickled=False) is sa_types.JSON
+        # The item takes the column of the first type, ``dict``.
+        item = FieldSpec(dict | list, default=dict)
+        assert _postgresql_array_item_type(item, pickled=False) is sa_types.JSON
 
     def test_plain_type_item_maps_through_the_type_table(self):
         assert _postgresql_array_item_type(int, pickled=False) is sa_types.Integer

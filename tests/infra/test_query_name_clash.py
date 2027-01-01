@@ -4,11 +4,12 @@ import pytest
 
 from protean import Aggregate, DatabaseModel, Entity, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, Reference, String, field
+from protean.fields import field
+from protean.fields.association import _Reference
 
 
 class Address(ValueObject):
-    city: String(max_length=50)
+    city: str | None = field(max_length=50, default=None)
 
 
 def _refusal(test_domain, *elements):
@@ -30,7 +31,7 @@ def _query_names(test_domain, *elements):
 def test_a_field_with_the_name_of_a_path_raises(test_domain):
     class Parcel(Aggregate):
         ship: Address | None = None
-        ship__city = String(max_length=50)
+        ship__city: str | None = field(max_length=50, default=None)
 
     assert _refusal(test_domain, Address, Parcel) == (
         "Fields `ship` and `ship__city` of `Parcel` both take the query name "
@@ -55,11 +56,11 @@ def test_a_field_with_the_default_name_of_a_via_link_leaves_the_link_its_own(
 
 def test_a_field_that_shares_the_column_of_a_link_is_one_attribute(test_domain):
     class Order(Aggregate):
-        label = String(max_length=50)
+        label: str | None = field(max_length=50, default=None)
 
     class Note(Aggregate):
-        order = Reference(Order)
-        order_id = Identifier()
+        order = _Reference(Order)
+        order_id: str | None = None
 
     names = _query_names(test_domain, Order, Note)
 
@@ -110,7 +111,7 @@ def test_a_dash_inside_a_stored_name_is_kept(test_domain):
 
 
 def test_a_link_stored_under_a_leading_dash_raises(test_domain):
-    class DashedReference(Reference):
+    class DashedReference(_Reference):
         def get_attribute_name(self):
             return "-c"
 

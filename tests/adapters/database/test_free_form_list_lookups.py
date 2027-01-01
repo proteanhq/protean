@@ -1,4 +1,4 @@
-"""Element lookups on a free-form list, such as ``List()`` or ``list[Any]``.
+"""Element lookups on a free-form list, such as ``list[Any]``.
 
 A free-form list holds items of any type, so ``any``, ``overlap`` and
 ``contains`` raise ``NotImplementedError`` on every adapter. A list that

@@ -96,6 +96,9 @@ def _field_findings(root: Path, folder: Path) -> list[tuple[str, int, str, bool]
         if finding["code"] in _CLASS_FORM_CODES:
             continue
         path, line = finding["element"].rsplit(":", 1)
+        # `_import_line` wrote the first line, which is not on the page.
+        if int(line) == 1:
+            continue
         page, block = blocks[int(Path(path).stem.removeprefix("block_"))]
         # The import takes the file's first line, and both counts start at 1.
         found.append(
@@ -217,6 +220,14 @@ def test_an_old_value_object_field_is_reported_and_the_base_class_is_not(tmp_pat
     problems = field_form_problems(root, tmp_path / "blocks")
 
     assert "OLD_FIELD_FUNCTION" in _codes(problems, "skills/aggregate/SKILL.md:6")
+
+
+def test_an_import_of_a_removed_name_is_reported_at_its_page_line(tmp_path):
+    root = _page(tmp_path, second="from protean.fields import HasMany")
+
+    problems = field_form_problems(root, tmp_path / "blocks")
+
+    assert problems == ["skills/aggregate/SKILL.md:10: OLD_FIELD_IMPORT"]
 
 
 def test_a_block_that_does_not_parse_leaves_the_others_checked(tmp_path):

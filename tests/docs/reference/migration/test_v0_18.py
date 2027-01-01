@@ -12,7 +12,7 @@ import pytest
 from protean import Aggregate, DatabaseModel, Domain, Event, Index, apply
 from protean._deprecation import DEPRECATIONS, RemovedInProtean020Warning
 from protean.exceptions import ConfigurationError, IncorrectUsageError, ValidationError
-from protean.fields import String, auto, field
+from protean.fields import FieldSpec, auto, field
 from protean.server.supervisor import Supervisor
 
 pytestmark = pytest.mark.no_test_domain
@@ -171,11 +171,11 @@ class TestNonDictPositionalArgument:
 
     def test_renamed_from_with_a_non_string_raises_type_error(self):
         with pytest.raises(TypeError, match="renamed_from"):
-            String(renamed_from=42)
+            FieldSpec(str, renamed_from=42)
 
     def test_renamed_from_with_an_empty_alias_still_raises_value_error(self):
         with pytest.raises(ValueError, match="renamed_from"):
-            String(renamed_from=[""])
+            FieldSpec(str, renamed_from=[""])
 
 
 class TestDatabaseModelOptionRemoved:

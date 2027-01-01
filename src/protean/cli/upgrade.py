@@ -26,10 +26,13 @@ from protean.cli.result import (
 from protean.domain import Domain
 from protean.exceptions import NoDomainException
 from protean.upgrade import UpgradeFinding, run_upgrade_checks
-from protean.upgrade_opportunities import run_opportunity_checks
-from protean.upgrade_rewrite import OldForm, WriteError, scan, write
+from protean.upgrade_opportunities import (
+    run_opportunity_checks,
+    run_source_opportunity_checks,
+)
+from protean.upgrade_rewrite import FileResult, OldForm, WriteError, scan, write
 from protean.upgrade_rewrite.findings import display_path
-from protean.utils.domain_discovery import derive_domain
+from protean.utils.domain_discovery import _find_module_paths, derive_domain
 from protean.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -124,7 +127,9 @@ def upgrade(
     With --check, the command lists each old form with its fix, each
     behaviour finding, and each file it cannot parse or read, and writes no
     file. With --check and --domain, it also loads the domain and runs the
-    readiness checks, or with --opportunities the opportunity checks.
+    readiness checks, or with --opportunities the opportunity checks. When an old
+    form keeps the domain from loading, the opportunity checks read the files under
+    PATH.
 
     Exit codes:
       0: nothing left to change, or only behaviour findings and info findings
@@ -211,18 +216,14 @@ def _check(
     opportunities: bool,
     pinned_version: str | None,
 ) -> None:
-    forms = [form for result in scan(path) for form in result.forms]
-    loaded = None
+    results = scan(path)
+    forms = [form for result in results for form in result.forms]
+    name: str | None = None
+    findings: list[UpgradeFinding] = []
     if domain is not None:
-        loaded = _checked_readiness(
-            ctx,
-            path,
-            domain,
-            [form for form in forms if not form.behaviour],
-            opportunities,
-            pinned_version,
+        name, findings = _checked_readiness(
+            ctx, path, domain, results, opportunities, pinned_version
         )
-    findings = loaded[1] if loaded else []
     if format == "json":
         entries = [form.finding.as_dict() for form in forms]
         entries.extend(f.as_dict() for f in findings)
@@ -236,8 +237,8 @@ def _check(
             if old_forms
             else "No old forms found."
         )
-        if loaded is not None:
-            _print_rich(loaded[0].name, findings)
+        if name is not None:
+            _print_rich(name, findings)
     if any(not form.behaviour for form in forms) or any(
         f.level == "warning" for f in findings
     ):
@@ -248,23 +249,47 @@ def _checked_readiness(
     ctx: typer.Context,
     path: Path,
     domain: str,
-    forms: list[OldForm],
+    results: list[FileResult],
     opportunities: bool,
     pinned_version: str | None,
-) -> tuple[Domain, list[UpgradeFinding]] | None:
-    """Return the loaded domain and its findings, or ``None`` when it fails to load.
+) -> tuple[str | None, list[UpgradeFinding]]:
+    """Return the name of the domain and its findings.
 
     A domain that fails to load exits with code 2 when the tree holds no
-    finding. With findings, the failure is a note on stderr, because an old
-    form or a file Python cannot parse or read can be why the domain fails.
+    finding, or only behaviour findings. With any other finding, the failure is
+    a note on stderr, because an old form or a file Python cannot parse or read
+    can be why the domain fails. The
+    opportunity checks then read the files under ``path``, and the name is
+    ``domain`` when they report a finding and ``None`` when they report none.
     """
     try:
-        return _readiness(ctx, domain, opportunities, pinned_version)
+        loaded, findings = _readiness(ctx, domain, opportunities, pinned_version)
     except _DomainError as exc:
+        forms = [form for r in results for form in r.forms if not form.behaviour]
         if not forms:
             emit_usage_error(as_json=False, message=str(exc))
         typer.echo(f"{exc}\n{_load_note(path, forms)}", err=True)
-        return None
+        if not opportunities:
+            return None, []
+        findings = _source_opportunities(path, domain, results, pinned_version)
+        return domain if findings else None, findings
+    return loaded.name, findings
+
+
+def _source_opportunities(
+    path: Path, domain: str, results: list[FileResult], pinned_version: str | None
+) -> list[UpgradeFinding]:
+    """Run the opportunity checks on the files that ``scan`` parsed."""
+    trees = [
+        (display_path(result.path), result.source.tree)
+        for result in results
+        if result.source is not None
+    ]
+    places = [module for _, module in _find_module_paths(domain)] or [path.resolve()]
+    folder = places[0] if places[0].is_dir() else places[0].parent
+    return run_source_opportunity_checks(
+        trees, str(folder), pinned_version or __version__
+    )
 
 
 def _load_note(path: Path, forms: list[OldForm]) -> str:

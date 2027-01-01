@@ -25,7 +25,7 @@ from protean.exceptions import (
     NotSupportedError,
 )
 from protean.exceptions import ValidationError as ProteanValidationError
-from protean.fields.association import HasMany, HasOne, Reference
+from protean.fields.association import _HasMany, _HasOne, _Reference
 from protean.fields.computed import computed
 from protean.fields.computed_fields import (
     check_computed_methods,
@@ -255,9 +255,9 @@ class ProcessManager(
             FieldSpec,
             _FieldDeclaration,
             computed,
-            HasOne,
-            HasMany,
-            Reference,
+            _HasOne,
+            _HasMany,
+            _Reference,
             str,
             int,
             float,

@@ -7,7 +7,8 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import Reference, field
+from protean.fields import field
+from protean.fields.association import _Reference
 
 
 class Order(Aggregate):
@@ -36,7 +37,7 @@ class CustomerEvent(Event, part_of=Customer):
 
 class Post(Aggregate):
     title: str = field(max_length=100)
-    author = Reference("Author")
+    author = _Reference("Author")
 
 
 class Author(Entity, part_of=Post):
@@ -235,12 +236,12 @@ class Region(Aggregate):
 
 class Store(Aggregate):
     name: str = field(max_length=100)
-    region = Reference(Region, required=True)
+    region = _Reference(Region, required=True)
 
 
 class Warehouse(Aggregate):
     name: str = field(max_length=100)
-    region = Reference(Region, required=False)
+    region = _Reference(Region, required=False)
 
 
 class Country(Aggregate):
@@ -249,12 +250,12 @@ class Country(Aggregate):
 
 class City(Entity, part_of=Country):
     name: str = field(max_length=100)
-    country = Reference(Country, required=True)
+    country = _Reference(Country, required=True)
 
 
 class Province(Entity, part_of=Country):
     name: str = field(max_length=100)
-    country = Reference(Country, required=False)
+    country = _Reference(Country, required=False)
 
 
 class BillingAddress(ValueObject):
@@ -425,7 +426,7 @@ class Vendor(Aggregate):
 
 class PurchaseOrder(Aggregate):
     description: str | None = field(max_length=200, default=None)
-    vendor = Reference(Vendor, required=True)
+    vendor = _Reference(Vendor, required=True)
     shipping: ShippingAddress
 
 

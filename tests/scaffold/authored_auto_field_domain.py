@@ -1,23 +1,23 @@
-"""An Order slice whose aggregate declares an ``Auto`` field of its own."""
+"""An Order slice whose aggregate declares an ``auto()`` field of its own."""
 
 from protean import Aggregate, Command, Domain, Event
-from protean.fields.simple import Auto, String
+from protean.fields import auto, field
 
 domain = Domain(name="Ordering", root_path=".")
 
 
 class Order(Aggregate, domain=domain):
-    name = String(max_length=100, required=True)
-    sequence = Auto()
+    name: str = field(max_length=100)
+    sequence: str = auto()
 
 
 class OrderCreated(Event, part_of=Order, domain=domain):
-    order_id = String(max_length=None, required=True)
-    name = String(max_length=100, required=True)
+    order_id: str
+    name: str = field(max_length=100)
 
 
 class CreateOrder(Command, part_of=Order, domain=domain):
-    name = String(max_length=100, required=True)
+    name: str = field(max_length=100)
 
 
 def build_ir() -> dict:

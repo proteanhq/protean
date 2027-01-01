@@ -26,8 +26,7 @@ from protean.adapters.database.sqlalchemy import (
     _resolve_python_type,
 )
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Status as StatusField
-from protean.fields import String, field
+from protean.fields import FieldSpec, field
 from protean.utils.reflection import attributes
 from tests.adapters.database.sqlalchemy_repo.test_mssql_column_mapping import stub_dbapi
 from tests.shared import MARIADB_URI, MSSQL_URI, MYSQL_URI, POSTGRES_URI
@@ -56,7 +55,8 @@ class Graded(Aggregate):
         max_length=20, choices=["draft", "published"], default=None
     )
     required_status: str = field(max_length=20, choices=["draft", "published"])
-    enum_status: String(max_length=20, choices=Status)
+    # An Enum annotation takes no ``max_length``, and ``FieldSpec`` accepts one.
+    enum_status: FieldSpec(str, max_length=20, choices=Status)
     level: int | None = field(choices=[1, 2, 3], default=None)
     required_level: int = field(choices=[1, 2, 3])
     ratio: float | None = field(choices=[1.5, 2.5], default=None)
@@ -76,7 +76,7 @@ class Graded(Aggregate):
     )
     grade: Grade | None = None
     stage: Grade | None = None
-    named_stage: StatusField(Status, max_length=10)
+    named_stage: FieldSpec(str, field_kind="status", choices=Status, max_length=10)
 
 
 class UniqueStatus(Aggregate):
@@ -86,7 +86,7 @@ class UniqueStatus(Aggregate):
 
 
 class UnboundedStatus(Aggregate):
-    status: String(max_length=None, choices=["draft", "published"], unique=True)
+    status = FieldSpec(str, choices=["draft", "published"], unique=True)
 
 
 # A 700-character string takes 2800 bytes and a 70-character string takes 280
@@ -228,7 +228,7 @@ class TestMixedTypeChoices:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Mixed(Aggregate):
-                code: String(max_length=20, choices=MixedEnum)
+                code = FieldSpec(str, max_length=20, choices=MixedEnum)
 
         assert "`code`" in str(exc.value)
         assert "choice 1," in str(exc.value)

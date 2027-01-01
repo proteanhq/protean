@@ -27,7 +27,7 @@ from protean import (
 from protean._deprecation import RemovedInProtean021Warning
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import Auto, auto, field, timestamp
+from protean.fields import FieldSpec, auto, field, timestamp
 from protean.fields.spec import rebuilding
 from protean.testing import given
 from protean.utils.eventing import Message
@@ -130,7 +130,7 @@ class Invoice(Aggregate):
 class Ticket(Aggregate):
     title: str
     serial: str = auto()
-    legacy = Auto()
+    legacy = FieldSpec(str, field_kind="auto")
 
 
 class Delivery(Aggregate):
@@ -698,7 +698,7 @@ class TestAbsentFields:
 
         assert event._metadata.headers.time == LATER
 
-    def test_a_required_auto_field_is_required_and_an_optional_one_is_none(self):
+    def test_an_auto_field_is_required_and_an_optional_field_is_none(self):
         data = Ticket(title="t").to_dict()
         del data["serial"], data["legacy"]
 

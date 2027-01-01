@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from enum import Enum
 
 import pytest
@@ -8,7 +8,7 @@ from protean.core.aggregate import atomic_change
 from protean.core.entity import invariant
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError, ObjectNotFoundError, ValidationError
-from protean.fields import Date, DateTime, auto, field, timestamp
+from protean.fields import auto, field, timestamp
 from protean.utils.globals import g
 from tests.shared import FrozenClock
 
@@ -21,9 +21,8 @@ class Comment(Entity, part_of="Post"):
 
 class Post(Aggregate):
     title: str | None = field(max_length=50, default=None)
-    created_at: DateTime(auto_now_add=True)
-    updated_at: DateTime(auto_now=True)
-    on_date: Date(auto_now=True)
+    created_at: datetime = timestamp(on="create")
+    updated_at: datetime = timestamp(on="save")
     plain_ts: datetime | None = None
     created_by: str | None = field(max_length=50, default=None)
     updated_by: str | None = field(max_length=50, default=None)
@@ -50,7 +49,7 @@ class Account(Aggregate):
 
 
 class Ledger(Aggregate):
-    """``Account`` without an ``auto_now`` field, for the enricher cases."""
+    """``Account`` without a ``timestamp()`` field, for the enricher cases."""
 
     status: str = "OPEN"
     updated_by: str | None = field(max_length=50, default=None)
@@ -95,8 +94,8 @@ class Batch(Aggregate):
 
 class Reading(Aggregate):
     value: str | None = field(max_length=50, default=None)
-    updated_at: DateTime(auto_now=True)
-    created_at: DateTime(auto_now_add=True)
+    updated_at: datetime = timestamp(on="save")
+    created_at: datetime = timestamp(on="create")
 
     @invariant.post
     def not_stamped_in_a_maintenance_window(self):
@@ -143,8 +142,8 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-class TestAutoNowStamping:
-    def test_both_flags_are_stamped_on_create(self, test_domain):
+class TestTimestampStamping:
+    def test_both_roles_are_stamped_on_create(self, test_domain):
         repo = test_domain.repository_for(Post)
         post = Post(title="hello")
         repo.add(post)
@@ -154,7 +153,9 @@ class TestAutoNowStamping:
         assert got.updated_at is not None
         assert got.created_at > _SENTINEL and got.updated_at > _SENTINEL
 
-    def test_auto_now_refreshes_on_update_but_auto_now_add_is_frozen(self, test_domain):
+    def test_an_update_stamps_the_save_role_and_keeps_the_create_role(
+        self, test_domain
+    ):
         repo = test_domain.repository_for(Post)
         post = Post(title="hello")
         repo.add(post)
@@ -169,9 +170,9 @@ class TestAutoNowStamping:
         assert got.created_at == _SENTINEL
         assert got.updated_at > _SENTINEL
 
-    def test_auto_now_refreshes_via_the_dao_update_path(self, test_domain):
+    def test_the_save_role_is_stamped_through_dao_update(self, test_domain):
         # The DAO ``update()`` path persists through ``save``, so it stamps
-        # ``auto_now`` too.
+        # the ``timestamp(on="save")`` field too.
         repo = test_domain.repository_for(Post)
         post = Post(title="hello")
         repo.add(post)
@@ -232,37 +233,27 @@ class TestAutoNowStamping:
         assert repo.get(post.id).updated_at > _SENTINEL
 
     def test_a_plain_temporal_field_is_never_stamped(self, test_domain):
+        test_domain.clock = FrozenClock(datetime(2030, 6, 1, 12, 0, tzinfo=UTC))
         repo = test_domain.repository_for(Post)
-        post = Post(title="hello")
+        post = Post(title="hello", plain_ts=_SENTINEL)
+        unset = Post(title="unset")
         repo.add(post)
+        repo.add(unset)
 
+        test_domain.clock.advance(timedelta(hours=3))
+        for identity in (post.id, unset.id):
+            stored = repo.get(identity)
+            stored.title = "hello again"
+            repo.add(stored)
+
+        # ``updated_at`` shows that the second save ran the stamps.
         got = repo.get(post.id)
-        assert got.plain_ts is None
-
-    def test_auto_now_on_a_date_field_is_stamped_as_a_date(self, test_domain):
-        repo = test_domain.repository_for(Post)
-        post = Post(title="hello")
-        repo.add(post)
-
-        got = repo.get(post.id)
-        assert got.on_date is not None
-        assert isinstance(got.on_date, date)
-
-    def test_auto_now_add_overrides_an_explicitly_supplied_value_on_create(
-        self, test_domain
-    ):
-        # Django parity: auto_now_add stamps on create regardless of any value
-        # the caller supplied. Use ``default=`` instead when you want to keep a
-        # construction-time value.
-        repo = test_domain.repository_for(Post)
-        post = Post(title="hello", created_at=_SENTINEL)
-        repo.add(post)
-
-        got = repo.get(post.id)
-        assert got.created_at != _SENTINEL
+        assert got.updated_at == datetime(2030, 6, 1, 15, 0, tzinfo=UTC)
+        assert got.plain_ts == _SENTINEL
+        assert repo.get(unset.id).plain_ts is None
 
     def test_stamps_read_the_domain_injectable_clock(self, test_domain):
-        # auto_now* uses the same clock as field defaults, so a frozen clock
+        # ``timestamp()`` uses the same clock as field defaults, so a frozen clock
         # makes the stamps deterministic (and moving it forward is observable).
         t0 = datetime(2030, 6, 1, 12, 0, tzinfo=UTC)
         test_domain.clock = FrozenClock(t0)
@@ -505,7 +496,7 @@ def _stamp_updated_by(aggregate):
 
 
 class TestPreInvariantsDoNotRunOnHookWrites:
-    def test_a_closed_aggregate_saves_with_an_auto_now_field(self, test_domain):
+    def test_a_closed_aggregate_saves_with_a_timestamp_field(self, test_domain):
         t0 = datetime(2030, 6, 1, 12, 0, tzinfo=UTC)
         test_domain.clock = FrozenClock(t0)
         repo, account = _closed_account(test_domain)
@@ -733,7 +724,7 @@ class TestPostInvariantFailuresNameTheHook:
         with pytest.raises(ObjectNotFoundError):
             repo.get(ledger.id)
 
-    def test_an_auto_now_failure_names_the_stamping_and_the_field(self, test_domain):
+    def test_a_timestamp_failure_names_the_refresh_and_the_field(self, test_domain):
         test_domain.clock = FrozenClock(datetime(2030, 6, 1, tzinfo=UTC))
         repo = test_domain.repository_for(Reading)
         reading = Reading()
@@ -748,7 +739,7 @@ class TestPostInvariantFailuresNameTheHook:
             repo.add(stored)
 
         assert exc.value.messages == {"updated_at": ["Readings are frozen in 2031"]}
-        assert exc.value.location == "auto_now stamping of updated_at on Reading"
+        assert exc.value.location == "timestamp refresh of updated_at on Reading"
         assert stored._version == version_before
         assert repo.get(reading.id).updated_at.year == 2030
 
@@ -894,7 +885,7 @@ class TestPostInvariantFailuresNameTheHook:
         assert stored._version == version_before
         assert repo.get(ledger.id).status == "OPEN"
 
-    def test_an_auto_now_failure_through_dao_update(self, test_domain):
+    def test_a_timestamp_failure_through_dao_update(self, test_domain):
         test_domain.clock = FrozenClock(datetime(2030, 6, 1, tzinfo=UTC))
         repo = test_domain.repository_for(Reading)
         reading = Reading()
@@ -905,21 +896,20 @@ class TestPostInvariantFailuresNameTheHook:
         with pytest.raises(ValidationError) as exc:
             repo._dao.update(stored, value="42")
 
-        assert exc.value.location == "auto_now stamping of updated_at on Reading"
+        assert exc.value.location == "timestamp refresh of updated_at on Reading"
         assert repo.get(reading.id).value is None
 
     def test_a_failed_stamp_skips_the_enrichers(self, test_domain):
         calls = []
         test_domain.register_aggregate_enricher(lambda a: calls.append(type(a)))
+        test_domain.clock = FrozenClock(datetime(2030, 6, 1, tzinfo=UTC))
+        reading = Reading()
         test_domain.clock = FrozenClock(datetime(2031, 6, 1, tzinfo=UTC))
 
         with pytest.raises(ValidationError) as exc:
-            test_domain.repository_for(Reading).add(Reading())
+            test_domain.repository_for(Reading).add(reading)
 
-        # On create both fields are stamped, and the location names both.
-        assert exc.value.location == (
-            "auto_now stamping of updated_at, created_at on Reading"
-        )
+        assert exc.value.location == "timestamp refresh of updated_at on Reading"
         assert calls == []
 
     def test_the_enricher_sees_the_stamped_value(self, test_domain):

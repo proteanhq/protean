@@ -8,13 +8,13 @@ from enum import Enum
 import pytest
 
 from protean import Aggregate, Entity
-from protean.core.entity import filling_on_save, invariant
+from protean.core.entity import invariant
 from protean.exceptions import (
     IncorrectUsageError,
     InvalidOperationError,
     ValidationError,
 )
-from protean.fields import DateTime, HasMany, String, auto, field, timestamp
+from protean.fields import FieldSpec, auto, field, timestamp
 
 FROZEN = ["is frozen and cannot be changed"]
 
@@ -45,11 +45,11 @@ class Order(Aggregate):
 
 class Ticket(Aggregate):
     ticket_id: str = field(identifier=True, max_length=50)
-    label = String(max_length=20, frozen=True)
+    label: str | None = field(max_length=20, frozen=True, default=None)
 
 
 class Cart(Aggregate):
-    lines = HasMany("Line")
+    lines: list["Line"] = field(default_factory=list)
 
 
 class Line(Entity, part_of=Cart):
@@ -84,11 +84,6 @@ class Signup(Aggregate):
     created_at: datetime.datetime = timestamp(on="create", frozen=True)
 
 
-class StampedLine(Entity, part_of=Cart):
-    added_at: datetime.datetime = timestamp(on="create")
-    channel: str = field(default="web", frozen=True)
-
-
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     for element in (
@@ -102,7 +97,6 @@ def register_elements(test_domain):
         GuardedAccount,
         Receipt,
         Signup,
-        StampedLine,
     ):
         test_domain.register(element)
     test_domain.init(traverse=False)
@@ -165,8 +159,8 @@ class TestAssignmentAfterConstruction:
         assert exc.value.messages == {"signup_channel": FROZEN}
         assert account.signup_channel == "web"
 
-    def test_a_truthy_non_bool_does_not_freeze_the_legacy_form(self):
-        assert String(frozen=1).frozen is False
+    def test_a_truthy_non_bool_does_not_freeze_a_field_spec(self):
+        assert FieldSpec(str, frozen=1).frozen is False
 
     def test_the_value_it_holds_raises(self):
         account = Account(signup_channel="web")
@@ -190,15 +184,6 @@ class TestAssignmentAfterConstruction:
         account = Account(signup_channel="web")
         account.nickname = "Al"
         assert account.nickname == "Al"
-
-    def test_the_legacy_form_refuses_assignment(self):
-        ticket = Ticket(ticket_id="T1", label="first")
-
-        with pytest.raises(ValidationError) as exc:
-            ticket.label = "second"
-
-        assert exc.value.messages == {"label": FROZEN}
-        assert ticket.label == "first"
 
     def test_a_subclass_refuses_an_inherited_frozen_field(self):
         account = PremiumAccount(signup_channel="web")
@@ -281,7 +266,9 @@ class TestOtherChecks:
 
 
 class TestSavePath:
-    def test_auto_now_add_stamps_on_create_and_holds_on_a_later_save(self, test_domain):
+    def test_a_create_timestamp_is_set_once_and_holds_on_a_later_save(
+        self, test_domain
+    ):
         repo = test_domain.repository_for(Signup)
         signup = Signup(email="a@example.com")
         repo.add(signup)
@@ -296,24 +283,6 @@ class TestSavePath:
         with pytest.raises(ValidationError) as exc:
             loaded.created_at = None
         assert exc.value.messages == {"created_at": FROZEN}
-
-    def test_a_save_fill_lets_no_other_frozen_field_through(self):
-        line = StampedLine()
-
-        with filling_on_save(line, "added_at"):
-            with pytest.raises(ValidationError) as exc:
-                line.channel = "store"
-
-        assert exc.value.messages == {"channel": FROZEN}
-        assert line.channel == "web"
-
-    def test_auto_now_with_frozen_raises_at_class_creation(self):
-        with pytest.raises(ValidationError) as exc:
-
-            class Profile(Aggregate):
-                updated_at = DateTime(auto_now=True, frozen=True)
-
-        assert "frozen" in exc.value.messages["auto_now"][0]
 
 
 class TestFrozenWithInitFalse:

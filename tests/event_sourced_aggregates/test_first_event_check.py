@@ -7,7 +7,8 @@ import pytest
 from protean import Aggregate, Entity, Event, ValueObject, invariant
 from protean.core.aggregate import apply, atomic_change
 from protean.exceptions import InvalidOperationError, ValidationError
-from protean.fields import Identifier, Reference, field
+from protean.fields import FieldSpec, field
+from protean.fields.association import _Reference
 from protean.utils.reflection import declared_fields
 
 AFTER_FIRST = (
@@ -300,7 +301,9 @@ class SettingsMade(Event, part_of="Settings"):
 
 
 class Settings(Aggregate, event_sourced=True):
-    settings_id = Identifier(identifier=True, default="global")
+    settings_id = FieldSpec(
+        str, field_kind="identifier", identifier=True, default="global"
+    )
     seen_id: str | None = None
 
     @apply
@@ -362,7 +365,7 @@ class ParcelBooked(Event, part_of="Parcel"):
 
 
 class Parcel(Aggregate, event_sourced=True):
-    carrier = Reference(Carrier, required=True)
+    carrier = _Reference(Carrier, required=True)
     label: Label
     stops: list[Address]
 
@@ -898,12 +901,12 @@ class LinkCleared(Event, part_of="Loan"):
 
 
 class Guarantor(Entity, part_of="Loan"):
-    bank = Reference(Carrier, required=True)
+    bank = _Reference(Carrier, required=True)
 
 
 class Loan(Aggregate, event_sourced=True):
-    bank = Reference(Carrier, required=True)
-    broker = Reference(Carrier)
+    bank = _Reference(Carrier, required=True)
+    broker = _Reference(Carrier)
     guarantors: list[Guarantor] = field(default_factory=list)
 
     @apply

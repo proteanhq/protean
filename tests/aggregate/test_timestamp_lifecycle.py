@@ -17,7 +17,7 @@ from protean import (
 )
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import DateTime, auto, field, timestamp
+from protean.fields import auto, field, timestamp
 from protean.infra.event_store import _aggregate_from_snapshot
 from protean.utils.mixins import handle
 from tests.shared import FrozenClock
@@ -65,7 +65,7 @@ class Shipment(Aggregate):
 
 class Reading(Aggregate):
     name: str | None = field(max_length=50, default=None)
-    stamped_at = DateTime(auto_now=True)
+    stamped_at: datetime.datetime = timestamp(on="save")
     refreshed_at: datetime.datetime = timestamp(on="save")
 
     @invariant.post
@@ -320,7 +320,7 @@ class TestSave:
         assert seen == [T2]
         assert test_domain.repository_for(Order).get(order.id).updated_at == E
 
-    def test_the_refresh_shares_one_reading_with_auto_now(self, test_domain):
+    def test_two_save_fields_share_one_clock_reading(self, test_domain):
         test_domain.clock = SteppingClock(T1)
         reading = Reading(name="r")
 
@@ -330,7 +330,7 @@ class TestSave:
         assert stored.refreshed_at == T1 + timedelta(seconds=1)
         assert stored.stamped_at == stored.refreshed_at
 
-    def test_a_failed_check_names_both_steps_in_the_location(self, test_domain):
+    def test_a_failed_check_names_both_fields_in_the_location(self, test_domain):
         test_domain.clock = FrozenClock(T1.replace(year=2031))
         reading = Reading(name="r", refreshed_at=T1)
 
@@ -338,8 +338,7 @@ class TestSave:
             test_domain.repository_for(Reading).add(reading)
 
         assert exc.value.location == (
-            "auto_now stamping of stamped_at and timestamp refresh of "
-            "refreshed_at on Reading"
+            "timestamp refresh of stamped_at, refreshed_at on Reading"
         )
 
     def test_a_failed_check_names_the_refresh_in_the_location(self, test_domain):

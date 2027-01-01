@@ -4,7 +4,7 @@ from uuid import UUID
 import pytest
 
 from protean import ValueObject
-from protean.fields import String, field
+from protean.fields import FieldSpec, field
 
 
 class UnhashableDate(date):
@@ -83,7 +83,7 @@ class Agenda(ValueObject):
 
 
 class Badge(ValueObject):
-    color: String(choices=["red", "blue"])
+    color: FieldSpec(str, max_length=255, choices=["red", "blue"])
 
 
 @pytest.fixture(autouse=True)

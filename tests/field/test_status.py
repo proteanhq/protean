@@ -1,11 +1,11 @@
 from enum import Enum
+from typing import Any
 
 import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Status
-from protean.fields.spec import FieldSpec
+from protean.fields import FieldSpec, field
 from protean.utils.reflection import declared_fields
 
 
@@ -18,53 +18,34 @@ class OrderStatus(Enum):
     CANCELLED = "CANCELLED"
 
 
+def _status_spec(**options: Any) -> FieldSpec:
+    return FieldSpec(str, field_kind="status", choices=OrderStatus, **options)
+
+
 class Order(Aggregate):
-    status = Status(OrderStatus, default="DRAFT")
+    status: OrderStatus = OrderStatus.DRAFT
 
 
 class OrderWithTransitions(Aggregate):
-    status = Status(
-        OrderStatus,
-        default="DRAFT",
+    status: OrderStatus = field(
         transitions={
             OrderStatus.DRAFT: [OrderStatus.PLACED],
         },
+        default=OrderStatus.DRAFT,
     )
 
 
+class OrderWithStatusSpec(Aggregate):
+    status = _status_spec(default="DRAFT")
+
+
 class StatusVO(ValueObject):
-    status: Status(OrderStatus)
+    status: OrderStatus | None = None
 
 
-class TestStatusFieldCreation:
-    def test_status_requires_enum_class(self):
-        with pytest.raises(IncorrectUsageError, match="requires an Enum class"):
-            Status("not an enum")
-
-    def test_status_requires_enum_class_not_list(self):
-        with pytest.raises(IncorrectUsageError, match="requires an Enum class"):
-            Status(["DRAFT", "PLACED"])
-
-    def test_status_creates_fieldspec_with_string_type(self):
-        spec = Status(OrderStatus)
-        assert isinstance(spec, FieldSpec)
-        assert spec.python_type is str
-
-    def test_status_field_kind_is_status(self):
-        spec = Status(OrderStatus)
-        assert spec.field_kind == "status"
-
-    def test_status_choices_set_from_enum(self):
-        spec = Status(OrderStatus)
-        assert spec.choices is OrderStatus
-
-    def test_status_without_transitions(self):
-        spec = Status(OrderStatus)
-        assert spec.transitions is None
-
+class TestStatusFieldSpec:
     def test_status_with_transitions_stores_normalized(self):
-        spec = Status(
-            OrderStatus,
+        spec = _status_spec(
             transitions={
                 OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.CANCELLED],
                 OrderStatus.PLACED: [OrderStatus.CONFIRMED],
@@ -76,33 +57,19 @@ class TestStatusFieldCreation:
         }
 
     def test_status_transitions_with_string_keys(self):
-        spec = Status(
-            OrderStatus,
+        spec = _status_spec(
             transitions={
                 "DRAFT": ["PLACED"],
             },
         )
         assert spec.transitions == {"DRAFT": ["PLACED"]}
 
-    def test_status_default_as_enum_value(self):
-        spec = Status(OrderStatus, default="DRAFT")
-        assert spec.default == "DRAFT"
-
-    def test_status_default_as_enum_member(self):
-        spec = Status(OrderStatus, default=OrderStatus.DRAFT)
-        assert spec.default == "DRAFT"
-
-    def test_status_required(self):
-        spec = Status(OrderStatus, required=True)
-        assert spec.required is True
-
     def test_status_repr_without_transitions(self):
-        spec = Status(OrderStatus)
+        spec = _status_spec()
         assert repr(spec) == "Status()"
 
     def test_status_repr_with_transitions(self):
-        spec = Status(
-            OrderStatus,
+        spec = _status_spec(
             transitions={
                 OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.CANCELLED],
                 OrderStatus.PLACED: [OrderStatus.CONFIRMED],
@@ -111,7 +78,7 @@ class TestStatusFieldCreation:
         assert "transitions=<3 rules>" in repr(spec)
 
     def test_status_repr_with_default(self):
-        spec = Status(OrderStatus, default="DRAFT")
+        spec = _status_spec(default="DRAFT")
         assert "default='DRAFT'" in repr(spec)
 
 
@@ -122,7 +89,7 @@ class TestStatusOnAggregate:
         test_domain.init(traverse=False)
 
         order = Order()
-        assert order.status == "DRAFT"
+        assert order.status is OrderStatus.DRAFT
 
     def test_status_invalid_value_rejected(self, test_domain):
         test_domain.register(Order)
@@ -132,14 +99,13 @@ class TestStatusOnAggregate:
         with pytest.raises(ValidationError):
             Order(status="INVALID")
 
-    def test_status_enum_member_accepted_on_init(self, test_domain):
-        """Enum members are coerced to their value by Pydantic Literal."""
+    def test_status_member_value_builds_the_member(self, test_domain):
         test_domain.register(Order)
 
         test_domain.init(traverse=False)
 
         order = Order(status="PLACED")
-        assert order.status == "PLACED"
+        assert order.status is OrderStatus.PLACED
 
 
 class TestStatusResolvedField:
@@ -160,18 +126,18 @@ class TestStatusResolvedField:
         assert fields["status"].transitions is None
 
     def test_resolved_field_field_kind(self, test_domain):
-        test_domain.register(Order)
+        test_domain.register(OrderWithStatusSpec)
 
         test_domain.init(traverse=False)
 
-        fields = declared_fields(Order)
+        fields = declared_fields(OrderWithStatusSpec)
         assert fields["status"].field_kind == "status"
 
 
 class TestStatusOnValueObject:
     def test_status_without_transitions_on_vo(self):
         vo = StatusVO(status="DRAFT")
-        assert vo.status == "DRAFT"
+        assert vo.status is OrderStatus.DRAFT
 
     def test_status_with_transitions_on_vo_rejected(self):
         with pytest.raises(
@@ -180,7 +146,6 @@ class TestStatusOnValueObject:
         ):
 
             class StatusVOWithTransitions(ValueObject):
-                status: Status(
-                    OrderStatus,
-                    transitions={OrderStatus.DRAFT: [OrderStatus.PLACED]},
+                status: OrderStatus | None = field(
+                    transitions={OrderStatus.DRAFT: [OrderStatus.PLACED]}, default=None
                 )

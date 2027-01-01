@@ -28,7 +28,7 @@ from protean.exceptions import (
     InvalidDataError,
     NotSupportedError,
 )
-from protean.fields.base import FieldBase
+from protean.fields.base import _FieldBase
 from protean.fields.computed import computed
 from protean.fields.computed_fields import (
     check_computed_methods,
@@ -427,7 +427,7 @@ class BaseMessageType(
     """Base class of commands and events.
 
     A subclass declares its fields with Python type annotations and optional
-    ``Field`` constraints.
+    ``field()`` rules.
     """
 
     element_type: ClassVar[str] = ""
@@ -454,7 +454,7 @@ class BaseMessageType(
         ignored_types=(
             FieldSpec,
             _FieldDeclaration,
-            FieldBase,
+            _FieldBase,
             computed,
             str,
             int,

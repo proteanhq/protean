@@ -1,4 +1,4 @@
-"""An untyped ``Dict()`` field accepts only JSON content.
+"""An untyped dict field accepts only JSON content.
 
 A value the field cannot store as JSON (a ``datetime``, a ``Decimal``, a set,
 a tuple, an enum member, a float that is not finite, an int too long for
@@ -26,7 +26,7 @@ from protean import (
     ValueObject,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Dict, List, auto, field
+from protean.fields import FieldSpec, auto, field
 from protean.fields.spec import _require_json_content
 from protean.utils.mixins import handle
 
@@ -62,9 +62,13 @@ class Dimension(ValueObject):
 
 class Shelf(Aggregate):
     dimensions: dict[str, Dimension] = field(default_factory=dict)
-    readings = List()
-    rows = List(content_type=Dict())
-    grids = List(content_type=List(content_type=Dict()))
+    readings = FieldSpec(list[Any], default=list)
+    rows: list[dict[str, Any]] = field(default_factory=list)
+    grids = FieldSpec(
+        list[list[dict | list]],
+        content_type=FieldSpec(list[dict | list], content_type=FieldSpec(dict | list)),
+        default=list,
+    )
 
 
 class Variant(Entity, part_of=Product):

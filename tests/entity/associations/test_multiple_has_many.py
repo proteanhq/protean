@@ -33,11 +33,11 @@ def register_elements(test_domain):
 
 
 def test_multiple_has_many_associations():
-    assert declared_fields(Customer)["orders"].__class__.__name__ == "HasMany"
+    assert declared_fields(Customer)["orders"].__class__.__name__ == "_HasMany"
     assert declared_fields(Customer)["orders"].field_name == "orders"
     assert declared_fields(Customer)["orders"].to_cls == Order
 
-    assert declared_fields(Customer)["addresses"].__class__.__name__ == "HasMany"
+    assert declared_fields(Customer)["addresses"].__class__.__name__ == "_HasMany"
     assert declared_fields(Customer)["addresses"].field_name == "addresses"
     assert declared_fields(Customer)["addresses"].to_cls == Address
 

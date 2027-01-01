@@ -48,13 +48,12 @@ def _record(out_path: Path, writers: int) -> int:
     from protean.core.aggregate import Aggregate  # noqa: PLC0415
     from protean.core.unit_of_work import UnitOfWork  # noqa: PLC0415
     from protean.exceptions import ExpectedVersionError  # noqa: PLC0415
-    from protean.fields import Integer  # noqa: PLC0415
     from protean.utils import occ_trace  # noqa: PLC0415
 
     domain = Domain(name="OCC trace", config={"identity_type": "uuid"})
 
     class OCCCounter(Aggregate, domain=domain):
-        value = Integer(default=0)
+        value: int = 0
 
     domain.init(traverse=False)
 

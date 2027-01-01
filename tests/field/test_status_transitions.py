@@ -987,7 +987,7 @@ class TestStatusOnEntityInAtomicChange:
         # The block body's exception leaves its changes in place.
         assert item.item_status == ItemStatus.PENDING
 
-    def test_auto_now_stamp_on_child_save_does_not_raise(self, test_domain):
+    def test_save_timestamp_on_child_does_not_block_a_status_change(self, test_domain):
         """The field holds the Enum member.
 
         A `timestamp()` field refuses `None`, so the test ages the stamp and saves.

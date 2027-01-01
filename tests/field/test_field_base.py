@@ -3,11 +3,11 @@ import enum
 import pytest
 
 from protean.exceptions import ValidationError
-from protean.fields.base import Field
+from protean.fields.base import _Field
 
 
-# Field is abstract, so the tests use a minimal subclass.
-class ConcreteField(Field):
+# _Field is abstract, so the tests use a minimal subclass.
+class ConcreteField(_Field):
     def _cast_to_type(self, value):
         return value
 

@@ -5,10 +5,8 @@ checklist: migrate-data
 ---
 ## `Auto(increment=True)` is removed
 
-No database assigns a field's value. An `Auto()` declaration from 0.18 raises
-`IncorrectUsageError` when it holds `increment`, `increment=False` included, and
-the error names the replacement. `Auto(True)` raises `TypeError`. The new
-`auto()` takes no `increment`.
+No database assigns a field's value. Importing `Auto` from `protean.fields` raises
+`ImportError`. `auto()` raises `TypeError` for `increment`.
 
 ### Change the declaration
 

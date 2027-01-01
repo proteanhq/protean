@@ -428,6 +428,114 @@ class TestOpportunitiesCLI:
         assert result.exit_code == 0
         assert "Invalid --pinned-version" not in result.stderr
 
+    @staticmethod
+    def _old_project(tmp_path):
+        """Return a project whose domain cannot load, because it calls removed field functions."""
+        # ``sys.modules`` keeps the package after the domain module fails to import.
+        package = tmp_path / "src" / f"shop_{tmp_path.name}"
+        package.mkdir(parents=True)
+        (package / "__init__.py").touch()
+        (package / "domain.py").write_text(
+            "from protean import Aggregate, Domain\n"
+            "from protean.fields import String, Text\n\n"
+            'domain = Domain(name="Old shop")\n\n\n'
+            "class Note(Aggregate):\n"
+            "    title = String(max_length=50)\n"
+            "    body = Text(sanitize=True)\n"
+        )
+        return package
+
+    def _old_project_findings(self, tmp_path, package, *args):
+        domain = f"{package / 'domain.py'}:domain"
+        result = runner.invoke(
+            app,
+            [
+                "upgrade",
+                "--check",
+                str(tmp_path),
+                "-d",
+                domain,
+                "--opportunities",
+                "--format",
+                "json",
+                *args,
+            ],
+        )
+        assert result.exit_code == 1
+        assert "The domain loads once `protean upgrade" in result.stderr
+        return {f["code"]: f for f in json.loads(result.stdout)}
+
+    def test_a_domain_with_removed_fields_still_gets_the_sanitize_finding(
+        self, tmp_path
+    ):
+        package = self._old_project(tmp_path)
+
+        found = self._old_project_findings(tmp_path, package)
+
+        assert found["SANITIZE_DEFAULT_CHANGED"]["level"] == "info"
+        assert found["SANITIZE_DEFAULT_CHANGED"]["detail"].endswith(
+            f"are at: {package / 'domain.py'}:8."
+        )
+
+    def test_the_text_report_lists_the_sanitize_finding_of_that_domain(self, tmp_path):
+        package = self._old_project(tmp_path)
+        domain = f"{package / 'domain.py'}:domain"
+
+        result = runner.invoke(
+            app,
+            ["upgrade", "--check", str(tmp_path), "-d", domain, "--opportunities"],
+        )
+
+        assert "SANITIZE_DEFAULT_CHANGED" in result.stdout
+        assert "READY" not in result.stdout
+
+    def test_a_plain_check_of_that_domain_prints_no_opportunity(self, tmp_path):
+        package = self._old_project(tmp_path)
+        domain = f"{package / 'domain.py'}:domain"
+
+        result = runner.invoke(app, ["upgrade", "--check", str(tmp_path), "-d", domain])
+
+        assert result.exit_code == 1
+        assert "OLD_FIELD_FUNCTION" in result.stdout
+        assert "SANITIZE_DEFAULT_CHANGED" not in result.stdout
+
+    def test_a_file_that_does_not_parse_leaves_the_opportunity_report_whole(
+        self, tmp_path
+    ):
+        package = self._old_project(tmp_path)
+        (package / "broken.py").write_text("class Order(:\n")
+
+        found = self._old_project_findings(tmp_path, package)
+
+        assert found["SANITIZE_DEFAULT_CHANGED"]["detail"].endswith(
+            f"are at: {package / 'domain.py'}:8."
+        )
+
+    def test_the_config_file_of_that_domain_can_restore_the_old_default(self, tmp_path):
+        package = self._old_project(tmp_path)
+        (package / "domain.toml").write_text("[field_defaults]\nsanitize = true\n")
+
+        found = self._old_project_findings(tmp_path, package)
+
+        assert set(found) == {"OLD_FIELD_FUNCTION"}
+
+    def test_a_malformed_config_file_of_that_domain_is_reported(self, tmp_path):
+        package = self._old_project(tmp_path)
+        (package / "domain.toml").write_text('[field_defaults]\nsanitize = "maybe"\n')
+
+        found = self._old_project_findings(tmp_path, package)
+
+        assert "_detect_default_sanitize" in found["CHECK_FAILED"]["title"]
+
+    def test_the_pinned_version_applies_to_that_domain(self, tmp_path):
+        package = self._old_project(tmp_path)
+
+        found = self._old_project_findings(
+            tmp_path, package, "--pinned-version", "0.17"
+        )
+
+        assert set(found) == {"OLD_FIELD_FUNCTION"}
+
     def test_opportunities_does_not_initialize_adapters(self, monkeypatch):
         # Opportunity checks read source from disk, so they must run with the
         # adapters unreachable. Here init raises, as it would with unreachable

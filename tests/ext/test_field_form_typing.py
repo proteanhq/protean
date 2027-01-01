@@ -22,6 +22,7 @@ _FIXTURE = Path(__file__).parent / "fixtures" / "field_form.py"
 _REMOVED_KEYWORD_FIXTURE = (
     Path(__file__).parent / "fixtures" / "referenced_as_removed.py"
 )
+_REMOVED_IMPORT_FIXTURE = Path(__file__).parent / "fixtures" / "removed_field_import.py"
 _CONFIGS = [_NO_PLUGIN, _PLUGIN]
 
 # mypy writes the module of each class, inside brackets too, and pyright does not.
@@ -108,3 +109,23 @@ class TestRemovedKeyword:
         assert _pyright_results(_REMOVED_KEYWORD_FIXTURE)[0] == _marked_errors(
             _REMOVED_KEYWORD_FIXTURE
         )
+
+
+class TestRemovedFieldImports:
+    """An import of a removed field name is a type error."""
+
+    @pytest.mark.parametrize("config", _CONFIGS)
+    def test_mypy_reports_each_import(self, config: str) -> None:
+        errors = [
+            (line, text)
+            for line, kind, text in _run_mypy(_REMOVED_IMPORT_FIXTURE, config)
+            if kind == "error"
+        ]
+
+        assert {line for line, _ in errors} == _marked_errors(_REMOVED_IMPORT_FIXTURE)
+        assert all("[attr-defined]" in text for _, text in errors)
+
+    def test_pyright_reports_each_import(self) -> None:
+        errors, _ = _pyright_results(_REMOVED_IMPORT_FIXTURE)
+
+        assert errors == _marked_errors(_REMOVED_IMPORT_FIXTURE)

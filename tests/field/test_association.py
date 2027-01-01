@@ -2,7 +2,8 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.exceptions import NotSupportedError, ValidationError
-from protean.fields import Auto, HasMany, HasOne, Reference, field
+from protean.fields import FieldSpec, field
+from protean.fields.association import _HasOne
 
 
 class Blog(Aggregate):
@@ -34,14 +35,14 @@ class TestAssociationDelete:
 
 class TestAssociationProperties:
     def test_has_changed_property(self):
-        assoc = HasOne("SomeEntity")
+        assoc = _HasOne("SomeEntity")
         assoc.change = None
         assert assoc.has_changed is False
         assoc.change = "ADDED"
         assert assoc.has_changed is True
 
     def test_clone_returns_self(self):
-        assoc = HasOne("SomeEntity")
+        assoc = _HasOne("SomeEntity")
         cloned = assoc._clone()
         assert cloned is assoc
 
@@ -398,12 +399,12 @@ class TestHasManyAddContract:
 
 
 class Ledger(Aggregate):
-    id = Auto(identifier=True, default=None)
-    entries = HasMany("LedgerEntry")
+    id = FieldSpec(str, field_kind="auto", identifier=True, default=None)
+    entries: list["LedgerEntry"] = field(default_factory=list)
 
 
 class LedgerEntry(Entity, part_of=Ledger):
-    ledger = Reference(Ledger)
+    pass
 
 
 class TestReferenceSetContract:

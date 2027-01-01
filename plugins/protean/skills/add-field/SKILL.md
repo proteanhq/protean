@@ -196,15 +196,19 @@ class User(Aggregate, indexes=[Index("email")]):
     name: str | None = field(max_length=100, default=None)
 ```
 
-An indexed `String` field should carry a `max_length`. An index over an unbounded string is
-unportable: the DDL fails on SQL Server, needs a prefix length on MySQL, and is inefficient
-on PostgreSQL. Size the length to the field's domain.
+An indexed `str` field needs a `max_length`, or `domain.init()` raises. An `auto()`
+identifier on the `uuid` strategy needs none. An index over an unbounded string is unportable: the DDL fails on SQL Server, needs a prefix length on MySQL,
+and is inefficient on PostgreSQL. Size the length to the field's domain.
 
 - **`UNINDEXED_FILTER_PATH`**: a repository filter on a field with no covering index. Add
   an index led by that field (`indexes=[Index("field")]`), or leave it alone when the table
   stays small or the query is a one-off.
-- **`UNBOUNDED_INDEXED_STRING`**: an indexed `String` field with no `max_length`. Give it a
-  bounded length, or drop it from the index if it does not need indexing.
+- **`UNBOUNDED_INDEXED_STRING`**: an aggregate field in a declared `Index` that Protean
+  stores as a string or as `bytes`, with no `max_length`. The rule reads no child entity
+  and no projection. Examples are an enum field with string values, a `bytes` field, and a
+  field whose serializer returns `bytes`. These three take no `max_length`, so
+  remove the field from the index, or declare a sized column for it in a custom database
+  model. The rule skips an `auto()` field.
 
 ## Changing a list of child entities
 

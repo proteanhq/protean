@@ -27,7 +27,7 @@ from protean import (
 )
 from protean.adapters.database.sqlalchemy import _compares_length
 from protean.exceptions import IncorrectUsageError, TransactionError, ValidationError
-from protean.fields import Identifier, String, Text, auto, computed, field
+from protean.fields import FieldSpec, auto, computed, field
 from protean.infra import dao_write
 from tests.adapters.database.sqlalchemy_repo.test_choices_column_mapping import (
     on,
@@ -589,9 +589,11 @@ class WideHolder(Aggregate):
     wide: Wide = field(unique=True)
 
 
+# Registration refuses an annotated ``str`` with no ``max_length`` in a unique value
+# object. A ``FieldSpec`` reaches the check of the database adapter.
 class Unbounded(ValueObject):
     code: str = field(max_length=10)
-    text: String(max_length=None, required=True)
+    text = FieldSpec(str, required=True)
 
 
 class UnboundedHolder(Aggregate):
@@ -612,15 +614,15 @@ class Level(Enum):
 
 
 class TextValue(ValueObject):
-    value = Text(required=True)
+    value = FieldSpec(str, field_kind="text", required=True)
 
 
 class IdentifierValue(ValueObject):
-    value = Identifier(required=True)
+    value = FieldSpec(str, field_kind="identifier", required=True)
 
 
 class StringValue(ValueObject):
-    value = String(max_length=None, required=True)
+    value = FieldSpec(str, required=True)
 
 
 class LevelValue(ValueObject):

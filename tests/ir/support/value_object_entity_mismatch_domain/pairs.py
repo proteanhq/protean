@@ -1,7 +1,7 @@
 """Value objects that a handler converts to several entities."""
 
 from protean import Aggregate, CommandHandler, Entity, ValueObject
-from protean.fields import Reference
+from protean.fields.association import _Reference
 
 
 class Order(Aggregate):
@@ -22,8 +22,8 @@ class Sticker(Entity, part_of=Parcel):
     """Its link to ``Parcel`` is skipped, and its link to ``Order`` is reported."""
 
     sku: str
-    parcel = Reference(Parcel)
-    order = Reference(Order)
+    parcel = _Reference(Parcel)
+    order = _Reference(Order)
 
 
 class ItemPayload(ValueObject):

@@ -1,6 +1,6 @@
 """Fixture: the annotation-only field form under mypy --strict.
 
-``name: String(...)`` puts a call in the annotation, which mypy rejects at
+``name: FieldSpec(str, ...)`` puts a call in the annotation, which mypy rejects at
 parse time and keeps no Python type for. The plugin drops the annotation and
 accepts each field as a keyword, so construction by keyword is clean. The
 fields resolve to ``Any``.
@@ -8,31 +8,25 @@ fields resolve to ``Any``.
 
 from protean import Aggregate, Command, Entity, Event, Projection, Query, ValueObject
 from protean.domain import Domain
-from protean.fields import (
-    Float,
-    HasMany,
-    Identifier,
-    Integer,
-    String,
-)
+from protean.fields import FieldSpec, field
 
 domain = Domain(name="Strict")
 
 
 class Money(ValueObject, domain=domain):
-    amount: Float(required=True)
-    currency: String(max_length=3)
+    amount: FieldSpec(float, required=True)
+    currency: FieldSpec(str, max_length=3)
 
 
 class LineItem(Entity, part_of="Order", domain=domain):
-    sku: String(required=True)
-    quantity: Integer(default=1)
+    sku: FieldSpec(str, required=True)
+    quantity: FieldSpec(int, default=1)
 
 
 class Order(Aggregate, domain=domain):
-    customer: String(required=True, max_length=50)
+    customer: FieldSpec(str, required=True, max_length=50)
     total: Money | None = None
-    lines: HasMany(LineItem)
+    lines: list[LineItem] = field(default_factory=list)
 
     def describe(self) -> str:
         return f"{self.customer}: {len(self.lines)} lines"
@@ -42,31 +36,31 @@ class Order(Aggregate, domain=domain):
 
 
 class PlaceOrder(Command, part_of=Order, domain=domain):
-    order_id: Identifier(required=True)
+    order_id: FieldSpec(str, required=True)
 
 
 class OrderPlaced(Event, part_of=Order, domain=domain):
-    order_id: Identifier(required=True)
+    order_id: FieldSpec(str, required=True)
 
 
 class OrderSummary(Projection, domain=domain):
-    order_id: Identifier(identifier=True)
-    customer: String()
+    order_id: FieldSpec(str, identifier=True)
+    customer: FieldSpec(str, max_length=50)
 
 
 class GetOrderSummary(Query, part_of=OrderSummary, domain=domain):
-    order_id: Identifier(required=True)
+    order_id: FieldSpec(str, required=True)
 
 
 # A private name is not a constructor keyword, and an annotation-only field
 # with a value keeps it.
 class Profile(Aggregate, domain=domain):
-    _cache: String()
-    nickname: String(max_length=20) = None
+    _cache: FieldSpec(str, max_length=50)
+    nickname: FieldSpec(str, max_length=20) = None
 
 
 class Book(Aggregate, domain=domain):
-    title: String(required=True)
+    title: FieldSpec(str, required=True)
 
 
 order = Order(

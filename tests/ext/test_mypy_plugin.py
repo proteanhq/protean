@@ -33,15 +33,7 @@ _MYPY_FLAGS = [
 ]
 
 _FIELD_FIXTURE_FILES = [
-    "simple_fields.py",
-    "optional_fields.py",
-    "default_fields.py",
-    "container_fields.py",
-    "identifier_fields.py",
     "class_fields.py",
-    "status_field.py",
-    "association_fields.py",
-    "field_annotations.py",
     "field_function.py",
     "auto_function.py",
 ]
@@ -93,88 +85,6 @@ def _extract_revealed_types(notes: list[str]) -> list[str]:
     return types
 
 
-class TestSimpleFields:
-    def test_required_fields_are_not_optional(self) -> None:
-        notes, errors = _get_field_results("simple_fields.py")
-        types = _extract_revealed_types(notes)
-        assert types == [
-            "str",  # String(required=True)
-            "str",  # Text(required=True)
-            "int",  # Integer(required=True)
-            "float",  # Float(required=True)
-            "decimal.Decimal",  # Decimal(required=True)
-            "bool",  # Boolean(required=True)
-            "datetime.date",  # Date(required=True)
-            "datetime.datetime",  # DateTime(required=True)
-        ]
-        # The fixture instantiates no class, so mypy reports no error.
-        assert not errors
-
-    def test_optional_fields(self) -> None:
-        notes, errors = _get_field_results("optional_fields.py")
-        types = _extract_revealed_types(notes)
-        assert types == [
-            "str | None",  # String()
-            "int | None",  # Integer()
-            "float | None",  # Float()
-            "bool | None",  # Boolean()
-            "datetime.date | None",  # Date()
-            "datetime.datetime | None",  # DateTime()
-        ]
-        assert not errors
-
-    def test_fields_with_defaults_are_not_optional(self) -> None:
-        notes, errors = _get_field_results("default_fields.py")
-        types = _extract_revealed_types(notes)
-        assert types == [
-            "str",  # String(default="hello")
-            "int",  # Integer(default=0)
-            "float",  # Float(default=0.0)
-            "bool",  # Boolean(default=True)
-        ]
-        assert not errors
-
-
-class TestContainerFields:
-    """List and Dict fields resolve to list/dict and are never Optional."""
-
-    def test_container_fields_have_correct_types(self) -> None:
-        notes, errors = _get_field_results("container_fields.py")
-        types = _extract_revealed_types(notes)
-        assert types == [
-            "list[Any]",  # List()
-            "list[Any]",  # List(content_type=int)
-            "dict[str, Any]",  # Dict()
-            "list[Any]",  # List(required=True)
-            "dict[str, Any]",  # Dict(required=True)
-        ]
-        assert not errors
-
-
-class TestIdentifierFields:
-    def test_identifier_fields(self) -> None:
-        notes, errors = _get_field_results("identifier_fields.py")
-        types = _extract_revealed_types(notes)
-        assert types == [
-            "str",  # Identifier(identifier=True) - not Optional
-            "str",  # Auto(identifier=True) - not Optional
-            "str | None",  # Identifier() - Optional
-        ]
-        assert not errors
-
-
-class TestStatusField:
-    def test_status_fields_resolve_to_str(self) -> None:
-        notes, errors = _get_field_results("status_field.py")
-        types = _extract_revealed_types(notes)
-        assert types == [
-            "str",  # Status(OrderStatus, required=True)
-            "str",  # Status(OrderStatus, default="DRAFT")
-            "str | None",  # Status(OrderStatus, transitions=...) - optional
-        ]
-        assert not errors
-
-
 class TestClassFields:
     def test_aggregate_field_types(self) -> None:
         notes, errors = _get_field_results("class_fields.py")
@@ -189,41 +99,6 @@ class TestClassFields:
         # synthesizes no ``__init__`` for it.
         type_errors = [e for e in errors if "[call-arg]" not in e]
         assert not type_errors
-
-
-class TestAssociationFields:
-    def test_has_one_resolves_to_optional_entity(self) -> None:
-        notes, _errors = _get_field_results("association_fields.py")
-        types = _extract_revealed_types(notes)
-        # HasOne(OrderItem) → OrderItem | None
-        assert "| None" in types[0]
-        assert "OrderItem" in types[0]
-
-    def test_has_many_resolves_to_list(self) -> None:
-        notes, _errors = _get_field_results("association_fields.py")
-        types = _extract_revealed_types(notes)
-        # HasMany(OrderItem) → list[OrderItem]
-        assert types[1].startswith("list[")
-        assert "OrderItem" in types[1]
-
-
-class TestFieldAnnotations:
-    """Field descriptors used as type annotations resolve to Python types."""
-
-    def test_field_annotations_resolve_correctly(self) -> None:
-        notes, errors = _get_field_results("field_annotations.py")
-        types = _extract_revealed_types(notes)
-        assert types == [
-            "str",  # String
-            "str",  # Text
-            "int",  # Integer
-            "float",  # Float
-            "bool",  # Boolean
-            "datetime.date",  # Date
-            "datetime.datetime",  # DateTime
-            "str",  # Identifier
-        ]
-        assert not errors
 
 
 class TestFieldFunction:
@@ -273,11 +148,10 @@ class TestMypyDebugPrints:
             env=env,
             check=False,
         )
-        # The plugin prints one debug line to stderr for each field factory call.
+        # The plugin prints one debug line to stderr for each call assigned to a field.
         assert "[protean-mypy-debug]" in result.stderr
         assert (
-            "[protean-mypy-debug]   quantity: callee=NameExpr, "
-            "fullname=protean.fields.simple.Integer"
+            "[protean-mypy-debug]   quantity: callee=NameExpr, fullname=None"
         ) in result.stderr
 
 
@@ -587,11 +461,11 @@ _KINDS = [
 
 
 def test_plugin_recognizes_every_kind(tmp_path: Path) -> None:
-    """Mypy accepts ``note: String()`` only in a class with a base the plugin knows."""
+    """Mypy accepts a call in an annotation only in a class with a base the plugin knows."""
     lines = [f"from protean import {', '.join(_KINDS)}"]
-    lines.append("from protean.fields import String")
+    lines.append("from protean.fields import FieldSpec")
     for base in [*_KINDS, "object"]:
-        lines += [f"class My{base}({base}):", "    note: String()"]
+        lines += [f"class My{base}({base}):", "    note: FieldSpec(str, max_length=5)"]
     module = tmp_path / "kinds.py"
     module.write_text("\n".join(lines) + "\n")
 
@@ -612,7 +486,7 @@ def _revealed_on(fixture: str, text: str) -> list[str]:
 
 
 class TestAnnotationOnlyIdentifier:
-    """``pid: Identifier(identifier=True)`` stops the added ``id``, as the assigned form does."""
+    """``pid: FieldSpec(str, identifier=True)`` stops the added ``id``, as the assigned form does."""
 
     _CLASSES = [
         f"Sub{factory}{element}"
@@ -627,8 +501,6 @@ class TestAnnotationOnlyIdentifier:
     _NO_IDENTIFIER_CLASSES = [
         "SubPlain",
         "SubNotIdentifier",
-        "SubConflict",
-        "SubModuleConflict",
     ]
 
     @pytest.mark.parametrize("name", _CLASSES)
@@ -687,7 +559,7 @@ class TestDaemonRecheck:
         assert first.returncode == 0, first.stdout + first.stderr
         assert "Traceback" not in second.stdout + second.stderr
         assert second.stdout.splitlines()[0] == (
-            'shop.py:16: error: Unexpected keyword argument "nme" for "Order"; '
+            'shop.py:15: error: Unexpected keyword argument "nme" for "Order"; '
             'did you mean "name"?  [call-arg]'
         )
 

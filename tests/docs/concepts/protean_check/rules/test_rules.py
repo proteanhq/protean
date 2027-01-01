@@ -45,7 +45,7 @@ def test_suppress_checks_silences_the_adapter_call():
     assert _findings(example, "ADAPTER_CALL_IN_DOMAIN") == []
 
 
-def test_an_indexed_text_field_is_flagged():
+def test_an_indexed_bytes_field_is_flagged():
     example = load_example(
         "concepts/protean-check/rules/unbounded-indexed-string/001/domain.py"
     )
@@ -57,7 +57,7 @@ def test_an_indexed_text_field_is_flagged():
     assert "Field `body`" in findings[0]["message"]
 
 
-def test_a_bounded_indexed_string_and_an_unindexed_text_are_not_flagged():
+def test_a_bounded_indexed_string_and_an_unindexed_str_are_not_flagged():
     example = load_example(
         "concepts/protean-check/rules/unbounded-indexed-string/002/domain.py"
     )

@@ -371,8 +371,6 @@ with domain.domain_context():
     print(comment.post is post)        # True
 ```
 
-`protean check` reports a `Reference` to another aggregate as `CROSS_AGGREGATE_REFERENCE`.
-
 ## Linking to Another Aggregate
 
 ### Purpose

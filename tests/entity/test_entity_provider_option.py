@@ -4,7 +4,7 @@ import pytest
 
 from protean import Aggregate, Entity, Event
 from protean.exceptions import ConfigurationError
-from protean.fields import HasOne, field
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from protean.port.database import element_database
 from protean.utils import fqn
@@ -13,7 +13,7 @@ from protean.utils.class_form import public_options
 
 class Department(Aggregate):
     name: str | None = field(max_length=50, default=None)
-    dean = HasOne("Dean")
+    dean: "Dean | None" = None
 
 
 class Dean(Entity, part_of=Department):

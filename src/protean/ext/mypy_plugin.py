@@ -44,13 +44,12 @@ from mypy.nodes import (
     PassStmt,
     RefExpr,
     Statement,
-    StrExpr,
     SymbolTableNode,
     TempNode,
     TypeInfo,
     Var,
 )
-from mypy.plugin import AnalyzeTypeContext, ClassDefContext, FunctionContext, Plugin
+from mypy.plugin import ClassDefContext, FunctionContext, Plugin
 from mypy.server.trigger import make_wildcard_trigger
 from mypy.types import (
     AnyType,
@@ -66,72 +65,18 @@ from mypy.types import (
 )
 from mypy.types import Type as MypyType
 
-# Each type must match the ``python_type`` that the factory passes to ``FieldSpec()``
-# in ``protean.fields.simple`` and ``protean.fields.containers``.
-FIELD_TYPE_MAP: dict[str, str] = {
-    "protean.fields.simple.String": "builtins.str",
-    "protean.fields.simple.Text": "builtins.str",
-    "protean.fields.simple.Integer": "builtins.int",
-    "protean.fields.simple.Float": "builtins.float",
-    "protean.fields.simple.Decimal": "decimal.Decimal",
-    "protean.fields.simple.Boolean": "builtins.bool",
-    "protean.fields.simple.Date": "datetime.date",
-    "protean.fields.simple.DateTime": "datetime.datetime",
-    "protean.fields.simple.Identifier": "builtins.str",
-    "protean.fields.simple.Auto": "builtins.str",
-    "protean.fields.simple.Status": "builtins.str",
-    # The hooks add the type parameters: ``list[Any]`` and ``dict[str, Any]``.
-    "protean.fields.containers.List": "builtins.list",
-    "protean.fields.containers.Dict": "builtins.dict",
-}
-
-# Association field factories take their type from the first positional argument,
-# the target class.
-_ASSOCIATION_FIELD_NAMES: dict[str, str] = {
-    "protean.fields.association.HasOne": "has_one",
-    "protean.fields.association.HasMany": "has_many",
-    "protean.fields.association.Reference": "reference",
-}
-
-# Association kinds that are data fields at runtime, so ``required`` and
-# ``identifier`` decide their nullability the way they do for a scalar field.
-# A ``default`` does not: these are descriptors, and an omitted one reads as
-# ``None`` whatever its default. ``HasOne`` is absent: the ``Association``
-# base forces ``required = False``, so a has-one target can always be missing.
-_NULLABILITY_FROM_KWARGS_KINDS: set[str] = {"reference"}
-
-# The type of a ``Custom`` field is its first positional argument, so
-# ``FIELD_TYPE_MAP`` cannot hold it. Its optionality follows the scalar factories.
+# ``protean.fields`` exports no ``Custom``, so no importable field reaches this path.
 _CUSTOM_FIELD_NAMES: set[str] = {"protean.fields.simple.Custom"}
 
-# Container fields default to an empty list or dict, so they are never optional.
-_FIELDS_WITH_IMPLICIT_DEFAULT: set[str] = {
-    "protean.fields.containers.List",
-    "protean.fields.containers.Dict",
-}
-
-# Maps a re-exported name such as ``protean.fields.String`` to its canonical name.
+# Maps the ``protean.fields`` path of each name in ``_CUSTOM_FIELD_NAMES`` to that name.
 _REEXPORT_MAP: dict[str, str] = {}
 
 
 def _build_reexport_map() -> None:
     """Fill ``_REEXPORT_MAP``.
 
-    Mypy resolves a field factory to either import path, depending on how the
-    user imports it.
+    Mypy resolves a name to either import path, depending on how the user imports it.
     """
-    for canonical in list(FIELD_TYPE_MAP):
-        parts = canonical.split(".")
-        if len(parts) >= 4:
-            reexported = f"{parts[0]}.{parts[1]}.{parts[-1]}"
-            _REEXPORT_MAP[reexported] = canonical
-
-    for canonical in _ASSOCIATION_FIELD_NAMES:
-        parts = canonical.split(".")
-        if len(parts) >= 4:
-            reexported = f"{parts[0]}.{parts[1]}.{parts[-1]}"
-            _REEXPORT_MAP[reexported] = canonical
-
     for canonical in _CUSTOM_FIELD_NAMES:
         parts = canonical.split(".")
         if len(parts) >= 4:
@@ -143,35 +88,12 @@ _build_reexport_map()
 
 
 def _resolve_custom_fullname(fullname: str) -> str | None:
-    """Match a fullname to the ``Custom`` factory, via the re-export map."""
+    """Return the entry of ``_CUSTOM_FIELD_NAMES`` that ``fullname`` names, else ``None``."""
     if fullname in _CUSTOM_FIELD_NAMES:
         return fullname
     canonical = _REEXPORT_MAP.get(fullname)
     if canonical is not None and canonical in _CUSTOM_FIELD_NAMES:
         return canonical
-    return None
-
-
-def _resolve_association_fullname(fullname: str) -> str | None:
-    """Return the canonical association field name for *fullname*, or ``None``.
-
-    Mypy may pass the class name or its ``__init__`` method, under either import
-    path.
-    """
-    if fullname in _ASSOCIATION_FIELD_NAMES:
-        return fullname
-    if fullname.endswith(".__init__"):
-        base = fullname[: -len(".__init__")]
-        if base in _ASSOCIATION_FIELD_NAMES:
-            return base
-    canonical = _REEXPORT_MAP.get(fullname)
-    if canonical is not None and canonical in _ASSOCIATION_FIELD_NAMES:
-        return canonical
-    if fullname.endswith(".__init__"):
-        base = fullname[: -len(".__init__")]
-        canonical = _REEXPORT_MAP.get(base)
-        if canonical is not None and canonical in _ASSOCIATION_FIELD_NAMES:
-            return canonical
     return None
 
 
@@ -217,68 +139,8 @@ class ProteanPlugin(Plugin):
     def get_function_hook(
         self, fullname: str
     ) -> Callable[[FunctionContext], Type] | None:
-        if fullname in FIELD_TYPE_MAP:
-            type_fqn = FIELD_TYPE_MAP[fullname]
-            has_implicit_default = fullname in _FIELDS_WITH_IMPLICIT_DEFAULT
-
-            def hook(ctx: FunctionContext) -> Type:
-                return _field_factory_hook(ctx, type_fqn, has_implicit_default)
-
-            return hook
-
-        resolved = _resolve_association_fullname(fullname)
-        if resolved is not None:
-            kind = _ASSOCIATION_FIELD_NAMES[resolved]
-
-            def assoc_hook(ctx: FunctionContext) -> Type:
-                return _association_field_hook(ctx, kind)
-
-            return assoc_hook
-
         if _resolve_custom_fullname(fullname) is not None:
             return _custom_field_hook
-
-        canonical = _REEXPORT_MAP.get(fullname)
-        if canonical is not None and canonical in FIELD_TYPE_MAP:
-            type_fqn = FIELD_TYPE_MAP[canonical]
-            has_implicit_default = canonical in _FIELDS_WITH_IMPLICIT_DEFAULT
-
-            def hook(ctx: FunctionContext) -> Type:
-                return _field_factory_hook(ctx, type_fqn, has_implicit_default)
-
-            return hook
-
-        if canonical is not None and canonical in _ASSOCIATION_FIELD_NAMES:
-            kind = _ASSOCIATION_FIELD_NAMES[canonical]
-
-            def assoc_hook(ctx: FunctionContext) -> Type:
-                return _association_field_hook(ctx, kind)
-
-            return assoc_hook
-
-        return None
-
-    @override
-    def get_type_analyze_hook(
-        self, fullname: str
-    ) -> Callable[[AnalyzeTypeContext], Type] | None:
-        """Type a Protean field factory used as an annotation, such as ``name: String``.
-
-        Mypy rejects ``String`` as a type, because the ``TYPE_CHECKING`` overloads
-        make it a function.
-        """
-        type_fqn = FIELD_TYPE_MAP.get(fullname)
-        if type_fqn is None:
-            canonical = _REEXPORT_MAP.get(fullname)
-            if canonical is not None:
-                type_fqn = FIELD_TYPE_MAP.get(canonical)
-
-        if type_fqn is not None:
-
-            def type_hook(ctx: AnalyzeTypeContext) -> Type:
-                return _field_type_analyze_hook(ctx, type_fqn)
-
-            return type_hook
 
         return None
 
@@ -480,8 +342,8 @@ def _body_declares(ctx: ClassDefContext, name: str) -> bool:
 def _body_declares_identifier(ctx: ClassDefContext) -> bool:
     """Check whether the class body declares a field with the literal ``identifier=True``.
 
-    The call can be assigned (``pid = Identifier(identifier=True)``) or written
-    as the annotation (``pid: Identifier(identifier=True)``). An annotation call
+    The call can be assigned (``pid = FieldSpec(str, identifier=True)``) or written
+    as the annotation (``pid: FieldSpec(str, identifier=True)``). An annotation call
     counts only when the module's source file can be read and shows it.
 
     A field assigned to a name replaces the one its annotation declares.
@@ -615,18 +477,12 @@ _INIT_FALSE_NAMES = "init_false_names"
 # Metadata flag for an ``__init__`` whose ``id`` keyword this plugin added.
 _ID_ADDED = "id_added"
 
-# ``NameExpr.fullname`` is not resolved at MRO time, so a field factory is
-# matched on its short name, such as ``String``.
+# ``NameExpr.fullname`` is not resolved at MRO time, so a name in
+# ``_CUSTOM_FIELD_NAMES`` is matched on its last part.
 _SHORT_NAME_TO_CANONICAL: dict[str, str] = {}
 
 
 def _build_short_name_map() -> None:
-    for canonical in FIELD_TYPE_MAP:
-        short = canonical.rsplit(".", 1)[-1]
-        _SHORT_NAME_TO_CANONICAL[short] = canonical
-    for canonical in _ASSOCIATION_FIELD_NAMES:
-        short = canonical.rsplit(".", 1)[-1]
-        _SHORT_NAME_TO_CANONICAL[short] = canonical
     for canonical in _CUSTOM_FIELD_NAMES:
         short = canonical.rsplit(".", 1)[-1]
         _SHORT_NAME_TO_CANONICAL[short] = canonical
@@ -644,11 +500,11 @@ _KEYWORD_CALL_ANNOTATION_NOTE = "Cannot use a function call in a type annotation
 
 
 def _is_rejected_field_annotation(stmt: object) -> bool:
-    """Tell whether ``stmt`` is an annotation-only field such as ``name: String()``.
+    """Tell whether ``stmt`` is an annotation-only call such as ``name: FieldSpec(str, max_length=50)``.
 
     mypy's parser turns a call in an annotation into a ``RawExpressionType``
     with no literal value and a note. A call without keyword arguments is
-    accepted only when the note names a Protean field factory, so
+    accepted only when the note names a key of ``_SHORT_NAME_TO_CANONICAL``, so
     ``x: str()`` keeps its ``valid-type`` error. A call with keyword
     arguments gets a note that names no callee, so any such call counts:
     in a Protean element a field call is the expected use of that syntax.
@@ -690,9 +546,9 @@ def _strip_rejected_field_annotations(ctx: ClassDefContext) -> None:
 
 
 def _extract_field_factory_from_annotation(stmt: object) -> str | None:
-    """Return the canonical factory name in a field such as ``price: Float()``.
+    """Return the ``_SHORT_NAME_TO_CANONICAL`` value for the call in an annotation.
 
-    Returns ``None`` when the annotation names no known factory. The name comes
+    Returns ``None`` when the annotation calls no name in that map. The name comes
     from the note mypy's parser attaches to the annotation.
     """
     if not isinstance(stmt, AssignmentStmt):
@@ -802,7 +658,7 @@ def _required_field_names(ctx: ClassDefContext) -> set[str]:
 
     Each has no value, or a ``field()`` call with neither ``default`` nor
     ``default_factory``. A name annotated with a factory call, such as
-    ``note: String()``, is left out. The result can hold a name that is no
+    ``note: FieldSpec(str)``, is left out. The result can hold a name that is no
     constructor keyword, such as a ``field(init=False)`` name.
     """
     calls_without_default = {
@@ -991,7 +847,7 @@ def _factory_field(ctx: ClassDefContext, stmt: Statement) -> tuple[str, Type] | 
     if callee_fullname is None:
         return None
 
-    field_type = _resolve_field_type_for_init(ctx, callee_fullname, rvalue)
+    field_type = _resolve_field_type_for_init(callee_fullname)
     if field_type is None:
         return None
     return field_name, field_type
@@ -1014,7 +870,7 @@ def _field_factory_fullname(callee: Expression) -> str | None:
 def _add_annotation_only_fields(
     ctx: ClassDefContext, fields: list[tuple[str, Type]]
 ) -> None:
-    """Append annotation-only fields such as ``name: String()`` to *fields*."""
+    """Append annotation-only fields such as ``name: FieldSpec(str, max_length=50)`` to *fields*."""
     # Mypy rejected the call in the annotation at parse time and kept no Python
     # type, so the keyword is typed ``Any``.
     for stmt in _field_statements(ctx.cls.defs):
@@ -1252,78 +1108,19 @@ def _init_keywords(init_sym: SymbolTableNode) -> list[tuple[str, Type]]:
     ]
 
 
-def _resolve_field_type_for_init(
-    ctx: ClassDefContext, callee_fullname: str, rvalue: CallExpr
-) -> Type | None:
+def _resolve_field_type_for_init(callee_fullname: str) -> Type | None:
     """Return the ``__init__`` parameter type for a field factory call.
 
     Returns ``None`` when the callee is not a known field factory.
     """
-    type_fqn = FIELD_TYPE_MAP.get(callee_fullname)
-    if type_fqn is None:
-        canonical = _REEXPORT_MAP.get(callee_fullname)
-        if canonical is not None:
-            type_fqn = FIELD_TYPE_MAP.get(canonical)
-
-    if type_fqn is not None:
-        return _simple_field_init_type(ctx, callee_fullname, rvalue, type_fqn)
-
-    # Check association and custom fields. Both take their target class as the
-    # first argument, and that reference may not be resolved at MRO time, so the
-    # __init__ parameter is Any. The attribute's own type still comes from the
-    # function hook, which runs after name resolution.
-    if (
-        _resolve_association_fullname(callee_fullname) is not None
-        or _resolve_custom_fullname(callee_fullname) is not None
-    ):
+    # A custom field takes its class as the first argument, and that reference
+    # may not be resolved at MRO time, so the __init__ parameter is Any. The
+    # attribute's own type still comes from the function hook, which runs after
+    # name resolution.
+    if _resolve_custom_fullname(callee_fullname) is not None:
         return AnyType(TypeOfAny.special_form)
 
     return None
-
-
-def _simple_field_init_type(
-    ctx: ClassDefContext, callee_fullname: str, rvalue: CallExpr, type_fqn: str
-) -> Type | None:
-    """Return the ``__init__`` parameter type for a simple field typed *type_fqn*.
-
-    Returns ``None`` when mypy cannot build the type.
-    """
-    any_type = AnyType(TypeOfAny.special_form)
-    if type_fqn == "builtins.list":
-        try:
-            return ctx.api.named_type("builtins.list", [any_type])
-        except (KeyError, AssertionError):
-            return None
-    if type_fqn == "builtins.dict":
-        try:
-            str_type = ctx.api.named_type("builtins.str", [])
-            return ctx.api.named_type("builtins.dict", [str_type, any_type])
-        except (KeyError, AssertionError):
-            return None
-
-    try:
-        base_type = ctx.api.named_type(type_fqn, [])
-    except (KeyError, AssertionError):
-        return None
-
-    if _field_may_be_none(callee_fullname, rvalue):
-        return UnionType([base_type, NoneType()])
-    return base_type
-
-
-def _field_may_be_none(callee_fullname: str, rvalue: CallExpr) -> bool:
-    is_required = _get_call_kwarg_bool(rvalue, "required", default=False)
-    is_identifier = _get_call_kwarg_bool(rvalue, "identifier", default=False)
-    has_default = _has_call_default(rvalue)
-    has_implicit_default = callee_fullname in _FIELDS_WITH_IMPLICIT_DEFAULT or (
-        _REEXPORT_MAP.get(callee_fullname, "") in _FIELDS_WITH_IMPLICIT_DEFAULT
-    )
-    return (
-        not is_required
-        and not has_default
-        and not is_identifier
-        and not has_implicit_default
-    )
 
 
 def _get_call_kwarg_bool(call: CallExpr, name: str, *, default: bool) -> bool:
@@ -1343,23 +1140,11 @@ def _is_none_expr(expr: object) -> bool:
     return isinstance(expr, NameExpr) and expr.name == "None"
 
 
-def _has_call_default(call: CallExpr) -> bool:
-    """Check whether a CallExpr passes a ``default`` other than ``None``.
-
-    ``default=None`` leaves the field's value ``None``, so it is not a default
-    that makes the field non-optional.
-    """
-    return any(
-        name == "default" and not _is_none_expr(arg)
-        for name, arg in zip(call.arg_names, call.args, strict=True)
-    )
-
-
 def _extract_first_arg_type(ctx: FunctionContext) -> MypyType | None:
-    """Return the class named by a factory's first positional argument.
+    """Return the class that the first positional argument of the call names.
 
-    ``HasOne(OrderItem)`` and ``Custom(Color)`` take the target class there. Returns ``None`` when the argument is missing or
-    unresolvable (a forward-reference string, for instance).
+    Returns ``None`` when the argument is missing or unresolvable (a
+    forward-reference string, for instance).
     """
     if not ctx.args or not ctx.args[0]:
         return None
@@ -1387,16 +1172,12 @@ def _extract_first_arg_type(ctx: FunctionContext) -> MypyType | None:
     return target_type
 
 
-def _first_arg_is_str(ctx: FunctionContext) -> bool:
-    """Tell whether the factory's first positional argument is a string literal."""
-    return bool(ctx.args and ctx.args[0]) and isinstance(ctx.args[0][0], StrExpr)
-
-
 def _custom_field_hook(ctx: FunctionContext) -> Type:
-    """Override the return type of the ``Custom`` field factory.
+    """Return the type of a call to a name in ``_CUSTOM_FIELD_NAMES``.
 
-    ``Custom(Color)`` is ``Color | None`` and ``Custom(Color, required=True)`` is
-    ``Color``, matching what the field resolves to at runtime.
+    The type is the class in the first argument, or the default return type when that
+    argument names no class. The class comes with ``| None`` unless the call sets
+    ``required=True``, ``identifier=True`` or a ``default`` other than ``None``.
     """
     target_type = _extract_first_arg_type(ctx)
     if target_type is None:
@@ -1409,81 +1190,6 @@ def _custom_field_hook(ctx: FunctionContext) -> Type:
     if not is_required and not has_default and not is_identifier:
         return UnionType([target_type, NoneType()])
     return target_type
-
-
-def _association_field_hook(ctx: FunctionContext, kind: str) -> Type:
-    """Override the return type of an association field factory.
-
-    ``HasOne(X)`` gives ``X | None`` and ``HasMany(X)`` gives ``list[X]``.
-    ``Reference(X)`` gives ``X | None``, or ``X`` when the call passes ``required=True`` or ``identifier=True``. When the target class
-    cannot be resolved, such as a forward-reference string, the hook falls back to
-    the default return type.
-    """
-    target_type = _extract_first_arg_type(ctx)
-    if target_type is None:
-        if _first_arg_is_str(ctx):
-            # A target named by string (``Reference("Order")``) is resolved
-            # by the domain at runtime. Any lets an annotation such as
-            # ``order: Order | None = Reference("Order")`` state the type.
-            return AnyType(TypeOfAny.special_form)
-        return ctx.default_return_type
-
-    if kind == "has_many":
-        return ctx.api.named_generic_type("builtins.list", [target_type])
-
-    if kind in _NULLABILITY_FROM_KWARGS_KINDS and (
-        _get_kwarg_bool(ctx, "required", default=False)
-        or _get_kwarg_bool(ctx, "identifier", default=False)
-    ):
-        return target_type
-
-    return UnionType([target_type, NoneType()])
-
-
-def _field_type_analyze_hook(ctx: AnalyzeTypeContext, type_fqn: str) -> Type:
-    """Return the Python type for a field factory used as an annotation."""
-    any_type = AnyType(TypeOfAny.special_form)
-    if type_fqn == "builtins.list":
-        return ctx.api.named_type("builtins.list", [any_type])
-    if type_fqn == "builtins.dict":
-        str_type = ctx.api.named_type("builtins.str", [])
-        return ctx.api.named_type("builtins.dict", [str_type, any_type])
-    return ctx.api.named_type(type_fqn, [])
-
-
-def _field_factory_hook(
-    ctx: FunctionContext,
-    type_fqn: str,
-    has_implicit_default: bool,
-) -> Type:
-    """Return the Python type of a field factory call, in place of ``FieldSpec``."""
-    any_type = AnyType(TypeOfAny.special_form)
-    if type_fqn == "builtins.list":
-        try:
-            return ctx.api.named_generic_type("builtins.list", [any_type])
-        except (KeyError, AssertionError):
-            return ctx.default_return_type
-    if type_fqn == "builtins.dict":
-        try:
-            str_type = ctx.api.named_generic_type("builtins.str", [])
-            return ctx.api.named_generic_type("builtins.dict", [str_type, any_type])
-        except (KeyError, AssertionError):
-            return ctx.default_return_type
-
-    try:
-        base_type = ctx.api.named_generic_type(type_fqn, [])
-    except (KeyError, AssertionError):
-        return ctx.default_return_type
-
-    # ``FieldSpec`` makes a field optional at runtime under the same rule.
-    is_required = _get_kwarg_bool(ctx, "required", default=False)
-    is_identifier = _get_kwarg_bool(ctx, "identifier", default=False)
-    has_default = has_implicit_default or _has_default(ctx)
-
-    if not is_required and not has_default and not is_identifier:
-        return UnionType([base_type, NoneType()])
-
-    return base_type
 
 
 def _get_kwarg_bool(ctx: FunctionContext, name: str, *, default: bool) -> bool:

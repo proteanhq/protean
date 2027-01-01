@@ -1,4 +1,4 @@
-"""A ``DateTime`` value saves and loads as the same UTC instant when the PostgreSQL session runs in another time zone."""
+"""A ``datetime`` value saves and loads as the same UTC instant when the PostgreSQL session runs in another time zone."""
 
 from datetime import UTC, datetime, timedelta, timezone
 

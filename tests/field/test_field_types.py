@@ -12,7 +12,7 @@ import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Float, Integer, String, Text, field
+from protean.fields import auto, field
 
 
 class StringStatusChoices(enum.Enum):
@@ -125,11 +125,11 @@ class AddressVO(ValueObject):
     address: str | None = None
 
 
-class TestStringField:
-    def test_init(self):
-        name = String(max_length=10)
-        assert name is not None
+class Message(Aggregate):
+    message_id: str = auto(identifier=True)
 
+
+class TestStringField:
     def test_returns_none_as_it_is(self):
         vo = NameVO(name=None)
         assert vo.name is None
@@ -163,10 +163,6 @@ class TestStringField:
 
 
 class TestIntegerField:
-    def test_init(self):
-        age = Integer()
-        assert age is not None
-
     def test_various_input_values(self):
         vo = AgeVO(age=12)
         assert vo.age == 12
@@ -199,10 +195,6 @@ class TestIntegerField:
 
 
 class TestFloatField:
-    def test_init(self):
-        score = Float()
-        assert score is not None
-
     def test_type_validation(self):
         with pytest.raises(ValidationError):
             ScoreVO(score="x")
@@ -280,13 +272,9 @@ class TestDictField:
 
 
 class TestAutoField:
-    def test_init(self):
-        add_info = Auto()
-        assert add_info is not None
-
     def test_that_auto_fields_that_are_identifiers_are_set_correctly(self):
-        message_id = Auto(identifier=True)
-        assert message_id.identifier is True
+        spec = Message.__protean_field_meta__["message_id"]
+        assert spec.identifier is True
 
 
 class TestDateField:
@@ -326,10 +314,6 @@ class TestDateTimeField:
 
 
 class TestTextField:
-    def test_init(self):
-        address = Text()
-        assert address is not None
-
     def test_type_validation(self):
         vo = AddressVO(address="My home address")
         assert vo.address == "My home address"

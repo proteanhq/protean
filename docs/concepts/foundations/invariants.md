@@ -56,10 +56,15 @@ holds. A rule on the aggregate therefore holds however deep the change is.
 
 Two kinds of write run neither `pre` nor `post` invariants:
 
-- An assignment to the identifier field that Protean adds for a `Reference`, such as
-  `invoice.customer_id = "c-1"`. An assignment to the `Reference` itself, such as
-  `invoice.customer = customer`, runs them.
-- A `del` of a field, such as `del invoice.customer`.
+- An assignment to the link that Protean adds to a child entity, such as
+  `line.order_id = "o-1"`. This applies when the child names its parent by class
+  (`part_of=Order`), and the first field of the parent that holds the child uses a
+  link named `<parent>_<identifier>`. That name is `order_id` for an identifier
+  named `id`, by default or with `via="order_id"`, and `order_code` for an
+  identifier named `code` with `via="order_code"`. An assignment to any other link
+  of a child in an aggregate runs them, and so does an assignment to the parent
+  object, such as `line.order = order`.
+- A `del` of a field, such as `del invoice.note`.
 
 Such a write can break a rule without an error. The next change that runs the
 invariants then raises the error.

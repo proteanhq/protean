@@ -1,27 +1,18 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from sqlalchemy import types as sa_types
 
 from protean import Aggregate
 from protean.exceptions import ValidationError
-from protean.fields import (
-    Auto,
-    Boolean,
-    Date,
-    DateTime,
-    Float,
-    Identifier,
-    Integer,
-    List,
-    String,
-    field,
-)
+from protean.fields import FieldSpec, field
 
 
 class ArrayUser(Aggregate):
     email: str = field(max_length=255, unique=True)
-    roles: List()  # Takes a datetime item, which list[Any] refuses.
+    # Takes a datetime item, which a ``list[Any]`` annotation refuses.
+    roles = FieldSpec(list[Any], default=list)
 
 
 class IntegerArrayUser(Aggregate):
@@ -82,41 +73,3 @@ def test_array_content_type_validation(test_domain):
         with pytest.raises(ValidationError) as exception:
             IntegerArrayUser(**kwargs)
         assert "roles" in exception.value.messages
-
-
-@pytest.mark.sqlite
-def test_that_only_specific_primitive_types_are_allowed_as_content_types(test_domain):
-    from protean.fields.spec import FieldSpec
-
-    string_list = List(content_type=String)
-    assert isinstance(string_list, FieldSpec)
-    assert string_list.python_type == list[str]
-
-    identifier_list = List(content_type=Identifier)
-    assert isinstance(identifier_list, FieldSpec)
-    assert identifier_list.python_type == list[str]
-
-    integer_list = List(content_type=Integer)
-    assert isinstance(integer_list, FieldSpec)
-    assert integer_list.python_type == list[int]
-
-    float_list = List(content_type=Float)
-    assert isinstance(float_list, FieldSpec)
-    assert float_list.python_type == list[float]
-
-    boolean_list = List(content_type=Boolean)
-    assert isinstance(boolean_list, FieldSpec)
-    assert boolean_list.python_type == list[bool]
-
-    date_list = List(content_type=Date)
-    assert isinstance(date_list, FieldSpec)
-    assert date_list.python_type == list[date]
-
-    datetime_list = List(content_type=DateTime)
-    assert isinstance(datetime_list, FieldSpec)
-    assert datetime_list.python_type == list[datetime]
-
-    with pytest.raises(ValidationError) as error:
-        List(content_type=Auto)
-
-    assert error.value.messages == {"content_type": ["Content type not supported"]}

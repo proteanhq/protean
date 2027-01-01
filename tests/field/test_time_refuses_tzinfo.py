@@ -8,7 +8,7 @@ from datetime import UTC, date, time, timedelta, timezone
 from decimal import Decimal
 from fractions import Fraction
 from types import MappingProxyType
-from typing import Annotated
+from typing import Annotated, Any
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -26,7 +26,7 @@ from protean import (
 from protean._deprecation import RemovedInProtean021Warning
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Date, Dict, List, String, field
+from protean.fields import FieldSpec, field
 from protean.fields.naive_time import naive_time_validator
 from tests.field.future_time_slot import FutureSlot
 from tests.field.late_alias_slot import (
@@ -40,6 +40,7 @@ from tests.field.late_alias_slot import (
     PlanBreaks,
 )
 from tests.field.late_time_slot import LateChildSlot, LateSlot, LateWindow
+from tests.field.list_specs import list_spec
 
 MESSAGE = (
     "A `time` field takes a time with no `tzinfo` or UTC offset. Pass a naive "
@@ -153,10 +154,10 @@ class Variants(Aggregate):
     shared: OpeningTime | None = None
     shared_items: list[OpeningTime] = field(default_factory=list)
     shared_named: dict[str, OpeningTime] = field(default_factory=dict)
-    factory_items = List(content_type=time)
-    aliased_items = List(content_type=ClockTime)
-    noted_items = List(content_type=NotedTime)
-    nested_items = List(content_type=List(content_type=time))
+    factory_items = list_spec(time)
+    aliased_items = list_spec(ClockTime)
+    noted_items = list_spec(NotedTime)
+    nested_items = list_spec(list_spec(time))
 
 
 @pytest.fixture(autouse=True)
@@ -315,7 +316,7 @@ class TestOtherDeclarations:
 
     def test_a_list_of_a_type_that_refers_to_itself_is_built(self, test_domain):
         class Tree(Aggregate):
-            branches = List(content_type=TimeTree)
+            branches = list_spec(TimeTree)
 
         test_domain.register(Tree)
         test_domain.init(traverse=False)
@@ -326,7 +327,7 @@ class TestOtherDeclarations:
         type Unready = Slot
 
         class Shelf(Aggregate):
-            slots = List(content_type=Unready)
+            slots = list_spec(Unready)
 
         Slot = time
         assert Shelf.model_fields["slots"].annotation == list[Unready]
@@ -627,7 +628,7 @@ class TestAListOfATypeStatementThatResolvesAtInit:
         type Unready = Slot
 
         class Shelf(Aggregate):
-            slots = List(content_type=Unready)
+            slots = list_spec(Unready)
 
         test_domain.register(Shelf)
         test_domain.init(traverse=False)
@@ -648,9 +649,7 @@ class TestAListOfATypeStatementThatResolvesAtInit:
         type Slots = Unready
 
         class Shelf(Aggregate):
-            slots = List(
-                content_type="time" if named_by_text else Slots, identifier=identifier
-            )
+            slots = list_spec("time" if named_by_text else Slots, identifier=identifier)
 
         Unready = time
         ShelfCopy = _value_object_from_entity(Shelf)
@@ -670,10 +669,10 @@ class TestAListOfATypeStatementThatResolvesAtInit:
 
     def test_a_string_content_type(self, test_domain):
         class Shelf(ValueObject):
-            slots = List(content_type="time", max_length=2, description="Slots")
+            slots = list_spec("time", max_length=2, description="Slots")
 
         class Rack(Aggregate):
-            slots = List(content_type="time", max_length=2, description="Slots")
+            slots = list_spec("time", max_length=2, description="Slots")
 
         for cls in (Shelf, Rack):
             test_domain.register(cls)
@@ -691,7 +690,7 @@ class TestAListOfATypeStatementThatResolvesAtInit:
 
     def test_a_string_that_names_something_bound_later(self, test_domain, monkeypatch):
         class Shelf(Aggregate):
-            slots = List(content_type="BoundLater", max_length=2, description="Slots")
+            slots = list_spec("BoundLater", max_length=2, description="Slots")
 
         class Defaults:
             slots = ["10:00:00"]
@@ -720,7 +719,7 @@ class TestAListOfATypeStatementThatResolvesAtInit:
         self, test_domain, monkeypatch
     ):
         class Shelf(Aggregate):
-            slots = List(content_type="BoundLater")
+            slots = list_spec("BoundLater")
 
         class Defaults:
             slots = ["09:00:00Z"]
@@ -739,7 +738,7 @@ class TestAListOfATypeStatementThatResolvesAtInit:
         type Slots = Unready
 
         class Shelf(Aggregate):
-            slots = List(content_type=Slots)
+            slots = list_spec(Slots)
 
         class OpenShelf(Shelf):
             slots = ...
@@ -758,7 +757,7 @@ class TestAListOfATypeStatementThatResolvesAtInit:
         type Named = dict[str, Slot]
 
         class Shelf(Aggregate):
-            slots = List(content_type=Named)
+            slots = list_spec(Named)
 
         Unready = time
         test_domain.register(Shelf)
@@ -774,7 +773,7 @@ class TestAListOfATypeStatementThatResolvesAtInit:
         type Right = list[Left]
 
         class Shelf(Aggregate):
-            slots = List(content_type=Left)
+            slots = list_spec(Left)
 
         test_domain.register(Shelf)
         test_domain.init(traverse=False)
@@ -786,7 +785,7 @@ class TestAListOfATypeStatementThatResolvesAtInit:
         type Slots = Unready
 
         class Shelf(ValueObject):
-            slots = List(content_type=Slots, description="Slots")
+            slots = list_spec(Slots, description="Slots")
 
         class TopShelf(Shelf):
             pass
@@ -816,10 +815,10 @@ class TestAListOfATypeStatementThatResolvesAtInit:
             slots: str
 
         class Label(ValueObject):
-            label = String()
+            label: str | None = None
 
         class Shelf(ValueObject):
-            slots = List(content_type=Slots, max_length=2, description="Slots")
+            slots = list_spec(Slots, max_length=2, description="Slots")
 
         class LabelledShelf(Plain, Label, Shelf):
             pass
@@ -846,7 +845,7 @@ class TestAListOfATypeStatementThatResolvesAtInit:
             slots = [value]
 
         class Shelf(Aggregate):
-            slots = List(content_type="time" if named_by_text else Slots)
+            slots = list_spec("time" if named_by_text else Slots)
 
         class TopShelf(Defaults, Shelf):
             pass
@@ -873,7 +872,7 @@ class TestAListOfATypeStatementThatResolvesAtInit:
             slots = [aware]
 
         class Shelf(Aggregate):
-            slots = List(content_type="time")
+            slots = list_spec("time")
 
         with pytest.warns(RemovedInProtean021Warning):
 
@@ -894,15 +893,15 @@ class TestAListOfATypeStatementThatResolvesAtInit:
 
     @pytest.mark.parametrize("from_function", [False, True])
     @pytest.mark.parametrize("named_by_text", [False, True])
-    def test_an_aware_default_in_the_list_call(
+    def test_an_aware_default_in_the_list_spec(
         self, test_domain, named_by_text, from_function
     ):
         type Slots = Unready
         aware = [time(9, tzinfo=UTC)]
 
         class Shelf(Aggregate):
-            slots = List(
-                content_type="time" if named_by_text else Slots,
+            slots = list_spec(
+                "time" if named_by_text else Slots,
                 default=(lambda: aware) if from_function else aware,
             )
 
@@ -919,7 +918,7 @@ class TestAListOfATypeStatementThatResolvesAtInit:
         type Slots = Unready
 
         class Shelf(ValueObject):
-            slots = List(content_type=Slots)
+            slots = list_spec(Slots)
 
         Unready = time
         aware = Unready(9, tzinfo=UTC)
@@ -944,7 +943,7 @@ class TestAnInitThatRaises:
             if plain:
                 slots: "list[LocalTime]"
             else:
-                slots = List(content_type=Slots)
+                slots = list_spec(Slots)
 
         class Holder(Aggregate):
             shelf: Shelf
@@ -986,7 +985,7 @@ class TestAPlainAnnotationBesideAStaleSpec:
             opens: "BoundLater"  # noqa: F821 - bound after the class
 
         class Text(ValueObject):
-            opens = String()
+            opens: str | None = None
 
         class Both(Plain, Hours, Text):
             pass
@@ -1010,7 +1009,7 @@ class TestAPlainAnnotationBesideAStaleSpec:
             opens: "LocalTime" = time(9, tzinfo=UTC)
 
         class Text(ValueObject):
-            opens = String()
+            opens: str | None = None
 
         class Both(Plain, Hours, Text):
             pass
@@ -1151,12 +1150,12 @@ class TestADefaultThatReplacesAPlainMixins:
         own = (NINE, None, date(2026, 1, 1), "own")
         assert self._held(test_domain, Kiosk) == own
 
-    def test_a_field_function_as_the_annotation(self, test_domain, mixin):
+    def test_a_field_spec_as_the_annotation(self, test_domain, mixin):
         class Kiosk(mixin, Aggregate):
             opens: time = NINE
             closes: time | None = None
-            starts: Date(default=date(2026, 1, 1))
-            label: String(default=lambda: "own")
+            starts: FieldSpec(date, default=date(2026, 1, 1))
+            label: str = field(default_factory=lambda: "own")
 
         own = (NINE, None, date(2026, 1, 1), "own")
         assert self._held(test_domain, Kiosk) == own
@@ -1185,8 +1184,8 @@ class TestADefaultThatReplacesAPlainMixins:
             prices = {"mixin": 1}
 
         class Kiosk(Stocked, Aggregate):
-            tags = List(content_type=String())
-            prices = Dict()
+            tags: list[str] = field(default_factory=list)
+            prices: dict[str, Any] | list[Any] = field(default_factory=dict)
 
         test_domain.register(Kiosk)
         test_domain.init(traverse=False)

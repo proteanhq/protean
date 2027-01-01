@@ -1611,7 +1611,7 @@ class Any(MemoryLookup):
         target = (
             self.target if isinstance(self.target, (list, tuple)) else [self.target]
         )
-        # List items such as dicts from ``List(content_type=dict)`` or
+        # List items such as dicts from ``list[dict]`` or
         # serialized value objects are not hashable. The check therefore
         # compares pairs by equality.
         return any(self._matches(x, t) for x in source for t in target)

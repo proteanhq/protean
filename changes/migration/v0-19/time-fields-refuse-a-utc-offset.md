@@ -54,13 +54,6 @@ These uses now raise too:
   the default, an aware `time` that a `before` validator returns, or that a `wrap`
   validator passes to its handler, raises `ValidationError`. A `plain` validator
   replaces the check, so the field keeps the value that the validator returns.
-- A `List` whose `content_type` names `time` in a string, such as
-  `List(content_type="time")`, or in a `type` statement that Python cannot
-  evaluate while it creates the class, refuses these values after
-  `domain.init()`. A plain value that breaks the rule
-  and replaces the default of an inherited field of this kind raises
-  `IncorrectUsageError` at `domain.init()`. The exception for a field with a
-  Pydantic validator, in the item above, applies to this value too.
 
 ### Keep the time zone in its own field
 

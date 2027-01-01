@@ -1,4 +1,4 @@
-"""An ``Integer`` field with ``choices`` gets an integer column on SQLite.
+"""An ``int`` field with ``choices`` gets an integer column on SQLite.
 
 With a ``VARCHAR`` column, SQLite stores the value as text, and the reloaded
 ``"2"`` fails the field's ``Literal[1, 2, 3]`` check.

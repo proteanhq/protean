@@ -8,7 +8,7 @@ import inspect
 
 import pytest
 
-from protean.fields import association, base, containers, mixins, resolved, spec
+from protean.fields import association, base, mixins, resolved, spec
 
 HELPERS = {
     association: [
@@ -22,7 +22,6 @@ HELPERS = {
         "_link_has_many_child",
     ],
     base: ["_load_empty_value", "_check_choices"],
-    containers: ["_list_element_type"],
     resolved: ["_schema_extra", "_read_constraint_metadata", "_check_bounds"],
     spec: [
         "_add_length_and_value_bounds",
@@ -45,7 +44,7 @@ HELPERS = {
 def _field_classes() -> list[type]:
     """Every class in ``protean.fields`` that derives from a field root."""
     roots = [
-        base.FieldBase,
+        base._FieldBase,
         spec.FieldSpec,
         resolved.ResolvedField,
         mixins.FieldCacheMixin,

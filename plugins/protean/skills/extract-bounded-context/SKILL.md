@@ -24,14 +24,10 @@ event, and [aggregate](../aggregate/SKILL.md) for the aggregates on each side.
 
 ## When to reach for this
 
-`check` reports the smells that push toward the split:
+`check` reports `CIRCULAR_CLUSTER_DEPENDENCY` when aggregate clusters hold each
+other's identities in a cycle. Neither can be understood or changed on its own.
 
-- `CIRCULAR_CLUSTER_DEPENDENCY`: two aggregate clusters hold identity references
-  at each other, forming a cycle. Neither can be loaded or changed on its own.
-- `CROSS_AGGREGATE_REFERENCE`: a `Reference` from one aggregate reaches across
-  what should be a boundary into a different aggregate's root.
-
-A handful of these between two groups of aggregates is a seam. The
+A handful of these cycles between two groups of aggregates is a seam. The
 [seam-detection reference](references/seam-detection.md) covers the signals and
 how to sort each aggregate onto its side.
 
@@ -56,9 +52,8 @@ and relays the sales event to fulfilment.
 
 ### 1. Detect the seam
 
-Run `check` and read the `CIRCULAR_CLUSTER_DEPENDENCY` and
-`CROSS_AGGREGATE_REFERENCE` findings. They name the aggregates that reference
-each other across the boundary. Group the aggregates by the language they speak:
+Run `check` and read the `CIRCULAR_CLUSTER_DEPENDENCY` findings. They name the
+aggregates that hold each other's identities across the boundary. Group the aggregates by the language they speak:
 `Order` and `Payment` are sales; `Shipment` and `Manifest` are fulfilment. Each
 reference that crosses the seam is a line in the rewrite work list. See the
 [seam-detection reference](references/seam-detection.md).
@@ -182,9 +177,9 @@ side by identity in full.
 ## What the extraction clears
 
 Fulfilment now holds the order by its identifier (`order_id`) and learns about
-orders from sales events. Sales holds no shipment identifier at all. Neither
-domain holds a `Reference` into the other. The cycle is gone, so `check` reports neither
-`CIRCULAR_CLUSTER_DEPENDENCY` nor `CROSS_AGGREGATE_REFERENCE` on either domain.
+orders from sales events. Sales holds no shipment identifier at all. The
+cycle is gone, so `check` reports no `CIRCULAR_CLUSTER_DEPENDENCY` on either
+domain.
 
 ## Related skills
 

@@ -1,5 +1,4 @@
 from protean import Aggregate, Domain, Index
-from protean.fields import Text
 
 domain = Domain(name="app")
 
@@ -10,7 +9,7 @@ class Note(
     indexes=[Index("body")],
     suppress_checks=["UNBOUNDED_INDEXED_STRING"],
 ):
-    body = Text()
+    body: bytes
 
 
 # --8<-- [end:suppressed]

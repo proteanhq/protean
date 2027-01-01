@@ -5,7 +5,6 @@ around it.
 """
 
 import re
-from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -26,58 +25,31 @@ _OLD_FIELD_IN_BACKTICKS = re.compile(
     r"|HasMany|Reference|Custom)`"
 )
 
-# These lines explain a diagnostic whose own message names an old field function.
-_KEPT_LINES = {
-    ("skills/add-field/SKILL.md", "UNBOUNDED_INDEXED_STRING"): 2,
-    ("skills/add-field/references/associations.md", "CROSS_AGGREGATE_REFERENCE"): 1,
-    ("skills/aggregate/SKILL.md", "CROSS_AGGREGATE_REFERENCE"): 1,
-    ("skills/audit-domain/SKILL.md", "CROSS_AGGREGATE_REFERENCE"): 1,
-    ("skills/entity/references/anti-patterns.md", "CROSS_AGGREGATE_REFERENCE"): 1,
-    ("skills/extract-bounded-context/SKILL.md", "CROSS_AGGREGATE_REFERENCE"): 2,
-    (
-        "skills/extract-bounded-context/references/seam-detection.md",
-        "CROSS_AGGREGATE_REFERENCE",
-    ): 1,
-    (
-        "skills/repository/references/custom-queries.md",
-        "UNBOUNDED_INDEXED_STRING",
-    ): 1,
-    ("skills/repository/SKILL.md", "UNBOUNDED_INDEXED_STRING"): 2,
-    ("skills/split-aggregate/SKILL.md", "CROSS_AGGREGATE_REFERENCE"): 1,
-}
 
-
-def _old_names(root: Path) -> Counter[tuple[str, str]]:
-    """Count the lines with an old field name by page and diagnostic.
-
-    The diagnostic is the kept one that the same section names, or ``""``.
-    """
-    found: Counter[tuple[str, str]] = Counter()
-    for page in sorted(root.rglob("*.md")):
-        for section in re.split(r"(?m)^(?=#+ )", page.read_text(encoding="utf-8")):
-            code = re.search(
-                "CROSS_AGGREGATE_REFERENCE|UNBOUNDED_INDEXED_STRING", section
-            )
-            for line in section.splitlines():
-                if _OLD_FIELD_IN_BACKTICKS.search(line):
-                    name = page.relative_to(root).as_posix()
-                    found[name, code.group() if code else ""] += 1
-    return found
+def _old_names(root: Path) -> list[tuple[str, str]]:
+    """Return the page and text of each line that names an old field function."""
+    return [
+        (page.relative_to(root).as_posix(), line)
+        for page in sorted(root.rglob("*.md"))
+        for line in page.read_text(encoding="utf-8").splitlines()
+        if _OLD_FIELD_IN_BACKTICKS.search(line)
+    ]
 
 
 def _read(page: str) -> str:
     return (PACK_ROOT / page).read_text(encoding="utf-8")
 
 
-def test_only_the_diagnostic_passages_name_an_old_field_function():
-    assert _old_names(PACK_ROOT) == _KEPT_LINES
+def test_the_pack_text_names_no_old_field_function():
+    assert list(PACK_ROOT.rglob("*.md")), "the pack has no page to read"
+    assert _old_names(PACK_ROOT) == []
 
 
 @pytest.mark.parametrize("name", ["`String(max_length=50)`", "`HasMany`"])
-def test_an_old_field_name_in_prose_is_counted(tmp_path, name):
+def test_an_old_field_name_in_prose_is_found(tmp_path, name):
     (tmp_path / "page.md").write_text(f"Declare it with {name}.\n", encoding="utf-8")
 
-    assert _old_names(tmp_path) == {("page.md", ""): 1}
+    assert _old_names(tmp_path) == [("page.md", f"Declare it with {name}.")]
 
 
 def test_the_conventions_show_one_field_form():

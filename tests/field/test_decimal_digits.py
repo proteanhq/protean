@@ -1,4 +1,4 @@
-"""``precision`` and ``scale`` of a ``Decimal`` are declared together or not at all."""
+"""``precision`` and ``scale`` of a ``Decimal`` field are declared together or not at all."""
 
 import decimal
 from typing import Annotated, Any, NewType
@@ -7,7 +7,7 @@ import pytest
 
 from protean import Aggregate, Command, Domain, Entity, Event, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Decimal, FieldSpec, List, field
+from protean.fields import FieldSpec, field
 from protean.ir.builder import IRBuilder
 from protean.utils.reflection import declared_fields
 
@@ -21,6 +21,18 @@ type Amount = decimal.Decimal
 type Tree = dict[str, Tree]
 
 Price = NewType("Price", decimal.Decimal)
+
+
+def _list_spec(item: FieldSpec, **options: Any) -> FieldSpec:
+    """Return the spec of a list whose items follow the spec ``item``."""
+    return FieldSpec(
+        list[item.resolve_type()], content_type=item, default=list, **options
+    )
+
+
+def _price_spec(**options: Any) -> FieldSpec:
+    return FieldSpec(decimal.Decimal, required=True, **options)
+
 
 ELEMENTS = [Aggregate, Entity, ValueObject, Projection, Command, Event]
 ONE_ARGUMENT = pytest.mark.parametrize(
@@ -64,9 +76,9 @@ class TestOneArgument:
 
     @pytest.mark.parametrize("base", ELEMENTS)
     @ONE_ARGUMENT
-    def test_the_field_function_raises_on_every_element(self, base, declared, missing):
+    def test_a_field_spec_raises_on_every_element(self, base, declared, missing):
         with pytest.raises(IncorrectUsageError) as exc:
-            _declare(base, price=Decimal(**declared))
+            _declare(base, price=_price_spec(**declared))
 
         _assert_names(exc, "Product", "price", missing)
 
@@ -122,13 +134,13 @@ class TestOneArgument:
 
     @pytest.mark.parametrize("nested", [False, True], ids=["list", "nested-list"])
     @ONE_ARGUMENT
-    def test_a_content_type_raises(self, nested, declared, missing):
-        content_type = Decimal(**declared)
+    def test_an_item_spec_raises(self, nested, declared, missing):
+        item = _price_spec(**declared)
         if nested:
-            content_type = List(content_type=content_type)
+            item = _list_spec(item)
 
         with pytest.raises(IncorrectUsageError) as exc:
-            _declare(Aggregate, prices=List(content_type=content_type))
+            _declare(Aggregate, prices=_list_spec(item))
 
         _assert_names(exc, "Product", "prices", missing)
 
@@ -193,14 +205,12 @@ class TestTypesThatTakeNeither:
     @pytest.mark.parametrize(
         "build",
         [
-            lambda **digits: List(content_type=decimal.Decimal, **digits),
-            lambda **digits: List(content_type=Decimal(), **digits),
-            lambda **digits: List(content_type=List(content_type=Decimal()), **digits),
+            lambda **digits: _list_spec(_price_spec(), **digits),
+            lambda **digits: _list_spec(_list_spec(_price_spec()), **digits),
             lambda **digits: FieldSpec(list[decimal.Decimal], **digits),
             lambda **digits: FieldSpec(dict[str, Price] | None, **digits),
         ],
         ids=[
-            "list-of-type",
             "list-of-field",
             "nested-list",
             "spec",

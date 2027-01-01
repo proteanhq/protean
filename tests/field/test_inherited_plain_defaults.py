@@ -31,17 +31,12 @@ from protean._deprecation import RemovedInProtean021Warning
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
-    HasMany,
-    HasOne,
-    Identifier,
-    List,
-    Reference,
-    Status,
-    String,
+    FieldSpec,
     auto,
     field,
     timestamp,
 )
+from protean.fields.association import _Reference
 from tests.field import plain_defaults_declared_late as late
 from tests.field.coupons import CouponCode, dump_coupon, make_coupon
 from tests.ir.support import shared_types as shared
@@ -61,7 +56,7 @@ class State(Enum):
 
 class Shop(Aggregate):
     label: str = field(max_length=3)
-    code = String(max_length=3)
+    code: str | None = field(max_length=3, default=None)
     opens: time = field(default=time(9))
 
 
@@ -238,7 +233,13 @@ class TestAcceptedValues:
             state: State = field(default=State.LIVE, transitions=transitions)
 
         class Assigned(Aggregate):
-            state = Status(State, default="live", transitions=transitions)
+            state = FieldSpec(
+                str,
+                field_kind="status",
+                choices=State,
+                default="live",
+                transitions=transitions,
+            )
 
         base = Annotated if typed else Assigned
         shop = held(child(base, state=State.DRAFT))()
@@ -252,12 +253,12 @@ class TestAcceptedValues:
         with pytest.raises(ValidationError):
             shop.state = draft
 
-    def test_an_enum_member_over_a_string_field_function(self, child):
+    def test_an_enum_member_over_a_string_field(self, child):
         class Label(StrEnum):
             SHORT = "x"
 
         class Base(Aggregate):
-            label = String(max_length=3)
+            label: str | None = field(max_length=3, default=None)
 
         cls = child(Base, label=Label.SHORT)
         assert cls.model_fields["label"].default is Label.SHORT
@@ -277,22 +278,22 @@ class TestAcceptedValues:
         assert messages(cls) == {"label": ["is required"]}
         assert list(messages(cls, label="abcdef")) == ["label"]
 
-    @pytest.mark.parametrize("kind", ["field function", "Identifier", "added id"])
+    @pytest.mark.parametrize("kind", ["string", "identifier", "added id"])
     def test_an_identifier_that_takes_a_default_keeps_taking_one(
         self, child, held, kind
     ):
         class Declared(Aggregate):
-            ref = String(identifier=True)
+            ref = FieldSpec(str, identifier=True)
 
         class Typed(Aggregate):
-            ref = Identifier(identifier=True)
+            ref = FieldSpec(str, field_kind="identifier", identifier=True)
 
         class Added(Aggregate):
             label: str = "a"
 
         base, name = {
-            "field function": (Declared, "ref"),
-            "Identifier": (Typed, "ref"),
+            "string": (Declared, "ref"),
+            "identifier": (Typed, "ref"),
             "added id": (Added, "id"),
         }[kind]
         assert getattr(held(child(base, **{name: "one"}))(), name) == "one"
@@ -330,7 +331,7 @@ class TestAcceptedValues:
     def test_an_object_inside_a_mutable_value_is_copied_for_each_instance(self, held):
         class Base(Aggregate):
             notes: dict[str, Any] = field(default_factory=dict)
-            rows = List()
+            rows = FieldSpec(list[Any], default=list)
 
         class Defaults:
             notes = {"a": [1]}
@@ -485,9 +486,9 @@ class TestRefusedValues:
     @pytest.mark.parametrize(
         "name, kind",
         [
-            ("home", "Reference"),
-            ("lead", "HasOne"),
-            ("items", "HasMany"),
+            ("home", "parent link"),
+            ("lead", "child entity"),
+            ("items", "child list"),
         ],
     )
     def test_a_descriptor_field_of_an_entity_takes_no_default(
@@ -499,7 +500,7 @@ class TestRefusedValues:
         assert message.startswith(
             f"Field `{name}` of `Child` gets the plain value `{reprlib.repr(value)}`"
         )
-        assert f"`Priced` has it as a `{kind}` field, which takes no default" in message
+        assert f"`Priced` has it as a {kind}, which takes no default" in message
 
     def test_the_model_config_of_the_subclass_applies_to_the_check(self, child):
         class Base(Aggregate):
@@ -761,9 +762,9 @@ class Item(Entity):
 
 class Priced(Aggregate):
     price: Money | None = None
-    home = Reference(Shop)
-    lead = HasOne(Item)
-    items = HasMany(Item)
+    home = _Reference(Shop)
+    lead: Item | None = None
+    items: list[Item] = field(default_factory=list)
 
 
 class ShopEntity(Entity):
@@ -1095,7 +1096,7 @@ class TestWhatStaysTheSame:
 
     def test_a_list_field_function_still_refuses_a_mutable_body_value(self):
         class Base(Aggregate):
-            tags = List(content_type=str)
+            tags: list[str] = field(default_factory=list)
 
         with pytest.raises(IncorrectUsageError, match="mutable default"):
             type("Child", (Base,), {"__module__": __name__, "tags": ["a"]})

@@ -12,10 +12,8 @@ from protean.ext import mypy_plugin
 from protean.ext.mypy_plugin import (
     _BASE_KINDS,
     _REEXPORT_MAP,
-    FIELD_TYPE_MAP,
     ProteanPlugin,
     _custom_field_hook,
-    _field_factory_hook,
     _get_kwarg_bool,
     _has_default,
     _resolve_custom_fullname,
@@ -24,16 +22,9 @@ from protean.ext.mypy_plugin import (
 
 class TestReexportMap:
     def test_reexport_map_built(self):
-        assert len(_REEXPORT_MAP) > 0
-        assert "protean.fields.String" in _REEXPORT_MAP
-        assert _REEXPORT_MAP["protean.fields.String"] == "protean.fields.simple.String"
-
-    def test_all_canonical_names_have_reexport(self):
-        for canonical in FIELD_TYPE_MAP:
-            parts = canonical.split(".")
-            if len(parts) >= 4:
-                reexported = f"{parts[0]}.{parts[1]}.{parts[-1]}"
-                assert reexported in _REEXPORT_MAP
+        assert _REEXPORT_MAP == {
+            "protean.fields.Custom": "protean.fields.simple.Custom"
+        }
 
 
 class TestProteanPluginGetFunctionHook:
@@ -43,78 +34,27 @@ class TestProteanPluginGetFunctionHook:
         options = Options()
         return ProteanPlugin(options)
 
-    def _make_ctx(self, type_name="builtins.str"):
-        ctx = MagicMock()
-        mock_type = MagicMock(name=type_name)
-        ctx.api.named_generic_type.return_value = mock_type
-        ctx.default_return_type = MagicMock(name="default_return")
-        ctx.arg_names = []
-        ctx.args = []
-        return ctx, mock_type
+    @pytest.mark.parametrize(
+        "name", ["protean.fields.simple.Custom", "protean.fields.Custom"]
+    )
+    def test_custom_name_returns_hook(self, name):
+        assert self._make_plugin().get_function_hook(name) is _custom_field_hook
 
-    def test_canonical_name_returns_hook(self):
-        plugin = self._make_plugin()
-        hook = plugin.get_function_hook("protean.fields.simple.String")
-        assert hook is not None
-
-    def test_canonical_hook_invocation_required(self):
-        from mypy.nodes import NameExpr
-
-        plugin = self._make_plugin()
-        hook = plugin.get_function_hook("protean.fields.simple.String")
-        ctx, mock_type = self._make_ctx()
-        # With required=True the hook returns the base type with no Optional.
-        true_expr = NameExpr("True")
-        true_expr.name = "True"
-        ctx.arg_names = [["required"]]
-        ctx.args = [[true_expr]]
-        result = hook(ctx)
-        assert result is mock_type
-
-    def test_reexport_name_returns_hook(self):
-        plugin = self._make_plugin()
-        hook = plugin.get_function_hook("protean.fields.String")
-        assert hook is not None
-
-    def test_reexport_hook_invocation_required(self):
-        from mypy.nodes import NameExpr
-
-        plugin = self._make_plugin()
-        hook = plugin.get_function_hook("protean.fields.String")
-        ctx, mock_type = self._make_ctx()
-        true_expr = NameExpr("True")
-        true_expr.name = "True"
-        ctx.arg_names = [["required"]]
-        ctx.args = [[true_expr]]
-        result = hook(ctx)
-        assert result is mock_type
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "protean.fields.simple.String",
+            "protean.fields.String",
+            "protean.fields.association.HasMany",
+        ],
+    )
+    def test_removed_field_function_returns_none(self, name):
+        assert self._make_plugin().get_function_hook(name) is None
 
     def test_unknown_name_returns_none(self):
         plugin = self._make_plugin()
         hook = plugin.get_function_hook("unknown.module.Unknown")
         assert hook is None
-
-
-class TestFieldFactoryHook:
-    def test_type_not_available_fallback(self):
-        ctx = MagicMock()
-        ctx.api.named_generic_type.side_effect = KeyError("not found")
-        ctx.default_return_type = MagicMock(name="default_return")
-        ctx.arg_names = []
-        ctx.args = []
-
-        result = _field_factory_hook(ctx, "builtins.str", False)
-        assert result is ctx.default_return_type
-
-    def test_assertion_error_fallback(self):
-        ctx = MagicMock()
-        ctx.api.named_generic_type.side_effect = AssertionError("assertion failed")
-        ctx.default_return_type = MagicMock(name="default_return")
-        ctx.arg_names = []
-        ctx.args = []
-
-        result = _field_factory_hook(ctx, "builtins.int", False)
-        assert result is ctx.default_return_type
 
 
 class TestGetKwargBool:
@@ -406,13 +346,11 @@ class TestIsRejectedFieldAnnotation:
 
     _SOURCE = """
 class Order:
-    with_kwargs: String(required=True, max_length=50)
-    no_kwargs: String()
-    association: HasMany(LineItem)
+    with_kwargs: FieldSpec(str, max_length=50)
+    no_kwargs: Custom(Color)
     plain_type: int
     string_annotation: "int"
-    bare_field_name: String
-    typed_annotation: str = String(required=True)
+    typed_annotation: str = field(max_length=5)
     arithmetic: 1 + 2
     builtin_call: str()
     first, second = 1, 2
@@ -429,18 +367,11 @@ class Order:
     def test_field_call_without_keywords_is_rejected_field(self):
         assert self._check("no_kwargs") is True
 
-    def test_association_call_is_rejected_field(self):
-        assert self._check("association") is True
-
     def test_plain_type_annotation_is_left_alone(self):
         assert self._check("plain_type") is False
 
     def test_string_annotation_is_left_alone(self):
         assert self._check("string_annotation") is False
-
-    def test_bare_field_name_is_left_alone(self):
-        """``name: String`` is handled by the type-analyze hook instead."""
-        assert self._check("bare_field_name") is False
 
     def test_typed_annotation_is_left_alone(self):
         assert self._check("typed_annotation") is False
@@ -703,8 +634,8 @@ class TestInitSynthesisGuards:
 
     _SOURCE = """
 class Order:
-    left = right = String()
-    first, second = String(), String()
+    left = right = FieldSpec(str)
+    first, second = FieldSpec(str), FieldSpec(str)
 """
 
     def _statements(self, source: str = _SOURCE) -> dict[str, object]:
@@ -719,14 +650,6 @@ class Order:
         from protean.ext.mypy_plugin import _factory_field
 
         assert _factory_field(MagicMock(), self._statements()["tuple"]) is None
-
-    def test_factory_whose_type_is_unavailable_is_not_a_field(self):
-        from protean.ext.mypy_plugin import _factory_field
-
-        statements = _class_body_statements("class Order:\n    name = String()\n")
-        ctx = MagicMock()
-        ctx.api.named_type.side_effect = AssertionError
-        assert _factory_field(ctx, statements["name"]) is None
 
     def test_debug_mode_reports_each_examined_call(self, monkeypatch, capsys):
         from protean.ext import mypy_plugin
@@ -775,29 +698,6 @@ class TestDeclaresOwnInit:
         from protean.ext.mypy_plugin import _declares_own_init
 
         assert _declares_own_init(self._ctx(), self._info_with_init(False)) is False
-
-
-class TestSimpleFieldInitTypeUnavailable:
-    """The __init__ parameter type is dropped when mypy cannot build it."""
-
-    def _resolve(self, type_fqn: str, error: type[Exception]):
-        from mypy.nodes import CallExpr, NameExpr
-
-        from protean.ext.mypy_plugin import _simple_field_init_type
-
-        ctx = MagicMock()
-        ctx.api.named_type.side_effect = error
-        call = CallExpr(NameExpr("String"), [], [], [])
-        return _simple_field_init_type(ctx, "protean.fields.String", call, type_fqn)
-
-    def test_list_type_unavailable(self):
-        assert self._resolve("builtins.list", AssertionError) is None
-
-    def test_dict_type_unavailable(self):
-        assert self._resolve("builtins.dict", AssertionError) is None
-
-    def test_plain_type_unavailable(self):
-        assert self._resolve("builtins.str", AssertionError) is None
 
 
 class TestCheckClassKeywords:
@@ -949,7 +849,7 @@ class TestCheckClassKeywords:
     def test_other_statements_are_not_added_calls(self):
         from protean.ext.mypy_plugin import _is_init_subclass_call
 
-        body = _class_body_statements("class Order:\n    name = String()\n")
+        body = _class_body_statements("class Order:\n    name = field()\n")
         assert _is_init_subclass_call(body["name"]) is False
 
 
@@ -1008,7 +908,7 @@ class TestClassFormSkipsAutoId:
 class TestBodyAnnotatesIdentifier:
     """How the plugin finds ``identifier=True`` on an annotation-only field."""
 
-    _IDENTIFIER = "class Order:\n    pid: Identifier(identifier=True)\n"
+    _IDENTIFIER = "class Order:\n    pid: FieldSpec(str, identifier=True)\n"
 
     def _ctx(self, checked: str, path: Path) -> MagicMock:
         """Return a context for the class in *checked*, whose module file is *path*."""
@@ -1120,7 +1020,7 @@ class TestBodyAnnotatesIdentifier:
     def test_annotated_attribute_elsewhere_is_ignored(self, tmp_path):
         source = self._IDENTIFIER + (
             "    def rename(self, key):\n"
-            "        self.key: Identifier(identifier=True) = key\n"
+            "        self.key: FieldSpec(str, identifier=True) = key\n"
         )
         assert self._declares(source, self._written(tmp_path, source)) is True
 
@@ -1137,7 +1037,7 @@ class TestBodyAnnotatesIdentifier:
         ],
     )
     def test_only_the_literal_true_counts(self, tmp_path, arguments, expected):
-        source = f"class Order:\n    pid: Identifier({arguments})\n"
+        source = f"class Order:\n    pid: FieldSpec({arguments})\n"
         assert self._declares(source, self._written(tmp_path, source)) is expected
 
     @pytest.mark.parametrize("newline", ["\n", "\r\n"])
@@ -1145,8 +1045,9 @@ class TestBodyAnnotatesIdentifier:
         source = newline.join(
             [
                 "class Order:",
-                "    name: String(max_length=10)",
-                "    pid: Identifier(",
+                "    name: FieldSpec(str, max_length=10)",
+                "    pid: FieldSpec(",
+                "        str,",
                 "        identifier=True,",
                 "    )",
                 "",

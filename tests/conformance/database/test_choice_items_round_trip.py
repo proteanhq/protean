@@ -2,13 +2,12 @@
 
 from datetime import date, time, timedelta
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 import pytest
 
 from protean import Aggregate
-from protean.fields import Date, List, field
-from protean.fields import Decimal as DecimalField
+from protean.fields import FieldSpec, field
 from protean.port.database import DatabaseCapabilities
 
 type OpeningTime = Annotated[time, field(choices=[time(9), time(11)])]
@@ -17,6 +16,18 @@ type Shift = Annotated[
     timedelta, field(choices=[timedelta(hours=-1), timedelta(hours=2)])
 ]
 type Fare = Annotated[Decimal, field(choices=[Decimal("1.50"), Decimal("2.00")])]
+
+
+HolidayValue = Literal[date(2024, 12, 25), date(2025, 1, 1)]
+
+
+def holiday_list() -> FieldSpec:
+    """Return a list field whose item spec, and not its annotation, holds the choices."""
+    return FieldSpec(
+        list[HolidayValue],
+        content_type=FieldSpec(date, choices=[date(2024, 12, 25), date(2025, 1, 1)]),
+        default=list,
+    )
 
 
 class Branch(Aggregate):
@@ -28,12 +39,14 @@ class Branch(Aggregate):
     closed_on_set: set[Holiday] = field(default_factory=set)
     shifts_set: set[Shift] = field(default_factory=set)
     fares_set: set[Fare] = field(default_factory=set)
-    holidays = List(content_type=Date(choices=[date(2024, 12, 25), date(2025, 1, 1)]))
-    prices = List(content_type=DecimalField(choices=[Decimal("2.00")]))
-    holiday_weeks = List(
-        content_type=List(
-            content_type=Date(choices=[date(2024, 12, 25), date(2025, 1, 1)])
-        )
+    holidays = holiday_list()
+    prices = FieldSpec(
+        list[Literal[Decimal("2.00")]],
+        content_type=FieldSpec(Decimal, choices=[Decimal("2.00")]),
+        default=list,
+    )
+    holiday_weeks = FieldSpec(
+        list[list[HolidayValue]], content_type=holiday_list(), default=list
     )
 
 

@@ -79,7 +79,7 @@ DDD approach:
 | 3 | [Entities](../domain-definition/entities.md) | Add child objects with identity |
 | 4 | [Value Objects](../domain-definition/value-objects.md) | Model immutable descriptive concepts |
 | 5 | [Fields](../../reference/fields/index.md) | Understand the field system and data types |
-| 6 | [Relationships](../domain-definition/relationships.md) | Connect entities with HasOne, HasMany, Reference |
+| 6 | [Relationships](../domain-definition/relationships.md) | Hold child entities and link to other aggregates |
 
 ### Add business rules and behavior
 

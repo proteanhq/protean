@@ -17,8 +17,7 @@ The write operations keep these guarantees:
   identity map as saved, unless the write runs through that standalone `DAO`.
   When the provider undoes the write, a rollback puts back the new, changed
   and destroyed flags the write set.
-- Pre-persist hooks. The save stamps ``auto_now``, ``auto_now_add`` and
-  ``timestamp(on="save")`` fields first, then runs the domain's aggregate
+- Pre-persist hooks. The save sets the ``timestamp(on="save")`` fields first, then runs the domain's aggregate
   enrichers. The enrichers skip the framework's internal aggregates.
   ``apply_hooks=False`` skips both. When a
   hook on an aggregate raises or breaks an invariant, the save undoes the
@@ -30,8 +29,8 @@ The write operations keep these guarantees:
   entities, inside an open ``atomic_change`` block raises
   ``IncorrectUsageError`` before any hook runs or any row is written. So does
   a save inside a ``pre`` invariant that a write to the aggregate runs, or
-  inside a ``post`` invariant that a ``HasOne`` assignment or a change to a
-  child list runs.
+  inside a ``post`` invariant that assigning
+  one child or changing a child list runs.
 - Uniqueness. A create, through ``create`` or a ``save`` of a new entity,
   checks every unique field that holds a value. It skips a field that is
   ``None`` or empty. A ``save`` of a persisted entity checks only the
@@ -43,13 +42,12 @@ The write operations keep these guarantees:
 
 from __future__ import annotations
 
-import datetime
 import logging
 import operator
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from functools import reduce
-from typing import TYPE_CHECKING, Any, cast, get_args
+from typing import TYPE_CHECKING, Any, cast
 
 from protean.core.aggregate import (
     Aggregate,
@@ -60,7 +58,6 @@ from protean.core.database_model import (
     loads_empty_as_none,
     value_object_to_columns,
 )
-from protean.core.entity import filling_on_save
 from protean.core.index import Index
 from protean.core.value_object import ValueObject
 from protean.exceptions import ObjectNotFoundError, ValidationError
@@ -73,7 +70,6 @@ from protean.utils import DomainObjects, _callable_qualname
 from protean.utils.globals import _domain_now, current_domain, current_uow
 from protean.utils.query import Q
 from protean.utils.reflection import (
-    fields,
     id_field,
     value_object_fields,
 )
@@ -81,49 +77,15 @@ from protean.utils.reflection import (
 if TYPE_CHECKING:
     from protean.core.entity import Entity
     from protean.core.projection import Projection
-    from protean.fields.base import Field
     from protean.infra.dao import DAO
 
 # The write path logs under the service's logger name.
 logger = logging.getLogger("protean.infra.dao")
 
 
-def _lifecycle_timestamp_fields(
-    entity_obj: Any, *, is_create: bool
-) -> dict[str, Field]:
-    return {
-        name: field_obj
-        for name, field_obj in fields(entity_obj).items()
-        if getattr(field_obj, "auto_now", False)
-        or (is_create and getattr(field_obj, "auto_now_add", False))
-    }
-
-
 def update_timestamp_fields(entity_obj: Any) -> list[str]:
     """Return the names of the fields that a save of a stored ``entity_obj`` sets to the current time."""
-    return [
-        *_lifecycle_timestamp_fields(entity_obj, is_create=False),
-        *time_role_fields(type(entity_obj), "save"),
-    ]
-
-
-def _stamp_lifecycle_timestamps(
-    entity_obj: Any, to_stamp: dict[str, Field], now: datetime.datetime
-) -> None:
-    """Set each DateTime/Date field in ``to_stamp`` to ``now``."""
-    for name, field_obj in to_stamp.items():
-        # An ``auto_now`` field is optional, so ``_python_type`` can be an ``Optional``.
-        base_type: Any = getattr(field_obj, "_python_type", None)
-        base_type = next(
-            (a for a in get_args(base_type) if a is not type(None)), base_type
-        )
-        value: datetime.date | datetime.datetime = (
-            now.date() if base_type is datetime.date else now
-        )
-        # ``auto_now`` cannot be frozen, so a frozen field here is an
-        # ``auto_now_add`` field taking its first stored value.
-        with filling_on_save(entity_obj, name):
-            setattr(entity_obj, name, value)
+    return time_role_fields(type(entity_obj), "save")
 
 
 @contextmanager
@@ -280,21 +242,16 @@ def apply_pre_persist_hooks(dao: DAO, entity_obj: Any) -> None:
 
     `DAO.apply_pre_persist_hooks` states the contract.
     """
-    is_create = not entity_obj.state_.is_persisted
-    stamped = _lifecycle_timestamp_fields(entity_obj, is_create=is_create)
     refreshed = time_role_fields(type(entity_obj), "save")
-    if stamped or refreshed:
-        steps = []
-        if stamped:
-            steps.append(f"auto_now stamping of {', '.join(stamped)}")
-        if refreshed:
-            steps.append(f"timestamp refresh of {', '.join(refreshed)}")
-        location = f"{' and '.join(steps)} on {type(entity_obj).__qualname__}"
+    if refreshed:
+        location = (
+            f"timestamp refresh of {', '.join(refreshed)} on "
+            f"{type(entity_obj).__qualname__}"
+        )
         # The fields share one clock reading, so a test that freezes the clock
         # controls every value.
         now = _domain_now()
         with _pre_persist_hook(entity_obj, location, writes_only_to_self=True):
-            _stamp_lifecycle_timestamps(entity_obj, stamped, now)
             for name in refreshed:
                 setattr(entity_obj, name, now)
     if (
@@ -338,8 +295,8 @@ def _save(dao: DAO, entity_obj: Any, *, apply_hooks: bool, if_absent: bool) -> A
     Raises:
         IncorrectUsageError: The entity's aggregate is inside an open ``atomic_change``
             block. Also raised inside a ``pre`` invariant that a write to the aggregate
-            runs, and inside a ``post`` invariant that a ``HasOne`` assignment or
-            a change to a child list runs.
+            runs, and inside a ``post`` invariant that assigning
+            one child or changing a child list runs.
         _UniqueKeyTaken: With ``if_absent``, another row holds a unique key of
             the entity.
     """
@@ -580,7 +537,7 @@ def _save_if_key_free(dao: DAO, entity_obj: Any, *, apply_hooks: bool) -> Any:
 
 def _unique_key_taken(dao: DAO, entity_obj: Any) -> bool:
     # The criteria use the values as the store holds them. The model from
-    # ``from_entity`` applies a ``Reference``'s identifier, the field
+    # ``from_entity`` applies a ``_Reference``'s identifier, the field
     # serializers, stored names and any transform a custom database model adds.
     model_obj = dao.database_model_cls.from_entity(entity_obj)
     # The adapter's own check compares values as its unique index does, which

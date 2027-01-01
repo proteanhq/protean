@@ -12,20 +12,7 @@ from protean import Aggregate, Command, Entity, Event, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import (
-    Boolean,
-    Date,
-    DateTime,
-    Dict,
-    Float,
-    Integer,
-    List,
-    Status,
-    String,
-    field,
-)
-from protean.fields import Decimal as DecimalField
-from protean.fields.spec import FieldSpec
+from protean.fields import FieldSpec, field
 
 
 class StatusChoices(Enum):
@@ -69,6 +56,21 @@ class Priority(Enum):
 class Size(StrEnum):
     S = "S"
     M = "M"
+
+
+def _list_spec(item, **options):
+    """Return the spec of a list whose items follow the spec ``item``."""
+    return FieldSpec(
+        list[item.resolve_type()], content_type=item, default=list, **options
+    )
+
+
+def _date_spec(**options):
+    return FieldSpec(datetime.date, required=True, **options)
+
+
+def _status_spec(enum_cls):
+    return FieldSpec(str, field_kind="status", choices=enum_cls, required=True)
 
 
 class TestChoicesTakeTheFieldType:
@@ -144,39 +146,45 @@ class TestChoicesTakeTheFieldType:
 
         assert "at" in Meeting.__protean_field_meta__
 
-    def test_a_legacy_string_over_an_integer_enum_raises(self):
+    def test_a_string_field_spec_over_an_integer_enum_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Task(Aggregate):
-                level = String(choices=Priority)
+                level = FieldSpec(str, choices=Priority)
 
         message = str(exc.value)
         assert "`level`" in message
         assert "choice 1," in message
 
-    def test_a_legacy_list_item_spec_over_an_integer_enum_raises(self):
+    def test_a_list_item_spec_over_an_integer_enum_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Task(Aggregate):
-                levels = List(content_type=String(choices=Priority))
+                levels = _list_spec(FieldSpec(str, choices=Priority, required=True))
 
         message = str(exc.value)
         assert "`levels`" in message
         assert "choice 1," in message
 
-    def test_a_legacy_dict_value_spec_over_an_integer_enum_raises(self):
+    def test_a_dict_value_spec_with_an_integer_choice_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Task(Aggregate):
-                levels = Dict(content_type=String(choices=["a", 1]))
+                levels = FieldSpec(
+                    dict | list,
+                    content_type=FieldSpec(str, choices=["a", 1]),
+                    default=dict,
+                )
 
         message = str(exc.value)
         assert "`levels`" in message
         assert "choice 1," in message
 
-    def test_legacy_choices_from_a_generator_bound_the_value(self, test_domain):
+    def test_choices_from_a_generator_on_a_field_spec_bound_the_value(
+        self, test_domain
+    ):
         class Shirt(Aggregate):
-            size = String(choices=(size for size in ["S", "M"]))
+            size = FieldSpec(str, choices=(size for size in ["S", "M"]))
 
         test_domain.register(Shirt)
         test_domain.init(traverse=False)
@@ -188,7 +196,7 @@ class TestChoicesTakeTheFieldType:
 
     def test_an_integer_field_over_an_integer_enum_builds(self):
         class Task(Aggregate):
-            level = Integer(choices=Priority)
+            level = FieldSpec(int, choices=Priority)
 
         assert "level" in Task.__protean_field_meta__
 
@@ -203,7 +211,9 @@ class TestChoicesTakeTheFieldType:
 
     def test_a_status_field_takes_enum_values_of_any_type(self, test_domain):
         class Task(Aggregate):
-            priority = Status(Priority, default=Priority.LOW)
+            priority = FieldSpec(
+                str, field_kind="status", choices=Priority, default=Priority.LOW.value
+            )
 
         test_domain.register(Task)
         test_domain.init(traverse=False)
@@ -296,10 +306,15 @@ class TestChoicesForm:
 
     @pytest.mark.parametrize(
         "declaration",
-        [List(content_type=String(), choices=["a"]), Dict(choices=["a"])],
+        [
+            FieldSpec(list[str], choices=["a"], default=list),
+            FieldSpec(dict | list, choices=["a"], default=dict),
+        ],
         ids=["list", "dict"],
     )
-    def test_legacy_choices_on_a_collection_name_an_enum_item_type(self, declaration):
+    def test_choices_on_a_collection_field_spec_name_an_enum_item_type(
+        self, declaration
+    ):
         with pytest.raises(IncorrectUsageError) as exc:
             type("Tagged", (Aggregate,), {"__module__": __name__, "tags": declaration})
 
@@ -549,13 +564,13 @@ class TestChoicesReadTheTextOfTheFieldType:
             terms(value=unreadable)
         assert exc.value.messages == {"value": ["not readable"]}
 
-    def test_a_field_function_over_an_enum_of_dates_reads_text(self):
+    def test_a_field_spec_over_an_enum_of_dates_reads_text(self):
         class Holiday(Enum):
             NEW_YEAR = datetime.date(2024, 1, 1)
             LABOUR_DAY = datetime.date(2024, 5, 1)
 
         class Closure(ValueObject):
-            day = Date(choices=Holiday)
+            day = FieldSpec(datetime.date, choices=Holiday)
 
         assert Closure(day="2024-05-01").day == datetime.date(2024, 5, 1)
         with pytest.raises(ValidationError) as exc:
@@ -662,7 +677,7 @@ class TestChoicesReadTheTextThatThePlainFieldReads:
 
     def test_a_status_over_integers_still_refuses_text(self):
         class Ticket(ValueObject):
-            level = Status(Level)
+            level = FieldSpec(str, field_kind="status", choices=Level)
 
         assert Ticket(level=2).level == 2
         with pytest.raises(ValidationError) as exc:
@@ -943,25 +958,33 @@ def _calendar(content_type, base=ValueObject, **namespace):
         (base,),
         {
             "__module__": __name__,
-            "items": List(content_type=content_type),
+            "items": _list_spec(content_type),
             **namespace,
         },
         **({"part_of": Slot} if base in (Command, Event) else {}),
     )
 
 
-class TestItemsOfAListFieldFunctionWithChoices:
+class TestItemsOfAListFieldSpecWithChoices:
     @pytest.mark.parametrize(
         ("content_type", "text", "expected"),
         [
-            (Date(choices=[NEW_YEAR]), "2025-01-01", NEW_YEAR),
-            (DecimalField(choices=[Decimal("2.00")]), "2.0", Decimal("2.00")),
-            (Integer(choices=[1, 2]), "1", 1),
-            (Integer(choices=Level), "1", 1),
-            (Float(choices=[0.5, 1.5]), "1.5", 1.5),
-            (Boolean(choices=[True]), "true", True),
+            (_date_spec(choices=[NEW_YEAR]), "2025-01-01", NEW_YEAR),
             (
-                DateTime(choices=[datetime.datetime(2025, 1, 1, 9)]),
+                FieldSpec(Decimal, choices=[Decimal("2.00")], required=True),
+                "2.0",
+                Decimal("2.00"),
+            ),
+            (FieldSpec(int, choices=[1, 2], required=True), "1", 1),
+            (FieldSpec(int, choices=Level, required=True), "1", 1),
+            (FieldSpec(float, choices=[0.5, 1.5], required=True), "1.5", 1.5),
+            (FieldSpec(bool, choices=[True], required=True), "true", True),
+            (
+                FieldSpec(
+                    datetime.datetime,
+                    choices=[datetime.datetime(2025, 1, 1, 9)],
+                    required=True,
+                ),
                 "2025-01-01T09:00:00+00:00",
                 datetime.datetime(2025, 1, 1, 9, tzinfo=datetime.UTC),
             ),
@@ -975,12 +998,12 @@ class TestItemsOfAListFieldFunctionWithChoices:
         assert type(item) is type(expected)
         assert str(item) == str(expected)
 
-        nested = _calendar(List(content_type=content_type))(items=[[text], []])
+        nested = _calendar(_list_spec(content_type))(items=[[text], []])
         assert nested.items == [[expected], []]
 
     @pytest.mark.parametrize(
         "content_type",
-        [Date(choices=[NEW_YEAR]), List(content_type=Date(choices=[NEW_YEAR]))],
+        [_date_spec(choices=[NEW_YEAR]), _list_spec(_date_spec(choices=[NEW_YEAR]))],
         ids=["flat", "nested"],
     )
     @pytest.mark.parametrize("base", [Aggregate, ValueObject, Command, Event])
@@ -1000,7 +1023,7 @@ class TestItemsOfAListFieldFunctionWithChoices:
         assert element_cls(items=payload["items"]).items == items
 
     def test_raise_accepts_an_event_with_choice_items(self, test_domain):
-        event_cls = _calendar(Date(choices=[NEW_YEAR]), Event)
+        event_cls = _calendar(_date_spec(choices=[NEW_YEAR]), Event)
         test_domain.register(Slot)
         test_domain.register(event_cls)
         test_domain.init(traverse=False)
@@ -1017,14 +1040,14 @@ class TestItemsOfAListFieldFunctionWithChoices:
         ids=["tuple", "set", "generator"],
     )
     def test_any_iterable_of_text_is_read(self, make_input):
-        calendar = _calendar(Date(choices=[NEW_YEAR]))
+        calendar = _calendar(_date_spec(choices=[NEW_YEAR]))
         assert calendar(items=make_input(["2025-01-01"])).items == [NEW_YEAR]
 
-        nested = _calendar(List(content_type=Date(choices=[NEW_YEAR])))
+        nested = _calendar(_list_spec(_date_spec(choices=[NEW_YEAR])))
         assert nested(items=[make_input(["2025-01-01"])]).items == [[NEW_YEAR]]
 
     def test_a_list_three_levels_deep_rebuilds_from_its_own_json(self):
-        content_type = List(content_type=List(content_type=Date(choices=[NEW_YEAR])))
+        content_type = _list_spec(_list_spec(_date_spec(choices=[NEW_YEAR])))
         calendar_cls = _calendar(content_type)
         payload = json.loads(json.dumps(calendar_cls(items=[[[NEW_YEAR]]]).to_dict()))
         assert payload["items"] == [[["2025-01-01"]]]
@@ -1040,8 +1063,8 @@ class TestItemsOfAListFieldFunctionWithChoices:
             raise OSError("connection lost")
 
         messages = []
-        for item_type in (Date(), Date(choices=[NEW_YEAR])):
-            content_type = List(content_type=item_type) if nested else item_type
+        for item_type in (_date_spec(), _date_spec(choices=[NEW_YEAR])):
+            content_type = _list_spec(item_type) if nested else item_type
             with pytest.raises(ValidationError) as exc:
                 _calendar(content_type)(items=[failing()] if nested else failing())
             messages.append(exc.value.messages)
@@ -1059,8 +1082,8 @@ class TestItemsOfAListFieldFunctionWithChoices:
         self, value, nested
     ):
         messages = []
-        for item_type in (Date(), Date(choices=[NEW_YEAR])):
-            content_type = List(content_type=item_type) if nested else item_type
+        for item_type in (_date_spec(), _date_spec(choices=[NEW_YEAR])):
+            content_type = _list_spec(item_type) if nested else item_type
             with pytest.raises(ValidationError) as exc:
                 _calendar(content_type)(items=[value] if nested else value)
             messages.append(exc.value.messages)
@@ -1070,13 +1093,13 @@ class TestItemsOfAListFieldFunctionWithChoices:
 
     def test_a_generator_over_max_length_stops_as_a_list_without_choices(self):
         read_counts = []
-        for item_type in (Date(), Date(choices=[NEW_YEAR])):
+        for item_type in (_date_spec(), _date_spec(choices=[NEW_YEAR])):
             calendar_cls = type(
                 "Calendar",
                 (ValueObject,),
                 {
                     "__module__": __name__,
-                    "items": List(content_type=item_type, max_length=2),
+                    "items": _list_spec(item_type, max_length=2),
                 },
             )
             texts = iter(["2025-01-01"] * 1000)
@@ -1088,7 +1111,9 @@ class TestItemsOfAListFieldFunctionWithChoices:
         assert read_counts[0] == read_counts[1] < 1000
 
     def test_assigning_a_list_of_text_holds_the_choices(self, test_domain):
-        calendar_cls = _calendar(DecimalField(choices=[Decimal("2.00")]), Aggregate)
+        calendar_cls = _calendar(
+            FieldSpec(Decimal, choices=[Decimal("2.00")], required=True), Aggregate
+        )
         test_domain.register(calendar_cls)
         test_domain.init(traverse=False)
         calendar = calendar_cls()
@@ -1100,7 +1125,7 @@ class TestItemsOfAListFieldFunctionWithChoices:
     @pytest.mark.parametrize("text", ["June", "2024-07-01"])
     def test_text_of_no_choice_raises_and_names_the_item(self, text):
         with pytest.raises(ValidationError) as exc:
-            _calendar(Date(choices=[NEW_YEAR]))(items=["2025-01-01", text])
+            _calendar(_date_spec(choices=[NEW_YEAR]))(items=["2025-01-01", text])
 
         assert list(exc.value.messages) == ["items"]
         [message] = exc.value.messages["items"]
@@ -1109,10 +1134,10 @@ class TestItemsOfAListFieldFunctionWithChoices:
     @pytest.mark.parametrize(
         ("content_type", "value"),
         [
-            (Date(choices=[NEW_YEAR]), 1735689600),
-            (Integer(choices=[1, 2]), True),
-            (Status(Level), "1"),
-            (List(content_type=Status(Level)), ["1"]),
+            (_date_spec(choices=[NEW_YEAR]), 1735689600),
+            (FieldSpec(int, choices=[1, 2], required=True), True),
+            (_status_spec(Level), "1"),
+            (_list_spec(_status_spec(Level)), ["1"]),
         ],
         ids=["number-for-a-date", "bool-for-an-int", "status", "nested-status"],
     )
@@ -1123,18 +1148,21 @@ class TestItemsOfAListFieldFunctionWithChoices:
         assert list(exc.value.messages) == ["items"]
 
     @pytest.mark.parametrize(
-        ("factory", "choice", "text"),
+        ("python_type", "choice", "text"),
         [
-            (Date, NEW_YEAR, "2025-01-01"),
-            (DecimalField, Decimal("2.00"), "2.00"),
-            (Integer, 1, "1"),
-            (Boolean, True, "true"),
+            (datetime.date, NEW_YEAR, "2025-01-01"),
+            (Decimal, Decimal("2.00"), "2.00"),
+            (int, 1, "1"),
+            (bool, True, "true"),
         ],
     )
     def test_a_strict_model_refuses_text_with_and_without_choices(
-        self, factory, choice, text
+        self, python_type, choice, text
     ):
-        for content_type in (factory(), factory(choices=[choice])):
+        for content_type in (
+            FieldSpec(python_type, required=True),
+            FieldSpec(python_type, choices=[choice], required=True),
+        ):
             with pytest.warns(RemovedInProtean021Warning):
                 calendar_cls = _calendar(
                     content_type, model_config=ConfigDict(strict=True)

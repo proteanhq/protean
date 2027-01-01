@@ -7,7 +7,7 @@ import pytest
 from protean import Aggregate, Entity, Event, ValueObject
 from protean.core.aggregate import element_to_fact_event
 from protean.exceptions import ValidationError
-from protean.fields import List, Status, computed, field, timestamp
+from protean.fields import FieldSpec, computed, field, timestamp
 from protean.fields.embedded import embedded_value_object_cls
 from protean.utils.eventing import MessageEnvelope
 from protean.utils.reflection import fields
@@ -134,13 +134,17 @@ class Visit(PlainTimes, Aggregate, fact_events=True):
     maybe_seen: set[datetime | None] = field(default_factory=set)
     maybe_named: dict[str, datetime | None] = field(default_factory=dict)
     pair: set[datetime] | None = field(default=None, min_length=2)
-    rounds = List(content_type=set[datetime])
+    rounds = FieldSpec(list[set[datetime]], default=list)
     checked_at: datetime | None = field(unique=True, default=None)
     opened_at: datetime = timestamp(on="create")
-    phases = List(content_type=Status(Phase))
+    phases = FieldSpec(
+        list[Literal[AT_OFFSET]],
+        content_type=FieldSpec(str, field_kind="status", choices=Phase),
+        default=list,
+    )
     choices: list[OffsetChoice] = field(default_factory=list)
-    naive_choices = List(content_type=Literal[NAIVE] | None)
-    offset_choices = List(content_type=Literal[AT_OFFSET] | None)
+    naive_choices = FieldSpec(list[Literal[NAIVE] | None], default=list)
+    offset_choices = FieldSpec(list[Literal[AT_OFFSET] | None], default=list)
     span: Span | None = None
     badge: Badge | None = None
     stops: list[Stop] = field(default_factory=list)

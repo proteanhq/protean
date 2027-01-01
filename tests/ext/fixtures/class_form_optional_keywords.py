@@ -1,28 +1,16 @@
 """Fixture: constructor keywords that the plugin leaves optional."""
 
 from protean import Aggregate, ValueObject
-from protean.fields import String
+from protean.fields import FieldSpec
 
 
-class OldForm(Aggregate):
-    name: str = String(required=True)
-    note = String(required=True)
+class CallInAnnotation(Aggregate):
+    note: FieldSpec(str, required=True)
     size: int
 
 
-OldForm(size=1)
-OldForm()
-
-
-class Plain(Aggregate):
-    name: str
-
-
-class OldFormOverride(Plain):
-    name: str = String(required=True)
-
-
-OldFormOverride()
+CallInAnnotation(size=1)
+CallInAnnotation()
 
 
 class Redeclared(ValueObject):

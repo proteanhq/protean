@@ -16,7 +16,7 @@ from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean.core.unit_of_work import UnitOfWork
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import String, field, ir_mapping
+from protean.fields import FieldSpec, field, ir_mapping
 from protean.ir.builder import IRBuilder
 from protean.ir.shared_types import resolve_shared_types
 from protean.utils.globals import current_domain
@@ -188,12 +188,12 @@ class TestBareSharedType:
         assert _raises_on(Customer, "email") == {"email": ["is required"]}
         _raises_on(Customer, "email", email=LONG_EMAIL)
 
-    def test_a_field_function_on_a_shared_type_with_options_raises(self):
+    def test_a_field_spec_on_a_shared_type_with_options_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
             @_registered
             class Customer(Aggregate):
-                email: Email = String(max_length=3)
+                email: Email = FieldSpec(str, max_length=3)
 
         assert str(exc.value) == (
             "Field `email` of `Customer` uses the shared type `Email` and is "
@@ -574,8 +574,7 @@ class TestMisplacedAnnotated:
             "FieldInfo(annotation=NoneType, required=True, "
             "metadata=[MaxLen(max_length=8)])]`, which is not a legal field "
             "type. An `Annotated[...]` annotation carries rules Protean does not "
-            "read. Write the plain type and state its rules in `field(...)`, or "
-            "keep an old-form field function such as `String(max_length=...)`."
+            "read. Write the plain type and state its rules in `field(...)`."
         )
 
     def test_other_metadata_in_a_shared_type_goes_through_the_legal_type_check(

@@ -249,16 +249,10 @@ carries the same identity, also when you set the field to `None` first. The save
 deletes the stored entity and the entities enclosed in it, and then stores the new
 object with the entities you gave it.
 
-Two fields declared with `HasOne(...)` can hold the same stored entity, such as the
-`head` and `deputy` of a `Department`. While `deputy` holds the stored entity, a new
-object with the same identity in `head` makes the save raise `ValidationError` and
-write nothing. Do one of these before you save:
-
-- Assign the new object to `deputy` too.
-- Set `deputy` to `None`.
-
-When more `HasOne(...)` fields of the `Department` hold the stored entity, make one of
-these changes in each of them.
+One field of a parent holds an entity. Take a `Department` with the single-child
+fields `head` and `deputy`. While `deputy` holds the stored entity, assigning a new
+object with the same identity to `head` raises `ValidationError`. Set `deputy` to
+`None` before you assign the new object to `head`.
 
 To keep an entity enclosed in the stored entity, such as a `Mark` in the `marks` list
 of a `Note`:

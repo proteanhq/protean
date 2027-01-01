@@ -4,6 +4,7 @@ This holds on every ``identity_type``. The implicit ``id``, and an ``auto`` fiel
 keep the column the domain's ``identity_type`` sets.
 """
 
+import decimal
 import itertools
 import uuid
 
@@ -12,8 +13,8 @@ from sqlalchemy import inspect
 
 from protean import Aggregate, Entity
 from protean.domain import Domain
-from protean.fields import Decimal, Float, Reference, auto, field
-from protean.fields.association import _ReferenceField
+from protean.fields import FieldSpec, auto, field
+from protean.fields.association import _Reference, _ReferenceField
 from protean.utils.reflection import attributes
 from tests.shared import provider_adapter
 
@@ -113,11 +114,11 @@ class ImplicitChild(Entity, part_of=ImplicitParent):
 
 
 class Loan(Aggregate):
-    invoice: Reference("IntegerParent")
+    invoice = _Reference("IntegerParent")
 
 
 class Lease(Aggregate):
-    book: Reference("StringParent")
+    book = _Reference("StringParent")
 
 
 class Counter(Aggregate):
@@ -125,7 +126,7 @@ class Counter(Aggregate):
 
 
 class Tally(Aggregate):
-    counter: Reference("Counter")
+    counter = _Reference("Counter")
 
 
 class Implicit(Aggregate):
@@ -147,11 +148,11 @@ class Device(Aggregate):
 
 
 class Priced(Aggregate):
-    price = Decimal(identifier=True)
+    price = FieldSpec(decimal.Decimal, identifier=True)
 
 
 class Weighed(Aggregate):
-    weight: Float(identifier=True)
+    weight = FieldSpec(float, identifier=True)
 
 
 def registered_domain(identity_type: str, *elements):
@@ -307,8 +308,8 @@ class TestALinkColumnTakesTheParentIdentifierType:
         assert integer_loaded.children[0].integer_parent_number == 7
 
     def test_a_reference_holder_loads_the_link_value_from_its_column(self, domain):
-        # A ``HasMany`` child takes its link value from the parent object, so
-        # only an aggregate that holds a ``Reference`` reads the link column.
+        # A child in a list takes its link value from the parent object, so only
+        # an aggregate that holds a ``_Reference`` reads the link column.
         create_tables(domain)
 
         loan = round_trip(domain, Loan(invoice_number=7), None)

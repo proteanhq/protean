@@ -21,7 +21,8 @@ from protean.adapters.database.elasticsearch import ElasticsearchModel
 from protean.adapters.database.memory import MemoryModel
 from protean.adapters.database.sqlalchemy import SqlalchemyModel
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import HasMany, HasOne, Reference, field
+from protean.fields import field
+from protean.fields.association import _HasMany, _HasOne, _Reference
 from protean.infra.registry import databases
 
 
@@ -1034,7 +1035,7 @@ class TestALinkThatInitAdds:
             domain.register(element)
         return PostModel
 
-    @pytest.mark.parametrize("association", [HasMany, HasOne])
+    @pytest.mark.parametrize("association", [_HasMany, _HasOne])
     def test_a_descriptor_via_the_child_does_not_declare_keeps_the_default_name(
         self, fresh_domain, database_type, rename, association
     ):
@@ -1050,7 +1051,7 @@ class TestALinkThatInitAdds:
             "author_id": "author_ref",
         }
 
-    @pytest.mark.parametrize("association", [HasMany, HasOne])
+    @pytest.mark.parametrize("association", [_HasMany, _HasOne])
     def test_a_descriptor_via_the_child_does_not_declare_is_no_link_name(
         self, fresh_domain, database_type, rename, association
     ):
@@ -1661,7 +1662,7 @@ class TestTheLinkNameOfAnAnnotatedField:
         class Product(Aggregate):
             sku: str = field(identifier=True, max_length=20)
             parts: list[Part] = field(default_factory=list)
-            spares = HasMany(Part)
+            spares = _HasMany(Part)
 
         model = self._part_model(fresh_domain, Part, Product, **renames)
 
@@ -1928,7 +1929,7 @@ class TestTheOwnNameOfAViaLink:
 
         class Worker(Entity, part_of="Person"):
             name: str
-            person_staff = Reference(Boss)
+            person_staff = _Reference(Boss)
 
         class Person(Aggregate):
             staff_code: str = field(identifier=True, max_length=20)
@@ -1966,7 +1967,7 @@ class TestTheOwnNameOfAViaLink:
 
         class Worker(Entity, part_of="Person"):
             name: str
-            person_id = Reference(Boss)
+            person_id = _Reference(Boss)
 
         fresh_domain.register(Boss)
         model = _worker_model(fresh_domain, self._person(Worker), Worker, "memory")

@@ -13,8 +13,7 @@ from protean.exceptions import (
     InvalidOperationError,
     ValidationError,
 )
-from protean.fields import Float, Identifier, String, auto, field
-from protean.fields.spec import FieldSpec
+from protean.fields import FieldSpec, auto, field
 from protean.utils.reflection import _FIELDS, id_field
 
 
@@ -26,18 +25,6 @@ class AggregateWithId(Aggregate):
 class AggregateWithCustomId(Aggregate):
     custom_id: str = auto(identifier=True)
     name: str | None = None
-
-
-class TestIdentifierFieldSpec:
-    def test_identifier_returns_fieldspec(self):
-        identifier = Identifier()
-        assert isinstance(identifier, FieldSpec)
-        assert identifier.field_kind == "identifier"
-        assert identifier.python_type is str
-
-    def test_identifier_with_identifier_flag(self):
-        identifier = Identifier(identifier=True)
-        assert identifier.identifier is True
 
 
 class TestIdentifierBehaviorThroughAggregates:
@@ -317,15 +304,10 @@ class TestValueObjectWithNoIdentifier:
         assert site.address == Address(street="1 Main St")
 
 
-class TestOldFactoryForms:
+class TestIdentifierForms:
     def test_a_float_identifier_builds(self, test_domain):
-        """``Float(identifier=True)`` builds with a given value, as on ``main``.
-
-        On ``main`` and here, building it with no value raises "is required".
-        """
-
         class Reading(Aggregate):
-            ref = Float(identifier=True)
+            ref = FieldSpec(float, identifier=True)
 
         test_domain.register(Reading)
 
@@ -335,7 +317,7 @@ class TestOldFactoryForms:
         self, test_domain
     ):
         class Singleton(Aggregate):
-            ref = String(identifier=True, default="x")
+            ref = FieldSpec(str, identifier=True, default="x")
 
         test_domain.register(Singleton)
 
@@ -346,7 +328,7 @@ class TestOldFactoryForms:
             name: str
 
         class PlaceOrder(Command, part_of=Order):
-            order_id = Identifier(identifier=True)
+            order_id: str = auto(identifier=True)
 
         test_domain.register(Order)
         test_domain.register(PlaceOrder)

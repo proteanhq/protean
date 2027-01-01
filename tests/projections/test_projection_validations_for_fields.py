@@ -2,7 +2,8 @@ import pytest
 
 from protean import Aggregate, Entity, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Reference, auto, field
+from protean.fields import auto, field
+from protean.fields.association import _Reference
 from protean.utils.reflection import id_field, value_object_fields
 
 
@@ -50,11 +51,11 @@ def test_that_projections_cannot_have_references():
 
         class User(Projection):
             user_id: str = auto(identifier=True)
-            role = Reference(Role)
+            role = _Reference(Role)
 
     assert (
         exception.value.args[0]
-        == "Field `role` of `User` is a `Reference` field of `Role`. A projection holds "
+        == "Field `role` of `User` is a parent link of type `Role`. A projection holds "
         "no entity or aggregate. Declare a value object with the fields "
         "`User.role` needs, and use it as the type."
     )

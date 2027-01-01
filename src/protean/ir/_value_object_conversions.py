@@ -75,7 +75,7 @@ _TYPE_KEYS = (
 _OPTIONALITY_KEYS = frozenset({"required", "nullable"})
 
 #: Field entry keys that mark a field the framework fills.
-_FILLED_KEYS = ("auto_generated", "auto_now", "auto_now_add", "timestamp", "computed")
+_FILLED_KEYS = ("auto_generated", "timestamp", "computed")
 
 
 class Conversion(NamedTuple):

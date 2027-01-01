@@ -19,12 +19,12 @@ from protean._deprecation import RemovedInProtean021Warning
 from protean.core.aggregate import apply, atomic_change
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import List, auto, field
+from protean.fields import FieldSpec, auto, field
 
 
 class Person(Aggregate):
     marks: set[str] = field(default_factory=set)
-    rows = List()
+    rows = FieldSpec(list[Any], default=list)
 
 
 class PersonMarked(Event, part_of=Person):
@@ -32,11 +32,11 @@ class PersonMarked(Event, part_of=Person):
 
 
 class Tray(ValueObject):
-    rows = List()
+    rows = FieldSpec(list[Any], default=list)
 
 
 class RowsSent(Event, part_of=Person):
-    rows = List()
+    rows = FieldSpec(list[Any], default=list)
 
 
 class Colour(Enum):
@@ -98,7 +98,7 @@ class Frozen(Aggregate):
 
 class Guarded(Aggregate):
     marks: set[str] = field(default_factory=set)
-    rows = List()
+    rows = FieldSpec(list[Any], default=list)
 
     @invariant.post
     def refuses_x(self):
@@ -123,7 +123,7 @@ CHECKS: list[int] = []
 
 class Counted(Aggregate):
     marks: set[str] = field(default_factory=set)
-    rows = List()
+    rows = FieldSpec(list[Any], default=list)
 
     @invariant.post
     def counts_a_check(self):
@@ -882,7 +882,7 @@ class TestSerialization:
         assert copied.name == "a"
 
     def test_the_container_types_stay_out_of_the_public_api(self):
-        assert "List" in protean.fields.__all__
+        assert "field" in protean.fields.__all__
         for name in protean.fields.__all__:
             assert "tracked" not in name.lower()
             assert (

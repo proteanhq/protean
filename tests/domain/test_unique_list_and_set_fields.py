@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from protean import Aggregate, Domain, Entity, Index, Projection, Q, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import List, ValueObjectList, auto, field
+from protean.fields import FieldSpec, ValueObjectList, auto, field
 from protean.fields.resolved import stored_type_members
 from protean.utils.reflection import declared_fields
 
@@ -129,8 +129,8 @@ class TestARefusedField:
         )
 
     @on_each_element
-    def test_a_list_field_function(self, test_domain, register, element):
-        register(test_domain, List(content_type=str, unique=True))
+    def test_a_list_field_spec(self, test_domain, register, element):
+        register(test_domain, FieldSpec(list[str], default=list, unique=True))
 
         assert f"{element} `Team` declares the list field `members`" in refusal(
             test_domain
@@ -441,7 +441,7 @@ class TestAnAcceptedCollection:
 class TestAFieldOutsideTheRule:
     def test_a_list_identifier(self, test_domain):
         class Team(Aggregate):
-            members: List(content_type=str, identifier=True)
+            members: FieldSpec(list[str], default=list, identifier=True)
 
         test_domain.register(Team)
 
@@ -516,7 +516,7 @@ class TestAnEventSourcedElement:
 
     def test_a_unique_list_identifier_is_refused(self, test_domain):
         class Team(Aggregate, event_sourced=True):
-            members: List(content_type=str, identifier=True, unique=True)
+            members: FieldSpec(list[str], default=list, identifier=True, unique=True)
 
         test_domain.register(Team)
 
@@ -527,7 +527,7 @@ class TestAnEventSourcedElement:
 
     def test_a_list_identifier_is_accepted(self, test_domain):
         class Team(Aggregate, event_sourced=True):
-            members: List(content_type=str, identifier=True)
+            members: FieldSpec(list[str], default=list, identifier=True)
 
         test_domain.register(Team)
 

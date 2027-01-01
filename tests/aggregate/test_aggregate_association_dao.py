@@ -38,9 +38,9 @@ class TestHasOne:
         author = Author(first_name="John", last_name="Doe", account=account)
         test_domain.repository_for(Author)._dao.save(author)
 
-        assert all(key in author.__dict__ for key in ["account", "account_email"])
+        assert all(key in author.__dict__ for key in ["account", "account_id"])
         assert author.account.email == account.email
-        assert author.account_email == account.email
+        assert author.account_id == account.email
 
         refreshed_account = test_domain.repository_for(Account)._dao.get(account.email)
         assert refreshed_account.author.id == author.id
@@ -99,4 +99,4 @@ class TestHasMany:
 
 class TestReference:
     def test_that_reference_field_attribute_name_is_set_properly(self):
-        assert attributes(Author)["account_email"].attribute_name is not None
+        assert attributes(Author)["account_id"].attribute_name is not None

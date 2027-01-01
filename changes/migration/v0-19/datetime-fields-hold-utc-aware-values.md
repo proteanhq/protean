@@ -21,13 +21,11 @@ takes from a plain mixin's `field()`, the rule covers these, with or without
 `| None` on the field:
 
 - a field annotated `datetime`
-- each element of a `list[datetime]` or `List(content_type=DateTime())` field
+- each element of a `list[datetime]` field
 - each item of a `set[datetime]` field
 - each value of a `dict[str, datetime]` field
 - each item of a `list[datetime | None]` or `set[datetime | None]` field, and
   each value of a `dict[str, datetime | None]` field, where `None` stays `None`
-- each `datetime` in a `List()` field whose `content_type` is one of the list,
-  set or dict types above, such as `List(content_type=set[datetime])`
 
 The rule skips a field that the element takes from a Pydantic model that is not a
 Protean element, and a field that a plain mixin annotates without `field()`. To

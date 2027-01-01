@@ -246,7 +246,7 @@ Out[2]:
 [`timestamp()`](#timestamp) fills a creation time and a last-saved time:
 
 ```python
---8<-- "guides/domain-definition/fields/simple-fields/010/domain.py:auto_now"
+--8<-- "guides/domain-definition/fields/simple-fields/010/domain.py:timestamp"
 ```
 
 Outside event sourcing, the constructor fills both `timestamp()` fields, and the
@@ -426,14 +426,13 @@ value can come from the class body or from a plain mixin.
 
 A choice with a `tzinfo` raises `IncorrectUsageError`. So does a default with a
 `tzinfo`, except in the cases below. The error comes as Python creates the class, or at
-`domain.init()` when the annotation or the `content_type` of a `List` holds a name
-that Python cannot resolve while it creates the class.
+`domain.init()` when the annotation holds a name that Python cannot resolve while it
+creates the class.
 
 In these cases, an aware default raises `ValidationError` when you build an
 instance with it:
 
-- The default is the `default` in a `List(...)` call, or the value that a default
-  function returns.
+- A default function returns the value.
 - The field has a `before` Pydantic validator that returns the aware `time`, or a
   `wrap` validator that passes it to its handler.
 
@@ -559,8 +558,8 @@ Protean generates a value when the caller omits it. Pydantic validates generated
 and caller-supplied values against the annotation. A `str` field therefore
 refuses an integer, while a `uuid.UUID` field parses UUID text into a `UUID`.
 
-`auto()` accepts the options of `field()`, apart from `default` and
-`default_factory`. Use `field(default_factory=...)` for a custom default.
+`auto()` takes the options of `field()`, apart from `default` and
+`default_factory`, and each option must fit the annotated type. Use `field(default_factory=...)` for a custom default.
 `auto()` takes no per-field identity settings.
 
 An off-identifier `auto()` field adds no uniqueness. Pass `unique=True` when the

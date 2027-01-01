@@ -1,8 +1,11 @@
+from decimal import Decimal
+from typing import Annotated, Any
+
 import pytest
 
-from protean import Aggregate, Domain
-from protean.exceptions import ValidationError
-from protean.fields import Auto, Decimal, Dict, List, field
+from protean import Aggregate, Domain, ValueObject
+from protean.exceptions import IncorrectUsageError, ValidationError
+from protean.fields import auto, field
 from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
@@ -22,16 +25,25 @@ def test_list_of_strings_accepts_strings_and_rejects_numbers():
     assert "roles" in exc.value.messages
 
 
-def test_list_accepts_decimal_and_dict_content_types():
-    assert List(content_type=Decimal()).content_type is not None
-    assert List(content_type=Dict()).content_type is not None
+def test_list_accepts_decimal_and_dict_items():
+    class Quote(ValueObject):
+        prices: list[Decimal]
+        lines: list[dict[str, Any]]
+
+    quote = Quote(prices=["9.50"], lines=[{"sku": "A1"}])
+
+    assert quote.prices == [Decimal("9.50")]
+    assert quote.lines == [{"sku": "A1"}]
 
 
-def test_list_rejects_auto_as_its_content_type():
-    with pytest.raises(ValidationError) as exc:
-        List(content_type=Auto())
+def test_list_rejects_auto_as_its_item():
+    with pytest.raises(IncorrectUsageError) as exc:
 
-    assert exc.value.messages == {"content_type": ["Content type not supported"]}
+        class Quote(ValueObject):
+            codes: list[Annotated[str, auto()]]
+
+    assert "Field `codes` of `Quote`" in str(exc.value)
+    assert "Declare `auto()` on the field" in str(exc.value)
 
 
 def test_dict_payload_keeps_the_dictionary():

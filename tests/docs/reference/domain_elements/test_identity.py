@@ -5,14 +5,15 @@ import uuid
 
 import pytest
 
-from protean import Aggregate, Domain, Event, fields
+from protean import Aggregate, Domain, Event
 from protean.adapters.database.memory import MemoryDatabase
 from protean.exceptions import (
     ConfigurationError,
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import Reference, auto, field
+from protean.fields import auto, field
+from protean.fields.association import _Reference
 from tests.docs.support import DOCS, load_example
 
 pytestmark = pytest.mark.no_test_domain
@@ -25,7 +26,7 @@ class Person(Aggregate):
 
 
 class Visit(Aggregate):
-    person = Reference(Person)
+    person = _Reference(Person)
 
 
 class AutoStr(Aggregate):
@@ -280,13 +281,10 @@ def test_an_id_passed_outside_a_domain_context_keeps_its_value(make_domain):
 
 def test_a_plain_identifier_holds_none(make_domain):
     class Order(Aggregate):
-        customer_id = fields.Identifier()
-        supplier_id: str | None = None
+        customer_id: str | None = None
 
     with make_domain("string", Order).domain_context():
-        order = Order()
-        assert order.customer_id is None
-        assert order.supplier_id is None
+        assert Order().customer_id is None
 
 
 def test_field_generates_a_value_only_through_a_default_factory(make_domain):
@@ -328,19 +326,6 @@ def test_a_default_factory_does_not_satisfy_the_function_strategy():
         order_id: str = field(
             identifier=True, max_length=20, default_factory=lambda: "A-1"
         )
-
-    domain = Domain(name="Orders", config={"identity_strategy": "function"})
-    try:
-        domain.register(Order)
-        with pytest.raises(ConfigurationError, match="no Identity Function"):
-            domain.init(traverse=False)
-    finally:
-        domain.close()
-
-
-def test_a_function_on_an_auto_field_does_not_satisfy_the_domain_strategy():
-    class Order(Aggregate):
-        order_id = fields.Auto(identifier=True, identity_function=lambda: "A-1")
 
     domain = Domain(name="Orders", config={"identity_strategy": "function"})
     try:

@@ -29,10 +29,11 @@ from protean import (
 from protean._deprecation import RemovedInProtean021Warning
 from protean.core.value_object import _value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import List, field
+from protean.fields import field
 from protean.fields.spec import FieldSpec
 from protean.utils.query import Q
 from tests.field.late_timedelta_shift import LateChildShift, LateShift
+from tests.field.list_specs import list_spec
 
 PYDANTIC = tuple(int(part) for part in VERSION.split(".")[:2])
 
@@ -57,8 +58,8 @@ class Shift(Aggregate, fact_events=True):
     maybe_breaks: list[timedelta | None] | None = None
     uniques: set[timedelta] | None = None
     named: dict[str, timedelta] | None = None
-    preset_items = List(content_type=FieldSpec(timedelta, choices=[LATE, HOUR]))
-    factory_items = List(content_type=timedelta)
+    preset_items = list_spec(FieldSpec(timedelta, required=True, choices=[LATE, HOUR]))
+    factory_items = list_spec(timedelta)
     aliased: ShiftOffset | None = None
     shared: PresetOffset | None = None
     shared_items: list[PresetOffset] | None = None
@@ -113,7 +114,9 @@ with pytest.warns(RemovedInProtean021Warning):
     class StrictShift(Aggregate):
         model_config = ConfigDict(strict=True)
 
-        preset_items = List(content_type=FieldSpec(timedelta, choices=[LATE, HOUR]))
+        preset_items = list_spec(
+            FieldSpec(timedelta, required=True, choices=[LATE, HOUR])
+        )
 
 
 class BareMixin:
@@ -381,7 +384,7 @@ class TestAnAnnotationThatResolvesAtInit:
         type Lengths = Unready
 
         class Break(Aggregate):
-            lengths = List(content_type="timedelta" if named_by_text else Lengths)
+            lengths = list_spec("timedelta" if named_by_text else Lengths)
 
         class Defaults:
             lengths = ["-PT23H"]
@@ -405,7 +408,7 @@ class TestAnAnnotationThatResolvesAtInit:
 
     def test_a_list_default_with_two_readings_raises_at_init(self, test_domain):
         class Break(Aggregate):
-            lengths = List(content_type="timedelta")
+            lengths = list_spec("timedelta")
 
         class Defaults:
             lengths = [AMBIGUOUS]

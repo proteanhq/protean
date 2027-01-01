@@ -10,7 +10,8 @@ import pytest
 
 from protean import Aggregate, Entity, Event, apply, atomic_change, invariant
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, Identifier, field
+from protean.fields import auto, field
+from protean.fields.association import _HasMany
 
 
 class Part(Entity, part_of="OrderItem"):
@@ -59,12 +60,12 @@ class Book(Entity, part_of=Shelf):
 
 
 class EntryRecorded(Event, part_of="Ledger"):
-    ledger_id: Identifier(required=True)
+    ledger_id: str
     label: str
 
 
 class Ledger(Aggregate, event_sourced=True):
-    ledger_id: Identifier(identifier=True)
+    ledger_id: str = auto(identifier=True)
     entries: list["Entry"] = field(default_factory=list)
     lines: list["Entry"] = field(default_factory=list, via="listed_in")
 
@@ -195,7 +196,7 @@ class TestTheGeneratedMethodsAreGone:
 
     @pytest.mark.parametrize("name", ["add", "remove", "get", "filter"])
     def test_the_field_has_no_method_of_that_name(self, name):
-        assert not hasattr(HasMany, name)
+        assert not hasattr(_HasMany, name)
         assert not hasattr(Order.__dict__["items"], name)
 
     @pytest.mark.parametrize(

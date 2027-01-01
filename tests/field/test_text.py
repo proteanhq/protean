@@ -1,6 +1,6 @@
 """Text sanitization, tested through domain objects.
 
-A Text field with no ``sanitize=`` kwarg stores the raw input, because the
+A field of the text kind with no ``sanitize=`` kwarg stores the raw input, because the
 framework default is ``sanitize=False``. ``test_string.py`` holds the full
 precedence matrix. The domain-default tests here cover Text, which reaches the
 sanitization branch through its own ``field_kind``.
@@ -9,26 +9,26 @@ sanitization branch through its own ``field_kind``.
 import pytest
 
 from protean import Domain, ValueObject
-from protean.fields import Text, field
+from protean.fields import FieldSpec
 
 
 class RawVO(ValueObject):
-    content: str | None = None
+    content = FieldSpec(str, field_kind="text")
 
 
 class CleanVO(ValueObject):
-    content: str | None = field(sanitize=True, default=None)
+    content = FieldSpec(str, field_kind="text", sanitize=True)
 
 
 class RawVOWithSanitizeFalse(ValueObject):
-    content: str | None = field(sanitize=False, default=None)
+    content = FieldSpec(str, field_kind="text", sanitize=False)
 
 
 def test_sanitization_option_for_text_fields():
     # Unset by default (the framework default is False, resolved at validation).
-    assert Text().sanitize is None
-    assert Text(sanitize=True).sanitize is True
-    assert Text(sanitize=False).sanitize is False
+    assert FieldSpec(str, field_kind="text").sanitize is None
+    assert FieldSpec(str, field_kind="text", sanitize=True).sanitize is True
+    assert FieldSpec(str, field_kind="text", sanitize=False).sanitize is False
 
 
 def test_that_unset_text_values_are_not_cleaned_by_default():

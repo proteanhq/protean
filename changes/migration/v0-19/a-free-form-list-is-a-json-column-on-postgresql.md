@@ -5,7 +5,7 @@ checklist: migrate-data
 ---
 ## A free-form list is a `JSON` column on PostgreSQL
 
-A free-form list is a list field that declares no item type: `List()`, `list[Any]` or
+A free-form list is a list field that declares no item type: `list[Any]` or
 `list[dict[str, Any]]`, with or without `| None`. The
 PostgreSQL adapter used to store it in a `VARCHAR[]` or `TEXT[]` column. The
 column turned every item into text, so `[1, 2]` read back as `['1', '2']` and
