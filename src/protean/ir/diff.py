@@ -728,10 +728,12 @@ def _classify_removal(
     :func:`_check_deprecations` and :func:`_check_current_version`.
 
     Returns:
-        ``"expected_removal"`` (safe) for a deprecated entry past its removal
-        version. ``"premature_removal"`` (breaking) for a deprecated entry
-        before its removal version. ``"unexpected_removal"`` (breaking) for an
-        entry that was never deprecated.
+        ``"expected_removal"`` (safe) for a deprecated entry when
+        *current_version* has reached its ``removal`` version.
+        ``"premature_removal"`` (breaking) for every other deprecated entry,
+        including one with no ``removal`` version, a missing *current_version*
+        and two versions that cannot be compared. ``"unexpected_removal"``
+        (breaking) for an entry that was never deprecated.
     """
     if deprecated is None:
         return "unexpected_removal"
@@ -1575,8 +1577,9 @@ def classify_changes(
         right_ir: The new IR.
         current_version: The release version to compare deprecated removals
             against, as in :func:`diff_ir`. When the removal of an aggregate or
-            a projection is expected, each of its own persisted elements is
-            rated by its own ``deprecated`` block.
+            a projection is expected, each persisted element removed with it is
+            rated by its own ``deprecated`` block. A generated fact event gets
+            no entry.
 
     Returns:
         A report with every classified change in ``breaking_changes`` or
@@ -2370,7 +2373,7 @@ def _apply_handler_hazards(
     # `element_removed` entry on that event covers the deletion of the class and
     # its `@apply` method as one change, and a second entry would report it
     # twice. That entry is safe when the event's removal is expected, although
-    # stored events of that type still stop the rebuild. The compatibility
+    # a stored event of that type can still stop the rebuild. The compatibility
     # reference states that limit. The list reports every other dropped handler.
     # That includes a handler for an event that neither snapshot registers. No
     # other check reports that case.

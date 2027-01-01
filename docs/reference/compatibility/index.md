@@ -596,8 +596,8 @@ reported again here: a change to the identity field's *type* is a
 method together is one act, so it reports once, as the removal.
 
 That entry is safe when the event is
-[deprecated past its removal version](#evolution-aware-classification). A stored
-event of the deleted class still stops the rebuild with a `DeserializationError`.
+[deprecated past its removal version](#evolution-aware-classification). A load that
+reads a stored event of the deleted class still raises `DeserializationError`.
 Keep the class and its handler while any stream holds such an event.
 
 ### Evolution-aware classification

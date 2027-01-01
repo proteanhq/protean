@@ -1487,6 +1487,38 @@ class TestDeprecatedFieldOfAnAggregateWithFactEvents:
             ("OrderFactEvent", "fax", severity),
         ]
 
+    @pytest.mark.parametrize("holds_many", [True, False])
+    @pytest.mark.parametrize(
+        ("options", "severity"), [({"deprecated": _DUE}, "safe"), ({}, "breaking")]
+    )
+    def test_the_field_that_holds_a_child_entity_needs_its_own_deprecation(
+        self, holds_many, options, severity
+    ):
+        item = type(
+            "Item",
+            (Entity,),
+            {"__module__": "shop", **field_namespace({"code": (str | None, None)})},
+            part_of="Order",
+            deprecated=_DUE,
+        )
+        held = (
+            (list[item], field(default_factory=list, **options))
+            if holds_many
+            else (item | None, field(default=None, **options))
+        )
+        order = type(
+            "Order",
+            (Aggregate,),
+            {"__module__": "shop", **field_namespace({"name": str, "held": held})},
+            fact_events=True,
+        )
+        report = _run(shared.build_ir(order, item), self._build(), "2.3")
+        assert self._removals(report) == [
+            ("Item", "", "safe"),
+            ("Order", "held", severity),
+            ("OrderFactEvent", "held", severity),
+        ]
+
     @staticmethod
     def _order_with_parts(*, deprecated: bool, event_sourced: bool) -> dict:
         """Return the IR of ``Order``, its ``Item`` list and each item's ``Part`` list."""

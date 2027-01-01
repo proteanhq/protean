@@ -231,7 +231,8 @@ version you are releasing. To remove the element or field:
 
 1. Delete the element or field. When you delete an aggregate or a projection,
    check that each entity, value object, command, event and database model you
-   delete with it has its own `deprecated`.
+   delete with it has its own `deprecated`. When you delete a child entity, check
+   that the field that holds it has its own `deprecated` too.
 2. Add `--current-version` to the hook's `entry` in `.pre-commit-config.yaml`:
 
     ```yaml
@@ -286,6 +287,10 @@ After the version is reached, these changes are still breaking:
   table or column in a database migration.
 - **A child with no `deprecated` of its own**: The check reports `element_removed`
   for each one you delete with its aggregate or projection.
+- **A field that holds a deleted child entity**: The entity's `deprecated` does not
+  cover the field. The check reports `field_removed` for a field with no
+  `deprecated` of its own, unless an event-sourced aggregate lists the field in
+  `reserved`.
 
 To ship one of them, see
 [Landing a deliberate breaking change](#landing-a-deliberate-breaking-change).
@@ -293,9 +298,11 @@ To ship one of them, see
 ### Stored events of a removed event class
 
 The check rates the removal of a deprecated event as safe without looking at the
-event store. An event-sourced aggregate whose stream holds an event of the deleted
-class no longer loads, and Protean raises `DeserializationError`. Keep the class and
-its `@apply` handler while any stream holds such an event.
+event store. A load of an event-sourced aggregate raises `DeserializationError` when
+it reads a stored event of the deleted class. A load that starts from a snapshot reads
+only the events after the snapshot. Any other load of the latest version reads the
+whole stream. Keep the class and its `@apply` handler while any stream holds such an
+event.
 
 ---
 
