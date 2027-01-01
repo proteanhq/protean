@@ -398,7 +398,7 @@ def _merge_from(
 ) -> Iterable[Edit]:
     """Yield the edits that drop names from ``statements`` and add ``added_names`` to one that runs before their first use.
 
-    A statement that keeps no name gets no edit, and joins ``deleted``.
+    A statement with no kept or added name to write gets no edit, and joins ``deleted``.
     """
     removed = changes.remove.get(module, set())
     place = _first_use(added_names, places, len(source.text) + 1)
