@@ -116,6 +116,8 @@ Protean keeps or removes each field for the reason in this table:
 | `headers.time` | Yes | | Event timestamp |
 | `headers.stream` | Yes | | Origin stream |
 | `headers.traceparent` | Yes | | Distributed tracing |
+| `headers.idempotency_key` | Yes | | Command deduplication key, null on an event |
+| `headers.deadline` | Yes | | Command expiry time, null on an event |
 | `domain.fqn` | Yes | | Fully qualified event name |
 | `domain.kind` | Yes | | MESSAGE / EVENT / COMMAND |
 | `domain.version` | Yes | | Schema version |

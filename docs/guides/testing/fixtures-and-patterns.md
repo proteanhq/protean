@@ -327,9 +327,11 @@ consistency:
 ## Dual-Mode Testing
 
 The `--protean-env` option selects a `domain.toml` environment overlay. The base
-configuration names your real adapters, and the default `[test]` overlay points them at
-a test database. A `[memory]` overlay names the in-memory adapters. The same tests and
-the same `conftest.py` then run in both modes:
+configuration names your real adapters. The default `[test]` overlay gives the database,
+the event store and the broker a URI used only for tests, because
+[`DomainFixture`](#domainfixture) clears all three after each test. A `[memory]` overlay
+names the in-memory adapters. The same tests and the same `conftest.py` then run in both
+modes:
 
 ```shell
 --8<-- "guides/testing/fixtures-and-patterns/commands.sh:modes"
@@ -347,6 +349,9 @@ configuration names. This file has one database, one event store and one broker:
 ```toml
 --8<-- "guides/testing/fixtures-and-patterns/dual_mode/domain.toml"
 ```
+
+Before the first run on real adapters, create the databases `myapp_test` and
+`message_store_test`, and install Message DB in `message_store_test`.
 
 An adapter without a `[memory]` section keeps its real provider. For a second database
 named `reporting`, add `[memory.databases.reporting]` with `provider = "memory"`. For a

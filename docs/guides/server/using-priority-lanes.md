@@ -134,14 +134,17 @@ for its outbox:
 
 The script wraps every `domain.process()` call in
 `processing_priority(Priority.LOW)`. It reads the customers one page at a time,
-because a query returns at most 100 records unless you set a limit. Save the model above
-and this script in one file, `migrate_loyalty_tiers.py`. When your domain has its own
-module, leave out the model, and import `domain`, `Customer` and `UpdateCustomerTier`
-from that module:
+because a query returns at most 100 records unless you set a limit:
 
 ```python
 --8<-- "guides/server/using-priority-lanes/002/domain.py:script"
 ```
+
+Save the script as `migrate_loyalty_tiers.py`. At the top, import `domain`, `Customer` and
+`UpdateCustomerTier` from the module that defines and initializes your domain. That
+domain's configuration must name the database that holds your customers and the broker your
+Engine reads. The example domain above names neither. It starts with an empty in-memory
+database, so a script that imports it finds no customers.
 
 ### Run the script
 

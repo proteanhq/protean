@@ -195,8 +195,9 @@ def test_the_base_configuration_names_real_adapters(config_in):
     assert config["command_processing"] == "async"
 
 
-def test_the_test_overlay_changes_the_database_uri_and_the_sync_modes(config_in):
+def test_the_test_overlay_changes_every_uri_and_the_sync_modes(config_in):
     config = config_in("test")
+    base = config_in(None)
 
     assert config["databases"]["default"] == {
         "provider": "postgresql",
@@ -204,6 +205,13 @@ def test_the_test_overlay_changes_the_database_uri_and_the_sync_modes(config_in)
     }
     assert config["event_store"]["provider"] == "message_db"
     assert config["brokers"]["default"]["provider"] == "redis"
+    # ``DomainFixture`` clears these stores, so none may be the development one.
+    for store, key in (
+        (lambda c: c["databases"]["default"], "database_uri"),
+        (lambda c: c["event_store"], "database_uri"),
+        (lambda c: c["brokers"]["default"], "URI"),
+    ):
+        assert store(config)[key] != store(base)[key]
     assert config["event_processing"] == "sync"
     assert config["command_processing"] == "sync"
 

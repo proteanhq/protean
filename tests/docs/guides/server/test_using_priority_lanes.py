@@ -461,23 +461,31 @@ def test_paging_reaches_every_customer_when_an_earlier_one_is_deleted(migration)
 
 
 @pytest.fixture
-def migration_script(tmp_path):
-    """Write the migration script with a SQLite database, and yield it loaded."""
-    source = DOCS_SRC / FOLDER / "002" / "domain.py"
+def crm(tmp_path):
+    """Write the page's two blocks as it says, and yield the domain's module.
+
+    ``crm.py`` holds the model on a SQLite database. The script imports it.
+    """
+    source = (DOCS_SRC / FOLDER / "002" / "domain.py").read_text(encoding="utf-8")
+    model, script = source.split("# --8<-- [end:model]\n")
     database = {"provider": "sqlite", "database_uri": f"sqlite:///{tmp_path}/crm.db"}
-    text = source.read_text(encoding="utf-8")
-    assert text.count("    config={\n") == 1
-    (tmp_path / "migrate_loyalty_tiers.py").write_text(
-        text.replace(
+    assert model.count("    config={\n") == 1
+    (tmp_path / "crm.py").write_text(
+        model.replace(
             "    config={\n",
             f'    config={{\n        "databases": {{"default": {database!r}}},\n',
         ),
         encoding="utf-8",
     )
-    script = load_example("migrate_loyalty_tiers.py", root=tmp_path)
-    with script.domain.domain_context():
-        script.domain.setup_database()
-        yield script
+    module = load_example("crm.py", root=tmp_path)
+    # Loading the domain imports every file in its folder, so add the script after.
+    (tmp_path / "migrate_loyalty_tiers.py").write_text(
+        "from crm import Customer, UpdateCustomerTier, domain\n" + script,
+        encoding="utf-8",
+    )
+    with module.domain.domain_context():
+        module.domain.setup_database()
+        yield module
 
 
 def _shell_lines(section: str) -> list[str]:
@@ -505,11 +513,11 @@ def _run_script(section: str, folder: Path) -> str:
     return result.stderr
 
 
-def test_the_displayed_commands_run_the_migration_script(migration_script, tmp_path):
-    domain = migration_script.domain
-    customers = domain.repository_for(migration_script.Customer)
+def test_the_displayed_commands_run_the_migration_script(crm, tmp_path):
+    domain = crm.domain
+    customers = domain.repository_for(crm.Customer)
     for spend in (12000, 300):
-        customers.add(migration_script.Customer(name="c", lifetime_spend=spend))
+        customers.add(crm.Customer(name="c", lifetime_spend=spend))
 
     def tiers() -> list[str | None]:
         items = customers.query.order_by("-lifetime_spend").all().items
@@ -530,11 +538,9 @@ def test_the_displayed_commands_run_the_migration_script(migration_script, tmp_p
     assert all(stream.startswith("crm::customer-") for _, _, stream in rows)
 
 
-def test_the_script_exits_with_status_0_when_a_customer_fails(
-    migration_script, tmp_path
-):
-    customers = migration_script.domain.repository_for(migration_script.Customer)
-    customers.add(migration_script.Customer(name="c", lifetime_spend=300))
+def test_the_script_exits_with_status_0_when_a_customer_fails(crm, tmp_path):
+    customers = crm.domain.repository_for(crm.Customer)
+    customers.add(crm.Customer(name="c", lifetime_spend=300))
     with sqlite3.connect(tmp_path / "crm.db") as connection:
         connection.execute(
             "CREATE TRIGGER refuse BEFORE UPDATE ON customer "
@@ -547,9 +553,17 @@ def test_the_script_exits_with_status_0_when_a_customer_fails(
     assert "Migration complete: 0/1 migrated, 1 errors" in log
 
 
-def test_the_outbox_query_returns_the_ten_newest_rows(migration_script, tmp_path):
-    _add_customers(migration_script, [100] * 12)
-    migration_script.run_migration()
+def test_the_example_domain_finds_no_customers(migration, caplog):
+    with caplog.at_level("INFO"):
+        migration.run_migration(dry_run=True)
+
+    assert "Found 0 customers to migrate" in caplog.text
+    assert migration.domain.config["databases"]["default"]["provider"] == "memory"
+
+
+def test_the_outbox_query_returns_the_ten_newest_rows(crm, tmp_path):
+    _add_customers(crm, [100] * 12)
+    _run_script("migrate", tmp_path)
 
     query = (DOCS_SRC / FOLDER / "outbox.sql").read_text(encoding="utf-8")
     with sqlite3.connect(tmp_path / "crm.db") as connection:
