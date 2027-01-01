@@ -63,6 +63,23 @@ value object is stored whole in one column. For an `address` field that holds an
 To store a value object field under another column name, name `address_street` in a
 [database model](../../guides/change-state/database-models.md#renaming-a-stored-column).
 
+`Domain.init()` raises `IncorrectUsageError` when a column of the value object has the
+same name as the column of another declared field, of an internal field such as
+`_version`, or of another value object field. Rename one of the fields, or give one of
+the columns another name in the database model.
+
+A filter, a sort and `only()` name an inner field by its path, as in
+`filter(shipping_address__city="Pune")`. They raise `KeyError` for the field name
+`shipping_address`.
+
+An `Address | None` field loads as `None` when every one of its columns is empty. So a
+saved `Address()` with every field `None` loads as `None`. An `Address` field loads as
+`Address()`.
+
+A save raises `IncorrectUsageError` when the field holds an instance of a subclass that
+adds fields to `Address`, because the added fields have no column. Assign an `Address`, or
+annotate the field with the subclass.
+
 `field()` gives the field its options, such as `default`, `description`,
 `unique`, `frozen` and `init`. A keyword that fits a scalar type, such as
 `max_length` or `min_value`, raises `IncorrectUsageError` that names the field

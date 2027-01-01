@@ -111,6 +111,10 @@ the active domain:
 | `integer` | Turns digit text into an `int`. Raises `ValidationError` for any other value that is not an `int`, such as a `bool`, a `float` or a `uuid.UUID`. |
 | `uuid` | Turns UUID text into a `uuid.UUID`. Raises `ValidationError` for any other value that is not a `uuid.UUID`. |
 
+An `auto()` identifier annotated `uuid.UUID` takes the same values. A repository's
+`get()` converts its argument as the constructor does. The `ValidationError` names the
+identifier field.
+
 Digit text holds the digits 0 to 9, with an optional minus sign in front. `"42"`
 becomes `42`, and `"007"` becomes `7`. Text with a space, a plus sign or an
 underscore raises `ValidationError`.
@@ -150,6 +154,9 @@ context, the added `id` keeps the type of the value it is given.
 | `auto()` | Generated |
 | `field(identifier=True)` | None generated: the constructor raises `ValidationError` |
 | `field(identifier=True, default_factory=...)` | The return value of the factory |
+
+`_create_new()` calls the `default_factory` of the identifier. It calls no other
+`default_factory` that returns a single value, and leaves that field `None`.
 
 ## Errors
 

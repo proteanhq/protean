@@ -672,7 +672,9 @@ stored name of each attribute.
 A renamed SQLAlchemy column takes its type, `nullable` and `unique` from the field
 when the declaration leaves them out. A trait that the column states wins.
 
-A rename with `database_type` unset raises `IncorrectUsageError`.
+A rename with `database_type` unset raises `IncorrectUsageError`. So does a model that
+stores two inner fields of one value object under one name, when the domain registers the
+model or at `Domain.init()`.
 
 #### Unknown names { #unknown-names }
 

@@ -122,7 +122,7 @@ aggregate. Each Protean field type is mapped to an appropriate
 | `uuid.UUID` | `keyword` | Holds the lowercase hyphenated text |
 | `int` | `integer` | |
 | `float` | `float` | |
-| `Decimal` | `keyword` | Holds the exact value as text, with no trailing zeros after the point and no exponent, such as `1.1` for `1.10`. A range filter or a sort raises `IncorrectUsageError` unless a custom model maps the field to a numeric type |
+| `Decimal` | `keyword` | Holds the exact value as text, with no trailing zeros after the point and no exponent, such as `1.1` for `1.10` and `0` for `-0`. An `int` or a `float` value becomes the same text. A range filter or a sort raises `IncorrectUsageError` unless a custom model maps the field to a numeric type |
 | `bool` | `boolean` | |
 | `datetime.datetime` | `date` | |
 | `datetime.date` | `date` | |
@@ -156,7 +156,7 @@ words:
 - `gt`, `gte`, `lt` and `lte` compare the given value with single words. On the
   item `"2026-03-03"`, `gt="2026-02-01"` does not match and `lt="2026-02-01"`
   does.
-- `order_by` raises `DatabaseError`.
+- `order_by` raises `DatabaseError`, also on an index that holds no document.
 
 To compare whole items in these lookups and in `order_by`, map the field to
 `Keyword()` in a [custom model](#custom-elasticsearch-model). A save then raises

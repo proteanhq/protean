@@ -72,53 +72,21 @@ lists the arguments and the errors.
 
 ### Finish the rewrite by hand
 
-The class of each of these rewritten fields raises `IncorrectUsageError` until you
-change the field. A finding at the field names the change:
+Some rewritten fields need a change by hand, and their class raises `IncorrectUsageError`
+until you make it. A finding at the field names the change.
+[Custom types](../../reference/cli/upgrade.md#custom-types) lists each finding, and the errors that no
+finding reports. The class raises those errors when it loads.
 
-- a custom type with no `PlainValidator` or no `PlainSerializer`
-- a lambda as the serializer, written in the call or assigned to a module-level name
-- an undecorated module-level function with no return annotation as the serializer,
-  unless it is an `async def` or a generator function
-- a converter or a serializer on `int` or another type that needs neither, or on an
-  Enum or a value object of the project
-
-The command reports a missing return annotation for a serializer passed by name only
-under the conditions that the
-[`protean upgrade` reference](../../reference/cli/upgrade.md#custom-types) lists. One
-condition is that a single module-level statement binds the name.
-
-The command cannot tell that a class is an Enum or a value object when the class or
-its base class comes from another package. The finding at the field then says so.
-Remove `converter=` and `serializer=` from a field over such a type.
-
-No finding reports a serializer that is decorated or comes from another module and has
-no return annotation. No finding reports a named serializer function whose return
-annotation Protean cannot store. The same holds for a bound, such as `min_value`, that
-does not fit the return type. No finding reports an Enum whose values are not all `str`
-or all `int` when a call such as `float("inf")` or a project function gives the values,
-or when a method of the Enum assigns `_value_`. The class raises in each case.
+The command cannot tell that a class is an Enum or a value object when the class or its
+base class comes from another package. Remove `converter=` and `serializer=` from a field
+over such a type.
 
 **The converter runs on fewer values.** Protean calls it only with a value that is
 neither `None` nor an instance of the class. Protean 0.18 called the `PlainValidator`
 function with an instance too, and with `None` when the field was required. Move a
 check of an instance into `validators=[...]`.
 
-The command leaves these calls unchanged, and exits `1`:
-
-- a call with an `AfterValidator`, a `BeforeValidator`, a `WrapValidator` or a
-  `WrapSerializer`
-- a unique or indexed field over a custom type with a serializer, unless the source
-  shows that the serializer returns a scalar type other than `str`
-- `Custom(list)`, `Custom(set)` or `Custom(dict)`, which states no item type
-- `Custom(list[str])` or another type that is not the name of a class
-- `Custom` over an entity, an aggregate or a class that extends `TypedDict`
-- `Custom` over a name from `typing` or `pydantic`, such as `HttpUrl`
-- `Custom` over a plain `Enum` whose literal values are not all `str` or all `int`,
-  such as `0.5`, or `"a"` beside `1`, or with a value that calls a class such as
-  `datetime` or `Decimal`. An Enum declared as `class Rate(float, Enum)`
-  stays too. The command rewrites both when a method of the Enum assigns `_value_`
-- a `Custom` call outside a class field statement, such as in a function that returns
-  the field
-
-The [`protean upgrade` reference](../../reference/cli/upgrade.md#custom-fields-left-unchanged)
-gives the full rules for the calls that stay unchanged.
+The command leaves some calls unchanged, and exits `1`. One example is `Custom(list)`,
+which states no item type.
+[Custom fields left unchanged](../../reference/cli/upgrade.md#custom-fields-left-unchanged) lists each
+call and the form to write.

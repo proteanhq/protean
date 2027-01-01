@@ -640,6 +640,10 @@ returned value against them only when it builds a
 [fact event](../../guides/domain-definition/events.md#fact-events). A save of an
 aggregate without fact events stores the value unchecked.
 
+A save of an aggregate with fact events raises `ValidationError` when the method returns a
+`datetime` outside the supported range in UTC. A returned set of `datetime` items is
+counted against the `min_length` of its type after equal instants count as one.
+
 Protean raises `IncorrectUsageError` when Python creates a class with one of
 these methods:
 

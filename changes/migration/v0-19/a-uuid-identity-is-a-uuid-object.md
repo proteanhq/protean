@@ -9,28 +9,15 @@ Before 0.19, a domain with `identity_type = "uuid"` gave the added `id` the
 text of a UUID. An `auto()` field annotated `uuid.UUID` already held a
 `uuid.UUID` object.
 
-The added `id` now holds a `uuid.UUID` object. An `auto()` field annotated
-`str` still holds the text.
-`to_dict()` and event and command payloads still write the text, so the data
-Protean writes does not change.
-
-```python
-# fragment
-customer = Customer(name="Jane Doe")
-
-customer.id              # UUID('9cf4ddc4-2919-4021-bd1a-c8083b5fdda7')
-customer.to_dict()["id"] # '9cf4ddc4-2919-4021-bd1a-c8083b5fdda7'
-```
-
-For a field that holds the object, the constructor and a repository's
-`get()` accept the object or its text. Text that is not a UUID raises
-`ValidationError`, which names the identifier field.
+The added `id` now holds a [`uuid.UUID` object](../../reference/domain-elements/identity.md#identity-types).
+`to_dict()` and event and command payloads still write the text, so the data Protean
+writes does not change. The constructor and a repository's `get()` now
+[raise `ValidationError` for text that is not a UUID](../../reference/domain-elements/identity.md#automatic-identity-field).
 
 `_create_new()` now converts the identity as the constructor does. An
 identifier annotated `uuid.UUID` gets a `UUID`, where it got text before.
 
-The added `id` takes its form from the active domain's `identity_type`. On
-an `integer` domain, a `UUID` passed as `id` now raises `ValidationError`, as
+On an `integer` domain, a `UUID` passed as `id` now raises `ValidationError`, as
 [An `integer` identity is an `int`](#an-integer-identity-is-an-int) describes.
 Before 0.19 it became text.
 
@@ -59,6 +46,6 @@ Before 0.19 it became text.
   store the identity in a UUID column and are unaffected. Before you
   upgrade, rewrite each such identity as lower-case UUID text, or set
   `identity_type = "string"`.
-- **Code that builds or loads objects outside a domain context**: The added
-  `id` keeps the type of the value it is given there, so text stays text. Build and load
-  objects inside `domain.domain_context()`.
+- **Code that builds or loads objects outside a domain context**: Text passed as the added
+  `id` [stays text there](../../reference/domain-elements/identity.md#automatic-identity-field). Build and
+  load objects inside `domain.domain_context()`.

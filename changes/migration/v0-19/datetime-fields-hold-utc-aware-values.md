@@ -16,45 +16,20 @@ load.
 A `datetime` field now holds every value as a UTC-aware `datetime`. The field
 reads a naive value as UTC and converts an aware value to UTC. A naive string,
 such as `"2026-01-01T09:00:00"` in a stored event payload, is read as UTC too.
-`date` fields are unchanged. Among the fields that an element class declares, or
-takes from a plain mixin's `field()`, the rule covers these, with or without
-`| None` on the field:
-
-- a field annotated `datetime`
-- each element of a `list[datetime]` field
-- each item of a `set[datetime]` field
-- each value of a `dict[str, datetime]` field
-- each item of a `list[datetime | None]` or `set[datetime | None]` field, and
-  each value of a `dict[str, datetime | None]` field, where `None` stays `None`
-
-The rule skips a field that the element takes from a Pydantic model that is not a
-Protean element, and a field that a plain mixin annotates without `field()`. To
-apply the rule, declare the field on the element class.
+[`datetime`](../../reference/fields/simple-fields.md#datetime) lists the fields and the collections that
+the rule covers, and the fields that it skips.
 
 A plain value over a field inherited from another Protean element, such as
 `at = datetime(2026, 1, 1)` on a plain mixin,
 [replaces only the default](#a-plain-value-over-an-inherited-field-keeps-the-fields-rules).
 
-The rule also covers the fact event class of an aggregate with
-`fact_events=True`. It covers the value objects that the class holds for child
-entity fields too.
-The copy of a declared field follows the rule of that field, so the copy of a field
-that skips the rule skips it too. One copy differs. When a
-Pydantic model types a field with a
-[shared field type](../../reference/fields/defining-fields.md#shared-field-types), such as
-`type Moment = datetime`, the field skips the rule and its copy follows it.
+The rule also covers
+[the fact event class](../../reference/fields/simple-fields.md#datetime) of an aggregate with
+`fact_events=True`.
 
-The copy of a [`@computed`](../../reference/fields/defining-fields.md#computed-fields) field
-follows the rule of a field declared with the method's return type. The copy of a
-value object field applies this to the `@computed` methods of its value object.
-The aggregate, entity or value object keeps each `datetime` that the method
-returns as given. To read the same value from both, return a UTC-aware
-`datetime`.
-
-The save of an aggregate with `fact_events=True` now raises `ValidationError`
-when a `@computed` method returns a `datetime` outside the supported range in
-UTC. The save also raises it when a returned set has fewer items than the
-`min_length` of its type, after equal instants count as one.
+The save of such an aggregate now raises `ValidationError` for some values that a
+[`@computed` method returns](../../reference/fields/defining-fields.md#computed-fields), such as a
+`datetime` outside the supported range in UTC.
 
 A fact event stored before the upgrade can hold a naive `datetime`. A projector
 now reads that value as UTC when the copy follows the rule. In a projector that
@@ -66,16 +41,11 @@ of a copy that skips the rule stays naive.
 meeting = Meeting(at=datetime(2026, 1, 1, 9))
 meeting.at
 # datetime.datetime(2026, 1, 1, 9, 0, tzinfo=datetime.timezone.utc)
-
-meeting = Meeting(slots=[datetime(2026, 1, 1, 11, tzinfo=timezone(timedelta(hours=2)))])
-meeting.slots
-# [datetime.datetime(2026, 1, 1, 9, 0, tzinfo=datetime.timezone.utc)]
 ```
 
-`update_all()` and `claim()` convert each `datetime` in the list, set and dict
-fields above to UTC before they store it. A filter on one of these fields
-converts each `datetime` in its value the same way. Each of them also parses text
-inside the collection, such as `["2026-01-01T09:00:00"]`, as the field does.
+`update_all()`, `claim()` and a filter now
+[convert each `datetime` in a list, set or dict field](../../reference/fields/simple-fields.md#datetime)
+the same way.
 
 SQLite, MySQL, MariaDB and SQL Server store a list, a set or a dict as JSON
 text. A row saved before the upgrade can hold a `datetime` there with no offset,
@@ -141,16 +111,13 @@ if meeting.at < datetime.now(UTC):
 An `==` comparison between a naive and an aware value raises no error and
 returns `False`. Check each `==` against a `datetime` field too.
 
-A field declared with `default_factory=datetime.now` gets the host's local time,
-and the field reads it as UTC. The same holds for a 0.18 field with
-`default=datetime.now`. Declare
+A field declared with `default_factory=datetime.now`, or a 0.18 field with
+`default=datetime.now`, now
+[reads the host's local time as UTC](../../reference/fields/simple-fields.md#datetime). Declare
 `at: datetime = field(default_factory=lambda: datetime.now(UTC))` instead.
 
-A field with `datetime` choices reads a naive choice as UTC. So
-`at: datetime = field(choices=[datetime(2026, 1, 1, 9)])` accepts 09:00 UTC, the
-same instant at another offset, and the naive value. Protean lists each choice as
-UTC-aware in the JSON schema (`"2026-01-01T09:00:00Z"`) and in the IR
-(`"2026-01-01T09:00:00+00:00"`). A committed `.protean/ir.json` goes stale when it
+A field with `datetime` choices now reads a naive choice as UTC, and the JSON schema and
+the IR [list each choice in UTC](../../reference/fields/simple-fields.md#datetime). A committed `.protean/ir.json` goes stale when it
 lists a datetime choice that is naive or not in UTC, so regenerate it. A field with
 datetime `choices` now also accepts a string, such as
 `"2026-01-01T09:00:00+00:00"`, that parses to one of the choices. A timestamp, such

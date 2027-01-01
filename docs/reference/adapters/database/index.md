@@ -346,6 +346,32 @@ it.
 
 Providers may register additional lookups beyond this required set.
 
+On a string field, `contains` matches a substring. A list, tuple or set value raises
+`IncorrectUsageError`.
+
+## Lookups on list, set and dict fields
+
+`contains`, `any` and `overlap` compare the items of a list or set field that declares
+its item type, such as `tags: list[str]`:
+
+| Lookup | Matches a field that holds |
+|--------|----------------------------|
+| `tags__contains=["urgent", "paid"]` | Both items |
+| `tags__any="urgent"` | The item |
+| `tags__overlap=["urgent", "paid"]` | At least one of the items |
+
+The memory, PostgreSQL and Elasticsearch adapters run these lookups. SQLite, MySQL,
+MariaDB and SQL Server store a list or set as JSON text, and the lookups raise
+`NotImplementedError` there. On a list with no item type, such as `list[Any]`, they raise
+`NotImplementedError` on every adapter.
+
+`contains` on a list or set field raises `IncorrectUsageError` for these values:
+
+- a value that is not a list, a tuple or an `F` column reference, such as `"urgent"`
+- an empty list
+- a list that holds a list, a tuple, a set or a dict
+- a list that holds `None`. Filter missing values with `isnull`.
+
 ## Sort order of empty fields
 
 `order_by()` places a field that holds `None` by the direction of the sort:
