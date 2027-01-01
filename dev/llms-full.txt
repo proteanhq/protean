@@ -119989,6 +119989,7 @@ Options:
 - `-a, --adapter TEXT`: `PR` only. An adapter, or a group of adapters, from `tests/adapters.toml` to run. Repeat it for more. Without it, `PR` runs the adapters every pull request runs; with it, only the ones you name.
 - `--no-core`: `PR` and `FULL` only. Skip the core suite in `PR`, and the tests that need no service in `FULL`.
 - `--no-adapters`: `PR` only. Skip the adapter suites. `PR` rejects it together with `--no-core`.
+- `--shard N/TOTAL`: `CORE` and `PR` only. Split the core test files into `TOTAL` parts and run part `N`. CI runs the core suite as `--shard 1/2` and `--shard 2/2` on two machines. Each file is always in the same part.
 - `--no-coverage`: `FULL` only. Run the suites without measuring coverage, and write no coverage data or report.
 - `--affected BASE`: `CORE` only. Run the core tests that the changes since the commit `BASE` can affect. See [Run only the affected tests](#run-only-the-affected-tests).
 - `--list`: With `--affected` only. Print the selected tests and the changed non-Python files that select no test. Run nothing.
