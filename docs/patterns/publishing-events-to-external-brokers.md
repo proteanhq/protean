@@ -95,7 +95,7 @@ handles delivery semantics from that point.
   [Mark events as published](../guides/server/external-event-dispatch.md#1-mark-events-as-published).
 - **Configuration:** Name the brokers in
   [Configure the external broker](../guides/server/external-event-dispatch.md#2-configure-the-external-broker).
-- **Server:** Run one outbox processor per broker in
+- **Server:** Run the outbox processors in
   [Start the server](../guides/server/external-event-dispatch.md#4-start-the-server).
 - **Consumer:** Translate the event into a command in
   [Read the event in the consuming domain](../guides/server/external-event-dispatch.md#read-the-event-in-the-consuming-domain).
@@ -107,7 +107,8 @@ handles delivery semantics from that point.
 ## External Message Envelope
 
 The guide shows [an external message](../guides/server/external-event-dispatch.md#what-the-external-consumer-receives).
-Protean keeps or removes each field for the reason in this table:
+The table lists the metadata fields that Protean keeps in that message, the fields it strips,
+and the reason for each:
 
 | Field | Kept | Stripped | Why |
 |-------|------|---------|-----|
