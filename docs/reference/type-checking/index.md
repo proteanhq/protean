@@ -1,9 +1,28 @@
 # Type Checking
 
-Type checking a Protean domain needs no plugin. pyright and mypy read the
-annotations and the `field()` calls in the body of an element class and of its
-parent elements. Neither checker reads the fields that a mixin declares. Both
-checkers report a constructor call that:
+Type checking a Protean domain needs no plugin. Set up mypy in `pyproject.toml`:
+
+```toml
+[tool.mypy]
+python_version = "3.12"
+check_untyped_defs = true
+```
+
+`check_untyped_defs` makes mypy check the body of a function that has no
+annotations. Set up pyright in the same file:
+
+```toml
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+```
+
+The [mypy plugin](#mypy-plugin) is an optional aid. It adds checks for what the
+annotations do not show, such as the `id` that Protean adds.
+
+Both checkers read the annotations and the `field()` calls in the body of an
+element class and of its parent elements. Neither checker reads the fields that a
+mixin declares. Both checkers report a constructor call that:
 
 - leaves out a [required keyword](#constructor-keywords)
 - passes a value of the wrong type
@@ -29,9 +48,6 @@ two. A `field()` call that passes `transitions` gets no check of `default`,
 
 When a field has a `converter`, pyright takes the type of its constructor keyword
 from the converter's parameter. mypy takes it from the annotation.
-
-Protean also ships an optional [mypy plugin](#mypy-plugin). It adds checks for
-what the annotations do not show, such as the `id` that Protean adds.
 
 ## Constructor keywords
 

@@ -78,7 +78,11 @@ PRELUDE = {
     "datetime": "import datetime",
     "decimal": "import decimal",
 }
-PRELUDE_DOMAIN = 'domain = Domain(name="Page")'
+# The alias still holds when a block below imports ``Domain`` itself.
+PRELUDE_DOMAIN = (
+    "from protean import Domain as _Domain",
+    'domain = _Domain(name="Page")',
+)
 
 
 class CheckError(RuntimeError):
@@ -254,7 +258,7 @@ def render(module: PageModule, modules: Sequence[PageModule]) -> tuple[str, list
     if first and not any(
         "domain" in block_names(b.source).bound for b in module.blocks
     ):
-        lines.append(PRELUDE_DOMAIN)
+        lines += PRELUDE_DOMAIN
     page_lines = [module.blocks[0].line] * len(lines)
     for block in module.blocks:
         for number, line in enumerate(block.source.splitlines(), start=1):

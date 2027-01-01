@@ -250,6 +250,28 @@ def test_a_broken_include_raises_a_message_naming_it(bases, spec, message):
     assert str(error.value) == message
 
 
+def test_an_included_line_has_the_page_line_of_its_include(bases):
+    block = Block(
+        line=10,
+        source='before = 1\n--8<-- "shop.py:model"\nafter = 2\n',
+        fragment=False,
+    )
+
+    expanded = include_expander(bases)(block)
+
+    assert expanded.source.splitlines()[0] == "before = 1"
+    assert [
+        expanded.page_line(number)
+        for number, _ in enumerate(expanded.source.splitlines(), start=1)
+    ] == [10, 11, 11, 12]
+
+
+def test_a_block_with_no_include_counts_its_lines_from_the_page_line():
+    block = Block(line=10, source="first = 1\nsecond = 2\n", fragment=False)
+
+    assert [block.page_line(1), block.page_line(2)] == [10, 11]
+
+
 def test_an_absolute_include_path_is_refused(tmp_path, bases):
     outside = tmp_path / "outside.py"
     outside.write_text("x = 1\n", encoding="utf-8")
