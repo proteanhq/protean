@@ -1,7 +1,7 @@
 """A required ``str`` or collection refuses an empty value (ADR-0050, decision 2)."""
 
 import warnings
-from typing import Any, ClassVar
+from typing import Annotated, Any, ClassVar
 
 import pytest
 
@@ -20,6 +20,8 @@ from protean.fields import FieldSpec, auto, field
 from protean.ir.builder import IRBuilder
 from protean.utils.mixins import handle
 from tests.support.empty_value_texts import ITEM_FIX, VALUE_FIX
+
+type Slot = Annotated[str, field(min_length=1)]
 
 
 def _messages(cls, **values) -> dict:
@@ -256,6 +258,30 @@ class TestEachItemOfAListOrSetOfStrRefusesTheEmptyString:
 
         assert _messages(Calendar, slots=["a", ""]) == {
             "slots": [f"item 1: String should have at least 1 character{ITEM_FIX}"]
+        }
+
+    def test_a_list_with_its_own_min_length_names_the_fix_for_an_empty_item(
+        self, test_domain
+    ):
+        class Calendar(Aggregate):
+            slots: list[str] = field(min_length=1)
+
+        test_domain.register(Calendar)
+        test_domain.init(traverse=False)
+
+        assert _messages(Calendar, slots=[""]) == {
+            "slots": [f"item 0: String should have at least 1 character{ITEM_FIX}"]
+        }
+
+    def test_an_item_type_with_its_own_min_length_gets_no_fix(self, test_domain):
+        class Calendar(Aggregate):
+            slots: list[Slot]
+
+        test_domain.register(Calendar)
+        test_domain.init(traverse=False)
+
+        assert _messages(Calendar, slots=[""]) == {
+            "slots": ["item 0: String should have at least 1 character"]
         }
 
     def test_tags_with_a_default_factory_built_with_an_empty_item_raises(

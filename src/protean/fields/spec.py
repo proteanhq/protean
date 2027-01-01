@@ -2461,8 +2461,12 @@ def field_text(owner: type, field_name: str, key: str) -> str | None:
 def empty_value_fix(model: Any, error: Any) -> str:
     """Return the sentence that names how a field accepts the empty value in ``error``.
 
-    Returns ``""`` when the field declares its own ``min_length``, when ``error``
-    is from another check, and for an identifier, which always holds a value.
+    For an empty list or set item, the sentence names a shared type for the items.
+
+    Returns ``""`` when ``error`` is from another check, for an identifier, and
+    when the ``field()`` of the value declares its own ``min_length``. The
+    ``field()`` of an item is the one in its shared type, so the ``min_length`` of
+    the list or set does not count for it.
     """
     loc = error["loc"]
     if model is None or not loc or error["type"] not in _TOO_SHORT_ERRORS:
