@@ -1478,38 +1478,40 @@ class Message(Element, BaseModel, OptionsMixin):
 
         **Required attributes** (always present):
 
-        ============= ============================================
-        CE Attribute  Derived from
-        ============= ============================================
-        specversion   Literal ``"1.0"``
-        id            ``metadata.headers.id``
-        type          ``metadata.headers.type``
-        source        ``source_uri`` config, or ``urn:protean:<domain>``
-        ============= ============================================
+        | CE Attribute | Derived from |
+        |---|---|
+        | ``specversion`` | Literal ``"1.0"`` |
+        | ``id`` | ``metadata.headers.id`` |
+        | ``type`` | ``metadata.headers.type`` |
+        | ``source`` | The active domain, or the stream category |
+
+        While a domain context is active, ``source`` is the domain's
+        ``source_uri`` setting. When the setting is empty, ``source`` is
+        ``urn:protean:<domain>`` with the normalized domain name, such as
+        ``my_app`` for ``My App``. Without an active context, ``<domain>`` is
+        the text before the first ``::`` in the message's stream category. A
+        category with no ``::`` is used whole. ``<domain>`` is ``unknown`` when
+        the message has no stream category, or has one that starts with ``::``.
 
         **Optional attributes** (included when available):
 
-        ================= ============================================
-        CE Attribute      Derived from
-        ================= ============================================
-        time              ``metadata.headers.time`` (RFC 3339)
-        subject           Aggregate ID parsed from stream name
-        datacontenttype   Literal ``"application/json"``
-        ================= ============================================
+        | CE Attribute | Derived from |
+        |---|---|
+        | ``time`` | ``metadata.headers.time`` (RFC 3339) |
+        | ``subject`` | Aggregate ID parsed from stream name |
+        | ``datacontenttype`` | Literal ``"application/json"`` |
 
         **Protean extensions** (``protean``-namespaced):
 
-        ======================= ============================================
-        CE Extension            Derived from
-        ======================= ============================================
-        traceparent             ``metadata.headers.traceparent`` (W3C)
-        sequence                ``metadata.domain.sequence_id``
-        proteansequencetype     ``"Integer"`` or ``"DotNotation"``
-        proteancorrelationid    ``metadata.domain.correlation_id``
-        proteancausationid      ``metadata.domain.causation_id``
-        proteanchecksum         ``metadata.envelope.checksum``
-        proteankind             ``metadata.domain.kind``
-        ======================= ============================================
+        | CE Extension | Derived from |
+        |---|---|
+        | ``traceparent`` | ``metadata.headers.traceparent`` (W3C) |
+        | ``sequence`` | ``metadata.domain.sequence_id`` |
+        | ``proteansequencetype`` | ``"DotNotation"`` when the sequence holds a dot, else ``"Integer"``. An event of an event-sourced aggregate has an integer sequence, and an event of any other aggregate has one with a dot |
+        | ``proteancorrelationid`` | ``metadata.domain.correlation_id`` |
+        | ``proteancausationid`` | ``metadata.domain.causation_id`` |
+        | ``proteanchecksum`` | ``metadata.envelope.checksum`` |
+        | ``proteankind`` | ``metadata.domain.kind`` |
 
         User-supplied extensions from ``metadata.extensions`` (populated
         via event/command enrichers) are merged into the top level. Keys
@@ -1535,9 +1537,8 @@ class Message(Element, BaseModel, OptionsMixin):
             #     "data": {"order_id": "abc123", ...},
             # }
 
-        .. seealso::
-            `CloudEvents v1.0.2 Specification
-            <https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md>`_
+        The [CloudEvents v1.0.2 specification](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md)
+        defines each attribute.
         """
         assert self.metadata is not None, "Message must have metadata"
 
@@ -1619,40 +1620,34 @@ class Message(Element, BaseModel, OptionsMixin):
         The method accepts any valid CloudEvents v1.0 structured-mode JSON object and
         maps its attributes into Protean's metadata.
 
-        **Required CE attributes** → Protean mapping:
+        **Required attributes**:
 
-        ============= ============================================
-        CE Attribute  Protean Destination
-        ============= ============================================
-        specversion   ``envelope.specversion`` (must be ``"1.0"``)
-        id            ``headers.id``
-        type          ``headers.type``
-        source        ``extensions["ce_source"]``
-        ============= ============================================
+        | CE Attribute | Protean Destination |
+        |---|---|
+        | ``specversion`` | ``envelope.specversion`` (must be ``"1.0"``) |
+        | ``id`` | ``headers.id`` |
+        | ``type`` | ``headers.type`` |
+        | ``source`` | ``extensions["ce_source"]`` |
 
-        **Optional CE attributes** → Protean mapping:
+        **Optional attributes**:
 
-        ================= ============================================
-        CE Attribute      Protean Destination
-        ================= ============================================
-        time              ``headers.time``
-        subject           ``extensions["ce_subject"]``
-        datacontenttype   ``extensions["ce_datacontenttype"]`` (if not JSON)
-        dataschema        ``extensions["ce_dataschema"]``
-        ================= ============================================
+        | CE Attribute | Protean Destination |
+        |---|---|
+        | ``time`` | ``headers.time`` |
+        | ``subject`` | ``extensions["ce_subject"]`` |
+        | ``datacontenttype`` | ``extensions["ce_datacontenttype"]`` (if not JSON) |
+        | ``dataschema`` | ``extensions["ce_dataschema"]`` |
 
-        **Protean extensions** (round-trip preservation):
+        **Protean extensions**:
 
-        ======================= ============================================
-        CE Extension            Protean Destination
-        ======================= ============================================
-        traceparent             ``headers.traceparent``
-        proteancorrelationid    ``domain.correlation_id``
-        proteancausationid      ``domain.causation_id``
-        proteanchecksum         ``envelope.checksum``
-        proteankind             ``domain.kind``
-        sequence                ``domain.sequence_id``
-        ======================= ============================================
+        | CE Extension | Protean Destination |
+        |---|---|
+        | ``traceparent`` | ``headers.traceparent`` |
+        | ``proteancorrelationid`` | ``domain.correlation_id`` |
+        | ``proteancausationid`` | ``domain.causation_id`` |
+        | ``proteanchecksum`` | ``envelope.checksum``. Without it, Protean computes the checksum from ``data`` |
+        | ``proteankind`` | ``domain.kind``, which is ``"EVENT"`` without it |
+        | ``sequence`` | ``domain.sequence_id`` |
 
         All other CloudEvents extension attributes are preserved in
         ``metadata.extensions``.
@@ -1686,9 +1681,8 @@ class Message(Element, BaseModel, OptionsMixin):
             restored = Message.from_cloudevent(ce)
             domain_event = restored.to_domain_object()
 
-        .. seealso::
-            `CloudEvents v1.0.2 Specification
-            <https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md>`_
+        The [CloudEvents v1.0.2 specification](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md)
+        defines each attribute.
         """
         cls._check_cloudevent_required(cloudevent)
 

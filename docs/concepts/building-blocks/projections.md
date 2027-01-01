@@ -62,13 +62,27 @@ business-rule enforcement, while the read side can be denormalized and
 optimized for query performance. Changes to one do not force changes on the
 other.
 
+An aggregate is shaped for consistency. Loading a whole aggregate to show one row of a
+dashboard reads more data than the row needs. A projection stores that row in the shape
+the reader asks for.
+
 ### Projections have a dedicated read-only query API. { data-toc-label="Query API" }
 
 `domain.view_for(ProjectionClass)` returns a `ReadView`, which reads a
 projection and has no write methods. API endpoints and query handlers read
-projections through it, so a read cannot change the projection. See the
-[`ReadView` API](../../guides/consume-state/projections.md#readview-api) for its
-methods.
+projections through it, so a read cannot change the projection. The
+[`ReadView` reference][protean.core.view.ReadView] lists its methods.
+
+### Projections have three read entry points. { #read-entry-points data-toc-label="Read Entry Points" }
+
+| Entry point | Returns | Use it for |
+|-------------|---------|------------|
+| `domain.dispatch(query)` | What the [query handler](./query-handlers.md) returns | A named query with checked parameters |
+| `domain.view_for(Projection)` | A `ReadView` | A lookup, a filter or a page of records |
+| `domain.connection_for(Projection)` | The client of the database or cache | A query that `ReadView` cannot run, such as a SQL aggregation |
+
+A projector writes a projection in a database through `domain.repository_for(Projection)`,
+and a projection in a cache through `domain.cache_for(Projection)`.
 
 ### Projections can aggregate data across aggregates. { data-toc-label="Cross-Aggregate Views" }
 
@@ -95,8 +109,8 @@ suit the specific query use-case the projection serves.
 
 For practical details on defining and using projections in Protean, see the guide:
 
-- [Projections](../../guides/consume-state/projections.md): Defining projections, configuration and storage options, supported field types, and querying.
-- [Projectors](../../guides/consume-state/projectors.md): Defining projectors, handling events with `@on`, and testing projectors.
+- [Projections](../../guides/consume-state/projections.md): Define a projection, choose its storage, and query it.
+- [Projectors](../../guides/consume-state/projectors.md): Define a projector, handle events with `@on`, and test it.
 
 For design guidance:
 

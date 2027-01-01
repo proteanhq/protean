@@ -316,7 +316,8 @@ You can opt in at three places:
   Markers older than the
   [retention window](configuration/index.md#consume_idempotency) are pruned when
   an operator runs [`protean idempotency cleanup`](cli/data/idempotency.md),
-  and a redelivery after that is applied again.
+  and a redelivery after that is applied again. A marker holds the name of the
+  handler method, so a redelivery after you rename the method is applied again too.
 - **Subscribers**: `class X(Subscriber, idempotent=True)` records
   `(message_id, handler)` in the database named by its `database` option, in
   the same unit of work as the subscriber's writes. The message id is the

@@ -2,45 +2,53 @@
 
 <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span>
 
-Why not just query the aggregate directly? You can, but aggregates are designed
-for consistency, not for read performance. Loading a full aggregate graph just
-to display a dashboard row is wasteful. Projections solve this by maintaining a
-separate, flattened view that is shaped for the query, not for the write model.
-They're the "read side" of CQRS.
+Here is how to define a view of your data that is shaped for reading, and how to query
+it. [Projectors](./projectors.md) fill the view from events. To learn what a projection is
+for, see [Projections](../../concepts/building-blocks/projections.md).
 
-Projections are populated in response to domain events by
-[projectors](./projectors.md).
+## Define a projection {#defining-a-projection}
 
-## Defining a Projection
-
-A projection is a class that subclasses `Projection`.
+Subclass `Projection`, and add a field for each value that the reader needs:
 
 ```python hl_lines="9"
 --8<-- "guides/consume-state/projections/001/domain.py:projection"
 ```
 
-### Configuration Options
+The [`Projection` reference][protean.Projection] lists every class keyword. To add an
+index, see [Indexes on projections](../domain-definition/indexes.md#indexes-on-projections).
 
-The [`Projection`](../../reference/domain-elements/element-bases.md#projection)
-reference lists each class keyword it accepts.
-[Storage Options](#storage-options) covers `database` and `cache`.
-[Indexes on projections](../domain-definition/indexes.md#indexes-on-projections)
-covers `indexes`.
+### Group fields in a value object
 
-!!! warning "Default `limit=100` caps query results"
-    All projection queries are capped at `limit` results by default. If your
-    projection has more than 100 records and you query without an explicit
-    `.limit()`, only the first 100 are returned. Override this with the
-    `limit` class keyword or use `.limit(n)` in queries:
+Define a value object with the fields that belong together, and use it as the type:
 
-    ```python
-    --8<-- "guides/consume-state/projections/001/domain.py:limit"
-    ```
+```python
+--8<-- "guides/consume-state/projections/001/domain.py:value-object-field"
+```
 
-### Storage Options
+The database stores each field of the value object in its own column. To filter on one of
+them, join the two field names with two underscores:
 
-Projections can be stored in either a database or a cache, but not both
-simultaneously:
+```python
+--8<-- "guides/consume-state/projections/001/domain.py:shadow-field-query"
+```
+
+To build the projection, pass the value object, as in
+`shipping_address=Address(city="Pune")`. The
+[`Projection` rules](../../reference/domain-elements/element-bases.md#projection) state
+which field types a projection accepts.
+
+### Raise the query limit
+
+A query returns at most `limit` records, 100 by default. Set the `limit` class keyword to
+change the number for every query, or call `.limit()` on one query:
+
+```python
+--8<-- "guides/consume-state/projections/001/domain.py:limit"
+```
+
+## Choose where to store the projection
+
+Name a database in `database`, or a cache in `cache`:
 
 ```python
 # fragment
@@ -53,134 +61,74 @@ class ProductInventory(Projection, cache="redis"):
     ...
 ```
 
-When both `cache` and `database` are specified, the `cache` parameter takes
-precedence.
+Choose a database when you filter or sort the records. A cache finds a record by its
+identifier only.
 
-A cache stores each projection under its identifier. `Cache.add()` and
-`Cache.remove()` raise `IncorrectUsageError` for a projection whose identifier
-is `None`.
+## Query a projection {#querying-projections}
 
-### Supported Field Types
-
-Projections support basic field types (`str`, `int`, `float`,
-`datetime.datetime`, `bool`, etc.) and value objects.
-A field whose type names an entity or an aggregate raises
-`IncorrectUsageError`. A quoted name raises once it resolves, when the class statement runs
-or at `domain.init()`. Declare a value object with the
-fields the projection needs, and use it as the type.
-
-The database stores a value object field as one column per inner field:
-
-```python
---8<-- "guides/consume-state/projections/001/domain.py:value-object-field"
-```
-
-A query names an inner field by its path, `<field>__<inner field>`:
-
-```python
---8<-- "guides/consume-state/projections/001/domain.py:shadow-field-query"
-```
-
-The constructor takes the value object, and `from_dict` takes a dict of its
-fields. A keyword with a column name, such as `shipping_address_city="Pune"`, raises a `ValidationError`
-that says to pass `shipping_address=Address(...)` instead. An annotated
-value object field with no default must be given when the projection is built.
-Leaving it out raises `ValidationError` with `{'<field>': ['is required']}`.
-
-## Querying Projections
-
-Use `domain.view_for()` to get a read-only interface for any projection:
+Pass the projection to `domain.view_for()`, and read through the view it returns:
 
 ```python
 --8<-- "guides/consume-state/projections/001/domain.py:query"
 ```
 
-### ReadView API
+!!! warning "A query returns 100 records by default"
+    When the projection holds more records, the query leaves out the rest and raises no
+    error. [Raise the query limit](#raise-the-query-limit) to read more.
 
-The `ReadView` returned by `domain.view_for()` exposes these methods:
+### Choose a method of the view {#readview-api}
 
-| Method | Signature | Returns | Description |
-|--------|-----------|---------|-------------|
-| `get` | `get(identifier)` | Projection instance | Look up a single record by its identifier. Raises `ObjectNotFoundError` if not found. |
-| `find_by` | `find_by(**kwargs)` | Projection instance | Look up a single record matching the given field criteria. |
-| `count` | `count()` | `int` | Return the total number of projection records. Accepts no arguments. |
-| `exists` | `exists(identifier)` | `bool` | Check whether a record with the given identifier exists. |
-| `query` | *(property)* | `ReadOnlyQuerySet` | Fluent query builder, supports `filter()`, `exclude()`, `order_by()`, `limit()`, `offset()`, and `all()`. |
+- **One record by its identifier**: Call `view.get()`. It raises `ObjectNotFoundError`
+  when no record has the identifier.
+- **One record by other fields**: Call `view.find_by()`.
+- **Several records**: Chain `filter()`, `exclude()` and `order_by()` on `view.query`, and
+  end with `all()`.
+- **The number of all records**: Call `view.count()`.
+- **The number of matching records**: Call `count()` on the query, as in
+  `view.query.filter(stock_quantity=0).count()`.
+- **Whether a record exists**: Call `view.exists()` with the identifier.
 
-!!! note "`count()` accepts no arguments"
-    `view.count()` returns the total count of all records. To count records
-    matching specific criteria, use the query builder:
-    `view.query.filter(status="active").all().total`.
+On a projection in a cache, use `get()` and `exists()`. `view.query` and `find_by()` raise
+`NotSupportedError` there. The [`ReadView` reference][protean.core.view.ReadView] states
+when `count()` works on a cache.
 
-The `query` property returns a `ReadOnlyQuerySet`. The `ReadOnlyQuerySet`
-supports all read operations: `filter()`, `exclude()`, `order_by()`, `limit()`,
-`offset()`, and `all()`. It blocks mutations (`update`, `delete`) to enforce
-CQRS read/write separation.
+To query an aggregate, [use its repository](../change-state/retrieve-aggregates.md).
 
-### Pagination
+### Show one page of results {#pagination}
 
-The `ResultSet` returned by `.all()` includes pagination properties:
+Call `limit()` and `offset()`, and read the page details from the result:
 
 ```python
 --8<-- "guides/consume-state/projections/001/domain.py:pagination"
 ```
 
-`ReadView` does not expose `add()`, `_dao`, or any mutation methods. It is safe
-to pass to API endpoints and query handlers without risking accidental writes.
+### Choose an entry point for the read {#three-levels-of-read-access}
 
-For write operations (used inside projectors), continue using
-`domain.repository_for()`:
+- **Most reads**: Use `domain.view_for()`.
+- **A read that several callers share**: Define a query, and send it with
+  `domain.dispatch()`. [Query Handlers](./query-handlers.md) shows how.
+- **A read that the view cannot run**: Use `domain.connection_for()`.
 
-```python
---8<-- "guides/consume-state/projections/001/domain.py:write"
-```
+### Run a query in the language of the database {#raw-connection-access}
 
-!!! note
-    `domain.view_for()` is specifically for projections. To query aggregates,
-    use [repositories](../change-state/retrieve-aggregates.md) with custom
-    query methods.
-
-### Cache-backed projections
-
-When a projection is stored in a cache (Redis, in-memory), `view.get()` and
-`view.exists()` work as expected. `view.count()` works when the cache
-declares the `CacheCapabilities.PATTERN_MATCH`
-[capability](../../reference/adapters/cache/index.md#methods-that-need-a-capability), and
-raises `NotSupportedError` otherwise. `view.query` and `view.find_by()` raise
-`NotSupportedError` because cache backends are key-value stores and do not
-support field-based filtering.
-
-### Three levels of read access
-
-Protean provides three levels of read access to projections:
-
-| Level | Entry point | When to use |
-|-------|-------------|-------------|
-| **Pipeline** | `domain.dispatch(query)` | Named queries with validation and structured read logic |
-| **Facade** | `domain.view_for(Projection)` | Read-only projection access without handler ceremony |
-| **Raw** | `domain.connection_for(Projection)` | Technology-specific queries (SQL, Elasticsearch DSL, Redis) |
-
-`domain.view_for(Projection)` returns a `ReadView`, the default and read-only
-by design. `domain.connection_for(Projection)` returns the raw DB or cache
-connection, for queries the `ReadView` cannot run.
-
-To *write* to a projection (inside a projector), use
-`domain.repository_for(Projection)`. That is the write path, not a read level.
-
-### Raw connection access
-
-To run technology-specific queries that `QuerySet` cannot express, such as SQL
-aggregations, Elasticsearch DSL, or Redis `SCAN` commands, use
-`domain.connection_for()`:
+Call `domain.connection_for()` to get the client of the database or cache that stores the
+projection. Use it for a SQL aggregation, an Elasticsearch query or a Redis `SCAN`:
 
 ```python
 --8<-- "guides/consume-state/projections/001/domain.py:connection"
 ```
 
-The method automatically routes to the correct provider or cache based on
-the projection's configuration. For database-backed projections it returns
-the database provider's connection; for cache-backed projections it returns
-the cache client.
+## Write a record
+
+In a projector, save a record in a database through the repository of the projection:
+
+```python
+--8<-- "guides/consume-state/projections/001/domain.py:write"
+```
+
+A projection in a cache has no repository, and `repository_for()` raises
+`IncorrectUsageError` for it. Call `domain.cache_for(ProductInventory).add(inventory_record)`
+instead.
 
 ---
 

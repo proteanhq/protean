@@ -533,10 +533,12 @@ class Domain:
     @property
     @lru_cache
     def normalized_name(self) -> str:
-        """The domain name in lowercase, with underscores between words.
+        """The domain name in lowercase, with underscores for spaces and punctuation.
+
+        CamelCase words are not separated.
 
         Examples:
-        - `MyDomain` -> `my_domain`
+        - `MyDomain` -> `mydomain`
         - `My Domain` -> `my_domain`
         - `My-Domain` -> `my_domain`
         - `My Domain 1` -> `my_domain_1`
@@ -2192,6 +2194,10 @@ class Domain:
         Returns:
             A ``ReadView`` bound to the projection's data store.
 
+        Raises:
+            IncorrectUsageError: ``projection_cls`` is a string or a
+                non-projection element.
+
         Example::
 
             view = domain.view_for(OrderSummary)
@@ -2234,9 +2240,11 @@ class Domain:
         A query that declares its result type as ``Query[Result]`` resolves
         to ``Result`` at the call site. Anything else resolves to ``Any``, such
         as a bare ``Query`` subclass, which means ``Query[Any]``. Both dispatch
-        the same way at run time. A missing or unregistered handler raises
-        ``IncorrectUsageError`` at run time. The static return type does not
-        show that error.
+        the same way at run time.
+
+        Raises:
+            IncorrectUsageError: ``query`` is no query, its class is not
+                registered in this domain, or no query handler reads it.
         """
         return self._query_processor.dispatch(query)
 

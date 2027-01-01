@@ -91,6 +91,11 @@ class TestResolveCorrelationValue:
         result = _resolve_correlation_value(event, {"my_field": "order_id"})
         assert result == "ORD-456"
 
+    def test_dict_correlate_reads_the_event_field_when_the_event_has_both(self):
+        event = OrderPlaced(order_id="ORD-456", customer_id="CUST-2", total=200.0)
+        result = _resolve_correlation_value(event, {"customer_id": "order_id"})
+        assert result == "ORD-456"
+
     def test_invalid_correlate_spec(self):
         event = OrderPlaced(order_id="ORD-789", customer_id="CUST-3", total=300.0)
         with pytest.raises(ConfigurationError):

@@ -31,8 +31,8 @@ class Subscriber(Element, OptionsMixin):
     | ``broker`` | ``str`` | ``"default"`` | The broker to consume from, by its name in the broker config. |
     | ``stream`` | ``str`` | Required | The external stream or topic to subscribe to. |
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this subscriber. |
-    | ``idempotent`` | ``bool`` | ``False`` | Records a delivery marker per message, so a redelivered message is applied once. The payload must carry ``metadata.headers.id``. |
-    | ``database`` | ``str`` | ``"default"`` | The ``[databases.*]`` entry that stores the delivery markers. Protean ignores it when ``idempotent`` is ``False``. |
+    | ``idempotent`` | ``bool`` | ``False`` | Records a delivery marker per message, so a redelivered message is applied once. The payload must carry ``metadata.headers.id``, text of up to 255 characters, or ``InsufficientDataError`` is raised and ``__call__`` does not run. |
+    | ``database`` | ``str`` | ``"default"`` | The ``[databases.*]`` entry that stores the delivery markers. ``domain.init()`` raises ``ConfigurationError`` when it is not configured or has ``managed = false``. Protean ignores it when ``idempotent`` is ``False``. |
     """
 
     element_type = DomainObjects.SUBSCRIBER

@@ -20,7 +20,11 @@ read against the denormalized views that projectors maintain.
 ### Queries are immutable. { data-toc-label="Immutable" }
 
 Once constructed, a query's fields cannot be changed, assigning to a field
-raises `IncorrectUsageError`. To issue a different read, build a new query.
+raises `IncorrectUsageError`. A change inside a list, dict or set field raises the
+same error.
+[Container fields](../../reference/fields/container-fields.md#in-place-changes)
+states which nested values refuse a change. To issue a different read, build a new
+query.
 
 ### Queries are validated at construction. { data-toc-label="Validated" }
 
@@ -37,6 +41,13 @@ It cannot contain entities or aggregates.
 
 Commands are imperative (`PlaceOrder`); queries are named for their result
 (`GetOrderById`, `SearchOrders`, `ListActiveCustomers`).
+
+| Pattern | Example | Use it for |
+|---------|---------|------------|
+| `Get<Entity>ById` | `GetOrderById` | One record by its identifier |
+| `Get<Entity>By<Criteria>` | `GetOrdersByCustomer` | The records that match a filter |
+| `List<Entity>` | `ListActiveProducts` | A list with optional filters |
+| `Search<Entity>` | `SearchOrders` | A search over the text or several fields |
 
 ### Queries are lightweight. { data-toc-label="Lightweight" }
 
@@ -71,8 +82,8 @@ validate more precisely.
 
 For practical details on defining queries and answering them, see the guide:
 
-- [Query Handlers](../../guides/consume-state/query-handlers.md): Defining
-  queries, the `@read` decorator, and dispatching with `domain.dispatch()`.
+- [Query Handlers](../../guides/consume-state/query-handlers.md): Define a query
+  and its handler, and dispatch the query.
 
 For related concepts:
 

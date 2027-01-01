@@ -24,7 +24,11 @@ context holds across an `await`.
         - register
         - close
         - process
+        - dispatch
         - repository_for
+        - view_for
+        - connection_for
+        - register_external_event
         - register_event_enricher
         - event_enricher
         - register_command_enricher

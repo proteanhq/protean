@@ -667,6 +667,18 @@ class TestDeriveSourceFallback:
 
         assert result == "urn:protean:myapp"
 
+    def test_source_uses_a_stream_category_without_a_domain_whole(self):
+        metadata = Metadata(
+            headers=MessageHeaders(id="test", type="Test.Event.v1"),
+            domain=DomainMeta(stream_category="user"),
+        )
+        message = Message(data={}, metadata=metadata)
+
+        with _no_domain_context():
+            result = message._derive_source()
+
+        assert result == "urn:protean:user"
+
     def test_source_unknown_when_all_fallbacks_fail(self):
         metadata = Metadata(
             headers=MessageHeaders(id="test", type="Test.Event.v1"),

@@ -2,59 +2,36 @@
 
 <span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span>
 
-When an aggregate changes state, other parts of the system often need to
-react, updating a different aggregate, sending a notification, or triggering a
-downstream process. Putting that logic inside the originating aggregate would
-violate its boundary. Event handlers solve this: they listen for domain events
-and execute side effects in their own transaction, keeping aggregates
-decoupled.
+Here is how to write the class that reacts to an [event](../domain-definition/events.md)
+after an aggregate changes. To learn what an event handler is responsible for, and how it
+differs from a projector, a subscriber and a query handler, see
+[Event Handlers](../../concepts/building-blocks/event-handlers.md).
 
-Event handlers consume events raised in an aggregate and help sync the state of
-the aggregate with other aggregates and other systems. An event handler stays
-with the aggregate that raised the event. When another aggregate must change,
-the handler issues a command, and that aggregate's command handler does the
-write.
+## Define an event handler {#defining-an-event-handler}
 
-## Choosing the Right Consumer
-
-See [Event Handlers vs. Related
-Elements](../../concepts/building-blocks/event-handlers.md#event-handlers-vs-related-elements)
-to choose between an event handler, a projector, a subscriber and a query
-handler.
-
-## Defining an Event Handler
-
-An Event Handler is a class that subclasses `EventHandler`. Below is
-a simplified example of an Event Handler that syncs stock levels in
-`Inventory` in response to changes in the `Order` aggregate.
+Subclass `EventHandler`, and name the aggregate that raises the event in `part_of`. Write
+a method for the event, and decorate it with `@handle`. To change another aggregate, issue
+a command from the method. Here an `Order` ships, and the stock in `Inventory` goes down:
 
 ```python hl_lines="40-41 63-69 78-79 81"
 --8<-- "guides/consume-state/001/domain.py:full"
 ```
 
-1. `Order` aggregate fires `OrderShipped` event on book being shipped.
+1. `Order` raises `OrderShipped` when the order ships.
 
-2. Event handler is registered with `part_of=Order`, the aggregate that owns
-`OrderShipped`. It does not write to `Inventory` itself. It issues a
-`ReduceStock` command, which is `part_of=Inventory`, and Inventory's command
-handler does the write. `Inventory` changes only through its own command
-handler. This example sets `command_processing` to `"sync"`, so the command
-runs inside the event handler's unit of work and commits with it. With async
-command processing, the command runs later in its own transaction.
+2. The handler is part of `Order`, the aggregate that owns `OrderShipped`. It issues a
+`ReduceStock` command, and the command handler of `Inventory` does the write. This example
+sets `command_processing` to `"sync"`, so the command runs inside the event handler's
+Unit of Work and commits with it. With async command processing, the command runs later in
+its own transaction.
 
-3. The command carries the order id taken from the event. Events are delivered
-at least once, so the same `OrderShipped` can arrive twice. `Inventory` records
-the order ids it has applied. The command handler returns without changes when
-it has already seen this order id.
+3. The command carries the order id from the event. The same `OrderShipped` can arrive
+twice. `Inventory` records the order ids it has applied, and the command handler returns
+without changes when it finds this one.
 
-4. The command handler calls the `reduce_stock()` domain method, so
-`Inventory` changes its own state.
+4. The command handler calls the aggregate's `reduce_stock()` method.
 
-When one event starts several steps that depend on each other, use a
-[process manager](process-managers.md) to coordinate them.
-
-Simulating the example, we can see that the stock levels were decreased in
-response to the `OrderShipped` event.
+Ship an order, and the stock goes down by the quantity of the order:
 
 ```shell hl_lines="21"
 In [1]: order = Order(book_id="book-1", quantity=10, total_amount=100)
@@ -84,253 +61,140 @@ Out[8]: {
  }
 ```
 
-??? info "Internal workflow"
+When one event starts several steps that depend on each other, use a
+[process manager](process-managers.md).
 
-    Event handlers follow an asynchronous, fire-and-forget pattern. When an event is published, event handlers process it without returning any values to the caller.
+The [`EventHandler` reference][protean.EventHandler] lists every class keyword.
 
-    ```mermaid
-    sequenceDiagram
-      autonumber
-      Aggregate->>Domain: Publish Event
-      Domain->>Event Store: Store Event
-      Event Store-->>Domain: Done
-      Domain-->>Aggregate: Done
+## Handle events with `@handle` {#the-handle-decorator}
 
-      Note over Domain,Event Handler: Asynchronous Processing
-
-      Event Store->>Event Handler: Deliver Event
-      Event Handler->>Event Handler: Process Event
-      Event Handler->>Repository: Load/Update Aggregates
-      Repository-->>Event Handler: Done
-      Event Handler->>Event Handler: Perform Side Effects
-      Event Handler->>Repository: Persist Aggregates
-    ```
-
-    1. **Aggregate Publishes Event**: An action in an aggregate triggers an event to be published.
-    2. **Domain Stores Event**: The domain stores the event in the event store.
-    3. **Event Store Confirms Storage**: The event store confirms the event has been stored.
-    4. **Domain Returns to Aggregate**: The domain returns control to the aggregate.
-    5. **Event Store Delivers Event**: Asynchronously, the event store delivers the event to all subscribed event handlers.
-    6. **Event Handler Processes Event**: The event handler receives and processes the event.
-    7. **Event Handler Loads/Updates Aggregates**: If needed, the event handler loads and updates relevant aggregates.
-    8. **Repository Returns Data**: The repository returns requested data to the event handler.
-    9. **Event Handler Performs Side Effects**: The event handler may perform additional side effects (sending emails, updating other systems, etc.).
-    10. **Event Handler Persists Data and Optionally Raises Events**: The event handler persists the mutated aggregate, which can also raise events.
-
-## The `@handle` Decorator
-
-The `@handle` decorator binds a handler method to a specific event type.
-Import it from `protean`:
+Import `handle` from `protean`:
 
 ```python
 --8<-- "guides/consume-state/event-handlers/001/domain.py:import-handle"
 ```
 
-Each `@handle`-decorated method receives exactly one event class as its
-argument. When that event type arrives, the framework invokes the
-corresponding method with the deserialized event object.
-
-A single event handler class can contain multiple `@handle` methods, each
-processing a different event type:
+Pass one event class to each `@handle`. To react to several event types, write one method
+for each:
 
 ```python
 --8<-- "guides/consume-state/event-handlers/001/domain.py:multiple-handlers"
 ```
 
-Each `@handle` method runs within its own Unit of Work. If the handler
-modifies an aggregate and persists it, the changes are committed atomically.
-If an error occurs, the transaction is rolled back.
+Several methods can also handle the same event. Write each one so that it does not depend
+on the others, because their order is not guaranteed. Put two steps that must run in order
+in one method.
+[Methods that handle the same event](../../concepts/building-blocks/event-handlers.md#sibling-methods)
+states what happens when one of them fails.
 
-Several methods can also handle the *same* event. They are independent
-reactions to one fact: each gets its own Unit of Work, and one that fails does
-not stop the others from running. Their order is unspecified, so nothing may
-depend on one running before another. When two steps must happen in order, put
-them in one method, or have the first raise an event that the second handles.
-
-If more than one method fails while handling the same event, the failures are
-raised together as an `ExceptionGroup`. A single failure propagates as itself.
-
-The same holds across handler *classes*. Two handler classes subscribing to one
-event are independent reactions too. Under asynchronous processing, each class
-has its own subscription. Under synchronous (`event_processing="sync"`)
-processing, one class failing no longer stops the other.
-
-A separate handler class also gets its own subscription and its own checkpoint,
-which is what makes it fully independent when it touches a different aggregate.
-When two classes both mutate the *same* aggregate, that independence causes
-contention: the two classes run concurrently and conflict on the aggregate's
-version, which triggers version-conflict retries. Keep those reactions as
-sibling methods on one class, where they run in sequence and each sees the
-previous commit. When the reactions depend on each other's writes, put them in
-one method instead. When those writes change another aggregate, that method is
-a command handler method on that aggregate.
+Save data and call an external system in two separate methods.
 [Calling External Systems from Handlers](../../patterns/calling-external-systems-from-handlers.md)
-shows that recipe for a multi-facet sync. It also shows how to split a method
-that both persists data and calls an external system.
-
-!!! note "One event class per method"
-    Each `@handle` method accepts exactly one event class. To handle multiple
-    event types, define multiple methods in the same handler class. The one
-    exception is the `$any` wildcard below, which matches every event.
+shows how to split them.
 
 ### Handle every event with `$any`
 
-To process *every* event on the handler's stream with a single method, pass the
-wildcard string `"$any"` to `@handle` instead of a specific event class. This is
-useful for cross-cutting concerns such as an audit trail:
+To handle every event on the stream with one method, such as for an audit trail, pass
+`"$any"` to `@handle`:
 
 ```python
 --8<-- "guides/consume-state/event-handlers/002/domain.py:audit"
 ```
 
-A `$any` handler stays scoped to its aggregate's stream: it receives all events
-for that aggregate, and only those. It fires under both synchronous
-(`event_processing="sync"`) and asynchronous processing.
+When the class also has a method for a specific event, that event goes to its own method
+only. A second `$any` method in one class makes `domain.init()` raise
+`IncorrectUsageError`.
 
-A handler class has at most one `$any` method. A second one makes
-`domain.init()` raise `IncorrectUsageError`.
+## Make the handler safe to run twice
 
-## Return Values from Event Handlers
+The same event can reach a handler more than once. Check the state before you change it,
+and return when the change is already there. Set a value where you can, and avoid adding
+to one.
+[Idempotent Event Handlers](../../patterns/idempotent-event-handlers.md) shows each
+technique.
 
-Event handlers in Protean follow the standard CQRS pattern where event handlers do not return values to the caller. Protean follows this pattern for three reasons:
+## Choose the stream to read {#configuration-options}
 
-1. **Decoupling**: The publisher of events remains completely decoupled from the consumers.
-2. **Asynchronous Processing**: Events can be processed in the background without blocking.
-3. **Multiple Consumers**: Multiple event handlers can process the same event independently.
+Set `part_of` to the aggregate that raises the events. The handler then reads that
+aggregate's [stream category](../../concepts/async-processing/stream-categories.md).
 
-If an event handler needs to communicate information as part of its processing, it should:
+### Read another stream category {#stream-category}
 
-- Emit new events
-- Update relevant aggregates that can be queried later
-- Log information for monitoring purposes
+Set `stream_category` to read a stream that several aggregates share.
+[Explicit Stream Categories](../../concepts/async-processing/stream-categories.md#explicit-stream-categories)
+shows an example.
 
-## Idempotency and at-least-once delivery
+To change one aggregate when another one raises an event, keep the handler with the
+aggregate that raises the event, and issue a command. `protean check` reports a handler
+that reads another aggregate's events as `EVENT_HANDLER_FOREIGN_EVENT`.
 
-Event delivery is at-least-once: a handler can receive the same event more than
-once (after a crash-and-republish, or a redelivery when a handler committed but
-was not yet acknowledged). **Write event handlers to be idempotent** so a
-duplicate delivery is harmless: guard on state, upsert rather than accumulate,
-and treat "already applied" as a no-op. See
-[Idempotent Event Handlers](../../patterns/idempotent-event-handlers.md).
+### React only to events from one origin stream
 
-Unlike projectors and subscribers, event handlers have no built-in
-`idempotent=True` option: a handler may write to arbitrary aggregates across
-providers, so no single atomic dedup marker applies. Protean offers
-framework-managed deduplication only where it knows the one provider that holds
-the writes: a projector's projection provider (see
-[Projectors](./projectors.md#opting-into-built-in-deduplication)) and an
-idempotent subscriber's `database` (see
-[Subscribers](./subscribers.md#idempotent-optional-default-false)).
-
-## Configuration Options
-
-The [`EventHandler`](../../reference/domain-elements/element-bases.md#event-handler)
-reference lists each class keyword it accepts.
-[Transient-failure retries](#transient-failure-retries) covers `retries`,
-`backoff` and `retry_exceptions`,
-[Subscription Options](#subscription-options) covers `subscription_type`,
-`subscription_profile` and `subscription_config`,
-and [Sequential processing](../../reference/server/sequential-by.md) covers
-`sequential_by`.
-
-### Stream category
-
-An event handler needs `part_of` or `stream_category`, or registration
-fails. Set `part_of` to the aggregate that raises the events the handler
-reacts to. The handler then listens on that aggregate's
-[stream category](../../concepts/async-processing/stream-categories.md).
-
-When the handler reacts to its own aggregate's events, keep the default. To
-change another aggregate, do not point `stream_category` at the other
-aggregate's stream: `check` reports that handler as
-`EVENT_HANDLER_FOREIGN_EVENT`. Put the handler in the aggregate that owns
-the event and issue a command, as in the example above. Learn more in the
-[Stream Categories](../../concepts/async-processing/stream-categories.md) guide.
-
-### Filtering by origin stream
-
-`source_stream` limits the handler to events whose `origin_stream` is in that
-category, when the handler reads from the event store. This option filters
-events by what originally triggered them. Use it when the same event type can
-be raised from different contexts and you only want to react to a specific
-trigger.
+Set `source_stream` to handle an event only when a message from that stream category caused
+it. It applies when the handler reads from the event store:
 
 ```python
 --8<-- "guides/consume-state/event-handlers/002/domain.py:source-stream"
 ```
 
-### Subscription Options
+## Set the subscription options {#subscription-options}
 
-The subscription options control how the
-[Protean server](../../concepts/async-processing/index.md) consumes
-messages.
-[Subscription Configuration](../../reference/server/configuration.md) lists
-the profiles and the keys `subscription_config` accepts.
-
-#### Example with Subscription Configuration
+Set `subscription_type`, `subscription_profile` and `subscription_config` to control how
+the [Protean server](../../concepts/async-processing/index.md) reads the messages:
 
 ```python
 --8<-- "guides/consume-state/event-handlers/002/domain.py:subscription-config"
 ```
 
-### Retry and Dead Letter Queue (DLQ)
+[Server Configuration](../../reference/server/configuration.md) lists the profiles and the
+keys of `subscription_config`.
 
-A stream subscription (`subscription_type="stream"`) retries a failed message
-and moves it to a dead letter queue after `max_retries` attempts, the first
-included. With `enable_dlq` set to `False`, it drops the message instead. A
-partitioned stream [halts](../../reference/server/sequential-by.md#how-the-consumer-enforces-ordering)
-in both cases:
+To handle the events that share one value in order, set
+[`sequential_by`](../../reference/server/sequential-by.md).
+
+### Send failed messages to a dead letter queue
+
+Set `max_retries` and `enable_dlq` on a stream subscription. Protean moves a message to
+the dead letter queue after `max_retries` attempts, the first included:
 
 ```python
 --8<-- "guides/consume-state/event-handlers/002/domain.py:dlq"
 ```
 
-An event store subscription records each failed position and retries it on a
-later recovery pass. It has no dead-letter stream.
+With `enable_dlq` set to `False`, Protean drops the message. A partitioned stream
+[halts](../../reference/server/sequential-by.md#how-the-consumer-enforces-ordering) in both
+cases.
 
-[Server Configuration](../../reference/server/configuration.md#configuration-options-reference)
-lists each option, its default and the subscription types that read it. See
-[Dead Letter Queues](../server/dead-letter-queues.md) to inspect, replay and
-purge failed messages from either type.
+An event store subscription has no dead letter stream. It records the position of each
+failed message and retries it later.
+[Dead Letter Queues](../server/dead-letter-queues.md) shows how to inspect, replay and
+purge the failed messages of both types.
 
-### Transient-failure retries
+## Retry transient failures {#transient-failure-retries}
 
-Independently of subscription-level retry/DLQ, a handler can retry *in place*
-when it fails with a transient infrastructure exception (a dropped connection,
-a timeout). These fast retries happen inside the handler, before the message is
-ever re-delivered or routed to the DLQ:
+Set `retries` to run a handler again after an error such as a dropped connection or a
+timeout. These retries happen inside the handler, before the subscription counts a failed
+attempt:
 
 ```python
 --8<-- "guides/consume-state/event-handlers/002/domain.py:transient-retries"
 ```
 
-[Transient retry](../server/error-handling.md#transient-retry) covers which
-exceptions count as transient, what each attempt rolls back, and how to turn the
-retry on for the whole domain.
+[Transient retry](../server/error-handling.md#transient-retry) states which exceptions
+Protean retries, what each attempt rolls back, and how to turn the retry on for the whole
+domain.
 
-## Error Handling
+## Handle an error {#error-handling}
 
-Protean provides error handling for event handlers through the optional `handle_error` method. This method allows event handlers to gracefully recover from exceptions without disrupting the overall event processing pipeline.
-
-### The `handle_error` Method
-
-You can add a `handle_error` class method to your event handler to implement custom error handling:
+Define a `handle_error` class method. The server calls it with the exception and the
+message:
 
 ```python
 --8<-- "guides/consume-state/event-handlers/003/domain.py:handle-error"
 ```
 
-### How It Works
-
-1. When an exception occurs during event processing, the Protean Engine catches it.
-2. The engine logs detailed error information including stack traces.
-3. The engine calls the event handler's `handle_error` method, passing:
-   - The original exception that was raised
-   - The event message being processed when the exception occurred
-
-See [Custom error handling](../server/error-handling.md#custom-error-handling)
-for what happens to the message afterwards, and when `handle_error` itself
-raises.
+Use `handle_error` to log the failure or to notify someone.
+[Custom error handling](../server/error-handling.md#custom-error-handling) states what
+happens to the message afterwards.
 
 ---
 

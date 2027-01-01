@@ -68,6 +68,13 @@ sync changes throughout the application domain. This allows each domain
 to be modeled in the architecture pattern that is most appropriate for its
 use case.
 
+Inside a domain, an event carries the metadata that Protean needs for event sourcing and
+tracing. Another system would have to learn that structure to read the event.
+[CloudEvents](https://cloudevents.io/) is a standard event format that other systems can
+read. Protean converts an event to a CloudEvent, and back, at the boundary of the
+domain, so the domain model stays the same.
+[CloudEvents Interoperability](../../guides/consume-state/cloudevents.md) shows how.
+
 ### Events enable decoupled communication. { data-toc-label="Decouple services" }
 Systems and components communicate through events, reducing direct dependencies
 and fostering a more modular architecture.
@@ -107,6 +114,25 @@ belongs in the metadata.
 ### Events are **versioned**. { data-toc-label="Versioning" }
 Each event carries a schema version number, so producers and consumers can
 manage compatibility as the event's structure changes.
+
+### Upcasters convert old events when Protean reads them. { #upcasters data-toc-label="Upcasting" }
+The event store keeps every event in the schema it was written with, and the event class
+changes over time. An upcaster is a class that converts a stored payload from one version
+to a later one. When a payload is several versions old, Protean runs the upcasters in
+order. An event at the current version goes through no upcaster.
+
+`@apply` methods, event handlers and projectors then receive only the current schema. They
+need no check for a missing field, and the domain needs no event class for each old
+version. The same holds when Protean replays the stored events, to load an event-sourced
+aggregate or to rebuild a projection.
+
+The event store keeps the original payload. A snapshot does not go through upcasters, and
+[Snapshots and schema changes](../../guides/change-state/snapshots.md#snapshots-and-schema-changes)
+states what happens to one.
+
+[Event Upcasting](../../guides/consume-state/event-upcasting.md) shows how to write an
+upcaster, and [Event Upcasting Internals](../internals/event-upcasting.md) shows how
+Protean builds and runs the chain.
 
 ### Events are **timestamped**. { data-toc-label="Timestamp" }
 Each event carries a timestamp indicating when the event occurred, which is

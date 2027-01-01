@@ -2,29 +2,20 @@
 
 <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span>
 
-Protean is a compliant [CloudEvents v1.0](https://cloudevents.io/) producer and
-consumer. When events need to cross bounded context boundaries (external APIs,
-Kafka topics, webhooks, or other Protean domains) `to_cloudevent()` and
-`from_cloudevent()` translate between Protean's internal metadata and the
-CloudEvents standard without modifying your domain model.
+Here is how to send an event to another system as a
+[CloudEvent](https://cloudevents.io/), and how to read a CloudEvent that another system
+sends. To learn how events cross the boundary of a domain, see
+[Events](../../concepts/building-blocks/events.md#events-help-preserve-context-boundaries).
 
-Internally, Protean uses its own metadata structure (headers, domain meta,
-envelope) optimized for DDD, event sourcing, and causal chain tracking.
-CloudEvents serialization is an **anti-corruption layer** at the boundary:
-your domain code stays DDD-native, while external consumers see a
-standards-compliant event format.
+## Create a CloudEvent {#producing-cloudevents}
 
-## Producing CloudEvents
-
-Any Protean `Message` can be serialized to a CloudEvents v1.0 JSON object.
-Here an `Order` raises an `OrderPlaced` event, and Protean serializes the event
-as a CloudEvent:
+Create a `Message` from the event, and call `to_cloudevent()`:
 
 ```python
 --8<-- "guides/consume-state/cloudevents/001/domain.py:produce"
 ```
 
-The resulting dict is a valid CloudEvents v1.0 JSON object:
+The result is a dict in the CloudEvents v1.0 JSON format:
 
 ```json
 {
@@ -47,134 +38,69 @@ The resulting dict is a valid CloudEvents v1.0 JSON object:
 }
 ```
 
-Every CloudEvents attribute is **derived** from existing Protean metadata.
-Nothing is stored redundantly. Attributes with no value are left out. Here
-the event was raised outside a command handler, so it has no
-`proteancorrelationid` or `proteancausationid`.
+Protean leaves out an attribute that has no value. This event was raised outside a command
+handler, so it has no `proteancorrelationid` and no `proteancausationid`.
 
-## Attribute Mapping
+The [`to_cloudevent` reference][protean.utils.eventing.Message.to_cloudevent] lists every
+attribute and the metadata it comes from. To add an attribute of your own,
+[write a message enricher](../domain-behavior/message-enrichment.md).
 
-### Required attributes
+## Set the source of your events {#configuring-source}
 
-| CloudEvents | Derived from | Notes |
-|---|---|---|
-| `specversion` | Literal `"1.0"` | Always CloudEvents v1.0 |
-| `id` | `metadata.headers.id` | Protean's message ID. An event from an event-sourced aggregate gets `<stream>-<version>`. An event from any other aggregate gets `<stream>-<version>.<event_number>`. An event built from metadata that already holds an id keeps that id. A command gets a UUID4. |
-| `type` | `metadata.headers.type` | Protean format `Domain.Event.v1`, valid per spec |
-| `source` | `source_uri` config or domain name | See [Configuring source](#configuring-source) |
-
-### Optional attributes
-
-| CloudEvents | Derived from | Notes |
-|---|---|---|
-| `time` | `metadata.headers.time` | RFC 3339 / ISO 8601 string |
-| `subject` | Parsed from stream name | Aggregate identifier |
-| `datacontenttype` | Literal `"application/json"` | Protean always uses JSON |
-
-### Protean extensions
-
-Protean-specific metadata that has no CloudEvents equivalent is carried as
-`protean`-namespaced extension attributes:
-
-| Extension | Derived from | Purpose |
-|---|---|---|
-| `traceparent` | `metadata.headers.traceparent` | W3C distributed trace context |
-| `sequence` | `metadata.domain.sequence_id` | Event position in aggregate |
-| `proteansequencetype` | Inferred from `sequence_id` | `"Integer"` (ES) or `"DotNotation"` (non-ES) |
-| `proteancorrelationid` | `metadata.domain.correlation_id` | Constant across causal chain |
-| `proteancausationid` | `metadata.domain.causation_id` | Parent message that caused this |
-| `proteanchecksum` | `metadata.envelope.checksum` | SHA-256 payload integrity hash |
-| `proteankind` | `metadata.domain.kind` | `"EVENT"` or `"COMMAND"` |
-
-User-supplied extensions from [message enrichers](../domain-behavior/message-enrichment.md)
-(`metadata.extensions`) are merged into the top level of the CloudEvent.
-
-## Configuring source
-
-The CloudEvents `source` attribute identifies the context in which the event
-occurred, in DDD terms, the bounded context. Protean derives it automatically,
-but you can configure an explicit URI:
+Set `source_uri` in the domain configuration. Other systems use it to tell which service
+sent an event:
 
 ```toml title="domain.toml"
 source_uri = "https://orders.example.com"
 ```
 
-**Fallback chain** (when `source_uri` is not configured):
+[`source_uri`](../../reference/configuration/index.md#source_uri) states the value that
+Protean uses without this setting.
 
-1. Domain name → `urn:protean:<normalized_domain_name>`
-2. Stream category prefix → `urn:protean:<domain_part>`
-3. Last resort → `"urn:protean:unknown"`
+## Read a CloudEvent {#consuming-cloudevents}
 
-For production multi-domain systems, always configure `source_uri` explicitly
-so external consumers see a meaningful, stable identifier.
-
-## Consuming CloudEvents
-
-Parse an incoming CloudEvents JSON object into a Protean `Message`:
+Parse the JSON body, and pass the dict to `Message.from_cloudevent()`:
 
 ```python
 --8<-- "guides/consume-state/cloudevents/001/domain.py:consume"
 ```
 
-### External events
+A CloudEvent without `specversion`, `id`, `type` or `source` raises `ValueError`, and so
+does a `specversion` other than `"1.0"`. The
+[`from_cloudevent` reference][protean.utils.eventing.Message.from_cloudevent] states where
+each attribute goes in the message.
 
-When consuming events from a non-Protean system, the `type` string won't match
-any registered Protean event. Access the data directly:
+### Read an event from another system {#external-events}
+
+Read the payload from `message.data`, and the source and subject from
+`message.metadata.extensions`. Then issue a command of your own domain:
 
 ```python
 # fragment
 --8<-- "guides/consume-state/cloudevents/002/domain.py:subscriber"
 ```
 
-### Protean-to-Protean round-trip
+### Rebuild a Protean event {#protean-to-protean-round-trip}
 
-When two Protean services communicate via CloudEvents, the type string
-is in Protean format and can be resolved back to the original domain object:
+When the event class is registered in your domain under the same type string, call
+`to_domain_object()` to get the event:
 
 ```python
 --8<-- "guides/consume-state/cloudevents/001/domain.py:to-domain-object"
 ```
 
-### What gets preserved
+## Check that nothing is lost {#round-tripping}
 
-When parsing a CloudEvent, Protean maps attributes back to their internal
-locations:
-
-| CE Attribute | Protean Destination |
-|---|---|
-| `id` | `headers.id` |
-| `type` | `headers.type` |
-| `time` | `headers.time` |
-| `source` | `extensions["ce_source"]` |
-| `subject` | `extensions["ce_subject"]` |
-| `traceparent` | `headers.traceparent` |
-| `proteancorrelationid` | `domain.correlation_id` |
-| `proteancausationid` | `domain.causation_id` |
-| `proteanchecksum` | `envelope.checksum` |
-| `proteankind` | `domain.kind` |
-| `sequence` | `domain.sequence_id` |
-| Unknown extensions | `extensions` (preserved as-is) |
-
-## Round-tripping
-
-A CloudEvent produced by Protean can be consumed back with full fidelity:
+Convert an event to a CloudEvent and back, and compare the two messages:
 
 ```python
 --8<-- "guides/consume-state/cloudevents/001/domain.py:round-trip"
 ```
 
-The `source` attribute is re-derived during the next `to_cloudevent()` call
-(from domain config), so it is preserved in `extensions["ce_source"]` for
-reference but not mapped to a dedicated internal field.
-
-## Validation
-
-`from_cloudevent()` validates the incoming CloudEvent:
-
-- **Required attributes** (`specversion`, `id`, `type`, `source`) must be
-  present, raises `ValueError` if missing.
-- **Spec version** must be `"1.0"`. Anything else raises `ValueError`.
-- **Checksum** is computed from `data` if not provided via `proteanchecksum`.
+When you call `to_cloudevent()` on a message you received, Protean sets `source` again and
+leaves out `subject`. [`source_uri`](../../reference/configuration/index.md#source_uri)
+lists the values that `source` can take. The original values are in the `ce_source` and
+`ce_subject` keys of `message.metadata.extensions`.
 
 ---
 

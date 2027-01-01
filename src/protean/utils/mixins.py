@@ -549,14 +549,18 @@ class handle:
         def on_order_placed(self, event): ...
 
     Args:
-        target_cls: The message class, or an event type string. The string is an
+        target_cls: The message class. An event handler also accepts a string, and
+            every other handler refuses one at ``domain.init()``. The string is an
             event type such as ``"Customers.CustomerFact.v1"`` for an event with no
             local class, or ``"$any"`` for a wildcard handler that receives every
-            event in the stream.
-        start: Whether the method starts the process manager.
-        correlate: Required for a process manager. The field, or the mapping of
-            fields, that correlates the event with a process manager instance.
-        end: Whether the method ends the process manager.
+            event in the stream that no other method of the class handles.
+        start: Whether the method creates a process manager instance when none
+            exists for the event's correlation value.
+        correlate: Required for a process manager. The name of the event field
+            that holds the correlation value, or a mapping of a process manager
+            field to that event field. Only the event field is read from the
+            mapping.
+        end: Whether the process manager is complete after the method returns.
     """
 
     def __init__(

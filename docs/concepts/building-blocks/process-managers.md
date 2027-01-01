@@ -166,6 +166,29 @@ event store. After each handler runs, the framework captures a snapshot of
 the process manager's fields and appends it to the PM's own stream. Loading
 an instance replays these transitions to rebuild state.
 
+```mermaid
+sequenceDiagram
+  autonumber
+  participant ES as Event Store
+  participant PM as Process Manager
+  participant PMStream as PM Stream
+  participant D as Domain
+
+  ES->>PM: Deliver event
+  PM->>PMStream: Load PM instance (replay transitions)
+  PMStream-->>PM: Reconstituted state
+  PM->>PM: Run handler method
+  PM->>D: Issue command(s) via domain.process()
+  PM->>PMStream: Persist transition event
+```
+
+The stream of an instance is named `<stream category>-<correlation value>`. Each
+transition event holds three values:
+
+- **`state`**: The values of all fields of the process manager.
+- **`handler_name`**: The name of the handler method that ran.
+- **`is_complete`**: Whether the process manager is complete.
+
 ### Process managers have a lifecycle. { data-toc-label="Lifecycle" }
 
 Every process manager begins with a **start** event, handled by a handler
@@ -173,7 +196,9 @@ marked with `start=True`. A process manager can have more than one start
 handler. It runs through intermediate states as subsequent events arrive, and
 ends when a handler marked with `end=True` returns or a handler calls
 `mark_as_complete()`. Once complete, subsequent events for that instance are
-skipped. Mark at least one terminating handler `end=True`: `protean check`
+skipped. Protean also skips an event that has no instance yet and whose handler
+is not marked `start=True`. A skipped event runs no handler and stores no
+transition. Mark at least one terminating handler `end=True`: `protean check`
 reports a process manager without one as `PROCESS_MANAGER_UNCLOSED`.
 
 ### Process managers issue commands, not mutations. { data-toc-label="Issue Commands" }
@@ -241,7 +266,7 @@ in an inconsistent intermediate state. Use `end=True` or
 
 For practical details on defining and using process managers in Protean, see the guide:
 
-- [Process Managers](../../guides/consume-state/process-managers.md): Defining process managers, correlation, lifecycle management, and configuration.
+- [Process Managers](../../guides/consume-state/process-managers.md): Define a process manager, issue commands, match events to an instance, and complete the process.
 
 For design guidance:
 

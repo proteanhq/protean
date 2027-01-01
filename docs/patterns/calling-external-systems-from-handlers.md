@@ -91,7 +91,7 @@ write is durable and the outbox retries delivery on its own.
 **Sibling methods are independent.** Several methods on one handler class react to
 the same event, each in its own Unit of Work and in no guaranteed order, and one
 that fails does not stop the others. See [Event
-Handlers](../guides/consume-state/event-handlers.md#the-handle-decorator).
+Handlers](../concepts/building-blocks/event-handlers.md#sibling-methods).
 
 **A check flags the shape.** `protean check` reports
 [HANDLER_PERSISTS_AND_CALLS_OUT](../reference/fitness-functions.md#handler-persists-and-calls-out)
