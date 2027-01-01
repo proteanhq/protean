@@ -611,7 +611,10 @@ class Databases(collections.abc.MutableMapping[str, Database]):
         assert self._databases is not None
 
         if provider_name not in self._databases:
-            configured = sorted(str(name) for name in self._databases)
+            # str() on a (str, Enum) member gives the member's name, such as Name.MAIN.
+            configured = sorted(
+                name if isinstance(name, str) else str(name) for name in self._databases
+            )
             raise ConfigurationError(
                 f"No provider configured with name '{provider_name}'. "
                 f"Configured providers: {', '.join(configured) or 'none'}"

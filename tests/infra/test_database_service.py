@@ -1,5 +1,6 @@
 import pathlib
 import sys
+from enum import Enum
 
 import pytest
 
@@ -308,6 +309,22 @@ class TestGetConnection:
         assert str(exc.value) == (
             "No provider configured with name 'missing'. "
             "Configured providers: alpha, default, zeta"
+        )
+
+    def test_an_unknown_name_lists_a_string_enum_provider_name_by_its_value(
+        self, domain_with_providers
+    ):
+        class ProviderName(str, Enum):  # noqa: UP042 - StrEnum changes str()
+            REPORTING = "reporting"
+
+        domain = domain_with_providers("default", ProviderName.REPORTING, 1)
+
+        with pytest.raises(ConfigurationError) as exc:
+            domain.databases.get_connection("missing")
+
+        assert str(exc.value) == (
+            "No provider configured with name 'missing'. "
+            "Configured providers: 1, default, reporting"
         )
 
     def test_an_unknown_name_reports_no_configured_providers(
