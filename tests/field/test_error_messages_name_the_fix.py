@@ -1531,11 +1531,23 @@ CASES += [
         quote,
         partial(_with_option, base, {**required, option: value}),
         raises,
-        "(DatabaseModel, part_of=Record)",
+        fix,
     )
-    for option, value, quote, raises in [
-        ("schema_name", "records", "`schema_name`", ConfigurationError),
-        ("indexes", [RAW_INDEX], "`Index.from_sql`", IncorrectUsageError),
+    for option, value, quote, raises, fix in [
+        (
+            "schema_name",
+            "records",
+            "`schema_name`",
+            ConfigurationError,
+            '(DatabaseModel, part_of=Record, schema_name="...")',
+        ),
+        (
+            "indexes",
+            [RAW_INDEX],
+            "`Index.from_sql`",
+            IncorrectUsageError,
+            "(DatabaseModel, part_of=Record)",
+        ),
     ]
     for name, base, required in STORAGE_ELEMENTS
 ]
