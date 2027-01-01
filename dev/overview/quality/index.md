@@ -181,7 +181,7 @@ Each pull request runs the in-memory core suite on every supported version. The 
 Each pull request runs these gates, all in CI so none can be bypassed by a missing pre-commit hook, a `--no-verify`, or a web edit:
 
 1. **Lint**: `ruff check`, `ruff format --check` and the cognitive complexity check, the same checks as the pre-commit hook.
-1. **Type check**: `mypy --strict` over `src/protean`.
+1. **Type check**: `mypy --strict` over `src/protean`, and mypy and pyright with no plugin over the docs examples.
 1. **Test suite**: the in-memory core suite (`protean test`) on every supported Python version, and the `Adapters` check: PostgreSQL and Redis always, plus each adapter whose files the pull request changes (`tests/adapters.toml`). A push to `main` runs the core suite and every adapter's tests (`protean test -c FULL --no-core`) on Python 3.15, and the nightly run extends the full suite to every version.
 1. **Coverage**: Codecov requires 96% of a pull request's changed lines to be covered (`codecov/patch`). The overall floor of 94% (`coverage report --fail-under=94`) is enforced on every push to `main`, the only run that sees every adapter.
 1. **Security scanning**: CodeQL (SAST) and a dependency-review check on any changed dependencies.
@@ -230,17 +230,17 @@ ______________________________________________________________________
 
 ## Tools and Practices
 
-| Practice              | Tool                                |
-| --------------------- | ----------------------------------- |
-| Linting & formatting  | Ruff (pre-commit + CI)              |
-| Type checking         | mypy (with custom Protean plugin)   |
-| Test framework        | pytest (with pytest-asyncio)        |
-| Coverage              | coverage.py + Codecov               |
-| Complexity analysis   | Radon, complexipy (pre-commit + CI) |
-| Dependency management | uv                                  |
-| Multi-version testing | Nox                                 |
-| CI/CD                 | GitHub Actions                      |
-| Documentation         | MkDocs Material                     |
+| Practice              | Tool                                                                                                        |
+| --------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Linting & formatting  | Ruff (pre-commit + CI)                                                                                      |
+| Type checking         | mypy with the Protean plugin over the framework, and mypy and pyright with no plugin over the docs examples |
+| Test framework        | pytest (with pytest-asyncio)                                                                                |
+| Coverage              | coverage.py + Codecov                                                                                       |
+| Complexity analysis   | Radon, complexipy (pre-commit + CI)                                                                         |
+| Dependency management | uv                                                                                                          |
+| Multi-version testing | Nox                                                                                                         |
+| CI/CD                 | GitHub Actions                                                                                              |
+| Documentation         | MkDocs Material                                                                                             |
 
 ______________________________________________________________________
 

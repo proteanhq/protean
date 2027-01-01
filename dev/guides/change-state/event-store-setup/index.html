@@ -5204,8 +5204,11 @@ another, see <a href="../move-event-store/">Move to Another Event Store</a>.</p>
 <h2 id="marking-aggregates-as-event-sourced">Marking aggregates as event-sourced</h2>
 <p>Only aggregates marked with <code>event_sourced=True</code> use the event store
 for persistence:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AccountOpened</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+<div class="highlight"><pre><span></span><code><span class="nb">type</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">AccountOpened</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Deposited</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
@@ -5213,11 +5216,12 @@ for persistence:</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Account</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">balance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
 
     <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">open</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">account_id</span><span class="p">):</span>
-        <span class="n">account</span> <span class="o">=</span> <span class="bp">cls</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">account_id</span><span class="p">)</span>
+        <span class="n">account</span> <span class="o">=</span> <span class="bp">cls</span><span class="p">(</span><span class="n">account_id</span><span class="o">=</span><span class="n">account_id</span><span class="p">)</span>
         <span class="n">account</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">AccountOpened</span><span class="p">(</span><span class="n">account_id</span><span class="o">=</span><span class="n">account_id</span><span class="p">))</span>
         <span class="k">return</span> <span class="n">account</span>
 
@@ -5227,7 +5231,7 @@ for persistence:</p>
     <span class="c1"># The first event sets every field: replay starts from a blank aggregate</span>
     <span class="nd">@apply</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_opened</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">AccountOpened</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_id</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">account_id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_id</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">balance</span> <span class="o">=</span> <span class="mf">0.0</span>
 
     <span class="nd">@apply</span>

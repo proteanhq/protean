@@ -68,7 +68,7 @@ domain.config["brokers"] = {"default": {"provider": "inline"}}
 # Call subscribers in the publishing process, as soon as a message is published
 domain.config["message_processing"] = "sync"
 
-created = []
+created: list[str] = []
 
 
 # Subscribing to messages
@@ -107,7 +107,7 @@ testing_domain.config["brokers"] = {"default": {"provider": "inline"}}
 testing_domain.config["message_processing"] = "sync"
 
 # Track processed messages
-processed = []
+processed: list[dict] = []
 
 
 class RecordingSubscriber(Subscriber, stream="test-stream"):
@@ -152,12 +152,15 @@ with domain.domain_context():
     broker.publish("orders", {"type": "order.created", "order_id": "A1"})
 
     # Each consumer group receives every message on the stream
-    billing_id, billing_message = broker.get_next("orders", "billing")
-    shipping_id, shipping_message = broker.get_next("orders", "shipping")
+    for_billing = broker.get_next("orders", "billing")
+    for_shipping = broker.get_next("orders", "shipping")
 
     # Within one group, each message is handed out once. Acknowledge it when done.
-    broker.ack("orders", billing_id, "billing")
-    broker.ack("orders", shipping_id, "shipping")
+    # get_next() returns None when the group has no message to read.
+    if for_billing is not None:
+        broker.ack("orders", for_billing.id, "billing")
+    if for_shipping is not None:
+        broker.ack("orders", for_shipping.id, "shipping")
 ```
 
 ## Limitations

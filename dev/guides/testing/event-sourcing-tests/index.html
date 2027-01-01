@@ -5811,6 +5811,9 @@ indexing:</p>
     <span class="c1"># Safe access (returns None if missing)</span>
     <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">events</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">PaymentFailed</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span>
 
+    <span class="c1"># Access by index</span>
+    <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">events</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">payment_id</span> <span class="o">==</span> <span class="s2">"pay-001"</span>
+
     <span class="c1"># First and last event</span>
     <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">events</span><span class="o">.</span><span class="n">first</span> <span class="ow">is</span> <span class="n">order</span><span class="o">.</span><span class="n">events</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
     <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">events</span><span class="o">.</span><span class="n">last</span> <span class="ow">is</span> <span class="n">order</span><span class="o">.</span><span class="n">events</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
@@ -5827,9 +5830,6 @@ indexing:</p>
     <span class="c1"># Iteration</span>
     <span class="k">for</span> <span class="n">event</span> <span class="ow">in</span> <span class="n">order</span><span class="o">.</span><span class="n">events</span><span class="p">:</span>
         <span class="nb">print</span><span class="p">(</span><span class="n">event</span><span class="p">)</span>
-
-    <span class="c1"># Access by index</span>
-    <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">events</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">payment_id</span> <span class="o">==</span> <span class="s2">"pay-001"</span>
 </code></pre></div>
 <h3 id="raw-aggregate">Raw Aggregate</h3>
 <p>If you need the aggregate instance directly:</p>

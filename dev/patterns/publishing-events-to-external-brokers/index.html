@@ -3673,6 +3673,17 @@ additional flags or commands needed.</p>
 <span class="n">fulfillment</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Fulfillment"</span><span class="p">)</span>
 
 
+<span class="k">class</span><span class="w"> </span><span class="nc">Shipment</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">shipment_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">tracking_number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">CreateShipment</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Shipment</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">tracking_number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderEventSubscriber</span><span class="p">(</span><span class="n">Subscriber</span><span class="p">,</span> <span class="n">broker</span><span class="o">=</span><span class="s2">"default"</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="s2">"myapp::order"</span><span class="p">):</span>
     <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">payload</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">event_type</span> <span class="o">=</span> <span class="n">payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"metadata"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"headers"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"type"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>

@@ -5045,19 +5045,23 @@ how they connect.</p>
 <h2 id="generate-the-ir-in-code">Generate the IR in code</h2>
 <p>Call <code>domain.to_ir()</code> on an initialized domain to get a Python dict:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Command</span><span class="p">,</span> <span class="n">CommandHandler</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">handle</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Ecommerce"</span><span class="p">)</span>
 
 
+<span class="nb">type</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">OrderPlaced</span><span class="p">(</span>
-                <span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                <span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
                 <span class="n">customer_name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">customer_name</span><span class="p">,</span>
                 <span class="n">total</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">total</span><span class="p">,</span>
             <span class="p">)</span>
@@ -5065,14 +5069,14 @@ how they connect.</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
     <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">total</span><span class="p">:</span> <span class="nb">float</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
     <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>

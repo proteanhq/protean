@@ -4687,7 +4687,7 @@ filtered in two methods yields two findings, each pointing at its own query.</p>
 <p>A query is a call to one of the repository read surfaces (<code>filter</code>, <code>get</code>,
 <code>find</code>, <code>find_by</code>, <code>exclude</code>). The rule counts the call when its receiver
 statically resolves to a registered repository or aggregate class, or is
-self-rooted (<code>self._dao</code>) inside a repository. The finding is attributed to the
+self-rooted (<code>self.query</code>) inside a repository. The finding is attributed to the
 <strong>aggregate</strong> (that is where the <code>Index()</code> fix and the natural suppression site
 live), names the field, and points at the call-site as
 <code>&lt;element&gt;.&lt;method&gt;, line N</code>, the enclosing element and source
@@ -4756,11 +4756,11 @@ detects it mechanically, at build time, from the code as written.</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderRepository</span><span class="p">(</span><span class="n">Repository</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">by_reference</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">reference</span><span class="p">):</span>
         <span class="c1"># filters `reference`, which no index covers -&gt; UNINDEXED_FILTER_PATH</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_dao</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">reference</span><span class="o">=</span><span class="n">reference</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">reference</span><span class="o">=</span><span class="n">reference</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">open</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="c1"># filters `status`, the leading column of Index("status") -&gt; no finding</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_dao</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">status</span><span class="o">=</span><span class="s2">"open"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">status</span><span class="o">=</span><span class="s2">"open"</span><span class="p">)</span>
 </code></pre></div>
 <p>Compliant. The filtered field is indexed:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">indexes</span><span class="o">=</span><span class="p">[</span><span class="n">Index</span><span class="p">(</span><span class="s2">"status"</span><span class="p">),</span> <span class="n">Index</span><span class="p">(</span><span class="s2">"reference"</span><span class="p">)]):</span>

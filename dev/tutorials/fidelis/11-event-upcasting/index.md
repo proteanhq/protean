@@ -363,6 +363,7 @@ if __name__ == "__main__":
                 opening_deposit=1000.00,
             )
         )
+        assert account_id is not None
         print(f"Account opened: {account_id}")
 
         # This deposit is written with v2 schema (includes source_type)

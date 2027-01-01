@@ -89,12 +89,16 @@ The breaker counts *consecutive* failures, so a single success resets the count.
 One subscription handles its batch one message at a time. Two events for the same order can still overlap when several workers, or several consumers in the group, read the stream. `sequential_by` partitions the stream by a key so that events sharing that key are handled one at a time, while different keys still run in parallel:
 
 ```
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     total: float
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     total: float
 
 

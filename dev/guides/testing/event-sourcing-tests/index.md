@@ -302,6 +302,9 @@ def test_event_log(order_created, order_confirmed, initiate_payment):
     # Safe access (returns None if missing)
     assert order.events.get(PaymentFailed) is None
 
+    # Access by index
+    assert order.events[0].payment_id == "pay-001"
+
     # First and last event
     assert order.events.first is order.events[0]
     assert order.events.last is order.events[-1]
@@ -318,9 +321,6 @@ def test_event_log(order_created, order_confirmed, initiate_payment):
     # Iteration
     for event in order.events:
         print(event)
-
-    # Access by index
-    assert order.events[0].payment_id == "pay-001"
 ```
 
 ### Raw Aggregate

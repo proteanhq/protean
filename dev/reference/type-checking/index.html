@@ -4608,10 +4608,24 @@
 
 
 <h1 id="type-checking">Type Checking</h1>
-<p>Type checking a Protean domain needs no plugin. pyright and mypy read the
-annotations and the <code>field()</code> calls in the body of an element class and of its
-parent elements. Neither checker reads the fields that a mixin declares. Both
-checkers report a constructor call that:</p>
+<p>Type checking a Protean domain needs no plugin. Set up mypy in <code>pyproject.toml</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[tool.mypy]</span>
+<span class="n">python_version</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"3.12"</span>
+<span class="n">check_untyped_defs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+</code></pre></div>
+<p><code>check_untyped_defs</code> makes mypy check the body of a function that has no
+annotations. Set up pyright in the same file:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[tool.pyright]</span>
+<span class="n">pythonVersion</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"3.12"</span>
+<span class="n">typeCheckingMode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"standard"</span>
+</code></pre></div>
+<p>The <a href="#mypy-plugin">mypy plugin</a> is an optional aid. It adds checks for what the
+annotations do not show, such as the <code>id</code> that Protean adds. With no plugin,
+both checkers report a read of that <code>id</code>. Declare an identifier, such as
+<code>order_id: str = auto(identifier=True)</code>, and both checkers know it.</p>
+<p>Both checkers read the annotations and the <code>field()</code> calls in the body of an
+element class and of its parent elements. Neither checker reads the fields that a
+mixin declares. Both checkers report a constructor call that:</p>
 <ul>
 <li>leaves out a <a href="#constructor-keywords">required keyword</a></li>
 <li>passes a value of the wrong type</li>
@@ -4634,8 +4648,6 @@ two. A <code>field()</code> call that passes <code>transitions</code> gets no ch
 <code>default_factory</code> or <code>choices</code>.</p>
 <p>When a field has a <code>converter</code>, pyright takes the type of its constructor keyword
 from the converter's parameter. mypy takes it from the annotation.</p>
-<p>Protean also ships an optional <a href="#mypy-plugin">mypy plugin</a>. It adds checks for
-what the annotations do not show, such as the <code>id</code> that Protean adds.</p>
 <h2 id="constructor-keywords">Constructor keywords</h2>
 <p>Each public name that the class body annotates is a keyword of the constructor,
 with the type of its annotation. A name annotated with <code>ClassVar</code> is not a keyword. The
@@ -5043,9 +5055,10 @@ drops them.</p>
   keeps its own class type.</li>
 </ul>
 <h2 id="vs-code">VS Code</h2>
-<p>When you run mypy through the VS Code <strong>Mypy Type Checker</strong> extension
+<p>When you use the mypy plugin through the VS Code <strong>Mypy Type Checker</strong> extension
 (<code>ms-python.mypy-type-checker</code>), turn off Pylance's strict checker, because it
-cannot read the plugin. The settings combination:</p>
+cannot read the plugin. With no plugin, Pylance reads Protean classes as pyright
+does, and you can leave it on. The settings for the plugin:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
 <span class="w">    </span><span class="nt">"python.analysis.typeCheckingMode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"off"</span><span class="p">,</span>
 <span class="w">    </span><span class="nt">"mypy-type-checker.args"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"--config-file=pyproject.toml"</span><span class="p">],</span>

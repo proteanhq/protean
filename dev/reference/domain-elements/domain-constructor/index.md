@@ -7,7 +7,7 @@ from protean import Domain
 
 domain = Domain(
     root_path=None,
-    name=None,
+    name="",
     config=None,
     identity_function=None,
 )
@@ -102,6 +102,11 @@ A custom function to generate identities for domain objects. Required when `iden
 `Domain.init()` raises `ConfigurationError` when an `identity_function` is passed and the domain's `identity_strategy` is not `"function"`.
 
 ```
+import random
+
+from protean import Domain
+
+
 def generate_id():
     return "custom-id-" + str(random.randint(1000, 9999))
 

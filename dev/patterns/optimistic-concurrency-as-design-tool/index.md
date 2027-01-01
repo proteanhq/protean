@@ -106,17 +106,30 @@ class UserPreferences(Aggregate):
                 enabled=enabled,
             )
         )
+
+
+class ThemeUpdated(Event, part_of=UserPreferences):
+    user_id: str
+    theme: str
+
+
+class NotificationsToggled(Event, part_of=UserPreferences):
+    user_id: str
+    enabled: bool
 ```
 
 The application service implements a retry loop. If a version conflict occurs, the operation is safe to retry because each change is independent and idempotent: setting the theme to "dark" produces the same result regardless of how many times it runs. Each attempt runs in its own `UnitOfWork`. A conflict with a concurrent write can surface when the unit of work commits, so the `except` clause sits outside the `with` block. Call the service outside any other unit of work. Inside one of the same domain, each attempt joins the outer unit of work, and the conflict surfaces at the outer commit with no retry. Inside one of another domain, the first attempt raises `TransactionError`.
 
 ```
+from protean.exceptions import ExpectedVersionError
+
 MAX_RETRIES = 3
 
 
 class PreferencesService(ApplicationService, part_of=UserPreferences):
     def update_theme(self, user_id: str, theme: str) -> UserPreferences:
-        for attempt in range(MAX_RETRIES):
+        attempt = 1
+        while True:
             try:
                 # Each attempt is its own transaction. A conflict can surface
                 # when the unit of work commits, so the except clause must
@@ -128,8 +141,9 @@ class PreferencesService(ApplicationService, part_of=UserPreferences):
                     repo.add(prefs)
                 return prefs
             except ExpectedVersionError:
-                if attempt == MAX_RETRIES - 1:
+                if attempt == MAX_RETRIES:
                     raise
+                attempt += 1
 ```
 
 Why not retry everything?
@@ -178,6 +192,13 @@ class SeatReservation(Aggregate):
                 customer_id=customer_id,
             )
         )
+
+
+class SeatReserved(Event, part_of=SeatReservation):
+    reservation_id: SeatReservationId
+    event_id: str
+    seat_number: str
+    customer_id: str
 ```
 
 The command handler does not catch `ExpectedVersionError`. Depending on the adapter and the aggregate, the conflict surfaces inside `repo.add` or when the handler's unit of work commits, after the handler method has returned. An `except` clause in the handler either never runs or stops the retry that follows. Instead, the framework catches the conflict and runs the handler again in a fresh unit of work. On the reloaded aggregate, `reserve()` finds that the seat is reserved and raises `SeatAlreadyTaken`. If two customers try to reserve the same seat simultaneously, one succeeds and the other learns that the seat is taken.
@@ -241,6 +262,9 @@ The framework's retry is safe here only because `reserve()` checks the seat's st
 When the operation might still be valid despite the conflict, reload the aggregate, check whether the specific change is still applicable, and either apply it or reject it with a clear explanation.
 
 ```
+from protean.exceptions import ValidationError
+
+
 class CartItem(Entity, part_of="SharedCart"):
     product_id: str
     quantity: int = field(min_value=1)
@@ -288,14 +312,30 @@ class SharedCart(Aggregate):
                 quantity=quantity,
             )
         )
+
+
+class CartItemAdded(Event, part_of=SharedCart):
+    cart_id: SharedCartId
+    product_id: str
+    quantity: int
+
+
+class CartItemUpdated(Event, part_of=SharedCart):
+    cart_id: SharedCartId
+    product_id: str
+    new_quantity: int
 ```
 
 The application service reloads and checks whether the add-item operation is still valid on the latest version. Two team members adding different items simultaneously should both succeed. Two members adding the same item need the quantities merged correctly.
 
 ```
+from protean.exceptions import ExpectedVersionError
+
+
 class SharedCartService(ApplicationService, part_of=SharedCart):
     def add_item(self, cart_id: str, product_id: str, quantity: int) -> SharedCart:
-        for attempt in range(MAX_RETRIES):
+        attempt = 1
+        while True:
             try:
                 # Each attempt loads the latest version in a fresh
                 # transaction. The conflict surfaces when it commits.
@@ -315,9 +355,10 @@ class SharedCartService(ApplicationService, part_of=SharedCart):
                     repo.add(cart)
                 return cart
             except ExpectedVersionError:
-                if attempt == MAX_RETRIES - 1:
+                if attempt == MAX_RETRIES:
                     raise
                 # Reload and re-evaluate on the next attempt
+                attempt += 1
 ```
 
 The difference from a simple retry loop (category 1) is the **re-evaluation**. On each attempt, the latest version is loaded and the preconditions are checked again. If another team member's concurrent change pushed the cart past `max_items`, the operation is rejected with a clear reason instead of blindly retried.

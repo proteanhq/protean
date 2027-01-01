@@ -175,7 +175,7 @@ A nested value object runs its `post` invariants when `from_dict` builds it, so 
 ### Refused input
 
 - **Underscore keys:** A key that starts with an underscore, such as `_version` or `_metadata`, raises `ValidationError` keyed by that key, with the message `is an internal key, and from_dict does not take it`. The rule holds in nested dicts too. An event or command dict from `to_dict()` carries `_metadata`, so create mode refuses it. Rebuild mode takes the `_version` of an aggregate, the `_metadata` of an event or command, and the link of a child entity when its `via` name starts with an underscore. It refuses every other underscore key.
-- **`init=False` fields:** In create mode, a key that names a field declared `init=False` raises `ValidationError` keyed by the field, with the message `` is an `init=False` field, and from_dict does not take it ``. The constructor raises `TypeError` for the same key. Rebuild mode takes the key.
+- **`init=False` fields:** In create mode, a key that names a field declared `init=False` raises `ValidationError` keyed by the field, with the message `` is an `init=False` field, and from_dict does not take it without `rebuild=True` ``. The constructor raises `TypeError` for the same key. Rebuild mode takes the key.
 - **Computed fields:** In create mode, a key that names a [`@computed`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) field raises `ValidationError` keyed by the field. Rebuild mode ignores the key and computes the value.
 - **Input that is not a dict:** A list, a string or `None` raises `TypeError` that names the class and the type, for example `Order.from_dict() takes a dict, but received list.`
 

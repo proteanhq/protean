@@ -398,6 +398,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **A malformed `slow_handler_threshold_ms` counts as 500 ms**                   | With a [`slow_handler_threshold_ms`](https://docs.proteanhq.com/dev/reference/logging/#logging-config-section) that is not a number, such as an empty string from an unset environment variable, a handler run logs its access line as with the default of `500`, and a run over 500 ms logs at `WARNING`. With [`[logging.access] scope = "server"`](https://docs.proteanhq.com/dev/reference/logging/#loggingaccess), a run that succeeds within 500 ms still logs none, unless the engine or `DomainContextMiddleware` started it. In 0.18, a run inside a domain context logged no access line with such a value, unless the run failed.                                                                                                                                        | Set `slow_handler_threshold_ms` to a number, or to `0` to turn off slow-handler lines.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | **A slow HTTP request logs `status = "slow"`**                                 | A request is slow when it takes longer than `slow_handler_threshold_ms` (500 ms by default) to start a response with a status below 500. A threshold of `0` turns this off, and no request is slow. Its `access.http_completed` event carries `status = "slow"` in place of a `status` your app bound. With `[logging.sampling]` on, `always_keep_slow` keeps the event. The error rule no longer matches a `status = "failed"` that your app bound on such a request.                                                                                                                                                                                                                                                                                                              | Bind your own value under another name, such as `order_status`. The [`access.http_completed` fields](https://docs.proteanhq.com/dev/reference/logging/#accesshttp_completed) list when Protean sets `status`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | **`[server.dlq] enabled = "false"` as a string turns the task off**            | The strings `"false"`, `"0"`, `"no"` and `"off"` turn the DLQ maintenance task off, in any letter case and with or without surrounding whitespace. A string of only whitespace turns it off too. In 0.18 each of these strings turned the task on when a configured broker supported dead-letter queues. On the `redis` broker, that task deleted the entries older than their retention and raised the depth alert. After the upgrade, those entries stay in the dead letter queues and the depth alert stops.                                                                                                                                                                                                                                                                     | To keep the task, set `enabled = true`. When the value comes from an environment variable, set the variable to `true`. See [DLQ Maintenance](https://docs.proteanhq.com/dev/reference/configuration/#dlq-maintenance).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **The structlog processors return a `MutableMapping`**                         | mypy and pyright report an error on code that uses the result of `protean_correlation_processor()`, `protean_otel_processor()` or `protean_redaction_processor()` as a `dict[str, Any]`, such as an assignment, a return value, an argument or a call to `.copy()`. The mypy codes include `[assignment]`, `[return-value]`, `[arg-type]` and `[attr-defined]`. The pyright rules include `reportAssignmentType`, `reportReturnType`, `reportArgumentType` and `reportAttributeAccessIssue`. Both also report an error on code that types the result of `make_redaction_processor()` as a callable that returns a `dict[str, Any]`.                                                                                                                                                 | Annotate the event dict as `MutableMapping[str, Any]`, from `collections.abc`, in the code that calls or wraps a processor. Where the code needs a `dict`, such as for `.copy()`, pass the result to `dict()`. [`Domain.configure_logging`](https://docs.proteanhq.com/dev/reference/logging/#domainconfigure_logging) gives the processors' type.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ### Testing
 
@@ -4692,13 +4693,13 @@ class Note(Aggregate): body: str slots: list[str]
 
 Note(body="", slots=[])
 
-# ValidationError: {'body': ['String should have at least 1 character'],
+# ValidationError: {'body': \['String should have at least 1 character. To accept an empty value, set `min_length=0` on the field'\],
 
-# 'slots': ['List should have at least 1 item after validation, not 0']}
+# 'slots': \['List should have at least 1 item after validation, not 0. To accept an empty value, set `min_length=0` on the field'\]}
 
 Note(body="Call back", slots=["09:00", ""])
 
-# ValidationError: {'slots': ['item 1: String should have at least 1 character']}
+# ValidationError: {'slots': \['item 1: String should have at least 1 character. To accept an empty item, set `min_length=0` in a shared type for the items'\]}
 
 class Member(Aggregate): nick: str = ""
 
@@ -5195,11 +5196,11 @@ After:
 
 ```
 
-from protean import ( Aggregate, Command, CommandHandler, Domain, Entity, ValueObject, atomic_change, handle, ) from protean.fields import field
+from protean import ( Aggregate, Command, CommandHandler, Domain, Entity, ValueObject, atomic_change, handle, ) from protean.fields import auto, field
 
 domain = Domain(name="Shop")
 
-class Order(Aggregate): items: list["OrderItem"] = field(default_factory=list)
+class Order(Aggregate): id: str = auto(identifier=True) items: list["OrderItem"] = field(default_factory=list)
 
 ```
 def replace(self, sku: str, quantity: int) -> None:
@@ -5221,6 +5222,9 @@ class PlaceOrder(Command, part_of=Order): items: list[OrderItemData]
 class OrderHandler(CommandHandler, part_of=Order): @handle(PlaceOrder) def place(self, command: PlaceOrder) -> str: items = [OrderItem.from_value_object(item) for item in command.items] order = Order(items=items) domain.repository_for(Order).add(order) return order.id
 
 ```
+
+The `id` line is optional. It declares the identifier that Protean adds, so that a
+type checker finds `order.id`.
 
 [`from_value_object()`](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#from_value_object) still builds an
 entity from a value object.
@@ -5441,17 +5445,20 @@ After:
 
 ```
 
-from protean import Aggregate, Command, CommandHandler, Domain, current_domain, handle from protean.fields import field
+from protean import Aggregate, Command, CommandHandler, Domain, current_domain, handle from protean.fields import auto, field
 
 domain = Domain(name="Shop")
 
-class Order(Aggregate, stream_category="orders"): customer_name: str = field(max_length=50)
+class Order(Aggregate, stream_category="orders"): id: str = auto(identifier=True) customer_name: str = field(max_length=50)
 
 class PlaceOrder(Command, part_of=Order): customer_name: str = field(max_length=50)
 
-class OrderCommandHandler(CommandHandler, part_of=Order): @handle(PlaceOrder) def place_order(self, command: PlaceOrder) -> str: order = Order(customer_name=command.customer_name) current_domain.repository_for(Order).add(order) return str(order.id)
+class OrderCommandHandler(CommandHandler, part_of=Order): @handle(PlaceOrder) def place_order(self, command: PlaceOrder) -> str: order = Order(customer_name=command.customer_name) current_domain.repository_for(Order).add(order) return order.id
 
 ```
+
+The `id` line is optional. It declares the identifier that Protean adds, so that a
+type checker finds `order.id`.
 
 To change a listed form by hand:
 

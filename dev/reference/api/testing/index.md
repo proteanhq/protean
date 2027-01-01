@@ -15,6 +15,18 @@ To test an invariant, use `pytest.raises(ValidationError)` directly.
 ## given
 
 ```
+given(cls_or_event: type[ProcessManager], *events: Event) -> ProcessManagerResult
+```
+
+```
+given(cls_or_event: type[Aggregate], *events: Event) -> AggregateResult
+```
+
+```
+given(cls_or_event: Event, *events: Event) -> EventSequence
+```
+
+```
 given(cls_or_event: type | Event, *events: Event) -> AggregateResult | ProcessManagerResult | EventSequence
 ```
 

@@ -4923,12 +4923,16 @@
 <p>Aggregates are saved into the configured database using <code>add</code> method of the
 repository.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
 
+<span class="nb">type</span> <span class="n">PersonId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Person</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">person_id</span><span class="p">:</span> <span class="n">PersonId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">254</span><span class="p">)</span>
 
@@ -4936,20 +4940,21 @@ repository.</p>
 <span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
     <span class="n">person</span> <span class="o">=</span> <span class="n">Person</span><span class="p">(</span>
-        <span class="nb">id</span><span class="o">=</span><span class="s2">"1"</span><span class="p">,</span>  <span class="c1"># (1)</span>
+        <span class="n">person_id</span><span class="o">=</span><span class="s2">"1"</span><span class="p">,</span>  <span class="c1"># (1)</span>
         <span class="n">name</span><span class="o">=</span><span class="s2">"John Doe"</span><span class="p">,</span>
         <span class="n">email</span><span class="o">=</span><span class="s2">"john.doe@localhost"</span><span class="p">,</span>
     <span class="p">)</span>
 <span class="hll">    <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Person</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">person</span><span class="p">)</span>
 </span></code></pre></div>
 <ol>
-<li>Identity, by default, is a string.</li>
+<li>The identity is a <code>str</code>, as <code>PersonId</code> declares. Protean generates one when you
+    leave it out.</li>
 </ol>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>domain.repository_for<span class="o">(</span>Person<span class="o">)</span>.get<span class="o">(</span><span class="s2">"1"</span><span class="o">)</span>
-Out<span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>&lt;Person:<span class="w"> </span>Person<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span><span class="m">1</span><span class="o">)</span>&gt;
+Out<span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>&lt;Person:<span class="w"> </span>Person<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>person_id:<span class="w"> </span><span class="m">1</span><span class="o">)</span>&gt;
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>domain.repository_for<span class="o">(</span>Person<span class="o">)</span>.get<span class="o">(</span><span class="s2">"1"</span><span class="o">)</span>.to_dict<span class="o">()</span>
-Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'name'</span>:<span class="w"> </span><span class="s1">'John Doe'</span>,<span class="w"> </span><span class="s1">'email'</span>:<span class="w"> </span><span class="s1">'john.doe@localhost'</span>,<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'1'</span>,<span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span><span class="m">0</span><span class="o">}</span>
+Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'person_id'</span>:<span class="w"> </span><span class="s1">'1'</span>,<span class="w"> </span><span class="s1">'name'</span>:<span class="w"> </span><span class="s1">'John Doe'</span>,<span class="w"> </span><span class="s1">'email'</span>:<span class="w"> </span><span class="s1">'john.doe@localhost'</span>,<span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span><span class="m">0</span><span class="o">}</span>
 </code></pre></div>
 <h2 id="transaction">Transaction</h2>
 <p><code>add</code> runs in a Unit of Work, and
@@ -4975,33 +4980,37 @@ through the outbox when the outbox is on. See
 <a href="../../../concepts/foundations/changing-state/#what-a-commit-does">What a commit does</a>
 for each step of the commit.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
 
+<span class="nb">type</span> <span class="n">PostId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Post</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">post_id</span><span class="p">:</span> <span class="n">PostId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
     <span class="n">body</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">published</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">publish</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">published</span> <span class="o">=</span> <span class="kc">True</span>
-<span class="hll">        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">PostPublished</span><span class="p">(</span><span class="n">post_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">body</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">body</span><span class="p">))</span>
+<span class="hll">        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">PostPublished</span><span class="p">(</span><span class="n">post_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">post_id</span><span class="p">,</span> <span class="n">body</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">body</span><span class="p">))</span>
 </span>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">PostPublished</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Post</span><span class="p">):</span>
-    <span class="n">post_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">post_id</span><span class="p">:</span> <span class="n">PostId</span>
     <span class="n">body</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 </code></pre></div>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">post</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Post<span class="o">(</span><span class="nv">title</span><span class="o">=</span><span class="s2">"Events in Aggregates"</span>,<span class="w"> </span><span class="nv">body</span><span class="o">=</span><span class="s2">"Lorem ipsum dolor sit amet, consectetur adipiscing..."</span><span class="o">)</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>post.to_dict<span class="o">()</span>
 Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:
-<span class="o">{</span><span class="s1">'title'</span>:<span class="w"> </span><span class="s1">'Events in Aggregates'</span>,
+<span class="o">{</span><span class="s1">'post_id'</span>:<span class="w"> </span><span class="s1">'a9ea7763-c5b2-4c8c-9c97-43ba890517d0'</span>,
+<span class="w"> </span><span class="s1">'title'</span>:<span class="w"> </span><span class="s1">'Events in Aggregates'</span>,
 <span class="w"> </span><span class="s1">'body'</span>:<span class="w"> </span><span class="s1">'Lorem ipsum dolor sit amet, consectetur adipiscing...'</span>,
 <span class="w"> </span><span class="s1">'published'</span>:<span class="w"> </span>False,
-<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'a9ea7763-c5b2-4c8c-9c97-43ba890517d0'</span>,
 <span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>post.publish<span class="o">()</span>
@@ -5013,7 +5022,7 @@ In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span 
 </span><span class="hll"><span class="o">)]</span>
 </span>
 In<span class="w"> </span><span class="o">[</span><span class="m">5</span><span class="o">]</span>:<span class="w"> </span>domain.repository_for<span class="o">(</span>Post<span class="o">)</span>.add<span class="o">(</span>post<span class="o">)</span>
-Out<span class="o">[</span><span class="m">5</span><span class="o">]</span>:<span class="w"> </span>&lt;Post:<span class="w"> </span>Post<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span>a9ea7763-c5b2-4c8c-9c97-43ba890517d0<span class="o">)</span>&gt;
+Out<span class="o">[</span><span class="m">5</span><span class="o">]</span>:<span class="w"> </span>&lt;Post:<span class="w"> </span>Post<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>post_id:<span class="w"> </span>a9ea7763-c5b2-4c8c-9c97-43ba890517d0<span class="o">)</span>&gt;
 
 <span class="hll">In<span class="w"> </span><span class="o">[</span><span class="m">6</span><span class="o">]</span>:<span class="w"> </span>post._events
 </span><span class="hll">Out<span class="o">[</span><span class="m">6</span><span class="o">]</span>:<span class="w"> </span><span class="o">[]</span>
@@ -5022,36 +5031,36 @@ Out<span class="o">[</span><span class="m">5</span><span class="o">]</span>:<spa
 <p>Recall that Protean repositories behave like a <code>set</code> collection. To update an
 aggregate, you mutate it and persist it with <code>add</code> again.</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">post</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Post<span class="o">(</span>
-<span class="w">   </span>...:<span class="w">     </span><span class="nv">id</span><span class="o">=</span><span class="s2">"1"</span>,
+<span class="w">   </span>...:<span class="w">     </span><span class="nv">post_id</span><span class="o">=</span><span class="s2">"1"</span>,
 <span class="w">   </span>...:<span class="w">     </span><span class="nv">title</span><span class="o">=</span><span class="s2">"Events in Aggregates"</span>,
 <span class="w">   </span>...:<span class="w">     </span><span class="nv">body</span><span class="o">=</span><span class="s2">"Lorem ipsum dolor sit amet, consectetur adipiscing..."</span>
 <span class="w">   </span>...:<span class="w"> </span><span class="o">)</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>domain.repository_for<span class="o">(</span>Post<span class="o">)</span>.add<span class="o">(</span>post<span class="o">)</span>
-Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>&lt;Post:<span class="w"> </span>Post<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span><span class="m">1</span><span class="o">)</span>&gt;
+Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>&lt;Post:<span class="w"> </span>Post<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>post_id:<span class="w"> </span><span class="m">1</span><span class="o">)</span>&gt;
 
 In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>domain.repository_for<span class="o">(</span>Post<span class="o">)</span>.get<span class="o">(</span><span class="s2">"1"</span><span class="o">)</span>
-Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>&lt;Post:<span class="w"> </span>Post<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span><span class="m">1</span><span class="o">)</span>&gt;
+Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>&lt;Post:<span class="w"> </span>Post<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>post_id:<span class="w"> </span><span class="m">1</span><span class="o">)</span>&gt;
 
 In<span class="w"> </span><span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>domain.repository_for<span class="o">(</span>Post<span class="o">)</span>.get<span class="o">(</span><span class="s2">"1"</span><span class="o">)</span>.to_dict<span class="o">()</span>
 Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:
-<span class="hll"><span class="o">{</span><span class="s1">'title'</span>:<span class="w"> </span><span class="s1">'Events in Aggregates'</span>,
-</span><span class="w"> </span><span class="s1">'body'</span>:<span class="w"> </span><span class="s1">'Lorem ipsum dolor sit amet, consectetur adipiscing...'</span>,
+<span class="hll"><span class="o">{</span><span class="s1">'post_id'</span>:<span class="w"> </span><span class="s1">'1'</span>,
+</span><span class="w"> </span><span class="s1">'title'</span>:<span class="w"> </span><span class="s1">'Events in Aggregates'</span>,
+<span class="w"> </span><span class="s1">'body'</span>:<span class="w"> </span><span class="s1">'Lorem ipsum dolor sit amet, consectetur adipiscing...'</span>,
 <span class="w"> </span><span class="s1">'published'</span>:<span class="w"> </span>False,
-<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'1'</span>,
 <span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span><span class="m">0</span><span class="o">}</span>
 
 <span class="hll">In<span class="w"> </span><span class="o">[</span><span class="m">5</span><span class="o">]</span>:<span class="w"> </span>post.title<span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"(Updated Title) Events in Entities"</span>
 </span>
 <span class="hll">In<span class="w"> </span><span class="o">[</span><span class="m">6</span><span class="o">]</span>:<span class="w"> </span>domain.repository_for<span class="o">(</span>Post<span class="o">)</span>.add<span class="o">(</span>post<span class="o">)</span>
-</span>Out<span class="o">[</span><span class="m">6</span><span class="o">]</span>:<span class="w"> </span>&lt;Post:<span class="w"> </span>Post<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span><span class="m">1</span><span class="o">)</span>&gt;
+</span>Out<span class="o">[</span><span class="m">6</span><span class="o">]</span>:<span class="w"> </span>&lt;Post:<span class="w"> </span>Post<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>post_id:<span class="w"> </span><span class="m">1</span><span class="o">)</span>&gt;
 
 <span class="hll">In<span class="w"> </span><span class="o">[</span><span class="m">7</span><span class="o">]</span>:<span class="w"> </span>domain.repository_for<span class="o">(</span>Post<span class="o">)</span>.get<span class="o">(</span><span class="s2">"1"</span><span class="o">)</span>.to_dict<span class="o">()</span>
 </span>Out<span class="o">[</span><span class="m">7</span><span class="o">]</span>:
-<span class="hll"><span class="o">{</span><span class="s1">'title'</span>:<span class="w"> </span><span class="s1">'(Updated Title) Events in Entities'</span>,
-</span><span class="w"> </span><span class="s1">'body'</span>:<span class="w"> </span><span class="s1">'Lorem ipsum dolor sit amet, consectetur adipiscing...'</span>,
+<span class="hll"><span class="o">{</span><span class="s1">'post_id'</span>:<span class="w"> </span><span class="s1">'1'</span>,
+</span><span class="w"> </span><span class="s1">'title'</span>:<span class="w"> </span><span class="s1">'(Updated Title) Events in Entities'</span>,
+<span class="w"> </span><span class="s1">'body'</span>:<span class="w"> </span><span class="s1">'Lorem ipsum dolor sit amet, consectetur adipiscing...'</span>,
 <span class="w"> </span><span class="s1">'published'</span>:<span class="w"> </span>False,
-<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'1'</span>,
 <span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span><span class="m">1</span><span class="o">}</span>
 </code></pre></div>
 <hr />

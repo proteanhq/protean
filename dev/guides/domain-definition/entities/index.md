@@ -169,7 +169,19 @@ with domain.domain_context():
 When commands and events carry entity data as value objects (see [Carry entity data in a value object](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects)), use the `from_value_object()` classmethod to convert them back:
 
 ```
-from protean import handle
+class Order(Aggregate):
+    number: str | None = field(max_length=20, default=None)
+    items: list["OrderItem"] = field(default_factory=list)
+
+
+class OrderItem(Entity, part_of=Order):
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int | None = None
+
+
+
+
+from protean import current_domain, handle
 
 
 class OrderItemValueObject(ValueObject):
@@ -188,7 +200,7 @@ class PlaceOrderHandler(CommandHandler, part_of=Order):
     def handle_place_order(self, command: PlaceOrder):
         items = [OrderItem.from_value_object(item) for item in command.items]
         order = Order(number=command.number, items=items)
-        domain.repository_for(Order).add(order)
+        current_domain.repository_for(Order).add(order)
 ```
 
 The conversion itself needs no handler. With `OrderItem` as defined above:
@@ -259,8 +271,10 @@ The added fields enable navigation from child entities back to their parent aggr
 with domain.domain_context():
     # Access parent aggregate from entity
     order_item = order.items[0]
-    parent_order = order_item.order  # Order object
-    order_id = order_item.order_id  # Order's ID value
+    # The Order object
+    parent_order = order_item.order  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
+    # The Order's ID value
+    order_id = order_item.order_id  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
 ```
 
 [Expressing Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md) gives the steps for changing, moving and limiting child entities. [Association Fields](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md) lists every option.

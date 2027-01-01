@@ -175,7 +175,7 @@ class OrderSummary(Projection):
     item_count: int | None = None
     status: str | None = None
     placed_at: datetime | None = None
-    version: int | None = None
+    version: int
 
 
 class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):

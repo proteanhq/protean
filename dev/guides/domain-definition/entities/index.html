@@ -5332,7 +5332,19 @@ in the same transaction:</p>
 <p>When commands and events carry entity data as value objects (see
 <a href="../value-objects/#projecting-entities-into-value-objects">Carry entity data in a value object</a>),
 use the <code>from_value_object()</code> classmethod to convert them back:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">handle</span>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"OrderItem"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">product_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+
+
+
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span><span class="p">,</span> <span class="n">handle</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderItemValueObject</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
@@ -5351,7 +5363,7 @@ use the <code>from_value_object()</code> classmethod to convert them back:</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">handle_place_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">PlaceOrder</span><span class="p">):</span>
         <span class="n">items</span> <span class="o">=</span> <span class="p">[</span><span class="n">OrderItem</span><span class="o">.</span><span class="n">from_value_object</span><span class="p">(</span><span class="n">item</span><span class="p">)</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">command</span><span class="o">.</span><span class="n">items</span><span class="p">]</span>
         <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">number</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">number</span><span class="p">,</span> <span class="n">items</span><span class="o">=</span><span class="n">items</span><span class="p">)</span>
-        <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+        <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
 </code></pre></div>
 <p>The conversion itself needs no handler. With <code>OrderItem</code> as defined above:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
@@ -5408,8 +5420,10 @@ store its identity in a field of its own.</p>
 <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
     <span class="c1"># Access parent aggregate from entity</span>
     <span class="n">order_item</span> <span class="o">=</span> <span class="n">order</span><span class="o">.</span><span class="n">items</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-    <span class="n">parent_order</span> <span class="o">=</span> <span class="n">order_item</span><span class="o">.</span><span class="n">order</span>  <span class="c1"># Order object</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">order_item</span><span class="o">.</span><span class="n">order_id</span>  <span class="c1"># Order's ID value</span>
+    <span class="c1"># The Order object</span>
+    <span class="n">parent_order</span> <span class="o">=</span> <span class="n">order_item</span><span class="o">.</span><span class="n">order</span>  <span class="c1"># type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]</span>
+    <span class="c1"># The Order's ID value</span>
+    <span class="n">order_id</span> <span class="o">=</span> <span class="n">order_item</span><span class="o">.</span><span class="n">order_id</span>  <span class="c1"># type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]</span>
 </code></pre></div>
 <p><a href="../relationships/">Expressing Relationships</a> gives the steps for changing, moving
 and limiting child entities. <a href="../../../reference/fields/association-fields/">Association Fields</a>

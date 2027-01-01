@@ -3305,6 +3305,8 @@ projection:</p>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
 
 <span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
+
+<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Storefront"</span><span class="p">)</span>
 <span class="nb">type</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="nb">str</span>
 
 
@@ -3521,7 +3523,7 @@ routing, or immediate alerting.</p>
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_is_transient</span><span class="p">(</span><span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Determine if an exception is transient and likely to succeed on retry."""</span>
-    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">BaseExceptionGroup</span><span class="p">):</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">ExceptionGroup</span><span class="p">):</span>
         <span class="c1"># Retrying re-runs every sibling that an idempotency marker does not</span>
         <span class="c1"># skip, so it only helps when all of them failed transiently.</span>
         <span class="k">return</span> <span class="nb">all</span><span class="p">(</span><span class="n">_is_transient</span><span class="p">(</span><span class="n">inner</span><span class="p">)</span> <span class="k">for</span> <span class="n">inner</span> <span class="ow">in</span> <span class="n">exc</span><span class="o">.</span><span class="n">exceptions</span><span class="p">)</span>
@@ -3533,7 +3535,7 @@ routing, or immediate alerting.</p>
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_is_data_error</span><span class="p">(</span><span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Determine if an exception is caused by bad message data."""</span>
-    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">BaseExceptionGroup</span><span class="p">):</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">ExceptionGroup</span><span class="p">):</span>
         <span class="c1"># One member blaming the message data is enough: a retry will hit the</span>
         <span class="c1"># same bad payload.</span>
         <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">_is_data_error</span><span class="p">(</span><span class="n">inner</span><span class="p">)</span> <span class="k">for</span> <span class="n">inner</span> <span class="ow">in</span> <span class="n">exc</span><span class="o">.</span><span class="n">exceptions</span><span class="p">)</span>
@@ -3593,7 +3595,24 @@ places:</p>
 failed attempt. A data or logic error therefore reaches your alert more than
 once, so deduplicate alerts by message id.</p>
 <p>For transient errors, the best action in <code>handle_error</code> is minimal logging:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">InventoryEventHandler</span><span class="p">(</span>
+<div class="highlight"><pre><span></span><code><span class="c1"># Stand-ins for the team's alerting tools. They record each alert so a test</span>
+<span class="c1"># can see which path a failure took.</span>
+<span class="n">alerts</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="ne">Exception</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_alert_data_error</span><span class="p">(</span><span class="n">handler_name</span><span class="p">,</span> <span class="n">exc</span><span class="p">,</span> <span class="n">message</span><span class="p">):</span>
+    <span class="n">alerts</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="s2">"data"</span><span class="p">,</span> <span class="n">handler_name</span><span class="p">,</span> <span class="n">exc</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_alert_logic_error</span><span class="p">(</span><span class="n">handler_name</span><span class="p">,</span> <span class="n">exc</span><span class="p">,</span> <span class="n">message</span><span class="p">):</span>
+    <span class="n">alerts</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="s2">"logic"</span><span class="p">,</span> <span class="n">handler_name</span><span class="p">,</span> <span class="n">exc</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_alert_stale_projection</span><span class="p">(</span><span class="n">handler_name</span><span class="p">,</span> <span class="n">exc</span><span class="p">,</span> <span class="n">message</span><span class="p">):</span>
+    <span class="n">alerts</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="s2">"stale"</span><span class="p">,</span> <span class="n">handler_name</span><span class="p">,</span> <span class="n">exc</span><span class="p">))</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">InventoryEventHandler</span><span class="p">(</span>
     <span class="n">EventHandler</span><span class="p">,</span>
     <span class="n">part_of</span><span class="o">=</span><span class="n">Inventory</span><span class="p">,</span>
     <span class="n">stream_category</span><span class="o">=</span><span class="n">Order</span><span class="o">.</span><span class="n">meta_</span><span class="o">.</span><span class="n">stream_category</span><span class="p">,</span>
@@ -3752,7 +3771,11 @@ thresholds.</p>
 <h3 id="a-reusable-error-classification-mixin">A reusable error classification mixin</h3>
 <p>To avoid repeating the classification logic in every handler, extract it
 into a mixin:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ErrorClassificationMixin</span><span class="p">:</span>
+<div class="highlight"><pre><span></span><code><span class="c1"># A handler or a projector gets a ``Message``. A subscriber gets the raw payload.</span>
+<span class="nb">type</span> <span class="n">FailedMessage</span> <span class="o">=</span> <span class="n">Message</span> <span class="o">|</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">ErrorClassificationMixin</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Classifies handler exceptions into transient, data, and logic errors.</span>
 
 <span class="sd">    Subclasses override ``on_transient_error``, ``on_data_error``, or</span>
@@ -3763,7 +3786,7 @@ into a mixin:</p>
     <span class="n">_extra_data_error_types</span><span class="p">:</span> <span class="nb">tuple</span> <span class="o">=</span> <span class="p">()</span>
 
     <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">handle_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="n">Message</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">handle_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="n">FailedMessage</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">if</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_classify_transient</span><span class="p">(</span><span class="n">exc</span><span class="p">):</span>
             <span class="bp">cls</span><span class="o">.</span><span class="n">on_transient_error</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">message</span><span class="p">)</span>
         <span class="k">elif</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_classify_data_error</span><span class="p">(</span><span class="n">exc</span><span class="p">):</span>
@@ -3775,7 +3798,7 @@ into a mixin:</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">_classify_transient</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
         <span class="c1"># Retrying re-runs every sibling that an idempotency marker does not</span>
         <span class="c1"># skip, so it only helps when all of them failed transiently.</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">BaseExceptionGroup</span><span class="p">):</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">ExceptionGroup</span><span class="p">):</span>
             <span class="k">return</span> <span class="nb">all</span><span class="p">(</span><span class="bp">cls</span><span class="o">.</span><span class="n">_classify_transient</span><span class="p">(</span><span class="n">e</span><span class="p">)</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">exc</span><span class="o">.</span><span class="n">exceptions</span><span class="p">)</span>
         <span class="n">types</span> <span class="o">=</span> <span class="n">TRANSIENT_EXCEPTION_TYPES</span> <span class="o">+</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_extra_transient_types</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">types</span><span class="p">):</span>
@@ -3787,7 +3810,7 @@ into a mixin:</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">_classify_data_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
         <span class="c1"># A group means several sibling methods failed. One member blaming the</span>
         <span class="c1"># message data is enough, since a retry hits the same payload.</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">BaseExceptionGroup</span><span class="p">):</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">ExceptionGroup</span><span class="p">):</span>
             <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="bp">cls</span><span class="o">.</span><span class="n">_classify_data_error</span><span class="p">(</span><span class="n">e</span><span class="p">)</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">exc</span><span class="o">.</span><span class="n">exceptions</span><span class="p">)</span>
         <span class="n">types</span> <span class="o">=</span> <span class="n">DATA_ERROR_TYPES</span> <span class="o">+</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_extra_data_error_types</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">types</span><span class="p">):</span>
@@ -3796,19 +3819,30 @@ into a mixin:</p>
         <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">p</span> <span class="ow">in</span> <span class="n">msg</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">DATA_ERROR_PATTERNS</span><span class="p">)</span>
 
     <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">on_transient_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="n">Message</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">on_transient_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="n">FailedMessage</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"Transient error in </span><span class="si">%s</span><span class="s2">: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span> <span class="n">exc</span><span class="p">)</span>
 
     <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">on_data_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="n">Message</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">on_data_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="n">FailedMessage</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s2">"Data error in </span><span class="si">%s</span><span class="s2">: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span> <span class="n">exc</span><span class="p">,</span> <span class="n">exc_info</span><span class="o">=</span><span class="n">exc</span><span class="p">)</span>
 
     <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">on_logic_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="n">Message</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">on_logic_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="n">FailedMessage</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">logger</span><span class="o">.</span><span class="n">critical</span><span class="p">(</span><span class="s2">"Logic error in </span><span class="si">%s</span><span class="s2">: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span> <span class="n">exc</span><span class="p">,</span> <span class="n">exc_info</span><span class="o">=</span><span class="n">exc</span><span class="p">)</span>
 </code></pre></div>
 <p>Use it in handlers:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">InventoryEventHandler</span><span class="p">(</span>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">_PagerDuty</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Stand-in for the PagerDuty client. It records each incident."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">incidents</span> <span class="o">=</span> <span class="p">[]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">trigger</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">**</span><span class="n">incident</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">incidents</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">incident</span><span class="p">)</span>
+
+
+<span class="n">pagerduty</span> <span class="o">=</span> <span class="n">_PagerDuty</span><span class="p">()</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">InventoryEventHandler</span><span class="p">(</span>
     <span class="n">ErrorClassificationMixin</span><span class="p">,</span>
     <span class="n">EventHandler</span><span class="p">,</span>
     <span class="n">part_of</span><span class="o">=</span><span class="n">Inventory</span><span class="p">,</span>
@@ -3823,7 +3857,7 @@ into a mixin:</p>
             <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">inventory</span><span class="p">)</span>
 
     <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">on_logic_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="n">Message</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">on_logic_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="n">FailedMessage</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">on_logic_error</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">message</span><span class="p">)</span>
         <span class="n">pagerduty</span><span class="o">.</span><span class="n">trigger</span><span class="p">(</span>
             <span class="n">summary</span><span class="o">=</span><span class="sa">f</span><span class="s2">"Logic error in </span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
@@ -3836,12 +3870,12 @@ into a mixin:</p>
 <span class="sd">    means the read model is stale and users see wrong data."""</span>
 
     <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">on_data_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="n">Message</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">on_data_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="n">FailedMessage</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">on_data_error</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">message</span><span class="p">)</span>
         <span class="n">_alert_stale_projection</span><span class="p">(</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span> <span class="n">exc</span><span class="p">,</span> <span class="n">message</span><span class="p">)</span>
 
     <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">on_logic_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="n">Message</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">on_logic_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="n">FailedMessage</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">on_logic_error</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">message</span><span class="p">)</span>
         <span class="n">_alert_stale_projection</span><span class="p">(</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span> <span class="n">exc</span><span class="p">,</span> <span class="n">message</span><span class="p">)</span>
 
@@ -3866,7 +3900,12 @@ into a mixin:</p>
 <h3 id="subscribers-follow-the-same-pattern">Subscribers follow the same pattern</h3>
 <p>Subscribers that consume messages from external brokers also have
 <code>handle_error</code>. The same classification applies:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">PaymentCompletedSubscriber</span><span class="p">(</span>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">MarkOrderPaid</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">PaymentCompletedSubscriber</span><span class="p">(</span>
     <span class="n">ErrorClassificationMixin</span><span class="p">,</span>
     <span class="n">Subscriber</span><span class="p">,</span>
     <span class="n">stream</span><span class="o">=</span><span class="s2">"payments::completed"</span><span class="p">,</span>

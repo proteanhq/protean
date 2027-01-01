@@ -2731,6 +2731,7 @@ problems and analyze your data.</p>
                 <span class="p">),</span>
                 <span class="n">asynchronous</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
             <span class="p">)</span>
+            <span class="k">assert</span> <span class="n">account_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
             <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
                 <span class="n">MakeDeposit</span><span class="p">(</span><span class="n">account_id</span><span class="o">=</span><span class="n">account_id</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="mf">500.00</span><span class="p">,</span> <span class="n">reference</span><span class="o">=</span><span class="s2">"paycheck"</span><span class="p">),</span>
                 <span class="n">asynchronous</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>

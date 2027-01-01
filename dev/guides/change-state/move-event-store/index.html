@@ -2458,6 +2458,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#read-the-parts-of-a-stored-message" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read the parts of a stored message
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#check-that-every-subscription-has-caught-up" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5000,6 +5011,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#read-the-parts-of-a-stored-message" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read the parts of a stored message
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#check-that-every-subscription-has-caught-up" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5242,13 +5264,54 @@ with <code>ExpectedVersionError</code>.</p>
 <code>source</code>, configured with the old store, and <code>target</code>, configured with the new
 store. The script copies stored messages as they are, so neither domain needs
 the application's elements registered.</p>
-<h3 id="check-that-every-subscription-has-caught-up">Check that every subscription has caught up</h3>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
+<h3 id="read-the-parts-of-a-stored-message">Read the parts of a stored message</h3>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">NamedTuple</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">uuid</span><span class="w"> </span><span class="kn">import</span> <span class="n">uuid4</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.eventing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Message</span><span class="p">,</span> <span class="n">Metadata</span>
 
-<span class="c1"># Streams that hold a subscription's own state. The script rebuilds the</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">StoredMessage</span><span class="p">(</span><span class="n">NamedTuple</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""A message as an event store holds it."""</span>
+
+    <span class="n">stream</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="nb">type</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">position</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="n">global_position</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="n">data</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span>
+    <span class="n">metadata</span><span class="p">:</span> <span class="n">Metadata</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">as_stored</span><span class="p">(</span><span class="n">message</span><span class="p">:</span> <span class="n">Message</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">StoredMessage</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the parts of ``message`` that the script reads.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        RuntimeError: The message has no stream, no type or no position.</span>
+<span class="sd">    """</span>
+    <span class="n">metadata</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">metadata</span>
+    <span class="k">if</span> <span class="p">(</span>
+        <span class="n">metadata</span> <span class="ow">is</span> <span class="kc">None</span>
+        <span class="ow">or</span> <span class="n">metadata</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">stream</span> <span class="ow">is</span> <span class="kc">None</span>
+        <span class="ow">or</span> <span class="n">metadata</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">type</span> <span class="ow">is</span> <span class="kc">None</span>
+        <span class="ow">or</span> <span class="n">metadata</span><span class="o">.</span><span class="n">event_store</span> <span class="ow">is</span> <span class="kc">None</span>
+        <span class="ow">or</span> <span class="n">metadata</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">position</span> <span class="ow">is</span> <span class="kc">None</span>
+        <span class="ow">or</span> <span class="n">metadata</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">global_position</span> <span class="ow">is</span> <span class="kc">None</span>
+    <span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">message</span><span class="si">!r}</span><span class="s2"> has no stream, type or position"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">StoredMessage</span><span class="p">(</span>
+        <span class="n">stream</span><span class="o">=</span><span class="n">metadata</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">stream</span><span class="p">,</span>
+        <span class="nb">type</span><span class="o">=</span><span class="n">metadata</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">type</span><span class="p">,</span>
+        <span class="n">position</span><span class="o">=</span><span class="n">metadata</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">position</span><span class="p">,</span>
+        <span class="n">global_position</span><span class="o">=</span><span class="n">metadata</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">global_position</span><span class="p">,</span>
+        <span class="n">data</span><span class="o">=</span><span class="n">message</span><span class="o">.</span><span class="n">data</span><span class="p">,</span>
+        <span class="n">metadata</span><span class="o">=</span><span class="n">metadata</span><span class="p">,</span>
+    <span class="p">)</span>
+</code></pre></div>
+<p><code>as_stored</code> raises <code>RuntimeError</code> for a message with no stream, no type or no
+position. The other functions read each message through it.</p>
+<h3 id="check-that-every-subscription-has-caught-up">Check that every subscription has caught up</h3>
+<div class="highlight"><pre><span></span><code><span class="c1"># Streams that hold a subscription's own state. The script rebuilds the</span>
 <span class="c1"># position streams in the target and leaves the others behind.</span>
 <span class="n">SUBSCRIPTION_STREAM_PREFIXES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"position-"</span><span class="p">,</span> <span class="s2">"failed-"</span><span class="p">,</span> <span class="s2">"recovery-"</span><span class="p">)</span>
 
@@ -5280,17 +5343,16 @@ the application's elements registered.</p>
     <span class="c1"># The global position of the last event or command, by category and for $all.</span>
     <span class="c1"># The second part of the key is the source category, or None for any source.</span>
     <span class="n">last_message</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">],</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
-    <span class="k">for</span> <span class="n">message</span> <span class="ow">in</span> <span class="n">source</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">read_all</span><span class="p">(</span><span class="s2">"$all"</span><span class="p">):</span>
-        <span class="n">stream</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">stream</span>
+    <span class="k">for</span> <span class="n">message</span> <span class="ow">in</span> <span class="nb">map</span><span class="p">(</span><span class="n">as_stored</span><span class="p">,</span> <span class="n">source</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">read_all</span><span class="p">(</span><span class="s2">"$all"</span><span class="p">)):</span>
+        <span class="n">stream</span><span class="p">,</span> <span class="n">metadata</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">stream</span><span class="p">,</span> <span class="n">message</span><span class="o">.</span><span class="n">metadata</span>
         <span class="k">if</span> <span class="n">stream</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"position-"</span><span class="p">):</span>
-            <span class="n">positions</span><span class="p">[</span><span class="n">stream</span><span class="p">]</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span>
+            <span class="n">positions</span><span class="p">[</span><span class="n">stream</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"data"</span><span class="p">:</span> <span class="n">message</span><span class="o">.</span><span class="n">data</span><span class="p">,</span> <span class="s2">"metadata"</span><span class="p">:</span> <span class="n">metadata</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()}</span>
         <span class="k">elif</span> <span class="ow">not</span> <span class="n">stream</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">SUBSCRIPTION_STREAM_PREFIXES</span><span class="p">):</span>
-            <span class="n">global_position</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">global_position</span>
-            <span class="n">origin_stream</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">domain</span><span class="o">.</span><span class="n">origin_stream</span> <span class="ow">or</span> <span class="s2">""</span>
-            <span class="n">came_from</span> <span class="o">=</span> <span class="n">source</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">category</span><span class="p">(</span><span class="n">origin_stream</span><span class="p">)</span>
+            <span class="n">origin_stream</span> <span class="o">=</span> <span class="n">metadata</span><span class="o">.</span><span class="n">domain</span><span class="o">.</span><span class="n">origin_stream</span> <span class="k">if</span> <span class="n">metadata</span><span class="o">.</span><span class="n">domain</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="n">came_from</span> <span class="o">=</span> <span class="n">source</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">category</span><span class="p">(</span><span class="n">origin_stream</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span>
             <span class="k">for</span> <span class="n">category</span> <span class="ow">in</span> <span class="p">(</span><span class="n">source</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">category</span><span class="p">(</span><span class="n">stream</span><span class="p">),</span> <span class="s2">"$all"</span><span class="p">):</span>
-                <span class="n">last_message</span><span class="p">[</span><span class="n">category</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="n">global_position</span>
-                <span class="n">last_message</span><span class="p">[</span><span class="n">category</span><span class="p">,</span> <span class="n">came_from</span><span class="p">]</span> <span class="o">=</span> <span class="n">global_position</span>
+                <span class="n">last_message</span><span class="p">[</span><span class="n">category</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">global_position</span>
+                <span class="n">last_message</span><span class="p">[</span><span class="n">category</span><span class="p">,</span> <span class="n">came_from</span><span class="p">]</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">global_position</span>
 
     <span class="k">for</span> <span class="n">stream</span><span class="p">,</span> <span class="n">last_read</span> <span class="ow">in</span> <span class="n">positions</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="n">origin</span> <span class="o">=</span> <span class="n">last_read</span><span class="p">[</span><span class="s2">"metadata"</span><span class="p">][</span><span class="s2">"domain"</span><span class="p">][</span><span class="s2">"origin_stream"</span><span class="p">]</span>
@@ -5335,10 +5397,9 @@ the script to check. In the new store it processes every copied message again.</
 <span class="sd">    """</span>
     <span class="c1"># The last record of a failed message holds its status.</span>
     <span class="n">statuses</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">int</span><span class="p">],</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
-    <span class="k">for</span> <span class="n">message</span> <span class="ow">in</span> <span class="n">source</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">read_all</span><span class="p">(</span><span class="s2">"$all"</span><span class="p">):</span>
-        <span class="n">headers</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">headers</span>
-        <span class="k">if</span> <span class="n">headers</span><span class="o">.</span><span class="n">stream</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"failed-"</span><span class="p">):</span>
-            <span class="n">statuses</span><span class="p">[</span><span class="n">headers</span><span class="o">.</span><span class="n">stream</span><span class="p">,</span> <span class="n">message</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="s2">"position"</span><span class="p">]]</span> <span class="o">=</span> <span class="n">headers</span><span class="o">.</span><span class="n">type</span>
+    <span class="k">for</span> <span class="n">message</span> <span class="ow">in</span> <span class="nb">map</span><span class="p">(</span><span class="n">as_stored</span><span class="p">,</span> <span class="n">source</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">read_all</span><span class="p">(</span><span class="s2">"$all"</span><span class="p">)):</span>
+        <span class="k">if</span> <span class="n">message</span><span class="o">.</span><span class="n">stream</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"failed-"</span><span class="p">):</span>
+            <span class="n">statuses</span><span class="p">[</span><span class="n">message</span><span class="o">.</span><span class="n">stream</span><span class="p">,</span> <span class="n">message</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="s2">"position"</span><span class="p">]]</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">type</span>
 
     <span class="k">for</span> <span class="p">(</span><span class="n">stream</span><span class="p">,</span> <span class="n">position</span><span class="p">),</span> <span class="n">status</span> <span class="ow">in</span> <span class="n">statuses</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="k">if</span> <span class="n">status</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"Resolved"</span><span class="p">,</span> <span class="s2">"Purged"</span><span class="p">):</span>
@@ -5352,20 +5413,19 @@ the script to check. In the new store it processes every copied message again.</
 <h3 id="copy-the-events-and-commands">Copy the events and commands</h3>
 <div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">copy_messages</span><span class="p">(</span><span class="n">source</span><span class="p">:</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">target</span><span class="p">:</span> <span class="n">Domain</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Copy every event and command from ``source`` to ``target``."""</span>
-    <span class="k">for</span> <span class="n">message</span> <span class="ow">in</span> <span class="n">source</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">read_all</span><span class="p">(</span><span class="s2">"$all"</span><span class="p">):</span>
-        <span class="n">headers</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">headers</span>
-        <span class="k">if</span> <span class="n">headers</span><span class="o">.</span><span class="n">stream</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">SUBSCRIPTION_STREAM_PREFIXES</span><span class="p">):</span>
+    <span class="k">for</span> <span class="n">message</span> <span class="ow">in</span> <span class="nb">map</span><span class="p">(</span><span class="n">as_stored</span><span class="p">,</span> <span class="n">source</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">read_all</span><span class="p">(</span><span class="s2">"$all"</span><span class="p">)):</span>
+        <span class="k">if</span> <span class="n">message</span><span class="o">.</span><span class="n">stream</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">SUBSCRIPTION_STREAM_PREFIXES</span><span class="p">):</span>
             <span class="k">continue</span>
 
         <span class="n">metadata</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span>
         <span class="c1"># The target assigns its own positions.</span>
         <span class="n">metadata</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"event_store"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="n">target</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">_write_message</span><span class="p">(</span>
-            <span class="n">headers</span><span class="o">.</span><span class="n">stream</span><span class="p">,</span>
-            <span class="n">headers</span><span class="o">.</span><span class="n">type</span><span class="p">,</span>
+            <span class="n">message</span><span class="o">.</span><span class="n">stream</span><span class="p">,</span>
+            <span class="n">message</span><span class="o">.</span><span class="n">type</span><span class="p">,</span>
             <span class="n">message</span><span class="o">.</span><span class="n">data</span><span class="p">,</span>
             <span class="n">metadata</span><span class="p">,</span>
-            <span class="n">expected_version</span><span class="o">=</span><span class="n">message</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">position</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span>
+            <span class="n">expected_version</span><span class="o">=</span><span class="n">message</span><span class="o">.</span><span class="n">position</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span>
         <span class="p">)</span>
 </code></pre></div>
 <p><code>copy_messages</code> skips the <code>position-*</code>, <code>failed-*</code> and <code>recovery-*</code> streams.
@@ -5380,7 +5440,7 @@ causation chains still match.</p>
 <span class="sd">    Returns the global position the subscriptions resume after.</span>
 <span class="sd">    """</span>
     <span class="n">last</span> <span class="o">=</span> <span class="n">target</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">read_last_message</span><span class="p">(</span><span class="s2">"$all"</span><span class="p">)</span>
-    <span class="n">end</span> <span class="o">=</span> <span class="n">last</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">global_position</span> <span class="k">if</span> <span class="n">last</span> <span class="k">else</span> <span class="mi">0</span>
+    <span class="n">end</span> <span class="o">=</span> <span class="n">as_stored</span><span class="p">(</span><span class="n">last</span><span class="p">)</span><span class="o">.</span><span class="n">global_position</span> <span class="k">if</span> <span class="n">last</span> <span class="k">else</span> <span class="mi">0</span>
     <span class="k">for</span> <span class="n">stream</span><span class="p">,</span> <span class="n">last_read</span> <span class="ow">in</span> <span class="n">positions</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="n">metadata</span> <span class="o">=</span> <span class="n">last_read</span><span class="p">[</span><span class="s2">"metadata"</span><span class="p">]</span>
         <span class="n">metadata</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"event_store"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>

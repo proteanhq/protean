@@ -29,7 +29,7 @@ The `SubscriptionFactory` automatically selects the appropriate type based on co
 Broker subscriptions connect **subscribers** to external message brokers. They are used for consuming messages from systems outside your domain. A subscriber receives each message's payload in its `__call__` method:
 
 ```
-external_orders = []
+external_orders: list[dict] = []
 
 
 class ExternalOrderSubscriber(Subscriber, broker="default", stream="external_orders"):
@@ -79,7 +79,7 @@ class OrderEventHandler(EventHandler, part_of=Order):
 Handlers can subscribe to a different stream category. A handler on a shared stream such as `all_orders` usually reads every event on it with `@handle("$any")`, for a report or an audit log:
 
 ```
-report = []
+report: list[dict] = []
 
 
 class OrderReportHandler(EventHandler, part_of=Order, stream_category="all_orders"):

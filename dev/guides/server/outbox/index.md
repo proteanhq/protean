@@ -188,7 +188,7 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(
     name="Shop",

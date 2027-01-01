@@ -16,6 +16,17 @@ Every request arrives with a tenant identifier, from an auth token, a request he
 from protean.utils.globals import g
 
 
+def decode_tenant_from_token(token: str) -> str | None:
+    # Stand-in for real token verification: the token is "<tenant>:<user>".
+    tenant, _, _ = token.removeprefix("Bearer ").partition(":")
+    return tenant or None
+
+
+def decode_user_from_token(token: str) -> str | None:
+    _, _, user = token.removeprefix("Bearer ").partition(":")
+    return user or None
+
+
 class TenantMiddleware:
     """Extract tenant_id from the auth token and store it in g."""
 

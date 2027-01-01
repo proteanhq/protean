@@ -94,6 +94,10 @@ Annotate the status field with an `Enum` to restrict it to a known set of values
 ```
 from enum import Enum
 
+from protean import Domain
+
+domain = Domain(name="OrderStateMachine")
+
 
 class OrderStatus(Enum):
     DRAFT = "draft"
@@ -112,15 +116,11 @@ Using an enum makes the valid states discoverable, importable, and usable in tes
 Each lifecycle transition is a named method. The method validates the current state, performs the transition, and raises a domain event.
 
 ```
-# fragment
 from datetime import UTC, datetime
 
-from protean import Aggregate, Command, CommandHandler, Domain, Event
+from protean import Aggregate, Command, CommandHandler, Event
 from protean.exceptions import ValidationError
 from protean.fields import auto
-
-domain = Domain(name="OrderStateMachine")
-
 
 type OrderId = str
 
@@ -303,7 +303,6 @@ Each transition method checks its precondition with an early `if` guard in its o
 With the state machine inside the aggregate, handlers become orchestrators:
 
 ```
-# fragment
 from protean import current_domain, handle
 
 
@@ -376,15 +375,10 @@ class TestOrderStateMachine:
         order = Order(customer_id="cust-1", total=49.99)
 
         order.place()
-        assert order.status == OrderStatus.PLACED
-
         order.pay()
-        assert order.status == OrderStatus.PAID
-
         order.ship(tracking_number="TRK-001")
-        assert order.status == OrderStatus.SHIPPED
-
         order.deliver()
+
         assert order.status == OrderStatus.DELIVERED
 
     def test_cannot_ship_cancelled_order(self, test_domain):
@@ -455,6 +449,7 @@ ______________________________________________________________________
 For aggregates where you want a belt-and-suspenders approach, add invariants that run on every mutation to catch anything that slips through:
 
 ```
+import datetime
 from typing import ClassVar
 
 from protean import invariant

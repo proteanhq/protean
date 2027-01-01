@@ -3379,6 +3379,9 @@ gives the reasons.</p>
 <p>Use this pattern wherever you add a span:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.telemetry</span><span class="w"> </span><span class="kn">import</span> <span class="n">set_span_error</span>
 
+<span class="n">_cache</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"sku-1"</span><span class="p">:</span> <span class="s2">"Blue mug"</span><span class="p">}</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">cache_get</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
     <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">tracer</span><span class="o">.</span><span class="n">start_as_current_span</span><span class="p">(</span>
         <span class="s2">"protean.cache.get"</span><span class="p">,</span>

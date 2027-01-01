@@ -168,7 +168,9 @@ See the [ENUM_COMPARED_WITH_RAW_VALUE reference](https://docs.proteanhq.com/dev/
 ```
 # Reported
 CustomerId = str
+```
 
+```
 # Fixed
 type CustomerId = str
 ```
@@ -179,32 +181,36 @@ A `type` statement is legal in fewer positions than a plain alias. [Shared field
 
 ```
 # Reported
-CustomerId = str
+SupplierId = str
 
-class Order(Aggregate):
-    customer_ids: list[CustomerId | None]
+class Product(Aggregate):
+    supplier_ids: list[SupplierId | None]
+```
 
+```
 # Fixed
-type CustomerIds = list[str | None]
+type SupplierIds = list[str | None]
 
-class Order(Aggregate):
-    customer_ids: CustomerIds
+class Product(Aggregate):
+    supplier_ids: SupplierIds
 ```
 
 A field of a mixin, which is a plain class that elements inherit from, takes a `type` statement only with `field()`:
 
 ```
 # Reported
-CustomerId = str
+WarehouseId = str
 
-class HasCustomer:
-    customer_id: CustomerId
+class HasWarehouse:
+    warehouse_id: WarehouseId
+```
 
+```
 # Fixed
-type CustomerId = str
+type WarehouseId = str
 
-class HasCustomer:
-    customer_id: CustomerId = field()
+class HasWarehouse:
+    warehouse_id: WarehouseId = field()
 ```
 
 The check does not read the key of a `dict`. For a field declared by annotation, alone or with `field()`, Protean refuses a key that is a `type` statement. When the alias is also a key of such a field, as in `scores: dict[CustomerId, int]`, write the key as `str`.

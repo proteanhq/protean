@@ -85,6 +85,36 @@ Aggregate method
 Let exceptions propagate. Don't wrap them:
 
 ```
+from protean.exceptions import InvalidStateError, ValidationError
+
+type OrderId = str
+
+
+class OrderItem(Entity, part_of="Order"):
+    product_id: str
+    quantity: int = field(min_value=1, default=1)
+    price: float = field(min_value=0.0, default=0.0)
+
+
+class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    customer_id: str
+    items: list[OrderItem] = field(default_factory=list)
+    status: str = "draft"
+
+    @invariant.post
+    def must_have_items(self):
+        if not self.items:
+            raise ValidationError({"_entity": ["Order must contain at least one item"]})
+
+    def place(self):
+        if self.status != "draft":
+            raise InvalidStateError(f"Cannot place an order that is {self.status}")
+        self.status = "placed"
+
+
+
+
 class PlaceOrder(Command, part_of=Order):
     customer_id: str
     items: list[dict[str, Any]] = field(default_factory=list)
@@ -112,7 +142,7 @@ class OrderService(ApplicationService, part_of=Order):
         order = Order(customer_id=customer_id, items=items)
         order.place()
         current_domain.repository_for(Order).add(order)
-        return order.id
+        return order.order_id
 ```
 
 ______________________________________________________________________
@@ -130,6 +160,12 @@ ______________________________________________________________________
 Use `repo.find()` or `repo.exists()` when absence is expected, and `repo.get()` when absence is an error:
 
 ```
+class Customer(Aggregate):
+    email: str = field(max_length=254)
+
+
+
+
 from protean.exceptions import InvalidOperationError
 from protean.utils.query import Q
 

@@ -79,8 +79,10 @@ with domain.domain_context():
 
     # From child to parent
     item = order.items[0]
-    parent = item.order  # The Order object
-    parent_id = item.order_id  # The Order's ID value
+    # The Order object
+    parent = item.order  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
+    # The Order's ID value
+    parent_id = item.order_id  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
 ```
 
 The [association fields reference](https://docs.proteanhq.com/dev/reference/fields/association-fields/#child-entity-annotations) lists every form of the annotation, the `field()` options a child field takes and the declarations that raise.
@@ -201,8 +203,10 @@ with domain.domain_context():
 
     # From child to parent
     comment = post.comments[0]
-    post = comment.post  # Post object
-    post_id = comment.post_id  # Post's ID value
+    # The Post object
+    post = comment.post  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
+    # The Post's ID value
+    post_id = comment.post_id  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
 ```
 
 A child that declares `post` or `post_id` itself raises `IncorrectUsageError`. Remove the declared field, or rename it when it holds other data.
@@ -268,12 +272,16 @@ Store the identity of the other aggregate in a simple field, such as one annotat
 
 ```
 # fragment
+type CustomerId = str
+
+
 class Order(Aggregate):
-    customer_id: str  # References Customer aggregate
+    customer_id: CustomerId  # References Customer aggregate
     items: list["OrderItem"] = field(default_factory=list)
 
 
 class Customer(Aggregate):
+    customer_id: CustomerId = auto(identifier=True)
     name: str | None = field(max_length=100, default=None)
     email: "Email | None" = None
 
@@ -295,7 +303,7 @@ domain.init()
 with domain.domain_context():
     jane = Customer(name="Jane", email=Email(address="jane@example.com"))
     domain.repository_for(Customer).add(jane)
-    order = Order(customer_id=jane.id)
+    order = Order(customer_id=jane.customer_id)
 
     customer = domain.repository_for(Customer).get(order.customer_id)
 ```

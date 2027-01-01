@@ -68,6 +68,26 @@ Wrap a block of `domain.process()` calls in `processing_priority()`. Every event
 ```
 from protean.utils.processing import Priority, processing_priority
 
+
+type CustomerId = str
+
+
+class Customer(Aggregate):
+    customer_id: CustomerId = auto(identifier=True)
+    loyalty_tier: str = "BRONZE"
+
+
+class UpdateCustomer(Command, part_of=Customer):
+    customer_id: CustomerId = field(identifier=True)
+    loyalty_tier: str
+
+
+records_to_process = [
+    {"id": "cust-1", "tier": "GOLD"},
+    {"id": "cust-2", "tier": "SILVER"},
+]
+
+
 def backfill_loyalty_tiers():
     with processing_priority(Priority.LOW):
         for record in records_to_process:
@@ -102,6 +122,18 @@ Pass `priority` directly to a single `domain.process()` call:
 
 ```
 from protean.utils.processing import Priority, processing_priority
+
+
+type ProductId = str
+
+
+class Product(Aggregate):
+    product_id: ProductId = auto(identifier=True)
+
+
+class ReindexProduct(Command, part_of=Product):
+    product_id: ProductId = field(identifier=True)
+
 
 def reindex_catalog():
     domain.process(

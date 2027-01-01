@@ -10665,6 +10665,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>The strings <code>"false"</code>, <code>"0"</code>, <code>"no"</code> and <code>"off"</code> turn the DLQ maintenance task off, in any letter case and with or without surrounding whitespace. A string of only whitespace turns it off too. In 0.18 each of these strings turned the task on when a configured broker supported dead-letter queues. On the <code>redis</code> broker, that task deleted the entries older than their retention and raised the depth alert. After the upgrade, those entries stay in the dead letter queues and the depth alert stops.</td>
 <td>To keep the task, set <code>enabled = true</code>. When the value comes from an environment variable, set the variable to <code>true</code>. See <a href="../../../reference/configuration/#dlq-maintenance">DLQ Maintenance</a>.</td>
 </tr>
+<tr>
+<td><strong id="the-structlog-processors-return-a-mutablemapping">The structlog processors return a <code>MutableMapping</code></strong></td>
+<td>mypy and pyright report an error on code that uses the result of <code>protean_correlation_processor()</code>, <code>protean_otel_processor()</code> or <code>protean_redaction_processor()</code> as a <code>dict[str, Any]</code>, such as an assignment, a return value, an argument or a call to <code>.copy()</code>. The mypy codes include <code>[assignment]</code>, <code>[return-value]</code>, <code>[arg-type]</code> and <code>[attr-defined]</code>. The pyright rules include <code>reportAssignmentType</code>, <code>reportReturnType</code>, <code>reportArgumentType</code> and <code>reportAttributeAccessIssue</code>. Both also report an error on code that types the result of <code>make_redaction_processor()</code> as a callable that returns a <code>dict[str, Any]</code>.</td>
+<td>Annotate the event dict as <code>MutableMapping[str, Any]</code>, from <code>collections.abc</code>, in the code that calls or wraps a processor. Where the code needs a <code>dict</code>, such as for <code>.copy()</code>, pass the result to <code>dict()</code>. <a href="../../../reference/logging/#domainconfigure_logging"><code>Domain.configure_logging</code></a> gives the processors' type.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="testing">Testing</h3>
@@ -14981,11 +14986,11 @@ default <code>""</code>, <code>max_length=0</code> or the choice <code>""</code>
 
 
 <span class="n">Note</span><span class="p">(</span><span class="n">body</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">slots</span><span class="o">=</span><span class="p">[])</span>
-<span class="c1"># ValidationError: {'body': ['String should have at least 1 character'],</span>
-<span class="c1">#                   'slots': ['List should have at least 1 item after validation, not 0']}</span>
+<span class="c1"># ValidationError: {'body': ['String should have at least 1 character. To accept an empty value, set `min_length=0` on the field'],</span>
+<span class="c1">#                   'slots': ['List should have at least 1 item after validation, not 0. To accept an empty value, set `min_length=0` on the field']}</span>
 
 <span class="n">Note</span><span class="p">(</span><span class="n">body</span><span class="o">=</span><span class="s2">"Call back"</span><span class="p">,</span> <span class="n">slots</span><span class="o">=</span><span class="p">[</span><span class="s2">"09:00"</span><span class="p">,</span> <span class="s2">""</span><span class="p">])</span>
-<span class="c1"># ValidationError: {'slots': ['item 1: String should have at least 1 character']}</span>
+<span class="c1"># ValidationError: {'slots': ['item 1: String should have at least 1 character. To accept an empty item, set `min_length=0` in a shared type for the items']}</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Member</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
@@ -15455,12 +15460,13 @@ rewrites the uses that it can resolve. Change each other use by hand:</p>
     <span class="n">atomic_change</span><span class="p">,</span>
     <span class="n">handle</span><span class="p">,</span>
 <span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Shop"</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="nb">id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"OrderItem"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">replace</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -15495,6 +15501,8 @@ rewrites the uses that it can resolve. Change each other use by hand:</p>
         <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">order</span><span class="o">.</span><span class="n">id</span>
 </code></pre></div>
+<p>The <code>id</code> line is optional. It declares the identifier that Protean adds, so that a
+type checker finds <code>order.id</code>.</p>
 <p><a href="../../../reference/domain-elements/object-model/#from_value_object"><code>from_value_object()</code></a> still builds an
 entity from a value object.</p>
 <h3 id="differences-between-the-old-methods-and-the-list-calls">Differences between the old methods and the list calls</h3>
@@ -15725,12 +15733,13 @@ load. Rename or delete each one as the table says before you run the code.</p>
 </code></pre></div>
 <p>After:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Command</span><span class="p">,</span> <span class="n">CommandHandler</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">current_domain</span><span class="p">,</span> <span class="n">handle</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Shop"</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">stream_category</span><span class="o">=</span><span class="s2">"orders"</span><span class="p">):</span>
+    <span class="nb">id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
 
 
@@ -15743,8 +15752,10 @@ load. Rename or delete each one as the table says before you run the code.</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">PlaceOrder</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
         <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_name</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">customer_name</span><span class="p">)</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
-        <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">order</span><span class="o">.</span><span class="n">id</span>
 </code></pre></div>
+<p>The <code>id</code> line is optional. It declares the identifier that Protean adds, so that a
+type checker finds <code>order.id</code>.</p>
 <p>To change a listed form by hand:</p>
 <ol>
 <li>Add the base class of the element kind as the last base, such as <code>Aggregate</code>.

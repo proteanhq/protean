@@ -94,11 +94,12 @@ src/identity/
     └── addresses.py   # A capability
 ```
 
-`identities.py` holds the type of the customer's identity, which the aggregate and the commands both use:
+`identities.py` holds the types of the customer's and the address's identities, which the aggregate and the commands both use:
 
 ```
 # fragment
 type CustomerId = str
+type AddressId = str
 ```
 
 `customer/customer.py` holds the aggregate:
@@ -106,7 +107,7 @@ type CustomerId = str
 ```
 # fragment
 from identity import domain
-from identity.identities import CustomerId
+from identity.identities import AddressId, CustomerId
 
 from protean import Aggregate, Entity
 from protean.exceptions import ObjectNotFoundError
@@ -114,6 +115,7 @@ from protean.fields import auto, field
 
 
 class Address(Entity, part_of="Customer"):
+    address_id: AddressId = auto(identifier=True)
     street: str
     city: str
 
@@ -125,13 +127,13 @@ class Customer(Aggregate):
     customer_id: CustomerId = auto(identifier=True)
     name: str
     addresses: list[Address] = field(default_factory=list)
-    default_address_id: str | None = None
+    default_address_id: AddressId | None = None
 
     def add_address(self, street, city):
         self.addresses.append(Address(street=street, city=city))
 
     def remove_address(self, address_id):
-        address = next((c for c in self.addresses if c.id == address_id), None)
+        address = next((c for c in self.addresses if c.address_id == address_id), None)
         if address is None:
             raise ObjectNotFoundError("No linked entities matching criteria found")
         self.addresses.remove(address)
@@ -139,7 +141,7 @@ class Customer(Aggregate):
             self.default_address_id = None
 
     def set_default_address(self, address_id):
-        if not any(address.id == address_id for address in self.addresses):
+        if not any(address.address_id == address_id for address in self.addresses):
             raise ObjectNotFoundError("No linked entities matching criteria found")
         self.default_address_id = address_id
 
@@ -153,7 +155,7 @@ domain.register(Customer)
 # fragment
 from identity import domain
 from identity.customer.customer import Customer
-from identity.identities import CustomerId
+from identity.identities import AddressId, CustomerId
 
 from protean import Command, CommandHandler, handle
 from protean.utils.globals import current_domain
@@ -170,7 +172,7 @@ domain.register(AddAddress)
 
 class RemoveAddress(Command, part_of=Customer):
     customer_id: CustomerId
-    address_id: str
+    address_id: AddressId
 
 
 domain.register(RemoveAddress)
@@ -178,7 +180,7 @@ domain.register(RemoveAddress)
 
 class SetDefaultAddress(Command, part_of=Customer):
     customer_id: CustomerId
-    address_id: str
+    address_id: AddressId
 
 
 domain.register(SetDefaultAddress)

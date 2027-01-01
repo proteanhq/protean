@@ -4992,12 +4992,16 @@ for, see <a href="../../../concepts/building-blocks/repositories/">Repositories<
 <h2 id="default-repository">Use the default repository</h2>
 <p>Every aggregate has a repository, so you write no class for it:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
 
+<span class="nb">type</span> <span class="n">PersonId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Person</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">person_id</span><span class="p">:</span> <span class="n">PersonId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">254</span><span class="p">)</span>
 </code></pre></div>
@@ -5007,7 +5011,7 @@ with <code>get()</code>:</p>
 
 <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
     <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Person</span><span class="p">)</span>
-    <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">Person</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"42"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"John Doe"</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="s2">"john.doe@example.com"</span><span class="p">))</span>
+    <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">Person</span><span class="p">(</span><span class="n">person_id</span><span class="o">=</span><span class="s2">"42"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"John Doe"</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="s2">"john.doe@example.com"</span><span class="p">))</span>
 
     <span class="n">person</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"42"</span><span class="p">)</span>
 </code></pre></div>
@@ -5023,12 +5027,16 @@ field other than the identity, see <a href="../retrieve-aggregates/">Retrieving 
 domain, combines several conditions, or needs SQL of its own. Subclass <code>Repository</code>,
 and name the aggregate in <code>part_of</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Repository</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
 
+<span class="nb">type</span> <span class="n">PersonId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Person</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">person_id</span><span class="p">:</span> <span class="n">PersonId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">254</span><span class="p">)</span>
     <span class="n">age</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">21</span>
@@ -5049,10 +5057,10 @@ repository:</p>
 </span>Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>&lt;__main__.CustomPersonRepository<span class="w"> </span>object<span class="w"> </span>at<span class="w"> </span>0x1079af290&gt;
 
 In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>repo.add<span class="o">(</span>Person<span class="o">(</span><span class="nv">name</span><span class="o">=</span><span class="s2">"John Doe"</span>,<span class="w"> </span><span class="nv">email</span><span class="o">=</span><span class="s2">"john.doe@example.com"</span><span class="o">))</span>
-Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>&lt;Person:<span class="w"> </span>Person<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span>9ba6a890-e783-455e-9a6b-a0a16c0514df<span class="o">)</span>&gt;
+Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>&lt;Person:<span class="w"> </span>Person<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>person_id:<span class="w"> </span>9ba6a890-e783-455e-9a6b-a0a16c0514df<span class="o">)</span>&gt;
 
 In<span class="w"> </span><span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>repo.find_by_email<span class="o">(</span><span class="s2">"john.doe@example.com"</span><span class="o">)</span>
-Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>&lt;Person:<span class="w"> </span>Person<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span>9ba6a890-e783-455e-9a6b-a0a16c0514df<span class="o">)</span>&gt;
+Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>&lt;Person:<span class="w"> </span>Person<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>person_id:<span class="w"> </span>9ba6a890-e783-455e-9a6b-a0a16c0514df<span class="o">)</span>&gt;
 </code></pre></div>
 <p>For an event-sourced aggregate, subclass <code>EventSourcedRepository</code> instead. A
 <code>Repository</code> for such an aggregate raises <code>IncorrectUsageError</code>.</p>
@@ -5060,12 +5068,16 @@ Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:<spa
 <p>Write one method for each question that the domain asks. Name the method after the
 question: <code>adults</code> is a better name than <code>filter_by_age_gte_18</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Repository</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
 
+<span class="nb">type</span> <span class="n">PersonId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Person</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">person_id</span><span class="p">:</span> <span class="n">PersonId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">254</span><span class="p">)</span>
     <span class="n">age</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">21</span>
@@ -5092,10 +5104,10 @@ question: <code>adults</code> is a better name than <code>filter_by_age_gte_18</
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">repo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>domain.repository_for<span class="o">(</span>Person<span class="o">)</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>repo.adults<span class="o">()</span>
-Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span>&lt;Person:<span class="w"> </span>Person<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span>...<span class="o">)</span>&gt;,<span class="w"> </span>...<span class="o">]</span>
+Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span>&lt;Person:<span class="w"> </span>Person<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>person_id:<span class="w"> </span>...<span class="o">)</span>&gt;,<span class="w"> </span>...<span class="o">]</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>repo.by_country<span class="o">(</span><span class="s2">"CA"</span><span class="o">)</span>
-Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span>&lt;Person:<span class="w"> </span>Person<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span>...<span class="o">)</span>&gt;<span class="o">]</span>
+Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span>&lt;Person:<span class="w"> </span>Person<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>person_id:<span class="w"> </span>...<span class="o">)</span>&gt;<span class="o">]</span>
 </code></pre></div>
 <p>Inside a method, start from one of these:</p>
 <ul>
@@ -5124,7 +5136,7 @@ finds more than one aggregate:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ObjectNotFoundError</span><span class="p">,</span> <span class="n">TooManyObjectsError</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">get_person</span><span class="p">(</span><span class="n">person_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Person</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_person</span><span class="p">(</span><span class="n">person_id</span><span class="p">:</span> <span class="n">PersonId</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Person</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
     <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Person</span><span class="p">)</span>
 
     <span class="c1"># Raises ObjectNotFoundError if no aggregate matches the identity</span>

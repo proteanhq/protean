@@ -354,6 +354,7 @@ if __name__ == "__main__":
                 opening_deposit=1000.00,
             )
         )
+        assert account_id is not None
         print(f"Account opened: {account_id}")
 
         # Make several deposits to build up event history

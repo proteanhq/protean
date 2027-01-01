@@ -50,6 +50,23 @@ ______________________________________________________________________
 The `Subscriber` base reads a broker stream and receives raw `dict` payloads from external domains:
 
 ```
+class Shipment(Aggregate):
+    shipment_id: str = auto(identifier=True)
+    order_id: str
+    customer_id: str | None = None
+    items: list[Any] = field(default_factory=list)
+    shipping_priority: str = "standard"
+    shipping_address: str | None = None
+
+
+class CreateShipment(Command, part_of=Shipment):
+    order_id: str
+    customer_id: str | None = None
+    items: list[Any] = field(default_factory=list)
+    shipping_priority: str = "standard"
+    shipping_address: str | None = None
+
+
 class OrderEventsSubscriber(Subscriber, stream="orders"):
     def __call__(self, payload: dict) -> None:
         event_type = payload.get("type")
@@ -94,6 +111,26 @@ ______________________________________________________________________
 The most common pattern: translate external payloads into internal commands. Your domain then processes the external input through its normal command processing pipeline:
 
 ```
+type OrderId = str
+
+
+class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    status: str = "PENDING"
+    payment_id: str | None = None
+    amount: float | None = None
+    currency: str | None = None
+    paid_at: datetime.datetime | None = None
+
+
+class MarkOrderPaid(Command, part_of=Order):
+    order_id: OrderId
+    payment_id: str
+    amount: float
+    currency: str
+    paid_at: datetime.datetime
+
+
 class PaymentEventsSubscriber(Subscriber, stream="payments"):
     def __call__(self, payload: dict) -> None:
         event_type = payload.get("type")
@@ -117,6 +154,19 @@ Notice the translation: the external domain uses `reference_id`, your domain use
 When the external event should trigger reactive processing across your domain (not a specific command), translate it into an internal domain event:
 
 ```
+type ProductId = str
+
+
+class Product(Aggregate):
+    product_id: ProductId = auto(identifier=True)
+    name: str | None = None
+
+
+class ProductBecameUnavailable(Event, part_of=Product):
+    product_id: ProductId
+    reason: str
+
+
 class ExternalInventorySubscriber(Subscriber, stream="inventory-external"):
     def __call__(self, payload: dict) -> None:
         event_type = payload.get("type")
@@ -168,6 +218,12 @@ class OrderEventsSubscriber(Subscriber, stream="orders"):
 Sometimes your domain needs more context than the external event provides. The subscriber can enrich the data from your own domain's state:
 
 ```
+class CustomerProfile(Aggregate):
+    customer_id: str = auto(identifier=True)
+    default_shipping_address: str | None = None
+    shipping_tier: str = "standard"
+
+
 class OrderEventsSubscriber(Subscriber, stream="orders"):
     def __call__(self, payload: dict) -> None:
         if payload.get("type") != "OrderPlaced":
@@ -245,6 +301,13 @@ ______________________________________________________________________
 External events may be malformed, carry unexpected data, or reference entities that don't exist in your domain:
 
 ```
+import logging
+
+from protean.exceptions import ValidationError
+
+logger = logging.getLogger(__name__)
+
+
 class OrderEventsSubscriber(Subscriber, stream="orders"):
     def __call__(self, payload: dict) -> None:
         if payload.get("type") != "OrderPlaced":
@@ -253,6 +316,12 @@ class OrderEventsSubscriber(Subscriber, stream="orders"):
         # Validate the external data before trusting it
         if not payload.get("order_id"):
             logger.warning("Received OrderPlaced without order_id, skipping")
+            return
+
+        if not payload.get("customer_id"):
+            logger.warning(
+                f"Received OrderPlaced without customer_id for {payload['order_id']}"
+            )
             return
 
         if not payload.get("items"):
@@ -265,7 +334,7 @@ class OrderEventsSubscriber(Subscriber, stream="orders"):
             current_domain.process(
                 CreateShipment(
                     order_id=payload["order_id"],
-                    customer_id=payload.get("customer_id"),
+                    customer_id=payload["customer_id"],
                     items=payload["items"],
                 )
             )

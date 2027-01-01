@@ -1191,6 +1191,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#testing-benefits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Testing Benefits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-three-responsibilities-of-an-aggregate-method" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1348,17 +1359,6 @@
         
       </ul>
     </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#testing-benefits" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Testing Benefits
-      
-    </span>
-  </a>
   
 </li>
       
@@ -3148,6 +3148,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#testing-benefits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Testing Benefits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-three-responsibilities-of-an-aggregate-method" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3305,17 +3316,6 @@
         
       </ul>
     </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#testing-benefits" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Testing Benefits
-      
-    </span>
-  </a>
   
 </li>
       
@@ -3671,8 +3671,8 @@ without needing to understand the field-level mechanics.</p>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
     <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-    <span class="n">unit_price</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">unit_price</span><span class="p">:</span> <span class="nb">float</span>
 
 
 <span class="nb">type</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="nb">str</span>
@@ -3801,6 +3801,53 @@ without needing to understand the field-level mechanics.</p>
 <p>Now the handler is three lines: load, call, save. All business logic
 (precondition validation, state mutation, and event raising) is in the
 aggregate where it belongs.</p>
+<hr />
+<h2 id="testing-benefits">Testing Benefits</h2>
+<p>Encapsulated methods make domain logic directly testable without
+infrastructure:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">TestOrderShipping</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">test_shipping_a_paid_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">test_domain</span><span class="p">):</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span>
+            <span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span>
+            <span class="n">items</span><span class="o">=</span><span class="p">[</span><span class="n">OrderItem</span><span class="p">(</span><span class="n">product_id</span><span class="o">=</span><span class="s2">"prod-1"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">unit_price</span><span class="o">=</span><span class="mf">10.0</span><span class="p">)],</span>
+            <span class="n">status</span><span class="o">=</span><span class="s2">"paid"</span><span class="p">,</span>
+        <span class="p">)</span>
+
+        <span class="n">order</span><span class="o">.</span><span class="n">ship</span><span class="p">(</span><span class="n">tracking_number</span><span class="o">=</span><span class="s2">"TRK-123"</span><span class="p">)</span>
+
+        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"shipped"</span>
+        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">tracking_number</span> <span class="o">==</span> <span class="s2">"TRK-123"</span>
+        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">shipped_at</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+        <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">_events</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span>
+        <span class="k">assert</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">_events</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">OrderShipped</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">test_cannot_ship_unpaid_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">test_domain</span><span class="p">):</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span>
+            <span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span>
+            <span class="n">items</span><span class="o">=</span><span class="p">[</span><span class="n">OrderItem</span><span class="p">(</span><span class="n">product_id</span><span class="o">=</span><span class="s2">"prod-1"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">unit_price</span><span class="o">=</span><span class="mf">10.0</span><span class="p">)],</span>
+            <span class="n">status</span><span class="o">=</span><span class="s2">"draft"</span><span class="p">,</span>
+        <span class="p">)</span>
+
+        <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">ValidationError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+            <span class="n">order</span><span class="o">.</span><span class="n">ship</span><span class="p">(</span><span class="n">tracking_number</span><span class="o">=</span><span class="s2">"TRK-123"</span><span class="p">)</span>
+
+        <span class="k">assert</span> <span class="s2">"Only paid orders can be shipped"</span> <span class="ow">in</span> <span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="o">.</span><span class="n">value</span><span class="p">)</span>
+        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"draft"</span>  <span class="c1"># State unchanged</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">test_cannot_ship_empty_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">test_domain</span><span class="p">):</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"paid"</span><span class="p">)</span>
+
+        <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">ValidationError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+            <span class="n">order</span><span class="o">.</span><span class="n">ship</span><span class="p">(</span><span class="n">tracking_number</span><span class="o">=</span><span class="s2">"TRK-123"</span><span class="p">)</span>
+
+        <span class="k">assert</span> <span class="s2">"Cannot ship an order with no items"</span> <span class="ow">in</span> <span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="o">.</span><span class="n">value</span><span class="p">)</span>
+</code></pre></div>
+<p>No repository, no command, no handler, no UoW. Each test constructs the
+aggregate, calls the method, and asserts the result. These tests run fast and
+check each business operation on its own.</p>
 <hr />
 <h2 id="the-three-responsibilities-of-an-aggregate-method">The Three Responsibilities of an Aggregate Method</h2>
 <p>Every state-changing method on an aggregate should do three things:</p>
@@ -3967,8 +4014,8 @@ the invariant checks until its block ends:</p>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
     <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-    <span class="n">unit_price</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">unit_price</span><span class="p">:</span> <span class="nb">float</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">line_total</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
@@ -4120,8 +4167,8 @@ construction:</p>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
     <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-    <span class="n">unit_price</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">unit_price</span><span class="p">:</span> <span class="nb">float</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">line_total</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
@@ -4163,50 +4210,6 @@ construction:</p>
             <span class="p">)</span>
         <span class="p">)</span>
 </code></pre></div>
-<hr />
-<h2 id="testing-benefits">Testing Benefits</h2>
-<p>Encapsulated methods make domain logic directly testable without
-infrastructure:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">TestOrderShipping</span><span class="p">:</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">test_shipping_a_paid_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">test_domain</span><span class="p">):</span>
-        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span>
-            <span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span>
-            <span class="n">items</span><span class="o">=</span><span class="p">[</span><span class="n">OrderItem</span><span class="p">(</span><span class="n">product_id</span><span class="o">=</span><span class="s2">"prod-1"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">unit_price</span><span class="o">=</span><span class="mf">10.0</span><span class="p">)],</span>
-            <span class="n">status</span><span class="o">=</span><span class="s2">"paid"</span><span class="p">,</span>
-        <span class="p">)</span>
-
-        <span class="n">order</span><span class="o">.</span><span class="n">ship</span><span class="p">(</span><span class="n">tracking_number</span><span class="o">=</span><span class="s2">"TRK-123"</span><span class="p">)</span>
-
-        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"shipped"</span>
-        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">tracking_number</span> <span class="o">==</span> <span class="s2">"TRK-123"</span>
-        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">shipped_at</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
-        <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">_events</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span>
-        <span class="k">assert</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">_events</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">OrderShipped</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">test_cannot_ship_unpaid_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">test_domain</span><span class="p">):</span>
-        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span>
-            <span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span>
-            <span class="n">items</span><span class="o">=</span><span class="p">[</span><span class="n">OrderItem</span><span class="p">(</span><span class="n">product_id</span><span class="o">=</span><span class="s2">"prod-1"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">unit_price</span><span class="o">=</span><span class="mf">10.0</span><span class="p">)],</span>
-            <span class="n">status</span><span class="o">=</span><span class="s2">"draft"</span><span class="p">,</span>
-        <span class="p">)</span>
-
-        <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">ValidationError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
-            <span class="n">order</span><span class="o">.</span><span class="n">ship</span><span class="p">(</span><span class="n">tracking_number</span><span class="o">=</span><span class="s2">"TRK-123"</span><span class="p">)</span>
-
-        <span class="k">assert</span> <span class="s2">"Only paid orders can be shipped"</span> <span class="ow">in</span> <span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="o">.</span><span class="n">value</span><span class="p">)</span>
-        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"draft"</span>  <span class="c1"># State unchanged</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">test_cannot_ship_empty_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">test_domain</span><span class="p">):</span>
-        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"paid"</span><span class="p">)</span>
-
-        <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">ValidationError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
-            <span class="n">order</span><span class="o">.</span><span class="n">ship</span><span class="p">(</span><span class="n">tracking_number</span><span class="o">=</span><span class="s2">"TRK-123"</span><span class="p">)</span>
-
-        <span class="k">assert</span> <span class="s2">"Cannot ship an order with no items"</span> <span class="ow">in</span> <span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="o">.</span><span class="n">value</span><span class="p">)</span>
-</code></pre></div>
-<p>No repository, no command, no handler, no UoW. Each test constructs the
-aggregate, calls the method, and asserts the result. These tests run fast and
-check each business operation on its own.</p>
 <hr />
 <h2 id="when-not-to-use-this-pattern">When Not to Use This Pattern</h2>
 <h3 id="simple-crud-without-business-rules">Simple CRUD Without Business Rules</h3>

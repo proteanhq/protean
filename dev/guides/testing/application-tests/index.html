@@ -5506,8 +5506,8 @@ holds the rest:</p>
 <span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="n">customer</span><span class="p">,</span> <span class="n">book</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">qty</span><span class="p">,</span> <span class="n">title</span><span class="p">):</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
         <span class="n">PlaceOrder</span><span class="p">(</span>
-            <span class="n">customer_id</span><span class="o">=</span><span class="n">customer</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
-            <span class="n">items</span><span class="o">=</span><span class="p">[</span><span class="n">OrderItemVO</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="n">qty</span><span class="p">)],</span>
+            <span class="n">customer_id</span><span class="o">=</span><span class="n">customer</span><span class="o">.</span><span class="n">customer_id</span><span class="p">,</span>
+            <span class="n">items</span><span class="o">=</span><span class="p">[</span><span class="n">OrderItemVO</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="n">qty</span><span class="p">)],</span>
         <span class="p">)</span>
     <span class="p">)</span>
     <span class="n">orders</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
@@ -5528,7 +5528,7 @@ holds the rest:</p>
 
 <span class="nd">@then</span><span class="p">(</span><span class="n">parsers</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="s1">'"</span><span class="si">{name}</span><span class="s1">" should have </span><span class="si">{count:d}</span><span class="s1"> order in their history'</span><span class="p">))</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">check_history</span><span class="p">(</span><span class="n">customer</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">count</span><span class="p">):</span>
-    <span class="n">customer</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Customer</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">customer</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+    <span class="n">customer</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Customer</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">customer</span><span class="o">.</span><span class="n">customer_id</span><span class="p">)</span>
     <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">customer</span><span class="o">.</span><span class="n">order_history</span><span class="p">)</span> <span class="o">==</span> <span class="n">count</span>
 </code></pre></div>
 <p>The flow of fixtures through a scenario looks like this:</p>
@@ -5549,8 +5549,8 @@ step and verify it in <code>@then</code>:</p>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
             <span class="n">PlaceOrder</span><span class="p">(</span>
-                <span class="n">customer_id</span><span class="o">=</span><span class="n">customer</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
-                <span class="n">items</span><span class="o">=</span><span class="p">[</span><span class="n">OrderItemVO</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="n">qty</span><span class="p">)],</span>
+                <span class="n">customer_id</span><span class="o">=</span><span class="n">customer</span><span class="o">.</span><span class="n">customer_id</span><span class="p">,</span>
+                <span class="n">items</span><span class="o">=</span><span class="p">[</span><span class="n">OrderItemVO</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="n">qty</span><span class="p">)],</span>
             <span class="p">)</span>
         <span class="p">)</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"success"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}</span>
@@ -5575,7 +5575,7 @@ typed values:</p>
     <span class="n">book</span> <span class="o">=</span> <span class="n">Book</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Test Book"</span><span class="p">,</span> <span class="n">author</span><span class="o">=</span><span class="s2">"Author"</span><span class="p">,</span> <span class="n">price</span><span class="o">=</span><span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="n">price</span><span class="p">))</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Book</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Inventory</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span>
-        <span class="n">Inventory</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">title</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="n">quantity</span><span class="p">)</span>
+        <span class="n">Inventory</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">title</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="n">quantity</span><span class="p">)</span>
     <span class="p">)</span>
     <span class="k">return</span> <span class="p">{</span><span class="s2">"book"</span><span class="p">:</span> <span class="n">book</span><span class="p">,</span> <span class="s2">"quantity"</span><span class="p">:</span> <span class="n">quantity</span><span class="p">}</span>
 
@@ -5587,8 +5587,10 @@ typed values:</p>
 <span class="k">def</span><span class="w"> </span><span class="nf">place_order_from_cart</span><span class="p">(</span><span class="n">customer</span><span class="p">,</span> <span class="n">cart</span><span class="p">,</span> <span class="n">name</span><span class="p">):</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
         <span class="n">PlaceOrder</span><span class="p">(</span>
-            <span class="n">customer_id</span><span class="o">=</span><span class="n">customer</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
-            <span class="n">items</span><span class="o">=</span><span class="p">[</span><span class="n">OrderItemVO</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">cart</span><span class="p">[</span><span class="s2">"book"</span><span class="p">]</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="n">cart</span><span class="p">[</span><span class="s2">"quantity"</span><span class="p">])],</span>
+            <span class="n">customer_id</span><span class="o">=</span><span class="n">customer</span><span class="o">.</span><span class="n">customer_id</span><span class="p">,</span>
+            <span class="n">items</span><span class="o">=</span><span class="p">[</span>
+                <span class="n">OrderItemVO</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">cart</span><span class="p">[</span><span class="s2">"book"</span><span class="p">]</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="n">cart</span><span class="p">[</span><span class="s2">"quantity"</span><span class="p">])</span>
+            <span class="p">],</span>
         <span class="p">)</span>
     <span class="p">)</span>
     <span class="n">orders</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
@@ -5706,7 +5708,7 @@ The tests declare no element classes and register nothing.</p>
 <span class="k">def</span><span class="w"> </span><span class="nf">book_in_stock</span><span class="p">(</span><span class="n">title</span><span class="p">,</span> <span class="n">stock</span><span class="p">):</span>
     <span class="n">book</span> <span class="o">=</span> <span class="n">Book</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">,</span> <span class="n">author</span><span class="o">=</span><span class="s2">"Test Author"</span><span class="p">,</span> <span class="n">price</span><span class="o">=</span><span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="mf">15.99</span><span class="p">))</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Book</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
-    <span class="n">inventory</span> <span class="o">=</span> <span class="n">Inventory</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="n">stock</span><span class="p">)</span>
+    <span class="n">inventory</span> <span class="o">=</span> <span class="n">Inventory</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="n">stock</span><span class="p">)</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Inventory</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">inventory</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">book</span>
 </code></pre></div>
@@ -5812,7 +5814,7 @@ rejection message:</p>
     <span class="n">book</span> <span class="o">=</span> <span class="n">Book</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">,</span> <span class="n">author</span><span class="o">=</span><span class="s2">"Test Author"</span><span class="p">,</span> <span class="n">price</span><span class="o">=</span><span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="n">price</span><span class="p">))</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Book</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Inventory</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span>
-        <span class="n">Inventory</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="n">quantity</span><span class="p">)</span>
+        <span class="n">Inventory</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="n">quantity</span><span class="p">)</span>
     <span class="p">)</span>
     <span class="k">return</span> <span class="n">book</span>
 
@@ -5821,10 +5823,10 @@ rejection message:</p>
     <span class="n">book</span> <span class="o">=</span> <span class="n">stock_book</span><span class="p">(</span><span class="s2">"Dune"</span><span class="p">,</span> <span class="mf">15.50</span><span class="p">,</span> <span class="mi">5</span><span class="p">)</span>
 
     <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">ValidationError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
-        <span class="n">PlaceOrder</span><span class="p">(</span>
-            <span class="n">customer_id</span><span class="o">=</span><span class="n">customer</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
-            <span class="n">items</span><span class="o">=</span><span class="p">[</span><span class="n">OrderItemVO</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">1</span><span class="p">)],</span>
-            <span class="n">total</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
+        <span class="n">PlaceOrder</span><span class="p">(</span>  <span class="c1"># type: ignore[call-arg]</span>
+            <span class="n">customer_id</span><span class="o">=</span><span class="n">customer</span><span class="o">.</span><span class="n">customer_id</span><span class="p">,</span>
+            <span class="n">items</span><span class="o">=</span><span class="p">[</span><span class="n">OrderItemVO</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">1</span><span class="p">)],</span>
+            <span class="n">total</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>  <span class="c1"># pyright: ignore[reportCallIssue]</span>
         <span class="p">)</span>
 
     <span class="k">assert</span> <span class="n">exc</span><span class="o">.</span><span class="n">value</span><span class="o">.</span><span class="n">messages</span> <span class="o">==</span> <span class="p">{</span><span class="s2">"total"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Extra inputs are not permitted"</span><span class="p">]}</span>
@@ -5836,10 +5838,10 @@ rejection message:</p>
 
     <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
         <span class="n">PlaceOrder</span><span class="p">(</span>
-            <span class="n">customer_id</span><span class="o">=</span><span class="n">customer</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+            <span class="n">customer_id</span><span class="o">=</span><span class="n">customer</span><span class="o">.</span><span class="n">customer_id</span><span class="p">,</span>
             <span class="n">items</span><span class="o">=</span><span class="p">[</span>
-                <span class="n">OrderItemVO</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">dune</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">2</span><span class="p">),</span>
-                <span class="n">OrderItemVO</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">emma</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">3</span><span class="p">),</span>
+                <span class="n">OrderItemVO</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">dune</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">2</span><span class="p">),</span>
+                <span class="n">OrderItemVO</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">emma</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">3</span><span class="p">),</span>
             <span class="p">],</span>
         <span class="p">)</span>
     <span class="p">)</span>
@@ -5853,7 +5855,7 @@ rejection message:</p>
     <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">ValidationError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
         <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
             <span class="n">PlaceOrder</span><span class="p">(</span>
-                <span class="n">customer_id</span><span class="o">=</span><span class="n">customer</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                <span class="n">customer_id</span><span class="o">=</span><span class="n">customer</span><span class="o">.</span><span class="n">customer_id</span><span class="p">,</span>
                 <span class="n">items</span><span class="o">=</span><span class="p">[</span><span class="n">OrderItemVO</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="s2">"no-such-book"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">1</span><span class="p">)],</span>
             <span class="p">)</span>
         <span class="p">)</span>
@@ -5868,8 +5870,8 @@ rejection message:</p>
     <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">ValidationError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
         <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
             <span class="n">PlaceOrder</span><span class="p">(</span>
-                <span class="n">customer_id</span><span class="o">=</span><span class="n">customer</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
-                <span class="n">items</span><span class="o">=</span><span class="p">[</span><span class="n">OrderItemVO</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">2</span><span class="p">)],</span>
+                <span class="n">customer_id</span><span class="o">=</span><span class="n">customer</span><span class="o">.</span><span class="n">customer_id</span><span class="p">,</span>
+                <span class="n">items</span><span class="o">=</span><span class="p">[</span><span class="n">OrderItemVO</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">2</span><span class="p">)],</span>
             <span class="p">)</span>
         <span class="p">)</span>
 

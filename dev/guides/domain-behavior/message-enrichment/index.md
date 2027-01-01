@@ -9,6 +9,17 @@ Here is how to add metadata, such as the current user or tenant, to every event 
 Write a function that takes the event and the aggregate that raises it. Return a `dict` of values that JSON can hold. Register the function with `domain.register_event_enricher()`:
 
 ```
+from protean.utils.globals import g
+
+
+def get_current_user():
+    return g.get("current_user")
+
+
+def get_current_tenant_id():
+    return g.get("tenant_id")
+
+
 # Functional registration
 def add_user_context(event, aggregate):
     """Enrich every event with the current user."""
@@ -25,6 +36,10 @@ domain.register_event_enricher(add_user_context)
 You can also register it with the `@domain.event_enricher` decorator:
 
 ```
+def get_client_ip():
+    return g.get("client_ip")
+
+
 # Decorator registration
 @domain.event_enricher
 def add_audit_context(event, aggregate):
@@ -56,6 +71,10 @@ An enricher also runs for each [fact event](https://docs.proteanhq.com/dev/guide
 A command enricher takes only the command. Protean calls it inside `domain.process()`, before the handler runs:
 
 ```
+def get_request_id():
+    return g.get("request_id")
+
+
 @domain.command_enricher
 def add_request_context(command):
     return {
@@ -92,6 +111,7 @@ def round_trip(event):
 
     # Deserialize back
     restored = Message.deserialize(msg_dict)
+    assert restored.metadata is not None
     print(restored.metadata.extensions)
     # {"user_id": "u-123", "tenant_id": "acme-corp", "ip_address": "10.0.0.1"}
 ```
@@ -101,6 +121,14 @@ def round_trip(event):
 To set a field such as `updated_by` on the aggregate itself, register an aggregate enricher. It changes the aggregate in place and returns nothing:
 
 ```
+class Order(Aggregate):
+    description: str | None = field(max_length=100, default=None)
+    created_by: str | None = field(max_length=50, default=None)
+    updated_by: str | None = field(max_length=50, default=None)
+
+
+
+
 from protean.utils.globals import g
 
 

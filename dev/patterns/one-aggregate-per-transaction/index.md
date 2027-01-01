@@ -92,6 +92,10 @@ Protean's Unit of Work (UoW) manages the transaction for a single operation. Whe
 The intended usage: one aggregate per UoW.
 
 ```
+from protean import current_domain, handle
+from protean.fields import auto, field
+
+
 class OrderItem(ValueObject):
     product_id: str
     quantity: int
@@ -184,7 +188,7 @@ class OrderEventHandler(EventHandler, part_of=Order):
     def on_order_placed(self, event: OrderPlaced):
         # Stays with Order, which owns the event, and hands off to Inventory.
         # One ReserveStock per product, so the order id alone marks it applied.
-        quantities = {}
+        quantities: dict[str, int] = {}
         for item in event.items:
             product_id = item["product_id"]
             quantities[product_id] = quantities.get(product_id, 0) + item["quantity"]
@@ -326,6 +330,35 @@ class AccountEventHandler(EventHandler, part_of=Account):
 A more realistic example with multiple downstream aggregates:
 
 ```
+class CustomerLoyalty(Aggregate):
+    customer_id: str = auto(identifier=True)
+    points: int = 0
+    applied_order_ids: list[OrderId] = field(default_factory=list)
+
+    def add_points(self, order_id, points):
+        self.points += points
+        self.applied_order_ids = [*self.applied_order_ids, order_id]
+
+
+class AwardPoints(Command, part_of=CustomerLoyalty):
+    order_id: OrderId
+    customer_id: str
+    points: int
+
+
+class Notification(Aggregate):
+    notification_id: str = auto(identifier=True, max_length=255)
+    recipient_id: str
+    template: str = field(max_length=50)
+    data: dict[str, Any] = field(default_factory=dict)
+
+
+class SendConfirmation(Command, part_of=Notification):
+    order_id: OrderId
+    recipient_id: str
+    total: float
+
+
 class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder):
@@ -346,7 +379,7 @@ class InventoryEventHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def reserve_inventory(self, event: OrderPlaced):
         # One ReserveStock per product, so the order id alone marks it applied
-        quantities = {}
+        quantities: dict[str, int] = {}
         for item in event.items:
             product_id = item["product_id"]
             quantities[product_id] = quantities.get(product_id, 0) + item["quantity"]
@@ -472,6 +505,8 @@ If after analysis you're certain the data belongs in separate aggregates but mus
 Some operations naturally batch changes to many instances of the same aggregate type (e.g., closing all orders past a deadline). These are still one-aggregate-per-transaction if each instance is processed in its own UoW. A command handler cannot do this, because everything inside one `@handle` method shares the handler's UoW. An application service method can open a `UnitOfWork` for each order:
 
 ```
+from datetime import UTC, datetime
+
 class OrderMaintenanceService(ApplicationService, part_of=Order):
     def close_expired(self) -> list[str]:
         repo = current_domain.repository_for(Order)

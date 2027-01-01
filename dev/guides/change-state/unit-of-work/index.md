@@ -4,6 +4,33 @@ DDD CQRS ES
 
 Here is how to open a Unit of Work (UoW) yourself, keep an external call out of its transaction, and handle the errors of a commit. Handler methods, `@use_case` methods and `repository.add()` open one without any code from you. To learn what a UoW commits and what a rollback undoes, see [Changing State](https://docs.proteanhq.com/dev/concepts/foundations/changing-state/#a-unit-of-work-commits-the-changes-together).
 
+The examples on this page use this `Order` aggregate:
+
+```
+from protean import Aggregate, Domain, exceptions
+from protean.fields import auto, field
+
+domain = Domain(name="Sales")
+
+
+type OrderId = str
+
+
+class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    total: float = 0.0
+    status: str = field(choices=["PENDING", "CONFIRMED"], default="PENDING")
+
+    def confirm(self):
+        # The status changes first, so a failed confirm leaves a changed
+        # object behind. Only a commit would make the change permanent.
+        self.status = "CONFIRMED"
+        if self.total <= 0:
+            raise exceptions.ValidationError(
+                {"total": ["An empty order cannot be confirmed"]}
+            )
+```
+
 ## Open a Unit of Work by hand
 
 Open one in a script, a data migration, a shell session or a test that needs several calls in one transaction. Activate the domain first, for example with `with domain.domain_context():`. Then put the work in a `with` block:

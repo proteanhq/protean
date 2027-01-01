@@ -77,6 +77,7 @@ if __name__ == "__main__":
                 opening_deposit=500.00,
             )
         )
+        assert account_id is not None
 
         # Make a $15,000 deposit — triggers compliance alert
         print("\n=== Large Deposit ===")
@@ -370,6 +371,7 @@ if __name__ == "__main__":
                 opening_deposit=500.00,
             )
         )
+        assert account_id is not None
 
         # Make a $15,000 deposit — triggers compliance alert
         print("\n=== Large Deposit ===")

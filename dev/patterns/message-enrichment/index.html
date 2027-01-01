@@ -3423,6 +3423,15 @@ early in the request lifecycle.</p>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">g</span>
 
 
+<span class="c1"># A stand-in token format, "&lt;tenant&gt;:&lt;user&gt;", in place of a real auth library.</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">decode_tenant_from_token</span><span class="p">(</span><span class="n">token</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">token</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">":"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">decode_user_from_token</span><span class="p">(</span><span class="n">token</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">token</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">":"</span><span class="p">)[</span><span class="mi">1</span><span class="p">]</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">TenantContextMiddleware</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Extract tenant_id from the auth token and store it in g."""</span>
 
@@ -3451,7 +3460,9 @@ shows.</p>
 <h3 id="clean-domain-model">Clean Domain Model</h3>
 <p>With enrichers handling cross-cutting metadata, the domain model carries only
 business data:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
     <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
     <span class="n">price</span><span class="p">:</span> <span class="nb">float</span>
@@ -3576,7 +3587,14 @@ are available on the message object.</p>
 <h3 id="conditional-enrichment">Conditional Enrichment</h3>
 <p>Enrichers can inspect the event or aggregate to decide what metadata to add.
 This is useful when different event types need different extensions:</p>
-<div class="highlight"><pre><span></span><code><span class="nd">@domain</span><span class="o">.</span><span class="n">event_enricher</span>
+<div class="highlight"><pre><span></span><code><span class="n">ENABLED_FLAGS</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"new_pricing_model"</span><span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">is_feature_enabled</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">ENABLED_FLAGS</span>
+
+
+<span class="nd">@domain</span><span class="o">.</span><span class="n">event_enricher</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">enrich_with_feature_flags</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">aggregate</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Attach active feature flags only for events that need them."""</span>
     <span class="c1"># Only enrich billing-related events</span>

@@ -5129,9 +5129,13 @@ raise the events in <code>aggregates</code>:</p>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 
 
+<span class="nb">type</span> <span class="n">ProductId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Product</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">product_id</span><span class="p">:</span> <span class="n">ProductId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-    <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">description</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">price</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">stock_quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
 
@@ -5139,7 +5143,7 @@ raise the events in <code>aggregates</code>:</p>
         <span class="bp">self</span><span class="o">.</span><span class="n">stock_quantity</span> <span class="o">+=</span> <span class="n">quantity</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">StockAdjusted</span><span class="p">(</span>
-                <span class="n">product_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                <span class="n">product_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">product_id</span><span class="p">,</span>
                 <span class="n">quantity</span><span class="o">=</span><span class="n">quantity</span><span class="p">,</span>
                 <span class="n">new_stock_quantity</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">stock_quantity</span><span class="p">,</span>
             <span class="p">)</span>
@@ -5155,7 +5159,7 @@ raise the events in <code>aggregates</code>:</p>
         <span class="p">)</span>
         <span class="n">product</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">ProductAdded</span><span class="p">(</span>
-                <span class="n">product_id</span><span class="o">=</span><span class="n">product</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                <span class="n">product_id</span><span class="o">=</span><span class="n">product</span><span class="o">.</span><span class="n">product_id</span><span class="p">,</span>
                 <span class="n">name</span><span class="o">=</span><span class="n">product</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
                 <span class="n">description</span><span class="o">=</span><span class="n">product</span><span class="o">.</span><span class="n">description</span><span class="p">,</span>
                 <span class="n">price</span><span class="o">=</span><span class="n">product</span><span class="o">.</span><span class="n">price</span><span class="p">,</span>
@@ -5166,7 +5170,7 @@ raise the events in <code>aggregates</code>:</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">ProductAdded</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Product</span><span class="p">):</span>
-    <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">product_id</span><span class="p">:</span> <span class="n">ProductId</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
     <span class="n">description</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">price</span><span class="p">:</span> <span class="nb">float</span>
@@ -5174,7 +5178,7 @@ raise the events in <code>aggregates</code>:</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">StockAdjusted</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Product</span><span class="p">):</span>
-    <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">product_id</span><span class="p">:</span> <span class="n">ProductId</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
     <span class="n">new_stock_quantity</span><span class="p">:</span> <span class="nb">int</span>
 
@@ -5182,7 +5186,7 @@ raise the events in <code>aggregates</code>:</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">ProductInventory</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Projection for product inventory data optimized for querying."""</span>
 
-    <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">product_id</span><span class="p">:</span> <span class="n">ProductId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
     <span class="n">description</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">price</span><span class="p">:</span> <span class="nb">float</span>
@@ -5193,7 +5197,7 @@ raise the events in <code>aggregates</code>:</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">ProductCatalog</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Projection for product catalog data optimized for browsing."""</span>
 
-    <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">product_id</span><span class="p">:</span> <span class="n">ProductId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
     <span class="n">description</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">price</span><span class="p">:</span> <span class="nb">float</span>
@@ -5796,9 +5800,13 @@ first records, up to the limit.</p>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 
 
+<span class="nb">type</span> <span class="n">ProductId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Product</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">product_id</span><span class="p">:</span> <span class="n">ProductId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-    <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">description</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">price</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">stock_quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
 
@@ -5806,7 +5814,7 @@ first records, up to the limit.</p>
         <span class="bp">self</span><span class="o">.</span><span class="n">stock_quantity</span> <span class="o">+=</span> <span class="n">quantity</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">StockAdjusted</span><span class="p">(</span>
-                <span class="n">product_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                <span class="n">product_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">product_id</span><span class="p">,</span>
                 <span class="n">quantity</span><span class="o">=</span><span class="n">quantity</span><span class="p">,</span>
                 <span class="n">new_stock_quantity</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">stock_quantity</span><span class="p">,</span>
             <span class="p">)</span>
@@ -5822,7 +5830,7 @@ first records, up to the limit.</p>
         <span class="p">)</span>
         <span class="n">product</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">ProductAdded</span><span class="p">(</span>
-                <span class="n">product_id</span><span class="o">=</span><span class="n">product</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                <span class="n">product_id</span><span class="o">=</span><span class="n">product</span><span class="o">.</span><span class="n">product_id</span><span class="p">,</span>
                 <span class="n">name</span><span class="o">=</span><span class="n">product</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
                 <span class="n">description</span><span class="o">=</span><span class="n">product</span><span class="o">.</span><span class="n">description</span><span class="p">,</span>
                 <span class="n">price</span><span class="o">=</span><span class="n">product</span><span class="o">.</span><span class="n">price</span><span class="p">,</span>
@@ -5833,7 +5841,7 @@ first records, up to the limit.</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">ProductAdded</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Product</span><span class="p">):</span>
-    <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">product_id</span><span class="p">:</span> <span class="n">ProductId</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
     <span class="n">description</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">price</span><span class="p">:</span> <span class="nb">float</span>
@@ -5841,7 +5849,7 @@ first records, up to the limit.</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">StockAdjusted</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Product</span><span class="p">):</span>
-    <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">product_id</span><span class="p">:</span> <span class="n">ProductId</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
     <span class="n">new_stock_quantity</span><span class="p">:</span> <span class="nb">int</span>
 
@@ -5849,7 +5857,7 @@ first records, up to the limit.</p>
 <span class="hll"><span class="k">class</span><span class="w"> </span><span class="nc">ProductInventory</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
 </span><span class="hll"><span class="w">    </span><span class="sd">"""Projection for product inventory data optimized for querying."""</span>
 </span><span class="hll">
-</span><span class="hll">    <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span class="hll">    <span class="n">product_id</span><span class="p">:</span> <span class="n">ProductId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </span><span class="hll">    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
 </span><span class="hll">    <span class="n">description</span><span class="p">:</span> <span class="nb">str</span>
 </span><span class="hll">    <span class="n">price</span><span class="p">:</span> <span class="nb">float</span>
@@ -5860,7 +5868,7 @@ first records, up to the limit.</p>
 <span class="hll"><span class="k">class</span><span class="w"> </span><span class="nc">ProductCatalog</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
 </span><span class="hll"><span class="w">    </span><span class="sd">"""Projection for product catalog data optimized for browsing."""</span>
 </span><span class="hll">
-</span><span class="hll">    <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span class="hll">    <span class="n">product_id</span><span class="p">:</span> <span class="n">ProductId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </span><span class="hll">    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
 </span><span class="hll">    <span class="n">description</span><span class="p">:</span> <span class="nb">str</span>
 </span><span class="hll">    <span class="n">price</span><span class="p">:</span> <span class="nb">float</span>
@@ -5957,8 +5965,8 @@ first records, up to the limit.</p>
         <span class="n">inventory_repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">ProductInventory</span><span class="p">)</span>
         <span class="n">catalog_repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">ProductCatalog</span><span class="p">)</span>
 
-        <span class="n">inventory</span> <span class="o">=</span> <span class="n">inventory_repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">product</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
-        <span class="n">catalog</span> <span class="o">=</span> <span class="n">catalog_repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">product</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="n">inventory</span> <span class="o">=</span> <span class="n">inventory_repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">product</span><span class="o">.</span><span class="n">product_id</span><span class="p">)</span>
+        <span class="n">catalog</span> <span class="o">=</span> <span class="n">catalog_repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">product</span><span class="o">.</span><span class="n">product_id</span><span class="p">)</span>
 
         <span class="nb">print</span><span class="p">(</span><span class="s2">"=== After Product Creation ==="</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Product: </span><span class="si">{</span><span class="n">product</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> (Stock: </span><span class="si">{</span><span class="n">product</span><span class="o">.</span><span class="n">stock_quantity</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
@@ -5972,8 +5980,8 @@ first records, up to the limit.</p>
         <span class="n">product_repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">product</span><span class="p">)</span>
 
         <span class="c1"># Verify projections were updated again</span>
-        <span class="n">inventory</span> <span class="o">=</span> <span class="n">inventory_repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">product</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
-        <span class="n">catalog</span> <span class="o">=</span> <span class="n">catalog_repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">product</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="n">inventory</span> <span class="o">=</span> <span class="n">inventory_repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">product</span><span class="o">.</span><span class="n">product_id</span><span class="p">)</span>
+        <span class="n">catalog</span> <span class="o">=</span> <span class="n">catalog_repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">product</span><span class="o">.</span><span class="n">product_id</span><span class="p">)</span>
 
         <span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">=== After Stock Adjustment ==="</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Product: </span><span class="si">{</span><span class="n">product</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> (Stock: </span><span class="si">{</span><span class="n">product</span><span class="o">.</span><span class="n">stock_quantity</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
@@ -5987,8 +5995,8 @@ first records, up to the limit.</p>
         <span class="n">product_repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">product</span><span class="p">)</span>
 
         <span class="c1"># Verify out-of-stock status</span>
-        <span class="n">inventory</span> <span class="o">=</span> <span class="n">inventory_repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">product</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
-        <span class="n">catalog</span> <span class="o">=</span> <span class="n">catalog_repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">product</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="n">inventory</span> <span class="o">=</span> <span class="n">inventory_repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">product</span><span class="o">.</span><span class="n">product_id</span><span class="p">)</span>
+        <span class="n">catalog</span> <span class="o">=</span> <span class="n">catalog_repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">product</span><span class="o">.</span><span class="n">product_id</span><span class="p">)</span>
 
         <span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">=== After Selling All Stock ==="</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Product: </span><span class="si">{</span><span class="n">product</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> (Stock: </span><span class="si">{</span><span class="n">product</span><span class="o">.</span><span class="n">stock_quantity</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
@@ -6054,8 +6062,8 @@ first records, up to the limit.</p>
     <span class="n">inventory_view</span> <span class="o">=</span> <span class="n">test_domain</span><span class="o">.</span><span class="n">view_for</span><span class="p">(</span><span class="n">ProductInventory</span><span class="p">)</span>
     <span class="n">catalog_view</span> <span class="o">=</span> <span class="n">test_domain</span><span class="o">.</span><span class="n">view_for</span><span class="p">(</span><span class="n">ProductCatalog</span><span class="p">)</span>
 
-    <span class="n">inventory</span> <span class="o">=</span> <span class="n">inventory_view</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">product</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
-    <span class="n">catalog</span> <span class="o">=</span> <span class="n">catalog_view</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">product</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+    <span class="n">inventory</span> <span class="o">=</span> <span class="n">inventory_view</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">product</span><span class="o">.</span><span class="n">product_id</span><span class="p">)</span>
+    <span class="n">catalog</span> <span class="o">=</span> <span class="n">catalog_view</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">product</span><span class="o">.</span><span class="n">product_id</span><span class="p">)</span>
 
     <span class="k">assert</span> <span class="n">inventory</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"Integration Test Product"</span>
     <span class="k">assert</span> <span class="n">catalog</span><span class="o">.</span><span class="n">in_stock</span> <span class="o">==</span> <span class="s2">"YES"</span>

@@ -145,9 +145,9 @@ customers = Domain(name="Customers")
 
 
 class Address(ValueObject):
-    street: str | None = field(max_length=200, default=None)
-    city: str | None = field(max_length=100, default=None)
-    zip_code: str | None = field(max_length=20, default=None)
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    zip_code: str = field(max_length=20)
     country: str | None = field(max_length=50, default=None)
 
 
@@ -204,6 +204,18 @@ The granular delta events (`CustomerNameCorrected`, `CustomerAddressChanged`, `C
 Within the Customer domain, event handlers and projectors subscribe to granular delta events. They react to **specific changes** with targeted logic:
 
 ```
+# Stand-ins for your email provider
+notifications: list[tuple[str, dict[str, str]]] = []
+
+
+def send_address_verification(**details: str) -> None:
+    notifications.append(("address_verification", details))
+
+
+def send_tier_upgrade_notification(**details: str) -> None:
+    notifications.append(("tier_upgrade", details))
+
+
 class CustomerNameCorrected(Event, part_of=Customer):
     customer_id: CustomerId
     new_first_name: str

@@ -10,12 +10,16 @@ Every aggregate has a repository, so you write no class for it:
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 
 
+type PersonId = str
+
+
 class Person(Aggregate):
+    person_id: PersonId = auto(identifier=True)
     name: str = field(max_length=50)
     email: str = field(max_length=254)
 ```
@@ -27,7 +31,7 @@ domain.init()
 
 with domain.domain_context():
     repo = domain.repository_for(Person)
-    repo.add(Person(id="42", name="John Doe", email="john.doe@example.com"))
+    repo.add(Person(person_id="42", name="John Doe", email="john.doe@example.com"))
 
     person = repo.get("42")
 ```
@@ -42,12 +46,16 @@ Write a custom repository when a query deserves a name from the language of your
 
 ```
 from protean import Aggregate, Domain, Repository
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 
 
+type PersonId = str
+
+
 class Person(Aggregate):
+    person_id: PersonId = auto(identifier=True)
     name: str = field(max_length=50)
     email: str = field(max_length=254)
     age: int = 21
@@ -69,10 +77,10 @@ In [2]: repo
 Out[2]: <__main__.CustomPersonRepository object at 0x1079af290>
 
 In [3]: repo.add(Person(name="John Doe", email="john.doe@example.com"))
-Out[3]: <Person: Person object (id: 9ba6a890-e783-455e-9a6b-a0a16c0514df)>
+Out[3]: <Person: Person object (person_id: 9ba6a890-e783-455e-9a6b-a0a16c0514df)>
 
 In [4]: repo.find_by_email("john.doe@example.com")
-Out[4]: <Person: Person object (id: 9ba6a890-e783-455e-9a6b-a0a16c0514df)>
+Out[4]: <Person: Person object (person_id: 9ba6a890-e783-455e-9a6b-a0a16c0514df)>
 ```
 
 For an event-sourced aggregate, subclass `EventSourcedRepository` instead. A `Repository` for such an aggregate raises `IncorrectUsageError`.
@@ -83,12 +91,16 @@ Write one method for each question that the domain asks. Name the method after t
 
 ```
 from protean import Aggregate, Domain, Repository
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 
 
+type PersonId = str
+
+
 class Person(Aggregate):
+    person_id: PersonId = auto(identifier=True)
     name: str = field(max_length=50)
     email: str = field(max_length=254)
     age: int = 21
@@ -116,10 +128,10 @@ class PersonRepository(Repository, part_of=Person):  # (1)!
 In [1]: repo = domain.repository_for(Person)
 
 In [2]: repo.adults()
-Out[2]: [<Person: Person object (id: ...)>, ...]
+Out[2]: [<Person: Person object (person_id: ...)>, ...]
 
 In [3]: repo.by_country("CA")
-Out[3]: [<Person: Person object (id: ...)>]
+Out[3]: [<Person: Person object (person_id: ...)>]
 ```
 
 Inside a method, start from one of these:
@@ -152,7 +164,7 @@ class PersonRepository(Repository, part_of=Person):
 from protean.exceptions import ObjectNotFoundError, TooManyObjectsError
 
 
-def get_person(person_id: str) -> Person | None:
+def get_person(person_id: PersonId) -> Person | None:
     repo = domain.repository_for(Person)
 
     # Raises ObjectNotFoundError if no aggregate matches the identity

@@ -187,6 +187,41 @@ Instead of sharing code, use **contract tests** to verify that the publisher's e
 ### Publisher-Side Contract Test
 
 ```
+type OrderId = str
+
+
+class OrderPlaced(Event, part_of="Order"):
+    order_id: OrderId
+    customer_id: str
+    items: list[Any]
+    total: float
+
+
+class OrderItem(Entity, part_of="Order"):
+    product_id: str
+    quantity: int = field(min_value=1)
+
+
+class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    customer_id: str
+    items: list[OrderItem] = field(default_factory=list)
+    total: float = 0.0
+
+    def place(self):
+        self.raise_(
+            OrderPlaced(
+                order_id=self.order_id,
+                customer_id=self.customer_id,
+                items=[
+                    {"product_id": item.product_id, "quantity": item.quantity}
+                    for item in self.items
+                ],
+                total=self.total,
+            )
+        )
+
+
 class TestOrderPlacedContract:
     """Verify that OrderPlaced events conform to the published schema."""
 

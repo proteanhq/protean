@@ -90,7 +90,11 @@ The `User` aggregate under test
 
 ```
 # fragment
+type UserId = str
+
+
 class User(Aggregate):
+    user_id: UserId = auto(identifier=True)
     name: str = field(max_length=100)
     email: str | None = field(max_length=254, default=None)
     status: str = field(max_length=20, default="INACTIVE")

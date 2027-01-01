@@ -5012,8 +5012,8 @@ Raise <code>ValidationError</code> when the rule does not hold:</p>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">order_date</span><span class="p">:</span> <span class="n">date</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">total_amount</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">order_date</span><span class="p">:</span> <span class="n">date</span>
+    <span class="n">total_amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">status</span><span class="p">:</span> <span class="n">OrderStatus</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"OrderItem"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 
@@ -5049,10 +5049,10 @@ Raise <code>ValidationError</code> when the rule does not hold:</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">price</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">subtotal</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="n">price</span><span class="p">:</span> <span class="nb">float</span>
+    <span class="n">subtotal</span><span class="p">:</span> <span class="nb">float</span>
 
     <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">the_quantity_must_be_a_positive_integer_and_the_subtotal_must_be_correctly_calculated</span><span class="p">(</span>
@@ -5126,28 +5126,28 @@ invariant, and the balance goes back to its previous value.</p>
 <h2 id="entities-built-on-their-own">Build an entity before its aggregate</h2>
 <p>You can build an entity first and add it to the aggregate later. Protean runs none of
 its invariants until it joins, so an invariant can read the parent. Here,
-<code>self.order</code> is the parent:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+<code>self.cart</code> is the parent:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Cart</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">max_quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">10</span>
-    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"OrderItem"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"CartItem"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">CartItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Cart</span><span class="p">):</span>
     <span class="n">product_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span>
 
     <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">quantity_must_fit_the_order</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">quantity</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">order</span><span class="o">.</span><span class="n">max_quantity</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"quantity"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Over the order's maximum"</span><span class="p">]})</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">quantity_must_fit_the_cart</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">quantity</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">cart</span><span class="o">.</span><span class="n">max_quantity</span><span class="p">:</span>  <span class="c1"># type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]</span>
+            <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"quantity"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Over the cart's maximum"</span><span class="p">]})</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">add_large_item</span><span class="p">(</span><span class="n">order</span><span class="p">):</span>
-    <span class="n">item</span> <span class="o">=</span> <span class="n">OrderItem</span><span class="p">(</span><span class="n">product_name</span><span class="o">=</span><span class="s2">"Widget"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>  <span class="c1"># Runs the field checks</span>
-    <span class="n">order</span><span class="o">.</span><span class="n">items</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">item</span><span class="p">)</span>  <span class="c1"># Runs the invariant, which raises</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">add_large_item</span><span class="p">(</span><span class="n">cart</span><span class="p">):</span>
+    <span class="n">item</span> <span class="o">=</span> <span class="n">CartItem</span><span class="p">(</span><span class="n">product_name</span><span class="o">=</span><span class="s2">"Widget"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>  <span class="c1"># Runs the field checks</span>
+    <span class="n">cart</span><span class="o">.</span><span class="n">items</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">item</span><span class="p">)</span>  <span class="c1"># Runs the invariant, which raises</span>
 </code></pre></div>
-<p>The item stays out of <code>order.items</code>, and you can add it to another order. The
-error's <code>location</code> is <code>"Order"</code>, and its message keeps the key <code>quantity</code>.</p>
+<p>The item stays out of <code>cart.items</code>, and you can add it to another cart. The
+error's <code>location</code> is <code>"Cart"</code>, and its message keeps the key <code>quantity</code>.</p>
 <h2 id="atomic-changes">Change several fields together</h2>
 <p>Wrap changes that are valid only together in an <code>atomic_change</code> block. Protean runs
 the <code>pre</code> invariants when the block starts, and a failure raises before any change.

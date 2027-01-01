@@ -19,27 +19,32 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
 
 
+type OrderId = str
+type InventoryId = str
+
+
 class OrderShipped(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     book_id: str
     quantity: int
     total_amount: int
 
 
 class ReduceStock(Command, part_of="Inventory"):
-    order_id: str
+    order_id: OrderId
     book_id: str
     quantity: int
 
 
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     book_id: str
     quantity: int
     total_amount: int
@@ -50,7 +55,7 @@ class Order(Aggregate):
 
         self.raise_(  # (1)
             OrderShipped(
-                order_id=self.id,
+                order_id=self.order_id,
                 book_id=self.book_id,
                 quantity=self.quantity,
                 total_amount=self.total_amount,
@@ -59,11 +64,12 @@ class Order(Aggregate):
 
 
 class Inventory(Aggregate):
+    inventory_id: InventoryId = auto(identifier=True)
     book_id: str
     in_stock: int
-    applied_order_ids: list[str] = field(default_factory=list)
+    applied_order_ids: list[OrderId] = field(default_factory=list)
 
-    def reduce_stock(self, order_id: str, quantity: int) -> None:
+    def reduce_stock(self, order_id: OrderId, quantity: int) -> None:
         self.in_stock -= quantity
         self.applied_order_ids = [*self.applied_order_ids, order_id]
 
@@ -108,13 +114,13 @@ with domain.domain_context():
     domain.repository_for(Order).add(order)
 
     # Verify that Inventory Level has been reduced
-    stock = domain.repository_for(Inventory).get(inventory.id)
+    stock = domain.repository_for(Inventory).get(inventory.inventory_id)
     print(stock.to_dict())
     assert stock.in_stock == 90
 
     # A repeated delivery of the same order leaves the stock alone
-    domain.process(ReduceStock(order_id=order.id, book_id="book-1", quantity=10))
-    assert domain.repository_for(Inventory).get(inventory.id).in_stock == 90
+    domain.process(ReduceStock(order_id=order.order_id, book_id="book-1", quantity=10))
+    assert domain.repository_for(Inventory).get(inventory.inventory_id).in_stock == 90
 ```
 
 1. `Order` raises `OrderShipped` when the order ships.
@@ -128,26 +134,26 @@ Ship an order, and the stock goes down by the quantity of the order:
 In [1]: order = Order(book_id="book-1", quantity=10, total_amount=100)
 
 In [2]: domain.repository_for(Order).add(order)
-Out[2]: <Order: Order object (id: 635014d2-0471-49d9-bcdc-cc7f180d166f)>
+Out[2]: <Order: Order object (order_id: 635014d2-0471-49d9-bcdc-cc7f180d166f)>
 
 In [3]: inventory = Inventory(book_id="book-1", in_stock=100)
 
 In [4]: domain.repository_for(Inventory).add(inventory)
-Out[4]: <Inventory: Inventory object (id: 79380336-c485-463a-af8d-6508e28eed13)>
+Out[4]: <Inventory: Inventory object (inventory_id: 79380336-c485-463a-af8d-6508e28eed13)>
 
 In [5]: order.ship_order()
 
 In [6]: domain.repository_for(Order).add(order)
-Out[6]: <Order: Order object (id: 635014d2-0471-49d9-bcdc-cc7f180d166f)>
+Out[6]: <Order: Order object (order_id: 635014d2-0471-49d9-bcdc-cc7f180d166f)>
 
-In [7]: stock = domain.repository_for(Inventory).get(inventory.id)
+In [7]: stock = domain.repository_for(Inventory).get(inventory.inventory_id)
 
 In [8]: stock.to_dict()
 Out[8]: {
+ 'inventory_id': '79380336-c485-463a-af8d-6508e28eed13',
  'book_id': 'book-1',
  'in_stock': 90,
  'applied_order_ids': ['635014d2-0471-49d9-bcdc-cc7f180d166f'],
- 'id': '79380336-c485-463a-af8d-6508e28eed13',
  '_version': 1
  }
 ```
@@ -168,68 +174,79 @@ Pass one event class to each `@handle`. To react to several event types, write o
 
 ```
 from protean import Domain, current_domain
+from protean.fields import auto
 
 domain = Domain(name="Bookshop")
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
 
 
+type OrderId = str
+type InventoryId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     book_id: str
     quantity: int
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     book_id: str
     quantity: int
 
 
 class OrderCancelled(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     book_id: str
     quantity: int
 
 
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     book_id: str
     quantity: int
     status: str = "PLACED"
 
     def place(self):
         self.raise_(
-            OrderPlaced(order_id=self.id, book_id=self.book_id, quantity=self.quantity)
+            OrderPlaced(
+                order_id=self.order_id, book_id=self.book_id, quantity=self.quantity
+            )
         )
 
     def ship(self):
         self.status = "SHIPPED"
         self.raise_(
-            OrderShipped(order_id=self.id, book_id=self.book_id, quantity=self.quantity)
+            OrderShipped(
+                order_id=self.order_id, book_id=self.book_id, quantity=self.quantity
+            )
         )
 
     def cancel(self):
         self.status = "CANCELLED"
         self.raise_(
             OrderCancelled(
-                order_id=self.id, book_id=self.book_id, quantity=self.quantity
+                order_id=self.order_id, book_id=self.book_id, quantity=self.quantity
             )
         )
 
 
 class ReduceStock(Command, part_of="Inventory"):
-    order_id: str
+    order_id: OrderId
     book_id: str
     quantity: int
 
 
 class RestoreStock(Command, part_of="Inventory"):
-    order_id: str
+    order_id: OrderId
     book_id: str
     quantity: int
 
 
 class Inventory(Aggregate):
+    inventory_id: InventoryId = auto(identifier=True)
     book_id: str
     in_stock: int
 
@@ -390,7 +407,8 @@ class OrderEventHandler(EventHandler, part_of=Order):
     def handle_error(cls, exc: Exception, message):
         """Custom error handling for event processing failures"""
         # Log the error
-        logger.error(f"Failed to process event {message.metadata.headers.type}: {exc}")
+        event_type = message.metadata.headers.type if message.metadata else None
+        logger.error(f"Failed to process event {event_type}: {exc}")
 
         # Perform recovery operations
         # Example: store failed events for retry, trigger compensating actions, etc.

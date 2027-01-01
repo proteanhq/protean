@@ -5240,12 +5240,12 @@ it only when the configured dialect matches:</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">DocumentModel</span><span class="p">(</span>
     <span class="n">DatabaseModel</span><span class="p">,</span>
     <span class="n">part_of</span><span class="o">=</span><span class="n">Document</span><span class="p">,</span>
-    <span class="n">indexes</span><span class="o">=</span><span class="p">[</span>
+    <span class="n">indexes</span><span class="o">=</span><span class="p">(</span>
         <span class="n">Index</span><span class="o">.</span><span class="n">from_sql</span><span class="p">(</span>
             <span class="s2">"postgresql"</span><span class="p">,</span>
             <span class="s2">"CREATE INDEX ix_doc_data_gin ON document USING gin (data jsonb_path_ops)"</span><span class="p">,</span>
         <span class="p">),</span>
-    <span class="p">],</span>
+    <span class="p">),</span>
 <span class="p">):</span>
     <span class="k">pass</span>
 </code></pre></div>

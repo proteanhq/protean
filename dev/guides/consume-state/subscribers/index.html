@@ -5074,7 +5074,7 @@ that takes the payload:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Subscriber</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
 
@@ -5082,7 +5082,11 @@ that takes the payload:</p>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"message_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 
 
+<span class="nb">type</span> <span class="n">PaymentId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Payment</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">payment_id</span><span class="p">:</span> <span class="n">PaymentId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">choices</span><span class="o">=</span><span class="p">[</span><span class="s2">"PENDING"</span><span class="p">,</span> <span class="s2">"CONFIRMED"</span><span class="p">,</span> <span class="s2">"FAILED"</span><span class="p">],</span> <span class="n">default</span><span class="o">=</span><span class="s2">"PENDING"</span><span class="p">)</span>
@@ -5118,7 +5122,7 @@ that takes the payload:</p>
         <span class="p">)</span>
 
         <span class="c1"># Verify payment was confirmed by the subscriber</span>
-        <span class="n">updated</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Payment</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">payment</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="n">updated</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Payment</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">payment</span><span class="o">.</span><span class="n">payment_id</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Payment status: </span><span class="si">{</span><span class="n">updated</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">assert</span> <span class="n">updated</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"CONFIRMED"</span>
         <span class="nb">print</span><span class="p">(</span><span class="s2">"Payment confirmed successfully!"</span><span class="p">)</span>
@@ -5162,7 +5166,19 @@ that takes the payload:</p>
 <h2 id="payload-validation">Check the payload</h2>
 <p>Check the fields and their types before you use them. In Python, <code>bool</code> is a subclass of
 <code>int</code>, so refuse <code>True</code> and <code>False</code> before you check for a number:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">PaymentWebhookSubscriber</span><span class="p">(</span><span class="n">Subscriber</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="s2">"payments"</span><span class="p">):</span>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Payment</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">RecordPayment</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Payment</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">PaymentWebhookSubscriber</span><span class="p">(</span><span class="n">Subscriber</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="s2">"payments"</span><span class="p">):</span>
     <span class="n">REQUIRED_FIELDS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"order_id"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">,</span> <span class="s2">"amount"</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">payload</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -5190,7 +5206,12 @@ that takes the payload:</p>
 <h2 id="idempotent-optional-default-false">Skip a message that arrives twice</h2>
 <p>Set <code>idempotent=True</code>. Protean then records each message it processed, and skips the
 message when it arrives again:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderSubscriber</span><span class="p">(</span><span class="n">Subscriber</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="s2">"orders"</span><span class="p">,</span> <span class="n">idempotent</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Shipment</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderSubscriber</span><span class="p">(</span><span class="n">Subscriber</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="s2">"orders"</span><span class="p">,</span> <span class="n">idempotent</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
     <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">payload</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Shipment</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span>
             <span class="n">Shipment</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">payload</span><span class="p">[</span><span class="s2">"order_id"</span><span class="p">],</span> <span class="n">items</span><span class="o">=</span><span class="n">payload</span><span class="p">[</span><span class="s2">"items"</span><span class="p">])</span>
@@ -5287,6 +5308,20 @@ subscriber keeps its own list of the messages it processed:</p>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.query</span><span class="w"> </span><span class="kn">import</span> <span class="n">Q</span>
 
 <span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Shipment</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">ProcessedMessage</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">message_id</span><span class="p">:</span> <span class="nb">str</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">CreateShipment</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Shipment</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderSubscriber</span><span class="p">(</span><span class="n">Subscriber</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="s2">"orders"</span><span class="p">):</span>
     <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">payload</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">msg</span> <span class="o">=</span> <span class="n">g</span><span class="o">.</span><span class="n">message_in_context</span>
@@ -5318,7 +5353,7 @@ shows how to trace a message across services.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Subscriber</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
 
@@ -5326,7 +5361,11 @@ shows how to trace a message across services.</p>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"message_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 
 
+<span class="nb">type</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">customer_email</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">255</span><span class="p">)</span>
     <span class="n">total_amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span>
@@ -5386,31 +5425,31 @@ shows how to trace a message across services.</p>
         <span class="c1"># Create an order</span>
         <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_email</span><span class="o">=</span><span class="s2">"alice@example.com"</span><span class="p">,</span> <span class="n">total_amount</span><span class="o">=</span><span class="mf">149.99</span><span class="p">)</span>
         <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Order created: </span><span class="si">{</span><span class="n">order</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2"> (status: </span><span class="si">{</span><span class="n">order</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Order created: </span><span class="si">{</span><span class="n">order</span><span class="o">.</span><span class="n">order_id</span><span class="si">}</span><span class="s2"> (status: </span><span class="si">{</span><span class="n">order</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
 
         <span class="c1"># Simulate external payment gateway confirming payment</span>
         <span class="n">domain</span><span class="o">.</span><span class="n">brokers</span><span class="p">[</span><span class="s2">"default"</span><span class="p">]</span><span class="o">.</span><span class="n">publish</span><span class="p">(</span>
             <span class="s2">"payment_gateway"</span><span class="p">,</span>
             <span class="p">{</span>
-                <span class="s2">"order_id"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="s2">"order_id"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">order_id</span><span class="p">),</span>
                 <span class="s2">"status"</span><span class="p">:</span> <span class="s2">"SUCCESS"</span><span class="p">,</span>
                 <span class="s2">"transaction_id"</span><span class="p">:</span> <span class="s2">"txn-42"</span><span class="p">,</span>
             <span class="p">},</span>
         <span class="p">)</span>
 
         <span class="c1"># Verify order is now paid</span>
-        <span class="n">updated</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="n">updated</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">order_id</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"After payment webhook: status=</span><span class="si">{</span><span class="n">updated</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">assert</span> <span class="n">updated</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"PAID"</span>
 
         <span class="c1"># Simulate external shipping provider sending an update</span>
         <span class="n">domain</span><span class="o">.</span><span class="n">brokers</span><span class="p">[</span><span class="s2">"default"</span><span class="p">]</span><span class="o">.</span><span class="n">publish</span><span class="p">(</span>
             <span class="s2">"shipping_updates"</span><span class="p">,</span>
-            <span class="p">{</span><span class="s2">"order_id"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">id</span><span class="p">),</span> <span class="s2">"tracking_number"</span><span class="p">:</span> <span class="s2">"TRACK-12345"</span><span class="p">},</span>
+            <span class="p">{</span><span class="s2">"order_id"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">order_id</span><span class="p">),</span> <span class="s2">"tracking_number"</span><span class="p">:</span> <span class="s2">"TRACK-12345"</span><span class="p">},</span>
         <span class="p">)</span>
 
         <span class="c1"># Verify order is now shipped</span>
-        <span class="n">updated</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="n">updated</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">order_id</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"After shipping webhook: status=</span><span class="si">{</span><span class="n">updated</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">assert</span> <span class="n">updated</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"SHIPPED"</span>
 

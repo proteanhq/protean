@@ -234,15 +234,15 @@ Out[2]:
 [`timestamp()`](#timestamp) fills a creation time and a last-saved time:
 
 ```
-import datetime
+from datetime import datetime
 
 from protean.fields import field, timestamp
 
 
 class Article(Aggregate):
     title: str | None = field(max_length=100, default=None)
-    created_at: datetime.datetime = timestamp(on="create")
-    updated_at: datetime.datetime = timestamp(on="save")
+    created_at: datetime = timestamp(on="create")
+    updated_at: datetime = timestamp(on="save")
 ```
 
 Outside event sourcing, the constructor fills both `timestamp()` fields, and the values are equal until the first save.
@@ -258,8 +258,8 @@ See [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/t
 ```
 class Order(Aggregate):
     customer: str | None = field(max_length=50, default=None)
-    placed_at: datetime.datetime = timestamp(on="create")
-    updated_at: datetime.datetime = timestamp(on="save")
+    placed_at: datetime = timestamp(on="create")
+    updated_at: datetime = timestamp(on="save")
 ```
 
 - **`on="create"`**: Protean sets the value when it builds the object.
@@ -613,7 +613,7 @@ Use `can_transition_to()` to check whether a transition is valid without raising
 # fragment
 with domain.domain_context():
     order = Order()
-    order.status = "PLACED"
+    order.status = OrderStatus.PLACED
 
 order.can_transition_to("status", OrderStatus.SHIPPED)  # False
 order.can_transition_to("status", OrderStatus.CONFIRMED)  # True

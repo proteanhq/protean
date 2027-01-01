@@ -63,7 +63,11 @@ Ambitious systems rarely arrive fully formed, and you do not need to decide your
 
 ```
 # fragment
+type PostId = str
+
+
 class Post(Aggregate):
+    post_id: PostId = auto(identifier=True)
     title: str = field(max_length=100)
     body: str
     status: str = field(max_length=20, default="DRAFT")
@@ -73,7 +77,7 @@ class Post(Aggregate):
 
 
 class PublishPost(Command, part_of=Post):
-    post_id: str
+    post_id: PostId
 
 
 class PostCommandHandler(CommandHandler, part_of=Post):
@@ -94,7 +98,7 @@ class PostService(ApplicationService, part_of=Post):
     def create_post(self, title: str, body: str) -> str:
         post = Post(title=title, body=body)
         current_domain.repository_for(Post).add(post)
-        return post.id
+        return post.post_id
 ```
 
 **Add projections when reads need their own model.** When one aggregate needs read-optimized views, add projections and projectors for that aggregate alone. The other aggregates stay as they are.
@@ -139,20 +143,25 @@ This domain has one aggregate and one event:
 
 ```
 from protean import Aggregate, Domain, Event
+from protean.fields import auto
 
 domain = Domain(name="Ordering")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     total: float
 
     def place(self):
-        self.raise_(OrderPlaced(order_id=self.id, total=self.total))
+        self.raise_(OrderPlaced(order_id=self.order_id, total=self.total))
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     total: float
 ```
 
@@ -176,7 +185,7 @@ This excerpt is part of the entry for `OrderPlaced`:
       "kind": "standard",
       "min_length": 1,
       "required": true,
-      "type": "String"
+      "shared_type": "ordering.OrderId"
     },
     "total": {
       "kind": "standard",

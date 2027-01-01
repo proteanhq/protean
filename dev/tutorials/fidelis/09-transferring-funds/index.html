@@ -2537,10 +2537,10 @@ the Transfer and Account streams and coordinates the flow:</p>
     <span class="n">ProcessManager</span><span class="p">,</span>
     <span class="n">stream_categories</span><span class="o">=</span><span class="p">[</span><span class="s2">"fidelis::transfer"</span><span class="p">,</span> <span class="s2">"fidelis::account"</span><span class="p">],</span>
 <span class="p">):</span>
-    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">TransferId</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">source_account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">destination_account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">TransferId</span>
+    <span class="n">source_account_id</span><span class="p">:</span> <span class="n">AccountId</span>
+    <span class="n">destination_account_id</span><span class="p">:</span> <span class="n">AccountId</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"new"</span>
 
     <span class="nd">@handle</span><span class="p">(</span><span class="n">TransferInitiated</span><span class="p">,</span> <span class="n">start</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">correlate</span><span class="o">=</span><span class="s2">"transfer_id"</span><span class="p">)</span>
@@ -2699,15 +2699,19 @@ the script's folder, and its event store setting needs Message DB running:</p>
                 <span class="n">opening_deposit</span><span class="o">=</span><span class="mf">0.00</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
+        <span class="c1"># process() returns None when Protean defers the command</span>
+        <span class="k">assert</span> <span class="n">alice_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+        <span class="k">assert</span> <span class="n">bob_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+        <span class="k">assert</span> <span class="n">carol_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
         <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">CloseAccount</span><span class="p">(</span><span class="n">account_id</span><span class="o">=</span><span class="n">carol_id</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="s2">"Moved abroad"</span><span class="p">))</span>
 
         <span class="n">accounts</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
         <span class="n">transfers</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Transfer</span><span class="p">)</span>
 
-        <span class="k">def</span><span class="w"> </span><span class="nf">transfer</span><span class="p">(</span><span class="n">destination_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="k">def</span><span class="w"> </span><span class="nf">transfer</span><span class="p">(</span><span class="n">source_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">destination_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
             <span class="n">transfer_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
                 <span class="n">InitiateTransfer</span><span class="p">(</span>
-                    <span class="n">source_account_id</span><span class="o">=</span><span class="n">alice_id</span><span class="p">,</span>
+                    <span class="n">source_account_id</span><span class="o">=</span><span class="n">source_id</span><span class="p">,</span>
                     <span class="n">destination_account_id</span><span class="o">=</span><span class="n">destination_id</span><span class="p">,</span>
                     <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
                 <span class="p">)</span>
@@ -2718,11 +2722,11 @@ the script's folder, and its event store setting needs Message DB running:</p>
             <span class="k">return</span> <span class="n">status</span>
 
         <span class="c1"># Bob's account accepts the deposit</span>
-        <span class="k">assert</span> <span class="n">transfer</span><span class="p">(</span><span class="n">bob_id</span><span class="p">,</span> <span class="mf">3000.00</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"COMPLETED"</span>
+        <span class="k">assert</span> <span class="n">transfer</span><span class="p">(</span><span class="n">alice_id</span><span class="p">,</span> <span class="n">bob_id</span><span class="p">,</span> <span class="mf">3000.00</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"COMPLETED"</span>
         <span class="c1"># Carol's closed account declines the deposit, so Alice gets $500 back</span>
-        <span class="k">assert</span> <span class="n">transfer</span><span class="p">(</span><span class="n">carol_id</span><span class="p">,</span> <span class="mf">500.00</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"FAILED"</span>
+        <span class="k">assert</span> <span class="n">transfer</span><span class="p">(</span><span class="n">alice_id</span><span class="p">,</span> <span class="n">carol_id</span><span class="p">,</span> <span class="mf">500.00</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"FAILED"</span>
         <span class="c1"># Alice's account declines the withdrawal</span>
-        <span class="k">assert</span> <span class="n">transfer</span><span class="p">(</span><span class="n">bob_id</span><span class="p">,</span> <span class="mf">20000.00</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"FAILED"</span>
+        <span class="k">assert</span> <span class="n">transfer</span><span class="p">(</span><span class="n">alice_id</span><span class="p">,</span> <span class="n">bob_id</span><span class="p">,</span> <span class="mf">20000.00</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"FAILED"</span>
 
         <span class="k">assert</span> <span class="n">accounts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">alice_id</span><span class="p">)</span><span class="o">.</span><span class="n">balance</span> <span class="o">==</span> <span class="mf">7000.00</span>
         <span class="k">assert</span> <span class="n">accounts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">bob_id</span><span class="p">)</span><span class="o">.</span><span class="n">balance</span> <span class="o">==</span> <span class="mf">8000.00</span>
@@ -3126,10 +3130,10 @@ locks.</p>
     <span class="n">ProcessManager</span><span class="p">,</span>
     <span class="n">stream_categories</span><span class="o">=</span><span class="p">[</span><span class="s2">"fidelis::transfer"</span><span class="p">,</span> <span class="s2">"fidelis::account"</span><span class="p">],</span>
 <span class="p">):</span>
-    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">TransferId</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">source_account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">destination_account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">TransferId</span>
+    <span class="n">source_account_id</span><span class="p">:</span> <span class="n">AccountId</span>
+    <span class="n">destination_account_id</span><span class="p">:</span> <span class="n">AccountId</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"new"</span>
 
     <span class="nd">@handle</span><span class="p">(</span><span class="n">TransferInitiated</span><span class="p">,</span> <span class="n">start</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">correlate</span><span class="o">=</span><span class="s2">"transfer_id"</span><span class="p">)</span>
@@ -3234,15 +3238,19 @@ locks.</p>
                 <span class="n">opening_deposit</span><span class="o">=</span><span class="mf">0.00</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
+        <span class="c1"># process() returns None when Protean defers the command</span>
+        <span class="k">assert</span> <span class="n">alice_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+        <span class="k">assert</span> <span class="n">bob_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+        <span class="k">assert</span> <span class="n">carol_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
         <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">CloseAccount</span><span class="p">(</span><span class="n">account_id</span><span class="o">=</span><span class="n">carol_id</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="s2">"Moved abroad"</span><span class="p">))</span>
 
         <span class="n">accounts</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
         <span class="n">transfers</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Transfer</span><span class="p">)</span>
 
-        <span class="k">def</span><span class="w"> </span><span class="nf">transfer</span><span class="p">(</span><span class="n">destination_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="k">def</span><span class="w"> </span><span class="nf">transfer</span><span class="p">(</span><span class="n">source_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">destination_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
             <span class="n">transfer_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
                 <span class="n">InitiateTransfer</span><span class="p">(</span>
-                    <span class="n">source_account_id</span><span class="o">=</span><span class="n">alice_id</span><span class="p">,</span>
+                    <span class="n">source_account_id</span><span class="o">=</span><span class="n">source_id</span><span class="p">,</span>
                     <span class="n">destination_account_id</span><span class="o">=</span><span class="n">destination_id</span><span class="p">,</span>
                     <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
                 <span class="p">)</span>
@@ -3253,11 +3261,11 @@ locks.</p>
             <span class="k">return</span> <span class="n">status</span>
 
         <span class="c1"># Bob's account accepts the deposit</span>
-        <span class="k">assert</span> <span class="n">transfer</span><span class="p">(</span><span class="n">bob_id</span><span class="p">,</span> <span class="mf">3000.00</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"COMPLETED"</span>
+        <span class="k">assert</span> <span class="n">transfer</span><span class="p">(</span><span class="n">alice_id</span><span class="p">,</span> <span class="n">bob_id</span><span class="p">,</span> <span class="mf">3000.00</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"COMPLETED"</span>
         <span class="c1"># Carol's closed account declines the deposit, so Alice gets $500 back</span>
-        <span class="k">assert</span> <span class="n">transfer</span><span class="p">(</span><span class="n">carol_id</span><span class="p">,</span> <span class="mf">500.00</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"FAILED"</span>
+        <span class="k">assert</span> <span class="n">transfer</span><span class="p">(</span><span class="n">alice_id</span><span class="p">,</span> <span class="n">carol_id</span><span class="p">,</span> <span class="mf">500.00</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"FAILED"</span>
         <span class="c1"># Alice's account declines the withdrawal</span>
-        <span class="k">assert</span> <span class="n">transfer</span><span class="p">(</span><span class="n">bob_id</span><span class="p">,</span> <span class="mf">20000.00</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"FAILED"</span>
+        <span class="k">assert</span> <span class="n">transfer</span><span class="p">(</span><span class="n">alice_id</span><span class="p">,</span> <span class="n">bob_id</span><span class="p">,</span> <span class="mf">20000.00</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"FAILED"</span>
 
         <span class="k">assert</span> <span class="n">accounts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">alice_id</span><span class="p">)</span><span class="o">.</span><span class="n">balance</span> <span class="o">==</span> <span class="mf">7000.00</span>
         <span class="k">assert</span> <span class="n">accounts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">bob_id</span><span class="p">)</span><span class="o">.</span><span class="n">balance</span> <span class="o">==</span> <span class="mf">8000.00</span>

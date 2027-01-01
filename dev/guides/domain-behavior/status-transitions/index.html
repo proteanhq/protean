@@ -5048,7 +5048,7 @@ a member of the Enum.</p>
 <p>A new order can start in any state, because the first value is not a move:</p>
 <div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create_orders</span><span class="p">():</span>
     <span class="n">draft</span> <span class="o">=</span> <span class="n">Order</span><span class="p">()</span>  <span class="c1"># status = OrderStatus.DRAFT (via default): OK</span>
-    <span class="n">placed</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">status</span><span class="o">=</span><span class="s2">"PLACED"</span><span class="p">)</span>  <span class="c1"># Also OK: initial assignment</span>
+    <span class="n">placed</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">status</span><span class="o">=</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span><span class="p">)</span>  <span class="c1"># Also OK: initial assignment</span>
     <span class="k">return</span> <span class="n">draft</span><span class="p">,</span> <span class="n">placed</span>
 </code></pre></div>
 <h2 id="change-the-status">Change the status</h2>
@@ -5070,7 +5070,8 @@ move, so it cannot check the new status.</p>
 <a href="#change-the-status-with-other-fields"><code>atomic_change</code></a> block:</p>
 <div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">reenter_draft</span><span class="p">():</span>
     <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">()</span>  <span class="c1"># status = OrderStatus.DRAFT</span>
-    <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"DRAFT"</span>  <span class="c1"># ValidationError: DRAFT is not in DRAFT's target list</span>
+    <span class="c1"># ValidationError: DRAFT is not in DRAFT's target list</span>
+    <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span>
 </code></pre></div>
 <p>To accept it, list the state among its own targets. An order that is already
 <code>CANCELLED</code> then accepts <code>CANCELLED</code> again:</p>
@@ -5096,7 +5097,7 @@ move, so it cannot check the new status.</p>
     <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">()</span>  <span class="c1"># status = OrderStatus.DRAFT</span>
 
     <span class="k">with</span> <span class="n">atomic_change</span><span class="p">(</span><span class="n">order</span><span class="p">):</span>
-        <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"PLACED"</span>
+        <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span>
         <span class="n">order</span><span class="o">.</span><span class="n">amount</span> <span class="o">=</span> <span class="mf">100.0</span>
     <span class="c1"># On exit: validates DRAFT → PLACED: OK</span>
 
@@ -5108,8 +5109,8 @@ nested block makes its own comparison when it ends, and so does each <code>raise
 on an event-sourced aggregate:</p>
 <div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">place_and_confirm</span><span class="p">(</span><span class="n">order</span><span class="p">):</span>
     <span class="k">with</span> <span class="n">atomic_change</span><span class="p">(</span><span class="n">order</span><span class="p">):</span>
-        <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"PLACED"</span>  <span class="c1"># DRAFT → PLACED (valid step)</span>
-        <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"CONFIRMED"</span>  <span class="c1"># PLACED → CONFIRMED (valid step)</span>
+        <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span>  <span class="c1"># DRAFT → PLACED (valid step)</span>
+        <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">CONFIRMED</span>  <span class="c1"># PLACED → CONFIRMED (valid step)</span>
     <span class="c1"># On exit: validates DRAFT → CONFIRMED: not in DRAFT's allowed list → ValidationError</span>
 </code></pre></div>
 <p>A block that ends in the state it started with passes, even when the state is final.
@@ -5118,11 +5119,15 @@ before the block.</p>
 <h2 id="change-the-status-of-an-event-sourced-aggregate">Change the status of an event-sourced aggregate</h2>
 <p>Assign the state in the event's <code>@apply</code> method. <code>raise_()</code> checks the move after
 the method runs:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+<div class="highlight"><pre><span></span><code><span class="nb">type</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">status</span><span class="p">:</span> <span class="n">OrderStatus</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span>
         <span class="n">transitions</span><span class="o">=</span><span class="p">{</span>
             <span class="n">OrderStatus</span><span class="o">.</span><span class="n">DRAFT</span><span class="p">:</span> <span class="p">[</span><span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span><span class="p">],</span>
@@ -5132,12 +5137,12 @@ the method runs:</p>
     <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">OrderPlaced</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">OrderPlaced</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
 
     <span class="nd">@apply</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_placed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">OrderPlaced</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">order_id</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"PLACED"</span>  <span class="c1"># Validated on atomic_change exit</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">order_id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">order_id</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PLACED</span>  <span class="c1"># Validated on atomic_change exit</span>
 </code></pre></div>
 <p>An event that sets the current state again passes this check. To refuse a repeat, call
 <a href="#check-a-move-before-you-make-it"><code>can_transition_to()</code></a> in the business method

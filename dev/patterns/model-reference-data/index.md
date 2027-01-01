@@ -244,13 +244,16 @@ class CurrencyRepository(Repository, part_of=Currency):
 Consumers get a typed list or a typed map, never raw rows:
 
 ```
+from typing import cast
+
+
 def currency_dropdown() -> list[Currency]:
-    repo = current_domain.repository_for(Currency)
+    repo = cast(CurrencyRepository, current_domain.repository_for(Currency))
     return repo.all_active()  # list[Currency]
 
 
 def validate_currency(code: str) -> Currency:
-    repo = current_domain.repository_for(Currency)
+    repo = cast(CurrencyRepository, current_domain.repository_for(Currency))
     by_code = repo.as_map()  # {"USD": Currency(...), "EUR": ...}
 
     if code not in by_code:

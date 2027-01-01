@@ -254,7 +254,7 @@ Build a nested value object and pass it in:
 ```
 class Store(Aggregate):
     name: str | None = field(max_length=100, default=None)
-    address: Address | None = None
+    address: Address
 
 
 domain.init()
@@ -269,7 +269,7 @@ with domain.domain_context():
             location=GeoLocation(latitude=39.78, longitude=-89.65),
         ),
     )
-    assert store.address.location.latitude == 39.78
+    assert store.address.location == GeoLocation(latitude=39.78, longitude=-89.65)
 ```
 
 The aggregate takes a value object, and has no attribute for a column name. A keyword or an assignment such as `address_city="Springfield"` raises a `ValidationError` that says to pass `address=Address(...)` instead. A repository filter names the attribute by its path, as in `filter(address__city="Springfield")`.
@@ -420,9 +420,9 @@ class Profile(ValueObject):
 
 
 profile = Profile(name="Alice", nickname="Ali")
-updated = profile.replace(nickname=None)
+cleared = profile.replace(nickname=None)
 
-assert updated.nickname is None  # explicitly set to None
+assert cleared.nickname is None  # explicitly set to None
 ```
 
 Unknown field names raise `IncorrectUsageError`:

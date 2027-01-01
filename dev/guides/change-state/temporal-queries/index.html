@@ -4971,31 +4971,41 @@ time. To learn how Protean rebuilds a past state, see
 <code>order-123</code> has seven events, and <code>cutoff</code> is a moment between the fourth and
 the fifth:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">cast</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">UnitOfWork</span><span class="p">,</span> <span class="n">apply</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">Aggregate</span><span class="p">,</span>
+    <span class="n">Domain</span><span class="p">,</span>
+    <span class="n">Event</span><span class="p">,</span>
+    <span class="n">EventSourcedRepository</span><span class="p">,</span>
+    <span class="n">UnitOfWork</span><span class="p">,</span>
+    <span class="n">apply</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Shop"</span><span class="p">)</span>
 
+<span class="nb">type</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="nb">str</span>
+
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
     <span class="n">customer</span><span class="p">:</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">ItemAdded</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
     <span class="n">product</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">customer</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">item_count</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
 
     <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">customer</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Order"</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span><span class="p">,</span> <span class="n">customer</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Order"</span><span class="p">:</span>
         <span class="n">order</span> <span class="o">=</span> <span class="bp">cls</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">order_id</span><span class="p">,</span> <span class="n">customer</span><span class="o">=</span><span class="n">customer</span><span class="p">)</span>
         <span class="n">order</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">OrderPlaced</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">order_id</span><span class="p">,</span> <span class="n">customer</span><span class="o">=</span><span class="n">customer</span><span class="p">))</span>
         <span class="k">return</span> <span class="n">order</span>
@@ -5019,7 +5029,7 @@ the fifth:</p>
 <span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 
 <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-    <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">))</span>
 
     <span class="c1"># Versions 0 to 3: the order is placed and three items are added</span>
     <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="o">.</span><span class="n">place</span><span class="p">(</span><span class="s2">"order-123"</span><span class="p">,</span> <span class="n">customer</span><span class="o">=</span><span class="s2">"Alice"</span><span class="p">)</span>
@@ -5035,11 +5045,14 @@ the fifth:</p>
         <span class="n">order</span><span class="o">.</span><span class="n">add_item</span><span class="p">(</span><span class="n">product</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
     <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
 </code></pre></div>
+<p><code>repository_for()</code> declares <code>Repository</code> as its return type. The <code>cast()</code> tells a type
+checker that this repository is an <code>EventSourcedRepository</code>, whose <code>get()</code> takes a
+version or a time.</p>
 <h2 id="load-an-aggregate-at-a-version">Load an aggregate at a version</h2>
 <p>Pass <code>at_version</code> to <code>get()</code>. Count from 0: version 0 is the state after the
 first event, and version 1 is the state after the second.</p>
 <div class="highlight"><pre><span></span><code><span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-    <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">))</span>
 
     <span class="c1"># State after the 6th event (version 5)</span>
     <span class="n">order_v5</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"order-123"</span><span class="p">,</span> <span class="n">at_version</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
@@ -5051,7 +5064,7 @@ and compare the two.</p>
 <h2 id="load-an-aggregate-at-a-time">Load an aggregate at a time</h2>
 <p>Pass a <code>datetime</code> as <code>as_of</code>. Protean replays the events written on or before it:</p>
 <div class="highlight"><pre><span></span><code><span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-    <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">))</span>
 
     <span class="c1"># The order as it stood at `cutoff`, before the last three items.</span>
     <span class="c1"># `cutoff` can be any datetime, for example</span>
@@ -5064,7 +5077,7 @@ does not read a business timestamp in the event's payload.</p>
 <p>A temporal query reads the event store even inside a Unit of Work that already
 loaded the aggregate, so you can compare the two there:</p>
 <div class="highlight"><pre><span></span><code><span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-    <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">))</span>
 
     <span class="k">with</span> <span class="n">UnitOfWork</span><span class="p">():</span>
         <span class="n">current</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"order-123"</span><span class="p">)</span>
@@ -5097,31 +5110,34 @@ outcome. It returns <code>None</code> where <code>get()</code> raises <code>Obje
 <li><code>protean eventstore prune</code> deleted an event that the load needs.</li>
 </ul>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">cast</span>
 
-<span class="k">def</span><span class="w"> </span><span class="nf">balance_or_zero</span><span class="p">(</span><span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
-    <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">EventSourcedRepository</span>
 
-    <span class="c1"># Returns None when the account has no event stream</span>
-    <span class="n">account</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get_or_none</span><span class="p">(</span><span class="n">account_id</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">account</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">return</span> <span class="mf">0.0</span>
-    <span class="k">return</span> <span class="n">account</span><span class="o">.</span><span class="n">balance</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">items_or_zero</span><span class="p">(</span><span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span>
+
+    <span class="c1"># Returns None when the order has no event stream</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get_or_none</span><span class="p">(</span><span class="n">order_id</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">order</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="mi">0</span>
+    <span class="k">return</span> <span class="n">order</span><span class="o">.</span><span class="n">item_count</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">balance_at_version</span><span class="p">(</span><span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">version</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">items_at_version</span><span class="p">(</span><span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">version</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">))</span>
 
     <span class="c1"># Returns None when the stream has no event at that version</span>
-    <span class="n">account</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get_or_none</span><span class="p">(</span><span class="n">account_id</span><span class="p">,</span> <span class="n">at_version</span><span class="o">=</span><span class="n">version</span><span class="p">)</span>
-    <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">account</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">account</span><span class="o">.</span><span class="n">balance</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get_or_none</span><span class="p">(</span><span class="n">order_id</span><span class="p">,</span> <span class="n">at_version</span><span class="o">=</span><span class="n">version</span><span class="p">)</span>
+    <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">order</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">order</span><span class="o">.</span><span class="n">item_count</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">balance_as_of</span><span class="p">(</span><span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">as_of</span><span class="p">:</span> <span class="n">datetime</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">items_as_of</span><span class="p">(</span><span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">as_of</span><span class="p">:</span> <span class="n">datetime</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">))</span>
 
     <span class="c1"># Returns None when the stream has no events on or before as_of</span>
-    <span class="n">account</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get_or_none</span><span class="p">(</span><span class="n">account_id</span><span class="p">,</span> <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">)</span>
-    <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">account</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">account</span><span class="o">.</span><span class="n">balance</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get_or_none</span><span class="p">(</span><span class="n">order_id</span><span class="p">,</span> <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">)</span>
+    <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">order</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">order</span><span class="o">.</span><span class="n">item_count</span>
 </code></pre></div>
 <h2 id="find-the-cause-of-an-error">Find the cause of an error</h2>
 <ul>

@@ -4624,7 +4624,7 @@ down adapters.</p>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span>
     <span class="n">root_path</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-    <span class="n">name</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="n">name</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span>
     <span class="n">config</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
     <span class="n">identity_function</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span>
@@ -4700,7 +4700,12 @@ configuration parameters.</p>
 <code>identity_strategy</code> is set to <code>"function"</code> in configuration.</p>
 <p><code>Domain.init()</code> raises <code>ConfigurationError</code> when an <code>identity_function</code> is
 passed and the domain's <code>identity_strategy</code> is not <code>"function"</code>.</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">generate_id</span><span class="p">():</span>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">generate_id</span><span class="p">():</span>
     <span class="k">return</span> <span class="s2">"custom-id-"</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">1000</span><span class="p">,</span> <span class="mi">9999</span><span class="p">))</span>
 
 

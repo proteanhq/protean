@@ -236,8 +236,8 @@ scenarios("features/place_order.feature")
 def place_order(customer, book, name, qty, title):
     domain.process(
         PlaceOrder(
-            customer_id=customer.id,
-            items=[OrderItemVO(book_id=book.id, quantity=qty)],
+            customer_id=customer.customer_id,
+            items=[OrderItemVO(book_id=book.book_id, quantity=qty)],
         )
     )
     orders = domain.repository_for(Order).query.all()
@@ -258,7 +258,7 @@ def check_stock(title, expected):
 
 @then(parsers.parse('"{name}" should have {count:d} order in their history'))
 def check_history(customer, name, count):
-    customer = domain.repository_for(Customer).get(customer.id)
+    customer = domain.repository_for(Customer).get(customer.customer_id)
     assert len(customer.order_history) == count
 ```
 
@@ -281,8 +281,8 @@ def try_place_order(customer, book, name, qty, title):
     try:
         domain.process(
             PlaceOrder(
-                customer_id=customer.id,
-                items=[OrderItemVO(book_id=book.id, quantity=qty)],
+                customer_id=customer.customer_id,
+                items=[OrderItemVO(book_id=book.book_id, quantity=qty)],
             )
         )
         return {"success": True}
@@ -310,7 +310,7 @@ def add_to_cart(customer, name, quantity, price):
     book = Book(title="Test Book", author="Author", price=Money(amount=price))
     domain.repository_for(Book).add(book)
     domain.repository_for(Inventory).add(
-        Inventory(book_id=book.id, title=book.title, quantity=quantity)
+        Inventory(book_id=book.book_id, title=book.title, quantity=quantity)
     )
     return {"book": book, "quantity": quantity}
 
@@ -322,8 +322,10 @@ def add_to_cart(customer, name, quantity, price):
 def place_order_from_cart(customer, cart, name):
     domain.process(
         PlaceOrder(
-            customer_id=customer.id,
-            items=[OrderItemVO(book_id=cart["book"].id, quantity=cart["quantity"])],
+            customer_id=customer.customer_id,
+            items=[
+                OrderItemVO(book_id=cart["book"].book_id, quantity=cart["quantity"])
+            ],
         )
     )
     orders = domain.repository_for(Order).query.all()
@@ -424,7 +426,7 @@ def existing_customer(name):
 def book_in_stock(title, stock):
     book = Book(title=title, author="Test Author", price=Money(amount=15.99))
     domain.repository_for(Book).add(book)
-    inventory = Inventory(book_id=book.id, title=title, quantity=stock)
+    inventory = Inventory(book_id=book.book_id, title=title, quantity=stock)
     domain.repository_for(Inventory).add(inventory)
     return book
 ```
@@ -538,7 +540,7 @@ def stock_book(title, price, quantity):
     book = Book(title=title, author="Test Author", price=Money(amount=price))
     domain.repository_for(Book).add(book)
     domain.repository_for(Inventory).add(
-        Inventory(book_id=book.id, title=title, quantity=quantity)
+        Inventory(book_id=book.book_id, title=title, quantity=quantity)
     )
     return book
 
@@ -547,10 +549,10 @@ def test_the_command_does_not_accept_a_total(customer):
     book = stock_book("Dune", 15.50, 5)
 
     with pytest.raises(ValidationError) as exc:
-        PlaceOrder(
-            customer_id=customer.id,
-            items=[OrderItemVO(book_id=book.id, quantity=1)],
-            total=1.0,
+        PlaceOrder(  # type: ignore[call-arg]
+            customer_id=customer.customer_id,
+            items=[OrderItemVO(book_id=book.book_id, quantity=1)],
+            total=1.0,  # pyright: ignore[reportCallIssue]
         )
 
     assert exc.value.messages == {"total": ["Extra inputs are not permitted"]}
@@ -562,10 +564,10 @@ def test_the_order_total_is_the_sum_of_the_book_prices(customer):
 
     domain.process(
         PlaceOrder(
-            customer_id=customer.id,
+            customer_id=customer.customer_id,
             items=[
-                OrderItemVO(book_id=dune.id, quantity=2),
-                OrderItemVO(book_id=emma.id, quantity=3),
+                OrderItemVO(book_id=dune.book_id, quantity=2),
+                OrderItemVO(book_id=emma.book_id, quantity=3),
             ],
         )
     )
@@ -579,7 +581,7 @@ def test_an_unknown_book_is_rejected(customer):
     with pytest.raises(ValidationError) as exc:
         domain.process(
             PlaceOrder(
-                customer_id=customer.id,
+                customer_id=customer.customer_id,
                 items=[OrderItemVO(book_id="no-such-book", quantity=1)],
             )
         )
@@ -594,8 +596,8 @@ def test_a_quantity_above_the_stock_is_rejected(customer):
     with pytest.raises(ValidationError) as exc:
         domain.process(
             PlaceOrder(
-                customer_id=customer.id,
-                items=[OrderItemVO(book_id=book.id, quantity=2)],
+                customer_id=customer.customer_id,
+                items=[OrderItemVO(book_id=book.book_id, quantity=2)],
             )
         )
 

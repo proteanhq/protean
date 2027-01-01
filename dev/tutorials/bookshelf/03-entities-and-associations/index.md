@@ -30,7 +30,7 @@ class Order(Aggregate):
     order_id: OrderId = auto(identifier=True)
     customer_name: str = field(max_length=150)
     customer_email: str = field(max_length=254)
-    shipping_address: Address | None = None
+    shipping_address: Address
     status: OrderStatus = OrderStatus.PENDING
     items: list["OrderItem"] = field(default_factory=list)
 ```
@@ -47,10 +47,14 @@ Each order item is an **entity**. An object with its own identity that belongs t
 
 ```
 # fragment
+type OrderItemId = str
+
+
 class OrderItem(Entity, part_of=Order):
+    order_item_id: OrderItemId = auto(identifier=True)
     book_title: str = field(max_length=200)
     quantity: int
-    unit_price: Money | None = None
+    unit_price: Money
 ```
 
 The `part_of=Order` parameter tells Protean this entity belongs to the Order aggregate. It cannot exist independently. It is always accessed through its parent.
@@ -93,7 +97,7 @@ Let's create an order with items and a shipping address:
         print(f"Items ({len(order.items)}):")
         for item in order.items:
             print(f"  - {item.book_title} x{item.quantity} @ ${item.unit_price.amount}")
-            print(f"    Item ID: {item.id}")
+            print(f"    Item ID: {item.order_item_id}")
 ```
 
 Replace `bookshelf.py` with the Full Source at the end of this page, then run it:
@@ -210,17 +214,21 @@ class Order(Aggregate):
     order_id: OrderId = auto(identifier=True)
     customer_name: str = field(max_length=150)
     customer_email: str = field(max_length=254)
-    shipping_address: Address | None = None
+    shipping_address: Address
     status: OrderStatus = OrderStatus.PENDING
     items: list["OrderItem"] = field(default_factory=list)
 
 
 
 
+type OrderItemId = str
+
+
 class OrderItem(Entity, part_of=Order):
+    order_item_id: OrderItemId = auto(identifier=True)
     book_title: str = field(max_length=200)
     quantity: int
-    unit_price: Money | None = None
+    unit_price: Money
 
 
 
@@ -262,7 +270,7 @@ if __name__ == "__main__":
         print(f"Items ({len(order.items)}):")
         for item in order.items:
             print(f"  - {item.book_title} x{item.quantity} @ ${item.unit_price.amount}")
-            print(f"    Item ID: {item.id}")
+            print(f"    Item ID: {item.order_item_id}")
 
         # Persist the entire aggregate (order + items together)
         repo.add(order)

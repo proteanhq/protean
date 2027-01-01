@@ -345,6 +345,7 @@ if __name__ == "__main__":
                 opening_deposit=1000.00,
             )
         )
+        assert account_id is not None
         print(f"Account opened: {account_id}")
 
         # Make a deposit
@@ -378,14 +379,14 @@ if __name__ == "__main__":
         fact_messages = list(domain.event_store.read_all(fact_stream))
         print(f"\nFact events in stream: {len(fact_messages)}")
         for msg in fact_messages:
-            event = msg.to_domain_object()
-            print(f"  Balance: ${event.balance:.2f}, Status: {event.status}")
+            state = msg.data
+            print(f"  Balance: ${state['balance']:.2f}, Status: {state['status']}")
 
         assert len(fact_messages) == 3  # One per state change
         # Last fact event has the final state
-        last_fact = fact_messages[-1].to_domain_object()
-        assert last_fact.balance == 1300.00
-        assert last_fact.status == "ACTIVE"
+        last_fact = fact_messages[-1].data
+        assert last_fact["balance"] == 1300.00
+        assert last_fact["status"] == "ACTIVE"
 
         # AccountReportHandler copied each fact event to the projection
         report = current_domain.view_for(AccountReport).get(account_id)

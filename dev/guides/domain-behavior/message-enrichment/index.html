@@ -4950,7 +4950,18 @@ where the metadata is kept, see
 <p>Write a function that takes the event and the aggregate that raises it. Return a
 <code>dict</code> of values that JSON can hold. Register the function with
 <code>domain.register_event_enricher()</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Functional registration</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">g</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">get_current_user</span><span class="p">():</span>
+    <span class="k">return</span> <span class="n">g</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"current_user"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">get_current_tenant_id</span><span class="p">():</span>
+    <span class="k">return</span> <span class="n">g</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"tenant_id"</span><span class="p">)</span>
+
+
+<span class="c1"># Functional registration</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">add_user_context</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">aggregate</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Enrich every event with the current user."""</span>
     <span class="n">user</span> <span class="o">=</span> <span class="n">get_current_user</span><span class="p">()</span>
@@ -4963,7 +4974,11 @@ where the metadata is kept, see
 <span class="n">domain</span><span class="o">.</span><span class="n">register_event_enricher</span><span class="p">(</span><span class="n">add_user_context</span><span class="p">)</span>
 </code></pre></div>
 <p>You can also register it with the <code>@domain.event_enricher</code> decorator:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Decorator registration</span>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_client_ip</span><span class="p">():</span>
+    <span class="k">return</span> <span class="n">g</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"client_ip"</span><span class="p">)</span>
+
+
+<span class="c1"># Decorator registration</span>
 <span class="nd">@domain</span><span class="o">.</span><span class="n">event_enricher</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">add_audit_context</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">aggregate</span><span class="p">):</span>
     <span class="k">return</span> <span class="p">{</span><span class="s2">"ip_address"</span><span class="p">:</span> <span class="n">get_client_ip</span><span class="p">()}</span>
@@ -4991,7 +5006,11 @@ says what happens when an enricher raises or returns nothing.</p>
 <h2 id="add-metadata-to-every-command">Add metadata to every command</h2>
 <p>A command enricher takes only the command. Protean calls it inside
 <code>domain.process()</code>, before the handler runs:</p>
-<div class="highlight"><pre><span></span><code><span class="nd">@domain</span><span class="o">.</span><span class="n">command_enricher</span>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_request_id</span><span class="p">():</span>
+    <span class="k">return</span> <span class="n">g</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"request_id"</span><span class="p">)</span>
+
+
+<span class="nd">@domain</span><span class="o">.</span><span class="n">command_enricher</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">add_request_context</span><span class="p">(</span><span class="n">command</span><span class="p">):</span>
     <span class="k">return</span> <span class="p">{</span>
         <span class="s2">"request_id"</span><span class="p">:</span> <span class="n">get_request_id</span><span class="p">(),</span>
@@ -5020,13 +5039,22 @@ values:</p>
 
     <span class="c1"># Deserialize back</span>
     <span class="n">restored</span> <span class="o">=</span> <span class="n">Message</span><span class="o">.</span><span class="n">deserialize</span><span class="p">(</span><span class="n">msg_dict</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="n">restored</span><span class="o">.</span><span class="n">metadata</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
     <span class="nb">print</span><span class="p">(</span><span class="n">restored</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">extensions</span><span class="p">)</span>
     <span class="c1"># {"user_id": "u-123", "tenant_id": "acme-corp", "ip_address": "10.0.0.1"}</span>
 </code></pre></div>
 <h2 id="aggregate-pre-persist-enrichers">Stamp fields on an aggregate before a save</h2>
 <p>To set a field such as <code>updated_by</code> on the aggregate itself, register an aggregate
 enricher. It changes the aggregate in place and returns nothing:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">g</span>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">created_by</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">updated_by</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+
+
+
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">g</span>
 
 
 <span class="nd">@domain</span><span class="o">.</span><span class="n">aggregate_enricher</span>

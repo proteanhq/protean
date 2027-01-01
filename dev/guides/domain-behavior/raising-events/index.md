@@ -23,7 +23,7 @@ class AccountWithdrawn(Event, part_of="Account"):
 
 class Account(Aggregate):
     account_number: str = field(max_length=50, unique=True)
-    balance: float | None = None
+    balance: float
     overdraft_limit: float = 0.0
 
     @invariant.post
@@ -69,31 +69,36 @@ from datetime import date
 
 from protean import Aggregate, Domain, Entity, Event
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 
+type HoldId = str
+type PatronId = str
+
 
 class Patron(Aggregate):
+    patron_id: PatronId = auto(identifier=True)
     name: str = field(max_length=50)
     status: str = field(choices=["ACTIVE", "INACTIVE"], default="ACTIVE")
     holds: list["Hold"] = field(default_factory=list)
 
     def cancel_hold(self, hold_id):
-        hold = next((hold for hold in self.holds if hold.id == hold_id), None)
+        hold = next((hold for hold in self.holds if hold.hold_id == hold_id), None)
         if hold is None:
             raise ObjectNotFoundError(f"No hold with id {hold_id}")
         hold.cancel_hold()
 
 
 class HoldCanceled(Event, part_of="Patron"):
-    hold_id: str
+    hold_id: HoldId
     book_id: str
-    patron_id: str
+    patron_id: PatronId
     canceled_on: date = field(default_factory=date.today)
 
 
 class Hold(Entity, part_of="Patron"):
+    hold_id: HoldId = auto(identifier=True)
     book_id: str
     status: str = field(choices=["ACTIVE", "EXPIRED", "CANCELLED"], default="ACTIVE")
     placed_on: date = field(default_factory=date.today)
@@ -102,9 +107,9 @@ class Hold(Entity, part_of="Patron"):
         self.status = "CANCELLED"
         self.raise_(
             HoldCanceled(
-                hold_id=self.id,
+                hold_id=self.hold_id,
                 book_id=self.book_id,
-                patron_id=self._owner.id,  # (1)
+                patron_id=self._owner.patron_id,  # (1)
             )
         )
 ```
@@ -191,12 +196,15 @@ Set `fact_events=True` on the aggregate. The repository then raises a [fact even
 import json
 
 from protean import Aggregate, Domain, Entity
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(name="Authentication")
 
+type UserId = str
+
 
 class User(Aggregate, fact_events=True):
+    user_id: UserId = auto(identifier=True)
     name: str = field(max_length=50)
     email: str
     status: str | None = field(choices=["ACTIVE", "ARCHIVED"], default=None)
@@ -215,31 +223,33 @@ with domain.domain_context():
     # Persist the user
     domain.repository_for(User).add(user)
 
-    event_message = domain.event_store.read(f"authentication::user-fact-{user.id}")[0]
+    event_message = domain.event_store.read(
+        f"authentication::user-fact-{user.user_id}"
+    )[0]
     event = event_message.to_domain_object()
 
     print(json.dumps(event.to_dict(), indent=4))
 
     """ Output:
     {
+        "user_id": "532ab8bd-f5de-448e-8ac9-439e05b522ed",
         "name": "John Doe",
         "email": "john.doe@example.com",
         "status": null,
         "account": null,
-        "id": "1c0d7a89-2fb1-4851-aede-f01558adbd55",
         "_metadata": {
             "headers": {
-                "id": "authentication::user-fact-1c0d7a89-2fb1-4851-aede-f01558adbd55-0.1",
-                "time": "2026-10-03T18:12:18.530420+00:00",
+                "id": "authentication::user-fact-532ab8bd-f5de-448e-8ac9-439e05b522ed-0.1",
+                "time": "2027-01-01T19:28:27.946748+00:00",
                 "type": "Authentication.UserFactEvent.v1",
-                "stream": "authentication::user-fact-1c0d7a89-2fb1-4851-aede-f01558adbd55",
+                "stream": "authentication::user-fact-532ab8bd-f5de-448e-8ac9-439e05b522ed",
                 "traceparent": null,
                 "idempotency_key": null,
                 "deadline": null
             },
             "envelope": {
                 "specversion": "1.0",
-                "checksum": "2ae1c1615f1f1714a44bec40a4505fdcc7325027abe17e86851ce3b709d1a12a"
+                "checksum": "c58faa0995e369e31635dd8287d37913b44719c2d7afee2a955f495fe8a09f04"
             },
             "domain": {
                 "fqn": "abc.UserFactEvent",
@@ -254,7 +264,10 @@ with domain.domain_context():
                 "correlation_id": null,
                 "causation_id": null
             },
-            "event_store": null,
+            "event_store": {
+                "global_position": 1,
+                "position": 0
+            },
             "extensions": {}
         }
     }

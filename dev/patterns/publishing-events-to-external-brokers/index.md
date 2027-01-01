@@ -222,6 +222,17 @@ In the consuming bounded context, use a subscriber to receive the event:
 fulfillment = Domain(name="Fulfillment")
 
 
+class Shipment(Aggregate):
+    shipment_id: str = auto(identifier=True)
+    order_id: str
+    tracking_number: str | None = field(max_length=50, default=None)
+
+
+class CreateShipment(Command, part_of=Shipment):
+    order_id: str
+    tracking_number: str | None = field(max_length=50, default=None)
+
+
 class OrderEventSubscriber(Subscriber, broker="default", stream="myapp::order"):
     def __call__(self, payload: dict) -> None:
         event_type = payload.get("metadata", {}).get("headers", {}).get("type", "")

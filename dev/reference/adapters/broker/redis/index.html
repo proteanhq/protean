@@ -5021,10 +5021,11 @@ a running Redis server:</p>
     <span class="n">broker</span><span class="o">.</span><span class="n">publish</span><span class="p">(</span><span class="s2">"user-events"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"user.created"</span><span class="p">,</span> <span class="s2">"user_id"</span><span class="p">:</span> <span class="s2">"123"</span><span class="p">})</span>
 
     <span class="c1"># XREADGROUP as the "welcome-mailer" consumer group</span>
-    <span class="n">identifier</span><span class="p">,</span> <span class="n">message</span> <span class="o">=</span> <span class="n">broker</span><span class="o">.</span><span class="n">get_next</span><span class="p">(</span><span class="s2">"user-events"</span><span class="p">,</span> <span class="s2">"welcome-mailer"</span><span class="p">)</span>
+    <span class="n">message</span> <span class="o">=</span> <span class="n">broker</span><span class="o">.</span><span class="n">get_next</span><span class="p">(</span><span class="s2">"user-events"</span><span class="p">,</span> <span class="s2">"welcome-mailer"</span><span class="p">)</span>
 
     <span class="c1"># XACK, so the message is no longer pending for the group</span>
-    <span class="n">acknowledged</span> <span class="o">=</span> <span class="n">broker</span><span class="o">.</span><span class="n">ack</span><span class="p">(</span><span class="s2">"user-events"</span><span class="p">,</span> <span class="n">identifier</span><span class="p">,</span> <span class="s2">"welcome-mailer"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">message</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">acknowledged</span> <span class="o">=</span> <span class="n">broker</span><span class="o">.</span><span class="n">ack</span><span class="p">(</span><span class="s2">"user-events"</span><span class="p">,</span> <span class="n">message</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="s2">"welcome-mailer"</span><span class="p">)</span>
 </code></pre></div>
 <p><code>ack</code> returns <code>True</code>, and the next <code>get_next</code> for the group returns <code>None</code>.</p>
 <h2 id="capabilities">Capabilities</h2>

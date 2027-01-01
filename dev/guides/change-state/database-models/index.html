@@ -5141,7 +5141,7 @@ rename as a
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">CustomerModel</span><span class="p">(</span><span class="n">DatabaseModel</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Customer</span><span class="p">,</span> <span class="n">database_type</span><span class="o">=</span><span class="s2">"sqlite"</span><span class="p">):</span>
-    <span class="n">name</span> <span class="o">=</span> <span class="n">sa</span><span class="o">.</span><span class="n">Column</span><span class="p">(</span><span class="s2">"full_name"</span><span class="p">)</span>
+    <span class="n">name</span><span class="p">:</span> <span class="n">sa</span><span class="o">.</span><span class="n">Column</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">sa</span><span class="o">.</span><span class="n">Column</span><span class="p">(</span><span class="s2">"full_name"</span><span class="p">)</span>
 </code></pre></div>
 <p>A model declares a rename under a field name, a link attribute such as
 <code>order_id</code>, or the attribute of a value object field, such as

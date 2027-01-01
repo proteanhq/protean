@@ -4941,7 +4941,7 @@ sub-protocols are in <code>protean.port.broker</code>.</p>
 <h3 id="checking-capabilities">Checking Capabilities</h3>
 <p>You can check broker capabilities at runtime:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.port.broker</span><span class="w"> </span><span class="kn">import</span> <span class="n">BrokerCapabilities</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.port.broker</span><span class="w"> </span><span class="kn">import</span> <span class="n">BrokerCapabilities</span><span class="p">,</span> <span class="n">BrokerMessage</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Capabilities"</span><span class="p">)</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
@@ -4950,6 +4950,8 @@ sub-protocols are in <code>protean.port.broker</code>.</p>
     <span class="c1"># Get a broker instance</span>
     <span class="n">broker</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">brokers</span><span class="p">[</span><span class="s2">"default"</span><span class="p">]</span>
     <span class="n">broker</span><span class="o">.</span><span class="n">publish</span><span class="p">(</span><span class="s2">"orders"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"order_id"</span><span class="p">:</span> <span class="s2">"A1"</span><span class="p">})</span>
+
+    <span class="n">messages</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">BrokerMessage</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
 
     <span class="c1"># Check for one capability</span>
     <span class="k">if</span> <span class="n">BrokerCapabilities</span><span class="o">.</span><span class="n">CONSUMER_GROUPS</span> <span class="ow">in</span> <span class="n">broker</span><span class="o">.</span><span class="n">capabilities</span><span class="p">:</span>
@@ -4986,7 +4988,7 @@ page use that setting:</p>
 <span class="c1"># Deliver to subscribers as soon as a message is published</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"message_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 
-<span class="n">welcomed</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="n">welcomed</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">UserEventSubscriber</span><span class="p">(</span><span class="n">Subscriber</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="s2">"user-events"</span><span class="p">):</span>

@@ -48,7 +48,7 @@ A new order can start in any state, because the first value is not a move:
 ```
 def create_orders():
     draft = Order()  # status = OrderStatus.DRAFT (via default): OK
-    placed = Order(status="PLACED")  # Also OK: initial assignment
+    placed = Order(status=OrderStatus.PLACED)  # Also OK: initial assignment
     return draft, placed
 ```
 
@@ -78,7 +78,8 @@ An assignment of the current state is refused by default, outside an [`atomic_ch
 ```
 def reenter_draft():
     order = Order()  # status = OrderStatus.DRAFT
-    order.status = "DRAFT"  # ValidationError: DRAFT is not in DRAFT's target list
+    # ValidationError: DRAFT is not in DRAFT's target list
+    order.status = OrderStatus.DRAFT
 ```
 
 To accept it, list the state among its own targets. An order that is already `CANCELLED` then accepts `CANCELLED` again:
@@ -110,7 +111,7 @@ def place_with_amount():
     order = Order()  # status = OrderStatus.DRAFT
 
     with atomic_change(order):
-        order.status = "PLACED"
+        order.status = OrderStatus.PLACED
         order.amount = 100.0
     # On exit: validates DRAFT → PLACED: OK
 
@@ -122,8 +123,8 @@ Make one move in each block. When a block ends, Protean compares the state at it
 ```
 def place_and_confirm(order):
     with atomic_change(order):
-        order.status = "PLACED"  # DRAFT → PLACED (valid step)
-        order.status = "CONFIRMED"  # PLACED → CONFIRMED (valid step)
+        order.status = OrderStatus.PLACED  # DRAFT → PLACED (valid step)
+        order.status = OrderStatus.CONFIRMED  # PLACED → CONFIRMED (valid step)
     # On exit: validates DRAFT → CONFIRMED: not in DRAFT's allowed list → ValidationError
 ```
 
@@ -134,11 +135,15 @@ A block that ends in the state it started with passes, even when the state is fi
 Assign the state in the event's `@apply` method. `raise_()` checks the move after the method runs:
 
 ```
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
 
 
 class Order(Aggregate, event_sourced=True):
+    order_id: OrderId = auto(identifier=True)
     status: OrderStatus = field(
         transitions={
             OrderStatus.DRAFT: [OrderStatus.PLACED],
@@ -148,12 +153,12 @@ class Order(Aggregate, event_sourced=True):
     )
 
     def place(self):
-        self.raise_(OrderPlaced(order_id=self.id))
+        self.raise_(OrderPlaced(order_id=self.order_id))
 
     @apply
     def on_placed(self, event: OrderPlaced) -> None:
-        self.id = event.order_id
-        self.status = "PLACED"  # Validated on atomic_change exit
+        self.order_id = event.order_id
+        self.status = OrderStatus.PLACED  # Validated on atomic_change exit
 ```
 
 An event that sets the current state again passes this check. To refuse a repeat, call [`can_transition_to()`](#check-a-move-before-you-make-it) in the business method before `raise_()`.

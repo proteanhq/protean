@@ -3668,7 +3668,7 @@ compensation explicitly, and handle timeouts.</p>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"awaiting_payment"</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
             <span class="n">RequestPayment</span><span class="p">(</span>
-                <span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
+                <span class="n">order_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
                 <span class="n">amount</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>  <span class="c1"># Amount resolved by Payment aggregate</span>
             <span class="p">)</span>
         <span class="p">)</span>
@@ -3684,7 +3684,7 @@ compensation explicitly, and handle timeouts.</p>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"cancelled"</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
             <span class="n">CancelOrder</span><span class="p">(</span>
-                <span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
+                <span class="n">order_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
                 <span class="n">reason</span><span class="o">=</span><span class="sa">f</span><span class="s2">"Inventory unavailable: </span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">reason</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
@@ -3700,7 +3700,7 @@ compensation explicitly, and handle timeouts.</p>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">payment_id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">payment_id</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"awaiting_shipment"</span>
-        <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">CreateShipment</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
+        <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">CreateShipment</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
 
     <span class="c1"># -----------------------------------------------------------</span>
     <span class="c1"># Step 3b: Payment failed -- release inventory, cancel order</span>
@@ -3711,10 +3711,10 @@ compensation explicitly, and handle timeouts.</p>
             <span class="k">return</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"cancelled"</span>
-        <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">ReleaseInventory</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
+        <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">ReleaseInventory</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
             <span class="n">CancelOrder</span><span class="p">(</span>
-                <span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
+                <span class="n">order_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
                 <span class="n">reason</span><span class="o">=</span><span class="sa">f</span><span class="s2">"Payment failed: </span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">reason</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
@@ -3743,18 +3743,19 @@ compensation explicitly, and handle timeouts.</p>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"cancelled"</span>
 
         <span class="c1"># Compensate: refund the payment</span>
-        <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
-            <span class="n">RefundPayment</span><span class="p">(</span>
-                <span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
-                <span class="n">payment_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">payment_id</span><span class="p">,</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">payment_id</span><span class="p">:</span>
+            <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+                <span class="n">RefundPayment</span><span class="p">(</span>
+                    <span class="n">order_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
+                    <span class="n">payment_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">payment_id</span><span class="p">,</span>
+                <span class="p">)</span>
             <span class="p">)</span>
-        <span class="p">)</span>
         <span class="c1"># Compensate: release inventory</span>
-        <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">ReleaseInventory</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
+        <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">ReleaseInventory</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
         <span class="c1"># Compensate: cancel the order</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
             <span class="n">CancelOrder</span><span class="p">(</span>
-                <span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
+                <span class="n">order_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
                 <span class="n">reason</span><span class="o">=</span><span class="sa">f</span><span class="s2">"Shipment rejected: </span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">reason</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
@@ -3782,20 +3783,20 @@ compensation explicitly, and handle timeouts.</p>
         <span class="c1"># Compensate based on how far the process progressed</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">shipment_id</span><span class="p">:</span>
             <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
-                <span class="n">CancelShipment</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span> <span class="n">shipment_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">shipment_id</span><span class="p">)</span>
+                <span class="n">CancelShipment</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span> <span class="n">shipment_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">shipment_id</span><span class="p">)</span>
             <span class="p">)</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">payment_id</span><span class="p">:</span>
             <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
-                <span class="n">RefundPayment</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span> <span class="n">payment_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">payment_id</span><span class="p">)</span>
+                <span class="n">RefundPayment</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span> <span class="n">payment_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">payment_id</span><span class="p">)</span>
             <span class="p">)</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="s2">"new"</span><span class="p">:</span>
-            <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">ReleaseInventory</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
+            <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">ReleaseInventory</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"cancelled"</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">mark_as_complete</span><span class="p">()</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
             <span class="n">CancelOrder</span><span class="p">(</span>
-                <span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
+                <span class="n">order_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
                 <span class="n">reason</span><span class="o">=</span><span class="sa">f</span><span class="s2">"Timed out in '</span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">stalled_status</span><span class="si">}</span><span class="s2">' status"</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>

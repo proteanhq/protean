@@ -5406,16 +5406,20 @@ writing custom scripts:</p>
 steps.</p>
 <h4 id="automatic-retries">Automatic Retries</h4>
 <p>Failed messages are automatically retried with configurable delays:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+<div class="highlight"><pre><span></span><code><span class="nb">type</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">total</span><span class="p">:</span> <span class="nb">float</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
     <span class="n">total</span><span class="p">:</span> <span class="nb">float</span>
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">OrderEventHandler</span><span class="p">(</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">RetryingHandler</span><span class="p">(</span>
     <span class="n">EventHandler</span><span class="p">,</span>
     <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">,</span>
     <span class="n">subscription_type</span><span class="o">=</span><span class="s2">"stream"</span><span class="p">,</span>
@@ -5521,7 +5525,9 @@ body to the old name:</p>
 <h4 id="origin-stream-filtering">Origin Stream Filtering</h4>
 <p>Filter messages by their origin stream. Use this filter when your handler
 processes events raised in response to specific commands:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderEventHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">,</span> <span class="n">source_stream</span><span class="o">=</span><span class="s2">"manage_order"</span><span class="p">):</span> <span class="o">...</span>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OriginFilteredHandler</span><span class="p">(</span>
+    <span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">,</span> <span class="n">source_stream</span><span class="o">=</span><span class="s2">"manage_order"</span>
+<span class="p">):</span> <span class="o">...</span>
 </code></pre></div>
 <h3 id="eventstoresubscription-configuration-options">EventStoreSubscription Configuration Options</h3>
 <p>See <a href="../configuration/#eventstoresubscription-options">EventStoreSubscription
@@ -5603,7 +5609,7 @@ is set to <code>production</code>, <code>prod</code>, or <code>prd</code>.</p>
 <p>If you do not explicitly specify a <code>subscription_type</code> or <code>subscription_profile</code>, Protean uses the defaults from your domain configuration.</p>
 </div>
 <h3 id="streamsubscription-configuration">StreamSubscription Configuration</h3>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderEventHandler</span><span class="p">(</span>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">StreamHandler</span><span class="p">(</span>
     <span class="n">EventHandler</span><span class="p">,</span>
     <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">,</span>
     <span class="n">subscription_type</span><span class="o">=</span><span class="s2">"stream"</span><span class="p">,</span>
@@ -5617,12 +5623,12 @@ is set to <code>production</code>, <code>prod</code>, or <code>prd</code>.</p>
 <span class="p">):</span> <span class="o">...</span>
 </code></pre></div>
 <p>Or using a profile:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderEventHandler</span><span class="p">(</span>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ProductionHandler</span><span class="p">(</span>
     <span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">,</span> <span class="n">subscription_profile</span><span class="o">=</span><span class="s2">"production"</span>
 <span class="p">):</span> <span class="o">...</span>
 </code></pre></div>
 <h3 id="eventstoresubscription-configuration">EventStoreSubscription Configuration</h3>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderEventHandler</span><span class="p">(</span>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">EventStoreHandler</span><span class="p">(</span>
     <span class="n">EventHandler</span><span class="p">,</span>
     <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">,</span>
     <span class="n">subscription_type</span><span class="o">=</span><span class="s2">"event_store"</span><span class="p">,</span>
@@ -5635,7 +5641,7 @@ is set to <code>production</code>, <code>prod</code>, or <code>prd</code>.</p>
 </code></pre></div>
 <p>Or using a profile:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderSummary</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 

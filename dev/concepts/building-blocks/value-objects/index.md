@@ -93,12 +93,13 @@ A value object is immutable and compares by value, so code can use it as a dicti
 
 ```
 # fragment
-prices = {
-    Balance(currency="USD", amount=D("9.99")): "budget",
-    Balance(currency="USD", amount=D("99.99")): "premium",
-}
+prices: dict[Balance, str] = {}
+prices[Balance(currency="USD", amount=D("9.99"))] = "budget"
+prices[Balance(currency="USD", amount=D("99.99"))] = "premium"
 
-unique_emails = {Email(address="a@b.com"), Email(address="c@d.com")}
+unique_emails: set[Email] = set()
+unique_emails.add(Email(address="a@b.com"))
+unique_emails.add(Email(address="c@d.com"))
 ```
 
 `hash()` hashes the value of a field whose type hashes by value, such as an `int`, a `datetime.date`, a `str` without `choices`, a `str | None` or a nested value object. When one of these fields holds an unhashable value, `hash()` raises a `TypeError` that names the value object and the field. An instance of a `date` subclass that sets `__hash__ = None` is one such value. The cause of the error is the original `TypeError`. For a nested value object, the cause is the error of the inner value object, and the original `TypeError` is the cause of that error.

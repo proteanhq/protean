@@ -65,8 +65,9 @@ class OrderPlaced(Event, part_of=Order):
     customer_id: str
     items: list[Any]
     total: float
+```
 
-
+```
 # After: added discount_code and channel (both sort before order_id, so
 # `protean ir diff` asks for a __version__ bump)
 class OrderPlaced(Event, part_of=Order):
@@ -126,8 +127,9 @@ Renaming a field is normally a breaking change: the old key disappears and a new
 class OrderPlaced(Event, part_of=Order):
     order_id: OrderId
     name: str
+```
 
-
+```
 # After: `name` becomes `customer_name`
 class OrderPlaced(Event, part_of=Order):
     order_id: OrderId
@@ -257,6 +259,13 @@ Transform old events to the new schema when they're read from the event store, b
 Protean provides built-in upcasting via the `Upcaster` base. Each upcaster transforms raw event data from one version to the next. The framework chains upcasters automatically so that a v1 event passes through v1→v2 and v2→v3 before reaching handlers.
 
 ```
+type OrderId = str
+
+
+class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+
+
 # Current event definition (v3)
 class OrderPlaced(Event, part_of=Order):
     __version__ = 3
@@ -335,6 +344,9 @@ class AnalyticsEventHandler(
             has_discount=discount is not None,
             currency=currency,
         )
+
+    def _record_analytics(self, **values):
+        current_domain.repository_for(Analytics).add(Analytics(**values))
 ```
 
 The consumer reads whatever fields are present and provides sensible defaults for missing ones. This is pragmatic but can lead to scattered default-handling logic.
@@ -457,6 +469,29 @@ class Order(Aggregate, event_sourced=True):
 **Without upcasting:** The `@apply` handlers must handle all versions manually, either with separate handlers for each version or tolerant-reader patterns:
 
 ```
+domain = Domain(name="ReplayWithoutUpcasting")
+
+
+type OrderId = str
+
+
+class OrderPlaced(Event, part_of="Order"):
+    order_id: OrderId
+    customer_id: str
+    items: list[Any]
+    total: float
+
+
+class OrderPlacedV2(Event, part_of="Order"):
+    order_id: OrderId
+    customer_id: str
+    line_items: list[Any]
+    subtotal: float
+    tax: float
+    total: float
+    currency: str
+
+
 class Order(Aggregate, event_sourced=True):
     order_id: OrderId = auto(identifier=True)
     customer_id: str | None = None

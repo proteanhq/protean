@@ -90,29 +90,29 @@ type AccountId = str
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: AccountId | None = None
-    holder_name: str | None = None
-    email: str | None = None
+    account_id: AccountId
+    holder_name: str
+    email: str
 
 
 class IdentityVerified(Event, part_of="Account"):
-    account_id: AccountId | None = None
-    verification_level: str | None = None
-    verified_at: datetime | None = None
-    verified_by: str | None = None
+    account_id: AccountId
+    verification_level: str
+    verified_at: datetime
+    verified_by: str
 
 
 class TransactionLimitChanged(Event, part_of="Account"):
-    account_id: AccountId | None = None
-    previous_limit: float | None = None
-    new_limit: float | None = None
-    reason: str | None = None
+    account_id: AccountId
+    previous_limit: float
+    new_limit: float
+    reason: str
 
 
 class AccountSuspended(Event, part_of="Account"):
-    account_id: AccountId | None = None
-    reason: str | None = None
-    suspended_at: datetime | None = None
+    account_id: AccountId
+    reason: str
+    suspended_at: datetime
 
 
 class Account(Aggregate, event_sourced=True):
@@ -232,10 +232,15 @@ def record_account_history(account_id: str = "acct-1001") -> None:
 Read the account back at its current version and at version 1:
 
 ```
+from typing import cast
+
+from protean import EventSourcedRepository
+
+
 def inspect_account_at_version_1() -> None:
     # Account history: v0=Opened, v1=Verified, v2=LimitRaised(50k),
     #                  v3=LimitRaised(100k), v4=Suspended
-    repo = current_domain.repository_for(Account)
+    repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
 
     # Current state
     account_now = repo.get("acct-1001")
@@ -257,7 +262,7 @@ Reconstruct the account as it existed at a specific timestamp. Only events writt
 ```
 def account_at_quarter_end(quarter_end: datetime) -> Account:
     # For example: datetime(2025, 12, 31, 23, 59, 59, tzinfo=UTC)
-    repo = current_domain.repository_for(Account)
+    repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
     account_at_quarter = repo.get("acct-1001", as_of=quarter_end)
 
     print(f"Verification: {account_at_quarter.verification_status.value}")
@@ -283,13 +288,13 @@ class AccountAuditService(ApplicationService, part_of=Account):
     @use_case
     def get_account_at_version(self, account_id: str, version: int) -> Account:
         """Reconstruct an account at a specific event version."""
-        repo = current_domain.repository_for(Account)
+        repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
         return repo.get(account_id, at_version=version)
 
     @use_case
     def get_account_as_of(self, account_id: str, timestamp: datetime) -> Account:
         """Reconstruct an account as of a specific date and time."""
-        repo = current_domain.repository_for(Account)
+        repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
         return repo.get(account_id, as_of=timestamp)
 
     @use_case
@@ -297,7 +302,7 @@ class AccountAuditService(ApplicationService, part_of=Account):
         self, account_id: str, version_a: int, version_b: int
     ) -> dict:
         """Compare an account's state at two different versions."""
-        repo = current_domain.repository_for(Account)
+        repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
         account_a = repo.get(account_id, at_version=version_a)
         account_b = repo.get(account_id, at_version=version_b)
 
@@ -448,7 +453,7 @@ Temporal aggregates are read-only at the domain level, because `raise_()` reject
 ```
 # Correct: model the reversal as a new event
 def restore_transaction_limit(account_id: str, version: int) -> None:
-    repo = current_domain.repository_for(Account)
+    repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
 
     # Read the historical state to learn what the limit was
     old_account = repo.get(account_id, at_version=version)

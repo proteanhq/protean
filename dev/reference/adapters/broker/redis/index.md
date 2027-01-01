@@ -92,10 +92,11 @@ with domain.domain_context():
     broker.publish("user-events", {"type": "user.created", "user_id": "123"})
 
     # XREADGROUP as the "welcome-mailer" consumer group
-    identifier, message = broker.get_next("user-events", "welcome-mailer")
+    message = broker.get_next("user-events", "welcome-mailer")
 
     # XACK, so the message is no longer pending for the group
-    acknowledged = broker.ack("user-events", identifier, "welcome-mailer")
+    if message is not None:
+        acknowledged = broker.ack("user-events", message.id, "welcome-mailer")
 ```
 
 `ack` returns `True`, and the next `get_next` for the group returns `None`.

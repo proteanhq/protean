@@ -146,6 +146,14 @@ class Order(Aggregate):
 When your handler needs the other aggregate's data to decide, and a slightly out-of-date copy is acceptable, query a projection:
 
 ```
+from protean.exceptions import ValidationError
+
+
+class CustomerCreditView(Projection):
+    customer_id: str = auto(identifier=True)
+    credit_status: str = "active"
+
+
 class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder):
@@ -202,6 +210,9 @@ Each aggregate stands alone, and the relationships between them are identities.
 When data really does belong inside the aggregate, because it has to be consistent in the same transaction, use entities:
 
 ```
+from protean.exceptions import ValidationError
+
+
 class Order(Aggregate):
     order_id: str = auto(identifier=True)
     customer_id: str
@@ -269,6 +280,8 @@ class Order(Aggregate):
 When something in one aggregate has to change another, raise a domain event:
 
 ```
+from protean.exceptions import ValidationError
+
 type OrderId = str
 
 
@@ -284,7 +297,7 @@ class Order(Aggregate):
     customer_id: str
     items: list["OrderItem"] = field(via="order_order_id", default_factory=list)
     status: str = "draft"
-    total: Money | None = None
+    total: Money
 
     def place(self):
         if self.status != "draft":
@@ -377,6 +390,35 @@ def place_order(self, command: PlaceOrder):
 Split it. The command handler changes only the Order. An event handler on `Order` reacts to `OrderPlaced` by issuing a `ReserveStock` command for each product, and `Inventory`'s command handler does the write:
 
 ```
+type OrderId = str
+
+
+class OrderPlaced(Event, part_of="Order"):
+    order_id: OrderId
+    items: list[Any]  # Each item: product_id, quantity
+
+
+class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    items: list["OrderItem"] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
+
+    def place(self):
+        if self.status != "draft":
+            raise ValidationError({"status": ["Only draft orders can be placed"]})
+
+        self.status = "placed"
+        self.raise_(
+            OrderPlaced(
+                order_id=self.order_id,
+                items=[
+                    {"product_id": item.product_id, "quantity": item.quantity}
+                    for item in self.items
+                ],
+            )
+        )
+
+
 # Pattern: one aggregate per handler, an event and a command for the rest
 class PlaceOrder(Command, part_of=Order):
     order_id: OrderId = field(identifier=True)
@@ -414,7 +456,7 @@ class OrderEventHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced):
         # One ReserveStock per product, so the order id alone marks it applied
-        quantities = {}
+        quantities: dict[str, int] = {}
         for item in event.items:
             product_id = item["product_id"]
             quantities[product_id] = quantities.get(product_id, 0) + item["quantity"]

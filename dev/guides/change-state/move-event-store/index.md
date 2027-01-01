@@ -68,14 +68,58 @@ Start from an empty store. A stream that already holds messages fails the copy w
 
 Put the functions below in one module of your application. They take two domains: `source`, configured with the old store, and `target`, configured with the new store. The script copies stored messages as they are, so neither domain needs the application's elements registered.
 
-### Check that every subscription has caught up
+### Read the parts of a stored message
 
 ```
-from typing import Any
+from typing import Any, NamedTuple
 from uuid import uuid4
 
 from protean import Domain
+from protean.utils.eventing import Message, Metadata
 
+
+class StoredMessage(NamedTuple):
+    """A message as an event store holds it."""
+
+    stream: str
+    type: str
+    position: int
+    global_position: int
+    data: dict[str, Any]
+    metadata: Metadata
+
+
+def as_stored(message: Message) -> StoredMessage:
+    """Return the parts of ``message`` that the script reads.
+
+    Raises:
+        RuntimeError: The message has no stream, no type or no position.
+    """
+    metadata = message.metadata
+    if (
+        metadata is None
+        or metadata.headers.stream is None
+        or metadata.headers.type is None
+        or metadata.event_store is None
+        or metadata.event_store.position is None
+        or metadata.event_store.global_position is None
+    ):
+        raise RuntimeError(f"{message!r} has no stream, type or position")
+    return StoredMessage(
+        stream=metadata.headers.stream,
+        type=metadata.headers.type,
+        position=metadata.event_store.position,
+        global_position=metadata.event_store.global_position,
+        data=message.data,
+        metadata=metadata,
+    )
+```
+
+`as_stored` raises `RuntimeError` for a message with no stream, no type or no position. The other functions read each message through it.
+
+### Check that every subscription has caught up
+
+```
 # Streams that hold a subscription's own state. The script rebuilds the
 # position streams in the target and leaves the others behind.
 SUBSCRIPTION_STREAM_PREFIXES = ("position-", "failed-", "recovery-")
@@ -108,17 +152,16 @@ def read_positions(source: Domain) -> dict[str, dict[str, Any]]:
     # The global position of the last event or command, by category and for $all.
     # The second part of the key is the source category, or None for any source.
     last_message: dict[tuple[str, str | None], int] = {}
-    for message in source.event_store.read_all("$all"):
-        stream = message.metadata.headers.stream
+    for message in map(as_stored, source.event_store.read_all("$all")):
+        stream, metadata = message.stream, message.metadata
         if stream.startswith("position-"):
-            positions[stream] = message.to_dict()
+            positions[stream] = {"data": message.data, "metadata": metadata.to_dict()}
         elif not stream.startswith(SUBSCRIPTION_STREAM_PREFIXES):
-            global_position = message.metadata.event_store.global_position
-            origin_stream = message.metadata.domain.origin_stream or ""
-            came_from = source.event_store.category(origin_stream)
+            origin_stream = metadata.domain.origin_stream if metadata.domain else None
+            came_from = source.event_store.category(origin_stream or "")
             for category in (source.event_store.category(stream), "$all"):
-                last_message[category, None] = global_position
-                last_message[category, came_from] = global_position
+                last_message[category, None] = message.global_position
+                last_message[category, came_from] = message.global_position
 
     for stream, last_read in positions.items():
         origin = last_read["metadata"]["domain"]["origin_stream"]
@@ -157,10 +200,9 @@ def check_failed_messages(source: Domain) -> None:
     """
     # The last record of a failed message holds its status.
     statuses: dict[tuple[str, int], str] = {}
-    for message in source.event_store.read_all("$all"):
-        headers = message.metadata.headers
-        if headers.stream.startswith("failed-"):
-            statuses[headers.stream, message.data["position"]] = headers.type
+    for message in map(as_stored, source.event_store.read_all("$all")):
+        if message.stream.startswith("failed-"):
+            statuses[message.stream, message.data["position"]] = message.type
 
     for (stream, position), status in statuses.items():
         if status not in ("Resolved", "Purged"):
@@ -176,20 +218,19 @@ def check_failed_messages(source: Domain) -> None:
 ```
 def copy_messages(source: Domain, target: Domain) -> None:
     """Copy every event and command from ``source`` to ``target``."""
-    for message in source.event_store.read_all("$all"):
-        headers = message.metadata.headers
-        if headers.stream.startswith(SUBSCRIPTION_STREAM_PREFIXES):
+    for message in map(as_stored, source.event_store.read_all("$all")):
+        if message.stream.startswith(SUBSCRIPTION_STREAM_PREFIXES):
             continue
 
         metadata = message.metadata.to_dict()
         # The target assigns its own positions.
         metadata.pop("event_store", None)
         target.event_store._write_message(
-            headers.stream,
-            headers.type,
+            message.stream,
+            message.type,
             message.data,
             metadata,
-            expected_version=message.metadata.event_store.position - 1,
+            expected_version=message.position - 1,
         )
 ```
 
@@ -206,7 +247,7 @@ def move_subscriptions_to_the_end(
     Returns the global position the subscriptions resume after.
     """
     last = target.event_store.read_last_message("$all")
-    end = last.metadata.event_store.global_position if last else 0
+    end = as_stored(last).global_position if last else 0
     for stream, last_read in positions.items():
         metadata = last_read["metadata"]
         metadata.pop("event_store", None)

@@ -3447,12 +3447,13 @@ Out<span class="o">[</span><span class="m">5</span><span class="o">]</span>:<spa
 <p>A value object is immutable and compares by value, so code can use it as a dictionary
 key or put it in a set:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="n">prices</span> <span class="o">=</span> <span class="p">{</span>
-    <span class="n">Balance</span><span class="p">(</span><span class="n">currency</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="n">D</span><span class="p">(</span><span class="s2">"9.99"</span><span class="p">)):</span> <span class="s2">"budget"</span><span class="p">,</span>
-    <span class="n">Balance</span><span class="p">(</span><span class="n">currency</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="n">D</span><span class="p">(</span><span class="s2">"99.99"</span><span class="p">)):</span> <span class="s2">"premium"</span><span class="p">,</span>
-<span class="p">}</span>
+<span class="n">prices</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">Balance</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+<span class="n">prices</span><span class="p">[</span><span class="n">Balance</span><span class="p">(</span><span class="n">currency</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="n">D</span><span class="p">(</span><span class="s2">"9.99"</span><span class="p">))]</span> <span class="o">=</span> <span class="s2">"budget"</span>
+<span class="n">prices</span><span class="p">[</span><span class="n">Balance</span><span class="p">(</span><span class="n">currency</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="n">D</span><span class="p">(</span><span class="s2">"99.99"</span><span class="p">))]</span> <span class="o">=</span> <span class="s2">"premium"</span>
 
-<span class="n">unique_emails</span> <span class="o">=</span> <span class="p">{</span><span class="n">Email</span><span class="p">(</span><span class="n">address</span><span class="o">=</span><span class="s2">"a@b.com"</span><span class="p">),</span> <span class="n">Email</span><span class="p">(</span><span class="n">address</span><span class="o">=</span><span class="s2">"c@d.com"</span><span class="p">)}</span>
+<span class="n">unique_emails</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="n">Email</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+<span class="n">unique_emails</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">Email</span><span class="p">(</span><span class="n">address</span><span class="o">=</span><span class="s2">"a@b.com"</span><span class="p">))</span>
+<span class="n">unique_emails</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">Email</span><span class="p">(</span><span class="n">address</span><span class="o">=</span><span class="s2">"c@d.com"</span><span class="p">))</span>
 </code></pre></div>
 <p><code>hash()</code> hashes the value of a field whose type hashes by value, such as an
 <code>int</code>, a <code>datetime.date</code>, a <code>str</code> without <code>choices</code>, a <code>str | None</code> or a nested

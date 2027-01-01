@@ -5322,8 +5322,9 @@ invariant error keeps the key that the invariant raises.</p>
   other underscore key.</li>
 <li><strong><code>init=False</code> fields:</strong> In create mode, a key that names a field declared
   <code>init=False</code> raises <code>ValidationError</code> keyed by the field, with the message
-  <code>is an `init=False` field, and from_dict does not take it</code>. The constructor
-  raises <code>TypeError</code> for the same key. Rebuild mode takes the key.</li>
+  <code>is an `init=False` field, and from_dict does not take it without `rebuild=True`</code>.
+  The constructor raises <code>TypeError</code> for the same key. Rebuild mode takes the
+  key.</li>
 <li><strong>Computed fields:</strong> In create mode, a key that names a
   <a href="../../fields/defining-fields/#computed-fields"><code>@computed</code></a> field raises
   <code>ValidationError</code> keyed by the field. Rebuild mode ignores the key and

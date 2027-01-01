@@ -153,7 +153,7 @@ Consider maintaining the full state. `record_order` keeps the orders keyed by or
 ```
 class OrderStats(Aggregate):
     stats_id: str = auto(identifier=True)
-    order_totals: dict[str, Any] | list[Any] = field(default_factory=dict)
+    order_totals: dict[str, float] = field(default_factory=dict)
     order_count: int = 0
     total_revenue: float = 0.0
 
@@ -350,6 +350,8 @@ class OrderSummaryProjector(
 For handlers that create an aggregate, check whether one already exists for the source of the event before creating it. `ShipmentRepository.find_by_order_id` looks the shipment up by order ID and returns `None` when there is none:
 
 ```
+from typing import Any, cast
+
 class Shipment(Aggregate):
     shipment_id: str = auto(identifier=True)
     order_id: OrderId
@@ -366,7 +368,7 @@ class ShipmentRepository(Repository, part_of=Shipment):
 class ShipmentEventHandler(EventHandler, part_of=Order):
     @handle(OrderPaid)
     def create_shipment(self, event: OrderPaid):
-        repo = current_domain.repository_for(Shipment)
+        repo = cast(ShipmentRepository, current_domain.repository_for(Shipment))
 
         # Check if a shipment already exists for this order
         existing = repo.find_by_order_id(event.order_id)
@@ -516,7 +518,7 @@ External side effects (sending emails, calling APIs) require special care becaus
 
 ```
 import datetime
-from typing import Any
+from typing import Any, cast
 
 class Notification(Aggregate):
     notification_id: str = auto(identifier=True)
@@ -542,7 +544,7 @@ class NotificationRepository(Repository, part_of=Notification):
 class NotificationEventHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def send_confirmation(self, event: OrderPlaced):
-        repo = current_domain.repository_for(Notification)
+        repo = cast(NotificationRepository, current_domain.repository_for(Notification))
 
         # Use event ID as the deduplication key
         event_id = event._metadata.headers.id
@@ -575,7 +577,7 @@ def send_email(recipient_id: str, template: str) -> None:
 
 
 def send_pending_notifications() -> None:
-    repo = current_domain.repository_for(Notification)
+    repo = cast(NotificationRepository, current_domain.repository_for(Notification))
     for notification in repo.pending():
         send_email(notification.recipient_id, notification.type)
         # Marked as sent, so the next run and a redelivered event both skip it

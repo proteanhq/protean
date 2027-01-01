@@ -9,8 +9,10 @@ Protean ships three pytest context managers that assert query *shape* and *round
 ```
 # fragment
 import re
+from typing import cast
 
 import pytest
+from sqlalchemy.orm import Session
 from ticketing import domain
 
 from protean.integrations.pytest import (
@@ -150,7 +152,8 @@ def test_count_uses_a_flat_count(ticket_repo):
 
 @pytest.mark.database
 def test_a_wrapped_count_fails(ticket_repo):
-    engine = domain.databases["default"].get_connection().get_bind()
+    session = cast(Session, domain.databases["default"].get_connection())
+    engine = session.get_bind().engine
     wrapped = "SELECT count(*) FROM (SELECT id FROM ticket LIMIT 5) AS anon_1"
 
     with pytest.raises(AssertionError):
@@ -185,9 +188,9 @@ def test_parent_inserted_before_children(order_repo, order):
         order_repo.add(order)
 
     tables = [
-        re.search(r'INSERT INTO "?(\w+)', statement, re.IGNORECASE).group(1).lower()
+        insert.group(1).lower()
         for statement, _params in captured
-        if statement.lstrip().upper().startswith("INSERT")
+        if (insert := re.match(r'\s*INSERT INTO "?(\w+)', statement, re.IGNORECASE))
     ]
     assert tables, "no INSERTs captured; the hook did not fire"
     assert tables.index("order") < tables.index("order_item")
@@ -203,7 +206,8 @@ By default the engine is resolved from the active domain's **default** provider.
 # fragment
 @pytest.mark.database
 def test_poll_on_an_explicit_engine(ticket_repo):
-    my_engine = domain.databases["default"].get_connection().get_bind()
+    session = cast(Session, domain.databases["default"].get_connection())
+    my_engine = session.get_bind().engine
 
     with assert_query_count(1, engine=my_engine):
         ticket_repo.find_pending(limit=10)

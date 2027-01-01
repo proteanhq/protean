@@ -27,8 +27,8 @@ class OrderStatus(Enum):
 
 class Order(Aggregate):
     customer_id: str | None = None
-    order_date: date | None = None
-    total_amount: float | None = None
+    order_date: date
+    total_amount: float
     status: OrderStatus | None = None
     items: list["OrderItem"] = field(default_factory=list)
 
@@ -64,10 +64,10 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: str | None = None
-    quantity: int | None = None
-    price: float | None = None
-    subtotal: float | None = None
+    product_id: str
+    quantity: int
+    price: float
+    subtotal: float
 
     @invariant.post
     def the_quantity_must_be_a_positive_integer_and_the_subtotal_must_be_correctly_calculated(
@@ -145,30 +145,30 @@ On a frozen account, `withdraw()` raises `ValidationError` before the balance ch
 
 ## Build an entity before its aggregate
 
-You can build an entity first and add it to the aggregate later. Protean runs none of its invariants until it joins, so an invariant can read the parent. Here, `self.order` is the parent:
+You can build an entity first and add it to the aggregate later. Protean runs none of its invariants until it joins, so an invariant can read the parent. Here, `self.cart` is the parent:
 
 ```
-class Order(Aggregate):
+class Cart(Aggregate):
     max_quantity: int = 10
-    items: list["OrderItem"] = field(default_factory=list)
+    items: list["CartItem"] = field(default_factory=list)
 
 
-class OrderItem(Entity, part_of=Order):
+class CartItem(Entity, part_of=Cart):
     product_name: str | None = field(max_length=100, default=None)
     quantity: int = 1
 
     @invariant.post
-    def quantity_must_fit_the_order(self):
-        if self.quantity > self.order.max_quantity:
-            raise ValidationError({"quantity": ["Over the order's maximum"]})
+    def quantity_must_fit_the_cart(self):
+        if self.quantity > self.cart.max_quantity:  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
+            raise ValidationError({"quantity": ["Over the cart's maximum"]})
 
 
-def add_large_item(order):
-    item = OrderItem(product_name="Widget", quantity=50)  # Runs the field checks
-    order.items.append(item)  # Runs the invariant, which raises
+def add_large_item(cart):
+    item = CartItem(product_name="Widget", quantity=50)  # Runs the field checks
+    cart.items.append(item)  # Runs the invariant, which raises
 ```
 
-The item stays out of `order.items`, and you can add it to another order. The error's `location` is `"Order"`, and its message keeps the key `quantity`.
+The item stays out of `cart.items`, and you can add it to another cart. The error's `location` is `"Cart"`, and its message keeps the key `quantity`.
 
 ## Change several fields together
 

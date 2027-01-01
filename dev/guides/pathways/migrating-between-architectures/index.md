@@ -25,7 +25,7 @@ from protean import (
     current_domain,
     use_case,
 )
-from protean.fields import field
+from protean.fields import auto, field
 from protean.integrations.fastapi import DomainContextMiddleware
 
 domain = Domain(name="Shop")
@@ -36,7 +36,11 @@ class OrderItem(Entity, part_of="Order"):
     quantity: int = field(min_value=1, default=1)
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     status: str = "draft"
     total: float | None = None
@@ -45,6 +49,9 @@ class Order(Aggregate):
     def add_item(self, product_id, quantity=1):
         self.items.append(OrderItem(product_id=product_id, quantity=quantity))
 
+    def place(self):
+        self.status = "placed"
+
 
 class OrderService(ApplicationService, part_of=Order):
     @use_case
@@ -52,6 +59,7 @@ class OrderService(ApplicationService, part_of=Order):
         order = Order(customer_id=customer_id, total=total)
         for item in items:
             order.add_item(**item)
+        order.place()
         current_domain.repository_for(Order).add(order)
         return order
 ```
@@ -93,7 +101,7 @@ app.add_middleware(DomainContextMiddleware, route_domain_map={"/": domain})
 async def create_order(payload: dict):
     service = OrderService()
     order = service.place_order(**payload)
-    return {"id": order.id}
+    return {"id": order.order_id}
 ```
 
 **After:** Build a command and hand it to the domain.
@@ -115,7 +123,7 @@ When the command is handled synchronously (`asynchronous=False`, or `command_pro
 
 ### Step 3: Add events for side effects
 
-Move cross-aggregate coordination from service methods to domain events. The command handler in Step 1 calls `order.place()`, which raises `OrderPlaced`:
+Move cross-aggregate coordination from service methods to domain events. The command handler in Step 1 calls `order.place()`. Raise `OrderPlaced` in that method:
 
 ```
 # fragment
@@ -127,7 +135,7 @@ class Order(Aggregate):
         self.status = "placed"
         self.raise_(
             OrderPlaced(
-                order_id=self.id,
+                order_id=self.order_id,
                 customer_id=self.customer_id,
                 total=self.total,
                 item_count=len(self.items),
@@ -149,7 +157,7 @@ Replace direct aggregate queries with purpose-built projections.
 
 ```
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     total: float | None = None
     item_count: int | None = None
@@ -157,7 +165,7 @@ class OrderPlaced(Event, part_of=Order):
 
 # Define a read model
 class OrderSummary(Projection):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str | None = None
     total: float | None = None
     status: str | None = None
@@ -208,9 +216,9 @@ class Order(Aggregate):
     customer_id: str
     status: str = "draft"
     total: float | None = None
+```
 
-
-
+```
 # After (Event Sourcing)
 class Order(Aggregate, event_sourced=True):
     customer_id: str

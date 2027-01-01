@@ -6360,6 +6360,9 @@ root filters. Each call removes every <code>TailSamplingFilter</code> from the t
 loggers, including one you attached yourself. When sampling is enabled, the new
 filter takes the position of the first one removed. When there was none, it goes
 before the first <code>ProteanRedactionFilter</code> on the logger, or last.</p>
+<p>The structlog processors in <code>protean.integrations.logging</code> take and return a
+<code>MutableMapping[str, Any]</code>, the event dict type that structlog declares.
+<code>make_redaction_processor()</code> returns a processor of the same type.</p>
 <p>The filters go on the handlers the root logger has at the time of the call. Add
 them yourself to these handlers:</p>
 <ul>

@@ -116,20 +116,13 @@ ______________________________________________________________________
 
 ## Wiring domains in FastAPI
 
-Use `DomainContextMiddleware` to route HTTP requests to the correct domain context based on URL prefix:
+Create the app with a lifespan that initializes every domain at startup and closes it at shutdown:
 
 ```
-# fragment
 # my_app/api/app.py
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-
-from protean import current_domain
-from protean.integrations.fastapi import (
-    DomainContextMiddleware,
-    register_exception_handlers,
-)
 
 # Also import identity_domain, catalogue_domain and fulfillment_domain
 # from my_app.identity, my_app.catalogue and my_app.fulfillment.
@@ -153,6 +146,17 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+```
+
+Use `DomainContextMiddleware` to route HTTP requests to the correct domain context based on URL prefix:
+
+```
+# fragment
+from protean import current_domain
+from protean.integrations.fastapi import (
+    DomainContextMiddleware,
+    register_exception_handlers,
+)
 
 app.add_middleware(
     DomainContextMiddleware,

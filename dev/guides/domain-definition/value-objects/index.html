@@ -5443,7 +5443,7 @@ as <code>address: Address | None</code> or <code>addresses: list[Address]</code>
 <p>Build a nested value object and pass it in:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Store</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-    <span class="n">address</span><span class="p">:</span> <span class="n">Address</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">address</span><span class="p">:</span> <span class="n">Address</span>
 
 
 <span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
@@ -5458,7 +5458,7 @@ as <code>address: Address | None</code> or <code>addresses: list[Address]</code>
             <span class="n">location</span><span class="o">=</span><span class="n">GeoLocation</span><span class="p">(</span><span class="n">latitude</span><span class="o">=</span><span class="mf">39.78</span><span class="p">,</span> <span class="n">longitude</span><span class="o">=-</span><span class="mf">89.65</span><span class="p">),</span>
         <span class="p">),</span>
     <span class="p">)</span>
-    <span class="k">assert</span> <span class="n">store</span><span class="o">.</span><span class="n">address</span><span class="o">.</span><span class="n">location</span><span class="o">.</span><span class="n">latitude</span> <span class="o">==</span> <span class="mf">39.78</span>
+    <span class="k">assert</span> <span class="n">store</span><span class="o">.</span><span class="n">address</span><span class="o">.</span><span class="n">location</span> <span class="o">==</span> <span class="n">GeoLocation</span><span class="p">(</span><span class="n">latitude</span><span class="o">=</span><span class="mf">39.78</span><span class="p">,</span> <span class="n">longitude</span><span class="o">=-</span><span class="mf">89.65</span><span class="p">)</span>
 </code></pre></div>
 <p>The aggregate takes a value object, and has no attribute for a column name. A keyword or an
 assignment such as <code>address_city="Springfield"</code> raises a <code>ValidationError</code> that
@@ -5602,9 +5602,9 @@ old value. Only omitted fields retain their original values:</p>
 
 
 <span class="n">profile</span> <span class="o">=</span> <span class="n">Profile</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Alice"</span><span class="p">,</span> <span class="n">nickname</span><span class="o">=</span><span class="s2">"Ali"</span><span class="p">)</span>
-<span class="n">updated</span> <span class="o">=</span> <span class="n">profile</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">nickname</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+<span class="n">cleared</span> <span class="o">=</span> <span class="n">profile</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">nickname</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 
-<span class="k">assert</span> <span class="n">updated</span><span class="o">.</span><span class="n">nickname</span> <span class="ow">is</span> <span class="kc">None</span>  <span class="c1"># explicitly set to None</span>
+<span class="k">assert</span> <span class="n">cleared</span><span class="o">.</span><span class="n">nickname</span> <span class="ow">is</span> <span class="kc">None</span>  <span class="c1"># explicitly set to None</span>
 </code></pre></div>
 <p>Unknown field names raise <code>IncorrectUsageError</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">IncorrectUsageError</span>

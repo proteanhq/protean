@@ -3347,6 +3347,16 @@ the operation, and commit.</p>
                 <span class="n">enabled</span><span class="o">=</span><span class="n">enabled</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">ThemeUpdated</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">UserPreferences</span><span class="p">):</span>
+    <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">theme</span><span class="p">:</span> <span class="nb">str</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">NotificationsToggled</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">UserPreferences</span><span class="p">):</span>
+    <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">enabled</span><span class="p">:</span> <span class="nb">bool</span>
 </code></pre></div>
 <p>The application service implements a retry loop. If a version conflict occurs,
 the operation is safe to retry because each change is independent and
@@ -3357,12 +3367,15 @@ with a concurrent write can surface when the unit of work commits, so the
 other unit of work. Inside one of the same domain, each attempt joins the outer
 unit of work, and the conflict surfaces at the outer commit with no retry.
 Inside one of another domain, the first attempt raises <code>TransactionError</code>.</p>
-<div class="highlight"><pre><span></span><code><span class="n">MAX_RETRIES</span> <span class="o">=</span> <span class="mi">3</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExpectedVersionError</span>
+
+<span class="n">MAX_RETRIES</span> <span class="o">=</span> <span class="mi">3</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">PreferencesService</span><span class="p">(</span><span class="n">ApplicationService</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">UserPreferences</span><span class="p">):</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">update_theme</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">theme</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UserPreferences</span><span class="p">:</span>
-        <span class="k">for</span> <span class="n">attempt</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">MAX_RETRIES</span><span class="p">):</span>
+        <span class="n">attempt</span> <span class="o">=</span> <span class="mi">1</span>
+        <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="c1"># Each attempt is its own transaction. A conflict can surface</span>
                 <span class="c1"># when the unit of work commits, so the except clause must</span>
@@ -3374,8 +3387,9 @@ Inside one of another domain, the first attempt raises <code>TransactionError</c
                     <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">prefs</span><span class="p">)</span>
                 <span class="k">return</span> <span class="n">prefs</span>
             <span class="k">except</span> <span class="n">ExpectedVersionError</span><span class="p">:</span>
-                <span class="k">if</span> <span class="n">attempt</span> <span class="o">==</span> <span class="n">MAX_RETRIES</span> <span class="o">-</span> <span class="mi">1</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">attempt</span> <span class="o">==</span> <span class="n">MAX_RETRIES</span><span class="p">:</span>
                     <span class="k">raise</span>
+                <span class="n">attempt</span> <span class="o">+=</span> <span class="mi">1</span>
 </code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">Why not retry everything?</p>
@@ -3427,6 +3441,13 @@ The aggregate's own precondition gives that answer. It raises
                 <span class="n">customer_id</span><span class="o">=</span><span class="n">customer_id</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">SeatReserved</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">SeatReservation</span><span class="p">):</span>
+    <span class="n">reservation_id</span><span class="p">:</span> <span class="n">SeatReservationId</span>
+    <span class="n">event_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">seat_number</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
 </code></pre></div>
 <p>The command handler does not catch <code>ExpectedVersionError</code>. Depending on the
 adapter and the aggregate, the conflict surfaces inside <code>repo.add</code> or when
@@ -3495,7 +3516,10 @@ gets the raw <code>ExpectedVersionError</code> and must translate it.</p>
 <p>When the operation might still be valid despite the conflict, reload the
 aggregate, check whether the specific change is still applicable, and
 either apply it or reject it with a clear explanation.</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CartItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"SharedCart"</span><span class="p">):</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">CartItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"SharedCart"</span><span class="p">):</span>
     <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
 
@@ -3542,14 +3566,30 @@ either apply it or reject it with a clear explanation.</p>
                 <span class="n">quantity</span><span class="o">=</span><span class="n">quantity</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">CartItemAdded</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">SharedCart</span><span class="p">):</span>
+    <span class="n">cart_id</span><span class="p">:</span> <span class="n">SharedCartId</span>
+    <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">CartItemUpdated</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">SharedCart</span><span class="p">):</span>
+    <span class="n">cart_id</span><span class="p">:</span> <span class="n">SharedCartId</span>
+    <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">new_quantity</span><span class="p">:</span> <span class="nb">int</span>
 </code></pre></div>
 <p>The application service reloads and checks whether the add-item operation
 is still valid on the latest version. Two team members adding different
 items simultaneously should both succeed. Two members adding the same item
 need the quantities merged correctly.</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">SharedCartService</span><span class="p">(</span><span class="n">ApplicationService</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">SharedCart</span><span class="p">):</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExpectedVersionError</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">SharedCartService</span><span class="p">(</span><span class="n">ApplicationService</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">SharedCart</span><span class="p">):</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">add_item</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">cart_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SharedCart</span><span class="p">:</span>
-        <span class="k">for</span> <span class="n">attempt</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">MAX_RETRIES</span><span class="p">):</span>
+        <span class="n">attempt</span> <span class="o">=</span> <span class="mi">1</span>
+        <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="c1"># Each attempt loads the latest version in a fresh</span>
                 <span class="c1"># transaction. The conflict surfaces when it commits.</span>
@@ -3569,9 +3609,10 @@ need the quantities merged correctly.</p>
                     <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">cart</span><span class="p">)</span>
                 <span class="k">return</span> <span class="n">cart</span>
             <span class="k">except</span> <span class="n">ExpectedVersionError</span><span class="p">:</span>
-                <span class="k">if</span> <span class="n">attempt</span> <span class="o">==</span> <span class="n">MAX_RETRIES</span> <span class="o">-</span> <span class="mi">1</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">attempt</span> <span class="o">==</span> <span class="n">MAX_RETRIES</span><span class="p">:</span>
                     <span class="k">raise</span>
                 <span class="c1"># Reload and re-evaluate on the next attempt</span>
+                <span class="n">attempt</span> <span class="o">+=</span> <span class="mi">1</span>
 </code></pre></div>
 <p>The difference from a simple retry loop (category 1) is the
 <strong>re-evaluation</strong>. On each attempt, the latest version is loaded and the

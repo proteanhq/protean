@@ -85,6 +85,7 @@ def price_a_book() -> Book:
         author="F. Scott Fitzgerald",
         price=Money(amount=12.99),
     )
+    assert book.price is not None
     print(f"Price: ${book.price.amount} {book.price.currency}")
     # Price: $12.99 USD
     return book
@@ -157,6 +158,8 @@ if __name__ == "__main__":
         repo.add(gatsby)
 
         print(f"Book: {gatsby.title}")
+        assert gatsby.price is not None
+        assert gatsby.genre is not None
         print(f"Price: ${gatsby.price.amount} {gatsby.price.currency}")
         print(f"Genre: {gatsby.genre.value}, Pages: {gatsby.page_count}")
         print(f"Tags: {gatsby.tags}")
@@ -298,6 +301,7 @@ def price_a_book() -> Book:
         author="F. Scott Fitzgerald",
         price=Money(amount=12.99),
     )
+    assert book.price is not None
     print(f"Price: ${book.price.amount} {book.price.currency}")
     # Price: $12.99 USD
     return book
@@ -331,6 +335,8 @@ if __name__ == "__main__":
         repo.add(gatsby)
 
         print(f"Book: {gatsby.title}")
+        assert gatsby.price is not None
+        assert gatsby.genre is not None
         print(f"Price: ${gatsby.price.amount} {gatsby.price.currency}")
         print(f"Genre: {gatsby.genre.value}, Pages: {gatsby.page_count}")
         print(f"Tags: {gatsby.tags}")

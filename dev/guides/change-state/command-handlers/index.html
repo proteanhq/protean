@@ -5050,9 +5050,16 @@ class raises <code>IncorrectUsageError</code>.</p>
 <p>The <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;CommandHandler&lt;/span&gt;" href="../../../reference/api/handlers/#protean.CommandHandler"><code>CommandHandler</code> reference</a> lists every class keyword.</p>
 <h2 id="return-values-from-command-handlers">Return a value to the caller</h2>
 <p>Return the value from the handler method:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Command</span><span class="p">,</span> <span class="n">CommandHandler</span><span class="p">,</span> <span class="n">handle</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Command</span><span class="p">,</span> <span class="n">CommandHandler</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">handle</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
+
+<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Accounts"</span><span class="p">)</span>
+<span class="nb">type</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="nb">str</span>
+
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Account</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
 
@@ -5064,12 +5071,12 @@ class raises <code>IncorrectUsageError</code>.</p>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">AccountCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
     <span class="nd">@handle</span><span class="p">(</span><span class="n">RegisterCommand</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">register</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">RegisterCommand</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">register</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">RegisterCommand</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AccountId</span><span class="p">:</span>
         <span class="n">account</span> <span class="o">=</span> <span class="n">Account</span><span class="p">(</span><span class="n">email</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">email</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
 
         <span class="c1"># Return the account ID for immediate use</span>
-        <span class="k">return</span> <span class="n">account</span><span class="o">.</span><span class="n">id</span>
+        <span class="k">return</span> <span class="n">account</span><span class="o">.</span><span class="n">account_id</span>
 </code></pre></div>
 <p>Process the command with <code>asynchronous=False</code> to get the value back:</p>
 <div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register_account</span><span class="p">(</span><span class="n">command</span><span class="p">):</span>
@@ -5091,7 +5098,23 @@ returns <code>None</code>. To set the mode for the whole domain, see
 <p>A caller can <a href="../commands/#idempotency">send an idempotency key</a> with a command. Read
 the key from the command's metadata, and pass it to an external service that accepts
 one:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ChargeCard</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">types</span><span class="w"> </span><span class="kn">import</span> <span class="n">SimpleNamespace</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">PaymentIntents</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A stand-in for the Stripe SDK that records each ``create`` call."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">created</span> <span class="o">=</span> <span class="p">[]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">create</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">created</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">kwargs</span><span class="p">)</span>
+
+
+<span class="n">stripe</span> <span class="o">=</span> <span class="n">SimpleNamespace</span><span class="p">(</span><span class="n">PaymentIntent</span><span class="o">=</span><span class="n">PaymentIntents</span><span class="p">())</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">ChargeCard</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
     <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
 
@@ -5117,7 +5140,12 @@ other checks.</p>
 exception of the handler reaches that call.</p>
 <p>For a command that the server handles, define a <code>handle_error</code> class method. The server
 calls it with the exception and the message:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AccountCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+
+<span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">AccountCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
     <span class="nd">@handle</span><span class="p">(</span><span class="n">RegisterCommand</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">register</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">RegisterCommand</span><span class="p">):</span>
         <span class="c1"># Command handling logic that might raise exceptions</span>
@@ -5176,7 +5204,7 @@ domain.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">test_publish_article</span><span class="p">(</span><span class="n">test_domain</span><span class="p">):</span>
     <span class="c1"># Arrange</span>
-    <span class="n">article</span> <span class="o">=</span> <span class="n">Article</span><span class="p">(</span><span class="n">article_id</span><span class="o">=</span><span class="s2">"1"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"DRAFT"</span><span class="p">)</span>
+    <span class="n">article</span> <span class="o">=</span> <span class="n">Article</span><span class="p">(</span><span class="n">article_id</span><span class="o">=</span><span class="s2">"1"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="n">ArticleStatus</span><span class="o">.</span><span class="n">DRAFT</span><span class="p">)</span>
     <span class="n">test_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Article</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">article</span><span class="p">)</span>
 
     <span class="c1"># Act</span>

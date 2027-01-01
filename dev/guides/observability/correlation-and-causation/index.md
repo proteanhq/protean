@@ -26,12 +26,16 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(name="Shipping")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     items: list[dict[str, Any]] = field(default_factory=list)
     status: str = "PLACED"
@@ -43,22 +47,22 @@ class PlaceOrder(Command, part_of=Order):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
 class ConfirmOrder(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
 class OrderConfirmed(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder) -> None:
         order = Order(customer_id=command.customer_id, items=command.items)
-        order.raise_(OrderPlaced(order_id=order.id))
+        order.raise_(OrderPlaced(order_id=order.order_id))
         current_domain.repository_for(Order).add(order)
 
     @handle(ConfirmOrder)
@@ -66,7 +70,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
         repo = current_domain.repository_for(Order)
         order = repo.get(command.order_id)
         order.status = "CONFIRMED"
-        order.raise_(OrderConfirmed(order_id=order.id))
+        order.raise_(OrderConfirmed(order_id=order.order_id))
         repo.add(order)
 
 
@@ -289,6 +293,10 @@ def check_order_chain(correlation_id):
 The [test DSL](https://docs.proteanhq.com/dev/guides/testing/event-sourcing-tests/index.md) takes a `correlation_id` too. Pass the same ID to each `process()` call to group the commands under one business operation. Each call starts its own causation chain, so the command it processes has `causation_id=None`. `Order` in this example is an event-sourced aggregate:
 
 ```
+class ReserveInventory(Command, part_of=Order):
+    order_id: OrderId
+
+
 from protean.testing import given
 
 
@@ -301,7 +309,7 @@ def place_and_reserve():
 
     # Group the next command under the same correlation_id
     result.process(
-        ReserveInventory(order_id=result.aggregate.id),
+        ReserveInventory(order_id=result.aggregate.order_id),
         correlation_id="checkout-42",
     )
     return result
@@ -345,6 +353,10 @@ When one Protean service consumes events from another via subscribers, the corre
 When the server processes an incoming broker message, it reads the correlation ID from `metadata.domain.correlation_id`, then from `metadata.correlation_id`, then from a top-level `correlation_id`. It sets the first ID it finds on the processing context. If the external message has no correlation ID, the server generates a fresh UUID, so the chain within the consuming service is still fully traced.
 
 ```
+class ConfirmPayment(Command, part_of=Order):
+    order_id: OrderId
+
+
 class PaymentSubscriber(Subscriber, stream="payments"):
     def __call__(self, message):
         # The correlation_id from the source service is already in context.
@@ -359,6 +371,10 @@ class PaymentSubscriber(Subscriber, stream="payments"):
 When a subscriber dispatches multiple commands within a single handler, Protean preserves the outer message context across each `domain.process()` call. This prevents the second command from losing the original correlation chain:
 
 ```
+class NotifyWarehouse(Command, part_of=Order):
+    order_id: OrderId
+
+
 class FulfillmentSubscriber(Subscriber, stream="fulfillment"):
     def __call__(self, message):
         # Both commands inherit the same correlation_id from the broker message.

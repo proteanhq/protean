@@ -12,9 +12,11 @@ Subclass `Event`. Name the class with a past-tense verb that says what happened,
 from enum import Enum
 
 from protean import Aggregate, Domain, Event
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(name="Authentication")
+
+type UserId = str
 
 
 class UserStatus(Enum):
@@ -23,26 +25,27 @@ class UserStatus(Enum):
 
 
 class UserActivated(Event, part_of="User"):
-    user_id: str
+    user_id: UserId
 
 
 class UserRenamed(Event, part_of="User"):
-    user_id: str
+    user_id: UserId
     name: str = field(max_length=50)
 
 
 class User(Aggregate):
+    user_id: UserId = auto(identifier=True)
     name: str = field(max_length=50)
     email: str
     status: UserStatus | None = None
 
     def activate(self) -> None:
         self.status = UserStatus.ACTIVE
-        self.raise_(UserActivated(user_id=self.id))
+        self.raise_(UserActivated(user_id=self.user_id))
 
     def change_name(self, name: str) -> None:
         self.name = name
-        self.raise_(UserRenamed(user_id=self.id, name=name))
+        self.raise_(UserRenamed(user_id=self.user_id, name=name))
 ```
 
 Events are always connected to an Aggregate class, specified with the `part_of` class keyword. An exception to this rule is when the Event class has been marked *Abstract*.
@@ -111,28 +114,28 @@ ______________________________________________________________________
 `payload` returns the event's own fields as a dictionary. `to_dict()` returns the fields and the metadata that Protean adds. The [eventing reference](https://docs.proteanhq.com/dev/reference/api/eventing/index.md) describes each metadata field:
 
 ```
-In [1]: user = User(id="1", email="<EMAIL>", name="<NAME>")
+In [1]: user = User(user_id="1", name="<NAME>", email="<EMAIL>")
 
-In [2]: user.login()
+In [2]: user.activate()
 
 In [3]: event = user._events[0]
 
 In [4]: event
-Out[4]: UserLoggedIn(user_id='1')
+Out[4]: UserActivated(user_id='1')
 
 In [5]: event.to_dict()
 Out[5]:
 {'user_id': '1',
  '_metadata': {'headers': {'id': 'authentication::user-1-0.1',
                            'time': '2026-10-07T03:44:25.153399+00:00',
-                           'type': 'Authentication.UserLoggedIn.v1',
+                           'type': 'Authentication.UserActivated.v1',
                            'stream': 'authentication::user-1',
                            'traceparent': None,
                            'idempotency_key': None,
                            'deadline': None},
                'envelope': {'specversion': '1.0',
                             'checksum': 'cd9d7b681c5e44fab98ffa379db7c5ee5a143824dc235117339b54221ab2e2c8'},
-               'domain': {'fqn': '__main__.UserLoggedIn',
+               'domain': {'fqn': '__main__.UserActivated',
                           'kind': 'EVENT',
                           'origin_stream': None,
                           'stream_category': 'authentication::user',

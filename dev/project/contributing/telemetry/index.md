@@ -22,6 +22,9 @@ Use this pattern wherever you add a span:
 ```
 from protean.utils.telemetry import set_span_error
 
+_cache = {"sku-1": "Blue mug"}
+
+
 def cache_get(key: str) -> str:
     with domain.tracer.start_as_current_span(
         "protean.cache.get",

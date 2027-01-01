@@ -5548,12 +5548,16 @@ for a list of them. To learn what a repository is for, see
 <h2 id="get-an-aggregate-by-its-identity">Get an aggregate by its identity</h2>
 <p>Pass the identity to the repository's <code>get()</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
 
+<span class="nb">type</span> <span class="n">PersonId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Person</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">person_id</span><span class="p">:</span> <span class="n">PersonId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">254</span><span class="p">)</span>
 
@@ -5561,7 +5565,7 @@ for a list of them. To learn what a repository is for, see
 <span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
     <span class="n">person</span> <span class="o">=</span> <span class="n">Person</span><span class="p">(</span>
-<span class="hll">        <span class="nb">id</span><span class="o">=</span><span class="s2">"1"</span><span class="p">,</span>  <span class="c1"># (1)</span>
+<span class="hll">        <span class="n">person_id</span><span class="o">=</span><span class="s2">"1"</span><span class="p">,</span>  <span class="c1"># (1)</span>
 </span>        <span class="n">name</span><span class="o">=</span><span class="s2">"John Doe"</span><span class="p">,</span>
         <span class="n">email</span><span class="o">=</span><span class="s2">"john.doe@localhost"</span><span class="p">,</span>
     <span class="p">)</span>
@@ -5571,7 +5575,7 @@ for a list of them. To learn what a repository is for, see
 <li>Identity is explicitly set to <strong>1</strong>.</li>
 </ol>
 <div class="highlight"><pre><span></span><code><span class="hll">In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>domain.repository_for<span class="o">(</span>Person<span class="o">)</span>.get<span class="o">(</span><span class="s2">"1"</span><span class="o">)</span>
-</span>Out<span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>&lt;Person:<span class="w"> </span>Person<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span><span class="m">1</span><span class="o">)</span>&gt;
+</span>Out<span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>&lt;Person:<span class="w"> </span>Person<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>person_id:<span class="w"> </span><span class="m">1</span><span class="o">)</span>&gt;
 </code></pre></div>
 <p><code>get()</code> raises <code>ObjectNotFoundError</code> when no aggregate has that identity.</p>
 <h2 id="sample-data">Load the sample data</h2>
@@ -5844,7 +5848,11 @@ for each database.</p>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timedelta</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">decimal</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decimal</span>
 
+<span class="nb">type</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"pending"</span><span class="p">)</span>
     <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">shipping_region</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
@@ -5880,7 +5888,7 @@ for each database.</p>
 <span class="n">overdue</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">overdue_orders</span><span class="p">())</span>
 
 <span class="c1"># Compose: overdue AND high-value</span>
-<span class="n">critical</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">overdue_orders</span><span class="p">(</span><span class="n">grace_days</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">high_value_orders</span><span class="p">(</span><span class="mi">5000</span><span class="p">))</span>
+<span class="n">critical</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">overdue_orders</span><span class="p">(</span><span class="n">grace_days</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">high_value_orders</span><span class="p">(</span><span class="n">Decimal</span><span class="p">(</span><span class="mi">5000</span><span class="p">)))</span>
 
 <span class="c1"># Compose: high-value in a specific region</span>
 <span class="n">regional</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">high_value_orders</span><span class="p">()</span> <span class="o">&amp;</span> <span class="n">in_region</span><span class="p">(</span><span class="s2">"US"</span><span class="p">))</span>
@@ -5889,7 +5897,7 @@ for each database.</p>
 <span class="n">stale</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="o">~</span><span class="n">recent_orders</span><span class="p">(</span><span class="n">within_days</span><span class="o">=</span><span class="mi">7</span><span class="p">))</span>
 
 <span class="c1"># Check existence</span>
-<span class="n">needs_escalation</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">overdue_orders</span><span class="p">()</span> <span class="o">&amp;</span> <span class="n">high_value_orders</span><span class="p">(</span><span class="mi">5000</span><span class="p">))</span>
+<span class="n">needs_escalation</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">overdue_orders</span><span class="p">()</span> <span class="o">&amp;</span> <span class="n">high_value_orders</span><span class="p">(</span><span class="n">Decimal</span><span class="p">(</span><span class="mi">5000</span><span class="p">)))</span>
 </code></pre></div>
 <p>Pass them to <code>filter()</code> when you need to sort or page:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
@@ -5904,7 +5912,9 @@ for each database.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderRepository</span><span class="p">(</span><span class="n">Repository</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">critical_orders</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">overdue_orders</span><span class="p">(</span><span class="n">grace_days</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">high_value_orders</span><span class="p">(</span><span class="mi">5000</span><span class="p">))</span><span class="o">.</span><span class="n">items</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">find</span><span class="p">(</span>
+            <span class="n">overdue_orders</span><span class="p">(</span><span class="n">grace_days</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">high_value_orders</span><span class="p">(</span><span class="n">Decimal</span><span class="p">(</span><span class="mi">5000</span><span class="p">))</span>
+        <span class="p">)</span><span class="o">.</span><span class="n">items</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">has_overdue_in_region</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">region</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">overdue_orders</span><span class="p">()</span> <span class="o">&amp;</span> <span class="n">in_region</span><span class="p">(</span><span class="n">region</span><span class="p">))</span>
@@ -5984,9 +5994,9 @@ class:</p>
         <span class="n">deadline</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">grace_period</span>
         <span class="k">return</span> <span class="n">Q</span><span class="p">(</span><span class="n">status</span><span class="o">=</span><span class="s2">"pending"</span><span class="p">,</span> <span class="n">due_date__lt</span><span class="o">=</span><span class="n">deadline</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">is_satisfied_by</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">order</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">is_satisfied_by</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
         <span class="n">deadline</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">grace_period</span>
-        <span class="k">return</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"pending"</span> <span class="ow">and</span> <span class="n">order</span><span class="o">.</span><span class="n">due_date</span> <span class="o">&lt;</span> <span class="n">deadline</span>
+        <span class="k">return</span> <span class="n">entity</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"pending"</span> <span class="ow">and</span> <span class="n">entity</span><span class="o">.</span><span class="n">due_date</span> <span class="o">&lt;</span> <span class="n">deadline</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">HighValueOrders</span><span class="p">(</span><span class="n">Specification</span><span class="p">):</span>
@@ -5996,15 +6006,17 @@ class:</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">to_query</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Q</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">Q</span><span class="p">(</span><span class="n">total__gte</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">min_amount</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">is_satisfied_by</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">order</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">order</span><span class="o">.</span><span class="n">total</span> <span class="o">&gt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">min_amount</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">is_satisfied_by</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">entity</span><span class="o">.</span><span class="n">total</span> <span class="o">&gt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">min_amount</span>
 </code></pre></div>
 <p>Pass <code>to_query()</code> to <code>find()</code> to query the database. Call <code>is_satisfied_by()</code> to check
 an aggregate in memory:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Database query</span>
-<span class="n">critical</span> <span class="o">=</span> <span class="n">OverdueOrders</span><span class="p">(</span><span class="n">grace_days</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">HighValueOrders</span><span class="p">(</span><span class="n">min_amount</span><span class="o">=</span><span class="mi">5000</span><span class="p">)</span>
-<span class="n">results</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">critical</span><span class="o">.</span><span class="n">to_query</span><span class="p">())</span>
+<span class="n">critical_orders</span> <span class="o">=</span> <span class="n">OverdueOrders</span><span class="p">(</span><span class="n">grace_days</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">HighValueOrders</span><span class="p">(</span>
+    <span class="n">min_amount</span><span class="o">=</span><span class="n">Decimal</span><span class="p">(</span><span class="mi">5000</span><span class="p">)</span>
+<span class="p">)</span>
+<span class="n">results</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">critical_orders</span><span class="o">.</span><span class="n">to_query</span><span class="p">())</span>
 
 
 <span class="c1"># In-memory check (no database hit)</span>

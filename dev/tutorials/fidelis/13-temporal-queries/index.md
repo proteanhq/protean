@@ -11,13 +11,15 @@ Use `at_version` to reconstruct the aggregate after a specific event:
 ```
 # fragment
 def account_at_version(account_id: str, version: int) -> Account:
-    repo = current_domain.repository_for(Account)
+    repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
 
     # What was the state after the given event?
     account = repo.get(account_id, at_version=version)
     print(f"Balance at version {version}: ${account.balance:.2f}")
     return account
 ```
+
+The repository of an event-sourced aggregate is an `EventSourcedRepository`, and its `get()` takes `at_version` and `as_of`. `repository_for()` is annotated to return a `Repository`, so the `cast` tells the type checker which class it is.
 
 Versions are 0-indexed. `at_version=0` gives you the state after the first event (the creation event). `at_version=5` gives you the state after the sixth event.
 
@@ -28,7 +30,7 @@ Use `as_of` to reconstruct the aggregate at a specific point in time:
 ```
 # fragment
 def account_as_of(account_id: str, moment: datetime) -> Account:
-    repo = current_domain.repository_for(Account)
+    repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
 
     account = repo.get(account_id, as_of=moment)
     print(f"Balance on {moment:%B %d}: ${account.balance:.2f}")
@@ -183,6 +185,7 @@ they represent a historical snapshot and cannot raise new events.
 """
 
 from datetime import UTC, datetime
+from typing import cast
 
 from protean import (
     Aggregate,
@@ -190,6 +193,7 @@ from protean import (
     CommandHandler,
     Domain,
     Event,
+    EventSourcedRepository,
     apply,
     handle,
     invariant,
@@ -362,7 +366,7 @@ domain.init()
 
 
 def account_at_version(account_id: str, version: int) -> Account:
-    repo = current_domain.repository_for(Account)
+    repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
 
     # What was the state after the given event?
     account = repo.get(account_id, at_version=version)
@@ -371,7 +375,7 @@ def account_at_version(account_id: str, version: int) -> Account:
 
 
 def account_as_of(account_id: str, moment: datetime) -> Account:
-    repo = current_domain.repository_for(Account)
+    repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
 
     account = repo.get(account_id, as_of=moment)
     print(f"Balance on {moment:%B %d}: ${account.balance:.2f}")
@@ -406,6 +410,7 @@ if __name__ == "__main__":
                 opening_deposit=1000.00,
             )
         )
+        assert account_id is not None
         print(f"Account opened: {account_id}")
 
         # Event 1: DepositMade   -> balance $1500

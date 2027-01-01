@@ -124,6 +124,18 @@ Two declarations lift the rule for a field whose empty value is valid:
 
 `addresses: list[Address] = field(default_factory=list)` declares a list of value objects that accepts `[]`. `items: list[OrderItem]` declares a list of child entities. See [Child entity annotations](https://docs.proteanhq.com/dev/reference/fields/association-fields/#child-entity-annotations).
 
+When an empty value is shorter than the default minimum length of 1, the error message names the fix:
+
+- **An empty field value:** the message says to set `min_length=0` on the field.
+- **An empty item of a list or set:** the message says to set `min_length=0` in a shared type for the items.
+
+The message leaves out the fix in these cases:
+
+- The field is an identifier.
+- The `field()` of the value sets `min_length`. For an item, this is the `field()` in the shared type. The `min_length` of the list or set counts items, so it does not change the error of an item.
+- An [`error_messages`](https://docs.proteanhq.com/dev/reference/fields/arguments/#error_messages) text for the failed check replaces the whole message.
+- The `field()` of the value sets `choices`. The message then lists the choices.
+
 An error that Pydantic reports on a list or set item names the item at the start of its message. A list item is named by its position, as in `item 1: String should have at least 1 character`. A set item is named by its value, as in `item '': String should have at least 1 character`. A dict value is named by the `repr` of its key, as in `item 'home': String should have at least 1 character`. An error on a `dict` key names no item. A field validator's error, such as the boolean check on a `list[int]`, sits on the whole field and names no item.
 
 A `str` field with no `| None` and the default `""` raises `IncorrectUsageError` when Protean creates the class. Declare it as `nick: str = field(default="", min_length=0)`. A `str` field with no `| None` and no `min_length` raises the same error when it declares `max_length=0` or the choice `""`. A `list`, `set` or `dict` field with no default and no `min_length` raises it when it declares `max_length=0`.

@@ -67,6 +67,9 @@ The simplest case, a string with format rules.
 **Before: primitive**
 
 ```
+from protean.exceptions import ValidationError
+
+
 class User(Aggregate):
     user_id: str = auto(identifier=True)
     email: str
@@ -82,6 +85,9 @@ The validation is on the aggregate, but it's a concern of the email concept itse
 **After: value object**
 
 ```
+from protean.exceptions import ValidationError
+
+
 class Email(ValueObject):
     address: str = field(max_length=254)
 
@@ -134,6 +140,9 @@ Can you calculate margin? `price_amount - cost_amount`, but only if the currenci
 **After: value object with operations**
 
 ```
+from protean.exceptions import ValidationError
+
+
 class Money(ValueObject):
     amount: float
     currency: str = field(max_length=3)
@@ -228,6 +237,9 @@ Ten address fields on one aggregate. To add a "work address," you'd add five mor
 **After: value object**
 
 ```
+from protean.exceptions import ValidationError
+
+
 class Address(ValueObject):
     street: str
     city: str
@@ -277,6 +289,9 @@ def register_customer():
 A concept with operations beyond storage.
 
 ```
+from protean.exceptions import ValidationError
+
+
 class DateRange(ValueObject):
     start_date: datetime.date
     end_date: datetime.date
@@ -329,6 +344,9 @@ When you introduce value objects, you move the format validation from the aggreg
 **Before: validation on the aggregate**
 
 ```
+from protean.exceptions import ValidationError
+
+
 class User(Aggregate):
     email: str
     phone: str | None = None
@@ -349,6 +367,9 @@ class User(Aggregate):
 **After: validation on the value objects**
 
 ```
+from protean.exceptions import ValidationError
+
+
 class Email(ValueObject):
     address: str = field(max_length=254)
 
@@ -384,6 +405,9 @@ ______________________________________________________________________
 Value objects can contain other value objects:
 
 ```
+from protean.exceptions import ValidationError
+
+
 class GeoLocation(ValueObject):
     latitude: float
     longitude: float

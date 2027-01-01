@@ -57,7 +57,7 @@ class OrderPlaced(Event, part_of=Order):
     total: float
 
 
-placed_orders = []
+placed_orders: list[str] = []
 
 
 class OrderEventHandler(EventHandler, part_of=Order):
@@ -127,7 +127,7 @@ The `CommandDispatcher` caches the deserialized domain object between handler re
 For external message subscribers, the Engine creates `BrokerSubscription` instances that connect to the configured message broker:
 
 ```
-received = []
+received: list[dict] = []
 
 
 class ExternalEventSubscriber(Subscriber, broker="default", stream="external_events"):
@@ -228,7 +228,7 @@ def add_tenant(event, aggregate):
     return {"tenant_id": g.get("tenant_id")}
 
 
-seen_tenants = []
+seen_tenants: list[tuple[str | None, str | None]] = []
 
 
 class TenantAuditHandler(EventHandler, part_of=Order):

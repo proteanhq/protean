@@ -5150,27 +5150,32 @@ a command from the method. Here an <code>Order</code> ships, and the stock in <c
     <span class="n">current_domain</span><span class="p">,</span>
     <span class="n">handle</span><span class="p">,</span>
 <span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 
 
+<span class="nb">type</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="nb">str</span>
+<span class="nb">type</span> <span class="n">InventoryId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderShipped</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
     <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
     <span class="n">total_amount</span><span class="p">:</span> <span class="nb">int</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">ReduceStock</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Inventory"</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
     <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
     <span class="n">total_amount</span><span class="p">:</span> <span class="nb">int</span>
@@ -5181,7 +5186,7 @@ a command from the method. Here an <code>Order</code> ships, and the stock in <c
 
 <span class="hll">        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>  <span class="c1"># (1)</span>
 </span><span class="hll">            <span class="n">OrderShipped</span><span class="p">(</span>
-</span>                <span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+</span>                <span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
                 <span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span>
                 <span class="n">quantity</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">quantity</span><span class="p">,</span>
                 <span class="n">total_amount</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">total_amount</span><span class="p">,</span>
@@ -5190,11 +5195,12 @@ a command from the method. Here an <code>Order</code> ships, and the stock in <c
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Inventory</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">inventory_id</span><span class="p">:</span> <span class="n">InventoryId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">in_stock</span><span class="p">:</span> <span class="nb">int</span>
-    <span class="n">applied_order_ids</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="n">applied_order_ids</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderId</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">reduce_stock</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">reduce_stock</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span><span class="p">,</span> <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">in_stock</span> <span class="o">-=</span> <span class="n">quantity</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">applied_order_ids</span> <span class="o">=</span> <span class="p">[</span><span class="o">*</span><span class="bp">self</span><span class="o">.</span><span class="n">applied_order_ids</span><span class="p">,</span> <span class="n">order_id</span><span class="p">]</span>
 
@@ -5239,13 +5245,13 @@ a command from the method. Here an <code>Order</code> ships, and the stock in <c
     <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
 
     <span class="c1"># Verify that Inventory Level has been reduced</span>
-    <span class="n">stock</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Inventory</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">inventory</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+    <span class="n">stock</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Inventory</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">inventory</span><span class="o">.</span><span class="n">inventory_id</span><span class="p">)</span>
     <span class="nb">print</span><span class="p">(</span><span class="n">stock</span><span class="o">.</span><span class="n">to_dict</span><span class="p">())</span>
     <span class="k">assert</span> <span class="n">stock</span><span class="o">.</span><span class="n">in_stock</span> <span class="o">==</span> <span class="mi">90</span>
 
     <span class="c1"># A repeated delivery of the same order leaves the stock alone</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">ReduceStock</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">order</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">book_id</span><span class="o">=</span><span class="s2">"book-1"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">10</span><span class="p">))</span>
-    <span class="k">assert</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Inventory</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">inventory</span><span class="o">.</span><span class="n">id</span><span class="p">)</span><span class="o">.</span><span class="n">in_stock</span> <span class="o">==</span> <span class="mi">90</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">ReduceStock</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">order</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span> <span class="n">book_id</span><span class="o">=</span><span class="s2">"book-1"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">10</span><span class="p">))</span>
+    <span class="k">assert</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Inventory</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">inventory</span><span class="o">.</span><span class="n">inventory_id</span><span class="p">)</span><span class="o">.</span><span class="n">in_stock</span> <span class="o">==</span> <span class="mi">90</span>
 </code></pre></div>
 <ol>
 <li>
@@ -5271,26 +5277,26 @@ without changes when it finds this one.</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">order</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Order<span class="o">(</span><span class="nv">book_id</span><span class="o">=</span><span class="s2">"book-1"</span>,<span class="w"> </span><span class="nv">quantity</span><span class="o">=</span><span class="m">10</span>,<span class="w"> </span><span class="nv">total_amount</span><span class="o">=</span><span class="m">100</span><span class="o">)</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>domain.repository_for<span class="o">(</span>Order<span class="o">)</span>.add<span class="o">(</span>order<span class="o">)</span>
-Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>&lt;Order:<span class="w"> </span>Order<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span>635014d2-0471-49d9-bcdc-cc7f180d166f<span class="o">)</span>&gt;
+Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>&lt;Order:<span class="w"> </span>Order<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>order_id:<span class="w"> </span>635014d2-0471-49d9-bcdc-cc7f180d166f<span class="o">)</span>&gt;
 
 In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span><span class="nv">inventory</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Inventory<span class="o">(</span><span class="nv">book_id</span><span class="o">=</span><span class="s2">"book-1"</span>,<span class="w"> </span><span class="nv">in_stock</span><span class="o">=</span><span class="m">100</span><span class="o">)</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>domain.repository_for<span class="o">(</span>Inventory<span class="o">)</span>.add<span class="o">(</span>inventory<span class="o">)</span>
-Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>&lt;Inventory:<span class="w"> </span>Inventory<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span><span class="m">79380336</span>-c485-463a-af8d-6508e28eed13<span class="o">)</span>&gt;
+Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>&lt;Inventory:<span class="w"> </span>Inventory<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>inventory_id:<span class="w"> </span><span class="m">79380336</span>-c485-463a-af8d-6508e28eed13<span class="o">)</span>&gt;
 
 In<span class="w"> </span><span class="o">[</span><span class="m">5</span><span class="o">]</span>:<span class="w"> </span>order.ship_order<span class="o">()</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">6</span><span class="o">]</span>:<span class="w"> </span>domain.repository_for<span class="o">(</span>Order<span class="o">)</span>.add<span class="o">(</span>order<span class="o">)</span>
-Out<span class="o">[</span><span class="m">6</span><span class="o">]</span>:<span class="w"> </span>&lt;Order:<span class="w"> </span>Order<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span>635014d2-0471-49d9-bcdc-cc7f180d166f<span class="o">)</span>&gt;
+Out<span class="o">[</span><span class="m">6</span><span class="o">]</span>:<span class="w"> </span>&lt;Order:<span class="w"> </span>Order<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>order_id:<span class="w"> </span>635014d2-0471-49d9-bcdc-cc7f180d166f<span class="o">)</span>&gt;
 
-In<span class="w"> </span><span class="o">[</span><span class="m">7</span><span class="o">]</span>:<span class="w"> </span><span class="nv">stock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>domain.repository_for<span class="o">(</span>Inventory<span class="o">)</span>.get<span class="o">(</span>inventory.id<span class="o">)</span>
+In<span class="w"> </span><span class="o">[</span><span class="m">7</span><span class="o">]</span>:<span class="w"> </span><span class="nv">stock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>domain.repository_for<span class="o">(</span>Inventory<span class="o">)</span>.get<span class="o">(</span>inventory.inventory_id<span class="o">)</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">8</span><span class="o">]</span>:<span class="w"> </span>stock.to_dict<span class="o">()</span>
 Out<span class="o">[</span><span class="m">8</span><span class="o">]</span>:<span class="w"> </span><span class="o">{</span>
-<span class="w"> </span><span class="s1">'book_id'</span>:<span class="w"> </span><span class="s1">'book-1'</span>,
-<span class="hll"><span class="w"> </span><span class="s1">'in_stock'</span>:<span class="w"> </span><span class="m">90</span>,
-</span><span class="w"> </span><span class="s1">'applied_order_ids'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'635014d2-0471-49d9-bcdc-cc7f180d166f'</span><span class="o">]</span>,
-<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'79380336-c485-463a-af8d-6508e28eed13'</span>,
+<span class="w"> </span><span class="s1">'inventory_id'</span>:<span class="w"> </span><span class="s1">'79380336-c485-463a-af8d-6508e28eed13'</span>,
+<span class="hll"><span class="w"> </span><span class="s1">'book_id'</span>:<span class="w"> </span><span class="s1">'book-1'</span>,
+</span><span class="w"> </span><span class="s1">'in_stock'</span>:<span class="w"> </span><span class="m">90</span>,
+<span class="w"> </span><span class="s1">'applied_order_ids'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'635014d2-0471-49d9-bcdc-cc7f180d166f'</span><span class="o">]</span>,
 <span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span><span class="m">1</span>
 <span class="w"> </span><span class="o">}</span>
 </code></pre></div>
@@ -5304,68 +5310,79 @@ Out<span class="o">[</span><span class="m">8</span><span class="o">]</span>:<spa
 <p>Pass one event class to each <code>@handle</code>. To react to several event types, write one method
 for each:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">current_domain</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Bookshop"</span><span class="p">)</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 
 
+<span class="nb">type</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="nb">str</span>
+<span class="nb">type</span> <span class="n">InventoryId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
     <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderShipped</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
     <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderCancelled</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
     <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
     <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"PLACED"</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
-            <span class="n">OrderPlaced</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">quantity</span><span class="p">)</span>
+            <span class="n">OrderPlaced</span><span class="p">(</span>
+                <span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span> <span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">quantity</span>
+            <span class="p">)</span>
         <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">ship</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"SHIPPED"</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
-            <span class="n">OrderShipped</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">quantity</span><span class="p">)</span>
+            <span class="n">OrderShipped</span><span class="p">(</span>
+                <span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span> <span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">quantity</span>
+            <span class="p">)</span>
         <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">cancel</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"CANCELLED"</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">OrderCancelled</span><span class="p">(</span>
-                <span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">quantity</span>
+                <span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span> <span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">quantity</span>
             <span class="p">)</span>
         <span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">ReduceStock</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Inventory"</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
     <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">RestoreStock</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Inventory"</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
     <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Inventory</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">inventory_id</span><span class="p">:</span> <span class="n">InventoryId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">in_stock</span><span class="p">:</span> <span class="nb">int</span>
 
@@ -5520,7 +5537,8 @@ message:</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">handle_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Custom error handling for event processing failures"""</span>
         <span class="c1"># Log the error</span>
-        <span class="n">logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Failed to process event </span><span class="si">{</span><span class="n">message</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">type</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="n">event_type</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">type</span> <span class="k">if</span> <span class="n">message</span><span class="o">.</span><span class="n">metadata</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Failed to process event </span><span class="si">{</span><span class="n">event_type</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
         <span class="c1"># Perform recovery operations</span>
         <span class="c1"># Example: store failed events for retry, trigger compensating actions, etc.</span>

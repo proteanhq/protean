@@ -5383,6 +5383,10 @@ three <code>Invalid*</code> exceptions. To emit from application code:</p>
 <span class="p">)</span>
 
 
+<span class="k">class</span><span class="w"> </span><span class="nc">PermissionDenied</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+    <span class="k">pass</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">check_admin_access</span><span class="p">(</span><span class="n">user</span><span class="p">,</span> <span class="n">resource</span><span class="p">):</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">user</span><span class="o">.</span><span class="n">can_access</span><span class="p">(</span><span class="n">resource</span><span class="p">):</span>
         <span class="n">log_security_event</span><span class="p">(</span>

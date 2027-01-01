@@ -2389,7 +2389,7 @@ shipped:</p>
             <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Caught: </span><span class="si">{</span><span class="n">e</span><span class="o">.</span><span class="n">messages</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">Order</span><span class="p">(</span><span class="n">customer_name</span><span class="o">=</span><span class="s2">"Alice"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"INVALID_STATUS"</span><span class="p">)</span>
+            <span class="n">Order</span><span class="p">(</span><span class="n">customer_name</span><span class="o">=</span><span class="s2">"Alice"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"INVALID_STATUS"</span><span class="p">)</span>  <span class="c1"># type: ignore[arg-type]  # pyright: ignore[reportArgumentType]</span>
         <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Caught: </span><span class="si">{</span><span class="n">e</span><span class="o">.</span><span class="n">messages</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
@@ -2562,10 +2562,14 @@ before you run the chapter.</p>
 
 
 
+<span class="nb">type</span> <span class="n">OrderItemId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">order_item_id</span><span class="p">:</span> <span class="n">OrderItemId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">book_title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
-    <span class="n">unit_price</span><span class="p">:</span> <span class="n">Money</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">unit_price</span><span class="p">:</span> <span class="n">Money</span>
 
 
 <span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
@@ -2583,7 +2587,7 @@ before you run the chapter.</p>
             <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Caught: </span><span class="si">{</span><span class="n">e</span><span class="o">.</span><span class="n">messages</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">Order</span><span class="p">(</span><span class="n">customer_name</span><span class="o">=</span><span class="s2">"Alice"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"INVALID_STATUS"</span><span class="p">)</span>
+            <span class="n">Order</span><span class="p">(</span><span class="n">customer_name</span><span class="o">=</span><span class="s2">"Alice"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"INVALID_STATUS"</span><span class="p">)</span>  <span class="c1"># type: ignore[arg-type]  # pyright: ignore[reportArgumentType]</span>
         <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Caught: </span><span class="si">{</span><span class="n">e</span><span class="o">.</span><span class="n">messages</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 

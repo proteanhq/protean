@@ -146,6 +146,9 @@ class HubspotAssociationChanged(Event, part_of=Client):
     contacts: list[str] = field(default_factory=list)
 
 
+from typing import cast
+
+
 class HubspotClientHandler(EventHandler, part_of=Client):
     @handle(HubspotClientCreated)
     def on_created(self, event: HubspotClientCreated):
@@ -155,7 +158,7 @@ class HubspotClientHandler(EventHandler, part_of=Client):
 
     @handle(HubspotAssociationChanged)
     def on_association_changed(self, event: HubspotAssociationChanged):
-        repo = current_domain.repository_for(Client)
+        repo = cast(ClientRepository, current_domain.repository_for(Client))
         client = repo.get_by_hubspot_id(event.hubspot_id)
         # No "find or create": the Client was created by on_created,
         # which ran first because events are ordered within a handler
@@ -174,6 +177,9 @@ The `hubspot_id` field is unique, so a redelivered `HubspotClientCreated` fails 
 When the integration involves multiple aggregates or complex state tracking, a Process Manager provides explicit coordination:
 
 ```
+from typing import cast
+
+
 class CreateClient(Command, part_of=Client):
     hubspot_id: str
     name: str
@@ -193,7 +199,7 @@ class ClientCommandHandler(CommandHandler, part_of=Client):
 
     @handle(UpdateClientContacts)
     def update_contacts(self, command: UpdateClientContacts):
-        repo = current_domain.repository_for(Client)
+        repo = cast(ClientRepository, current_domain.repository_for(Client))
         client = repo.get_by_hubspot_id(command.hubspot_id)
         client.update_contacts(command.contacts)
         repo.add(client)
@@ -273,10 +279,13 @@ class ClientRepository(Repository, part_of=Client):
         return self.query.filter(hubspot_id=hubspot_id).count() > 0
 
 
+from typing import cast
+
+
 class HubspotClientHandler(EventHandler, part_of=Client):
     @handle(HubspotClientCreated)
     def on_created(self, event: HubspotClientCreated):
-        repo = current_domain.repository_for(Client)
+        repo = cast(ClientRepository, current_domain.repository_for(Client))
         if repo.exists_for(event.hubspot_id):
             return  # An earlier delivery already created this Client
 
@@ -288,7 +297,7 @@ class HubspotClientHandler(EventHandler, part_of=Client):
 
     @handle(HubspotAssociationChanged)
     def on_association_changed(self, event: HubspotAssociationChanged):
-        repo = current_domain.repository_for(Client)
+        repo = cast(ClientRepository, current_domain.repository_for(Client))
         client = repo.get_by_hubspot_id(event.hubspot_id)
         client.update_contacts(event.contacts)
         repo.add(client)

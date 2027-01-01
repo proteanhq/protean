@@ -174,8 +174,8 @@ domain = Domain(name="EncapsulateStateChangesOrders")
 
 class OrderItem(Entity, part_of="Order"):
     product_id: str
-    quantity: int | None = field(min_value=1, default=None)
-    unit_price: float | None = None
+    quantity: int = field(min_value=1)
+    unit_price: float
 
 
 type OrderId = str
@@ -303,6 +303,56 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 ```
 
 Now the handler is three lines: load, call, save. All business logic (precondition validation, state mutation, and event raising) is in the aggregate where it belongs.
+
+______________________________________________________________________
+
+## Testing Benefits
+
+Encapsulated methods make domain logic directly testable without infrastructure:
+
+```
+import pytest
+
+
+class TestOrderShipping:
+    def test_shipping_a_paid_order(self, test_domain):
+        order = Order(
+            customer_id="cust-1",
+            items=[OrderItem(product_id="prod-1", quantity=1, unit_price=10.0)],
+            status="paid",
+        )
+
+        order.ship(tracking_number="TRK-123")
+
+        assert order.status == "shipped"
+        assert order.tracking_number == "TRK-123"
+        assert order.shipped_at is not None
+        assert len(order._events) == 1
+        assert isinstance(order._events[0], OrderShipped)
+
+    def test_cannot_ship_unpaid_order(self, test_domain):
+        order = Order(
+            customer_id="cust-1",
+            items=[OrderItem(product_id="prod-1", quantity=1, unit_price=10.0)],
+            status="draft",
+        )
+
+        with pytest.raises(ValidationError) as exc:
+            order.ship(tracking_number="TRK-123")
+
+        assert "Only paid orders can be shipped" in str(exc.value)
+        assert order.status == "draft"  # State unchanged
+
+    def test_cannot_ship_empty_order(self, test_domain):
+        order = Order(customer_id="cust-1", status="paid")
+
+        with pytest.raises(ValidationError) as exc:
+            order.ship(tracking_number="TRK-123")
+
+        assert "Cannot ship an order with no items" in str(exc.value)
+```
+
+No repository, no command, no handler, no UoW. Each test constructs the aggregate, calls the method, and asserts the result. These tests run fast and check each business operation on its own.
 
 ______________________________________________________________________
 
@@ -485,8 +535,8 @@ domain = Domain(name="EncapsulateStateChangesRestructure")
 
 class OrderItem(Entity, part_of="Order"):
     product_id: str
-    quantity: int | None = field(min_value=1, default=None)
-    unit_price: float | None = None
+    quantity: int = field(min_value=1)
+    unit_price: float
 
     @property
     def line_total(self) -> float:
@@ -614,8 +664,8 @@ domain = Domain(name="EncapsulateStateChangesPlacement")
 
 class OrderItem(Entity, part_of="Order"):
     product_id: str
-    quantity: int | None = field(min_value=1, default=None)
-    unit_price: float | None = None
+    quantity: int = field(min_value=1)
+    unit_price: float
 
     @property
     def line_total(self) -> float:
@@ -657,53 +707,6 @@ class Order(Aggregate):
             )
         )
 ```
-
-______________________________________________________________________
-
-## Testing Benefits
-
-Encapsulated methods make domain logic directly testable without infrastructure:
-
-```
-class TestOrderShipping:
-    def test_shipping_a_paid_order(self, test_domain):
-        order = Order(
-            customer_id="cust-1",
-            items=[OrderItem(product_id="prod-1", quantity=1, unit_price=10.0)],
-            status="paid",
-        )
-
-        order.ship(tracking_number="TRK-123")
-
-        assert order.status == "shipped"
-        assert order.tracking_number == "TRK-123"
-        assert order.shipped_at is not None
-        assert len(order._events) == 1
-        assert isinstance(order._events[0], OrderShipped)
-
-    def test_cannot_ship_unpaid_order(self, test_domain):
-        order = Order(
-            customer_id="cust-1",
-            items=[OrderItem(product_id="prod-1", quantity=1, unit_price=10.0)],
-            status="draft",
-        )
-
-        with pytest.raises(ValidationError) as exc:
-            order.ship(tracking_number="TRK-123")
-
-        assert "Only paid orders can be shipped" in str(exc.value)
-        assert order.status == "draft"  # State unchanged
-
-    def test_cannot_ship_empty_order(self, test_domain):
-        order = Order(customer_id="cust-1", status="paid")
-
-        with pytest.raises(ValidationError) as exc:
-            order.ship(tracking_number="TRK-123")
-
-        assert "Cannot ship an order with no items" in str(exc.value)
-```
-
-No repository, no command, no handler, no UoW. Each test constructs the aggregate, calls the method, and asserts the result. These tests run fast and check each business operation on its own.
 
 ______________________________________________________________________
 

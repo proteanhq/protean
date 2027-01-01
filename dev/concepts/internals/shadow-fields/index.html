@@ -3475,6 +3475,7 @@ column name:</p>
         <span class="n">name</span><span class="o">=</span><span class="s2">"Alice"</span><span class="p">,</span>
         <span class="n">billing_address</span><span class="o">=</span><span class="n">Address</span><span class="p">(</span><span class="n">street</span><span class="o">=</span><span class="s2">"123 Main"</span><span class="p">,</span> <span class="n">city</span><span class="o">=</span><span class="s2">"NYC"</span><span class="p">,</span> <span class="n">zip_code</span><span class="o">=</span><span class="s2">"10001"</span><span class="p">),</span>
     <span class="p">)</span>
+<span class="k">assert</span> <span class="n">customer</span><span class="o">.</span><span class="n">billing_address</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
 <span class="n">customer</span><span class="o">.</span><span class="n">billing_address</span><span class="o">.</span><span class="n">city</span>  <span class="c1"># "NYC"</span>
 <span class="c1"># Customer(name="Alice", billing_address_city="NYC") raises a ValidationError:</span>
 <span class="c1">#   {"billing_address_city": ["Pass billing_address=Address(...) instead"]}</span>
@@ -3492,8 +3493,9 @@ the same name as a value object column.</p>
 it as a keyword, read it, and assign it:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-    <span class="n">line_item</span> <span class="o">=</span> <span class="n">LineItem</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="s2">"Pens"</span><span class="p">,</span> <span class="n">order_id</span><span class="o">=</span><span class="s2">"ord-1"</span><span class="p">)</span>
-<span class="n">line_item</span><span class="o">.</span><span class="n">order_id</span>  <span class="c1"># "ord-1"</span>
+    <span class="n">line_item</span> <span class="o">=</span> <span class="n">LineItem</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="s2">"Pens"</span><span class="p">,</span> <span class="n">order_id</span><span class="o">=</span><span class="s2">"ord-1"</span><span class="p">)</span>  <span class="c1"># type: ignore[call-arg]  # pyright: ignore[reportCallIssue]</span>
+<span class="c1"># "ord-1"</span>
+<span class="n">line_item</span><span class="o">.</span><span class="n">order_id</span>  <span class="c1"># type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]</span>
 <span class="n">line_item</span><span class="o">.</span><span class="n">order_id</span> <span class="o">=</span> <span class="s2">"ord-2"</span>  <span class="c1"># Updates the link, marks the entity as changed</span>
 </code></pre></div>
 <p>Assigning the parent object, as in <code>line_item.order = order</code>, also updates the

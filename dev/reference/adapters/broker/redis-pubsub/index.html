@@ -5424,7 +5424,7 @@ with the same name:</p>
 a dict. Name the broker with <code>broker=</code>, and register the subscriber before you
 initialize the domain:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="n">pushed</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="n">pushed</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">NotificationSubscriber</span><span class="p">(</span>
@@ -5450,11 +5450,12 @@ patterns, so <code>stream="chat:*"</code> reads a list literally named <code>cha
     <span class="n">broker</span><span class="o">.</span><span class="n">publish</span><span class="p">(</span><span class="s2">"orders"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"order.created"</span><span class="p">,</span> <span class="s2">"order_id"</span><span class="p">:</span> <span class="s2">"A1"</span><span class="p">})</span>
 
     <span class="c1"># Each group keeps its own position in the list, so both read the message</span>
-    <span class="n">_</span><span class="p">,</span> <span class="n">billing_message</span> <span class="o">=</span> <span class="n">broker</span><span class="o">.</span><span class="n">get_next</span><span class="p">(</span><span class="s2">"orders"</span><span class="p">,</span> <span class="s2">"billing"</span><span class="p">)</span>
-    <span class="n">shipping_id</span><span class="p">,</span> <span class="n">shipping_message</span> <span class="o">=</span> <span class="n">broker</span><span class="o">.</span><span class="n">get_next</span><span class="p">(</span><span class="s2">"orders"</span><span class="p">,</span> <span class="s2">"shipping"</span><span class="p">)</span>
+    <span class="n">for_billing</span> <span class="o">=</span> <span class="n">broker</span><span class="o">.</span><span class="n">get_next</span><span class="p">(</span><span class="s2">"orders"</span><span class="p">,</span> <span class="s2">"billing"</span><span class="p">)</span>
+    <span class="n">for_shipping</span> <span class="o">=</span> <span class="n">broker</span><span class="o">.</span><span class="n">get_next</span><span class="p">(</span><span class="s2">"orders"</span><span class="p">,</span> <span class="s2">"shipping"</span><span class="p">)</span>
 
     <span class="c1"># Acknowledgment is not supported: ack() returns False</span>
-    <span class="n">acknowledged</span> <span class="o">=</span> <span class="n">broker</span><span class="o">.</span><span class="n">ack</span><span class="p">(</span><span class="s2">"orders"</span><span class="p">,</span> <span class="n">shipping_id</span><span class="p">,</span> <span class="s2">"shipping"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">for_shipping</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">acknowledged</span> <span class="o">=</span> <span class="n">broker</span><span class="o">.</span><span class="n">ack</span><span class="p">(</span><span class="s2">"orders"</span><span class="p">,</span> <span class="n">for_shipping</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="s2">"shipping"</span><span class="p">)</span>
 </code></pre></div>
 <p>The broker does not track whether a message was processed. <code>ack</code> and <code>nack</code>
 log a warning and return <code>False</code>.</p>

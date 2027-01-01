@@ -32,7 +32,7 @@ The rule reads only an element's own top-level methods. It does **not** see an a
 
 - **A class that is not a registered domain element**: Only registered elements are visited, so a plain helper class calling an adapter is out of scope.
 - **A fetched or injected receiver**: An adapter held in a local variable (`broker = self.brokers["default"]; broker.publish(...)`) or reached through `current_domain.databases[...]` has an unresolvable receiver root.
-- **A self-rooted call**: `self._dao.filter(...)` resolves to no FQN, so legitimate repository/DAO use is never flagged.
+- **A self-rooted call**: `self.query.filter(...)` resolves to no FQN, so legitimate repository/DAO use is never flagged.
 
 ## Why it matters
 
@@ -43,8 +43,8 @@ Calling into `protean.adapters` from a domain method couples the domain layer to
 Flagged, a domain method constructs a concrete broker adapter:
 
 ```
-import protean
-from protean import Aggregate, Domain
+import protean.adapters.broker.inline
+from protean import Aggregate, Domain, current_domain
 from protean.fields import field
 
 domain = Domain(name="app")
@@ -55,7 +55,9 @@ class Order(Aggregate):
 
     def provision(self):
         # calls protean.adapters.* -> ADAPTER_CALL_IN_DOMAIN
-        return protean.adapters.broker.inline.InlineBroker("default", None, {})
+        return protean.adapters.broker.inline.InlineBroker(
+            "default", current_domain, {}
+        )
 ```
 
 Compliant, the domain names no adapter; a self-rooted repository call resolves to no FQN and is not flagged:
@@ -64,8 +66,10 @@ Compliant, the domain names no adapter; a self-rooted repository call resolves t
 class Order(Aggregate):
     name: str | None = field(max_length=50, default=None)
 
-    def total(self):
-        return self._dao.filter(name="x")  # self-rooted -> no finding
+
+class OrderRepository(Repository, part_of=Order):
+    def named(self, name):
+        return self.query.filter(name=name)  # self-rooted -> no finding
 ```
 
 ## How to fix
@@ -82,7 +86,9 @@ class Order(Aggregate, suppress_checks=["ADAPTER_CALL_IN_DOMAIN"]):
     name: str | None = field(max_length=50, default=None)
 
     def provision(self):
-        return protean.adapters.broker.inline.InlineBroker("default", None, {})
+        return protean.adapters.broker.inline.InlineBroker(
+            "default", current_domain, {}
+        )
 ```
 
 To adopt the rule on a codebase with pre-existing violations, grandfather the first *N* findings with the `[lint].suppressions` allow-list:

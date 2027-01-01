@@ -19,14 +19,18 @@ ______________________________________________________________________
 Add `published=True` to any event that is part of your bounded context's public API:
 
 ```
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     status: str = field(max_length=20, default="PLACED")
 
     def ship(self, tracking_number: str) -> None:
         self.status = "SHIPPED"
         self.raise_(
             OrderShipped(
-                order_id=self.id,
+                order_id=self.order_id,
                 shipped_at=datetime.datetime.now(datetime.UTC),
                 tracking_number=tracking_number,
             )
@@ -34,7 +38,7 @@ class Order(Aggregate):
 
 
 class OrderShipped(Event, part_of=Order, published=True):
-    order_id: str
+    order_id: OrderId
     shipped_at: datetime.datetime
     tracking_number: str | None = field(max_length=50, default=None)
 ```

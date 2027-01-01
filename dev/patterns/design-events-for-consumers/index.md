@@ -191,6 +191,15 @@ With `fact_events=True`, Protean automatically raises an `OrderFactEvent` when a
 You can use both delta and fact events on the same aggregate. Raise specific delta events for meaningful operations, and let fact events provide a catch-all for projections:
 
 ```
+class OrderPlaced(Event, part_of="Order"):
+    order_id: OrderId
+    customer_id: str
+    customer_email: str
+    items: list[Any]
+    total: float
+    placed_at: datetime.datetime
+
+
 class Order(Aggregate, fact_events=True):
     order_id: OrderId = auto(identifier=True)
     customer_id: str
@@ -247,7 +256,7 @@ Think about what each consumer does with this event:
 # Analytics handler needs: items, total, placed_at (for reporting)
 
 
-class OrderPlaced(Event, part_of=Order):
+class OrderPlaced(Event, part_of="Order"):
     order_id: OrderId
     customer_id: str
     customer_name: str  # For notifications
@@ -437,6 +446,19 @@ class OrderPlaced(Event, part_of=Order):
 ```
 # In the Fulfillment domain: subscriber consumes the event
 domain = Domain(name="Fulfillment")
+
+
+class Shipment(Aggregate):
+    shipment_id: str = auto(identifier=True)
+    order_id: str
+    customer_id: str
+    items: list[Any] = field(default_factory=list)
+
+
+class CreateShipment(Command, part_of=Shipment):
+    order_id: str
+    customer_id: str
+    items: list[Any] = field(default_factory=list)
 
 
 class OrderEventsSubscriber(Subscriber, stream="orders"):

@@ -71,9 +71,16 @@ The CommandHandler reference lists every class keyword.
 Return the value from the handler method:
 
 ```
-from protean import Aggregate, Command, CommandHandler, handle
+from protean import Aggregate, Command, CommandHandler, Domain, handle
+from protean.fields import auto
+from protean.utils.globals import current_domain
+
+domain = Domain(name="Accounts")
+type AccountId = str
+
 
 class Account(Aggregate):
+    account_id: AccountId = auto(identifier=True)
     email: str
     name: str
 
@@ -85,12 +92,12 @@ class RegisterCommand(Command, part_of=Account):
 
 class AccountCommandHandler(CommandHandler, part_of=Account):
     @handle(RegisterCommand)
-    def register(self, command: RegisterCommand) -> str:
+    def register(self, command: RegisterCommand) -> AccountId:
         account = Account(email=command.email, name=command.name)
         current_domain.repository_for(Account).add(account)
 
         # Return the account ID for immediate use
-        return account.id
+        return account.account_id
 ```
 
 Process the command with `asynchronous=False` to get the value back:
@@ -118,6 +125,22 @@ The Domain.process reference states each case in which it returns `None`. To set
 A caller can [send an idempotency key](https://docs.proteanhq.com/dev/guides/change-state/commands/#idempotency) with a command. Read the key from the command's metadata, and pass it to an external service that accepts one:
 
 ```
+from types import SimpleNamespace
+
+
+class PaymentIntents:
+    """A stand-in for the Stripe SDK that records each ``create`` call."""
+
+    def __init__(self):
+        self.created = []
+
+    def create(self, **kwargs):
+        self.created.append(kwargs)
+
+
+stripe = SimpleNamespace(PaymentIntent=PaymentIntents())
+
+
 class ChargeCard(Command, part_of=Account):
     account_id: str
     amount: float
@@ -145,6 +168,11 @@ With `asynchronous=False`, catch the exception around `domain.process()`. The ex
 For a command that the server handles, define a `handle_error` class method. The server calls it with the exception and the message:
 
 ```
+import logging
+
+logger = logging.getLogger(__name__)
+
+
 class AccountCommandHandler(CommandHandler, part_of=Account):
     @handle(RegisterCommand)
     def register(self, command: RegisterCommand):
@@ -211,7 +239,7 @@ Process a command with `asynchronous=False`, and check the state of the aggregat
 # fragment
 def test_publish_article(test_domain):
     # Arrange
-    article = Article(article_id="1", status="DRAFT")
+    article = Article(article_id="1", status=ArticleStatus.DRAFT)
     test_domain.repository_for(Article).add(article)
 
     # Act

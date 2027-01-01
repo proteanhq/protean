@@ -5181,6 +5181,7 @@ component is unhealthy or the engine is shutting down.</p>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.fastapi.health</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_health_router</span>
 
+<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Orders"</span><span class="p">)</span>
 <span class="n">app</span> <span class="o">=</span> <span class="n">FastAPI</span><span class="p">()</span>
 <span class="n">app</span><span class="o">.</span><span class="n">include_router</span><span class="p">(</span><span class="n">create_health_router</span><span class="p">(</span><span class="n">domain</span><span class="p">))</span>
 </code></pre></div>
@@ -5271,7 +5272,10 @@ the drain window plus the time to close:</p>
 </code></pre></div>
 <p>When you create and tear down domains from test or tooling code, call
 <code>domain.close()</code> yourself:</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">run_tool</span><span class="p">():</span>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">do_the_work</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">run_tool</span><span class="p">():</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
             <span class="n">do_the_work</span><span class="p">()</span>

@@ -3503,7 +3503,7 @@ a <code>StreamSubscription</code> or an <code>EventStoreSubscription</code>, for
     <span class="n">total</span><span class="p">:</span> <span class="nb">float</span>
 
 
-<span class="n">placed_orders</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="n">placed_orders</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderEventHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
@@ -3570,7 +3570,7 @@ resolution and execution to avoid double deserialization.</p>
 <h3 id="broker-subscriptions">Broker Subscriptions</h3>
 <p>For external message subscribers, the Engine creates <code>BrokerSubscription</code>
 instances that connect to the configured message broker:</p>
-<div class="highlight"><pre><span></span><code><span class="n">received</span> <span class="o">=</span> <span class="p">[]</span>
+<div class="highlight"><pre><span></span><code><span class="n">received</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">ExternalEventSubscriber</span><span class="p">(</span><span class="n">Subscriber</span><span class="p">,</span> <span class="n">broker</span><span class="o">=</span><span class="s2">"default"</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="s2">"external_events"</span><span class="p">):</span>
@@ -3689,7 +3689,7 @@ use this to access the full message metadata:</p>
     <span class="k">return</span> <span class="p">{</span><span class="s2">"tenant_id"</span><span class="p">:</span> <span class="n">g</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"tenant_id"</span><span class="p">)}</span>
 
 
-<span class="n">seen_tenants</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="n">seen_tenants</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">TenantAuditHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>

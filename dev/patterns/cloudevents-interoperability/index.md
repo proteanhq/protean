@@ -96,6 +96,17 @@ ______________________________________________________________________
 ### Publishing to an external Kafka topic
 
 ```
+class KafkaProducer:
+    """Stands in for a Kafka client and keeps what it was asked to send."""
+
+    def __init__(self):
+        self.sent = []
+
+    def send(self, topic, value):
+        self.sent.append((topic, value))
+
+
+kafka_producer = KafkaProducer()
 import json
 
 from protean import handle
@@ -138,12 +149,27 @@ The external fulfillment system receives a standard CloudEvents JSON object. It 
 from protean.utils.eventing import Message
 from protean.utils.globals import current_domain
 
+type PaymentId = str
+
+
+class Payment(Aggregate):
+    payment_id: PaymentId = auto(identifier=True)
+    amount: float
+
+
+class ConfirmPayment(Command, part_of=Payment):
+    payment_id: PaymentId
+    amount: float
+
 
 class PaymentWebhookSubscriber(Subscriber, stream="payment-webhooks"):
     def __call__(self, payload: dict) -> None:
         message = Message.from_cloudevent(payload)
 
-        if message.metadata.headers.type == "com.stripe.payment.succeeded":
+        if (
+            message.metadata
+            and message.metadata.headers.type == "com.stripe.payment.succeeded"
+        ):
             current_domain.process(
                 ConfirmPayment(
                     payment_id=message.data["payment_intent_id"],

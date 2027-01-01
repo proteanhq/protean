@@ -2646,6 +2646,8 @@ with <code>domain.process()</code>:</p>
                 <span class="n">unit_price_amount</span><span class="o">=</span><span class="mf">12.99</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
+        <span class="c1"># process() returns None when Protean defers the command</span>
+        <span class="k">assert</span> <span class="n">order_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
 
         <span class="c1"># Confirm the order — triggers OrderConfirmed event</span>
         <span class="nb">print</span><span class="p">(</span><span class="s2">"Confirming order..."</span><span class="p">)</span>
@@ -2790,10 +2792,14 @@ before you run the chapter.</p>
 
 
 
+<span class="nb">type</span> <span class="n">OrderItemId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">order_item_id</span><span class="p">:</span> <span class="n">OrderItemId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">book_title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
-    <span class="n">unit_price</span><span class="p">:</span> <span class="n">Money</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">unit_price</span><span class="p">:</span> <span class="n">Money</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderConfirmed</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
@@ -2961,6 +2967,8 @@ before you run the chapter.</p>
                 <span class="n">unit_price_amount</span><span class="o">=</span><span class="mf">12.99</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
+        <span class="c1"># process() returns None when Protean defers the command</span>
+        <span class="k">assert</span> <span class="n">order_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
 
         <span class="c1"># Confirm the order — triggers OrderConfirmed event</span>
         <span class="nb">print</span><span class="p">(</span><span class="s2">"Confirming order..."</span><span class="p">)</span>

@@ -4726,7 +4726,7 @@ flag:</p>
 <li><strong>A fetched or injected receiver</strong>: An adapter held in a local variable
   (<code>broker = self.brokers["default"]; broker.publish(...)</code>) or reached through
   <code>current_domain.databases[...]</code> has an unresolvable receiver root.</li>
-<li><strong>A self-rooted call</strong>: <code>self._dao.filter(...)</code> resolves to no FQN, so
+<li><strong>A self-rooted call</strong>: <code>self.query.filter(...)</code> resolves to no FQN, so
   legitimate repository/DAO use is never flagged.</li>
 </ul>
 <h2 id="why-it-matters">Why it matters</h2>
@@ -4737,8 +4737,8 @@ should wire in the concrete adapter. You can then swap infrastructure (memory
 for tests, Postgres for production) without editing domain code.</p>
 <h2 id="example">Example</h2>
 <p>Flagged, a domain method constructs a concrete broker adapter:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">protean</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">protean.adapters.broker.inline</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">current_domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"app"</span><span class="p">)</span>
@@ -4749,15 +4749,19 @@ for tests, Postgres for production) without editing domain code.</p>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">provision</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="c1"># calls protean.adapters.* -&gt; ADAPTER_CALL_IN_DOMAIN</span>
-        <span class="k">return</span> <span class="n">protean</span><span class="o">.</span><span class="n">adapters</span><span class="o">.</span><span class="n">broker</span><span class="o">.</span><span class="n">inline</span><span class="o">.</span><span class="n">InlineBroker</span><span class="p">(</span><span class="s2">"default"</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="p">{})</span>
+        <span class="k">return</span> <span class="n">protean</span><span class="o">.</span><span class="n">adapters</span><span class="o">.</span><span class="n">broker</span><span class="o">.</span><span class="n">inline</span><span class="o">.</span><span class="n">InlineBroker</span><span class="p">(</span>
+            <span class="s2">"default"</span><span class="p">,</span> <span class="n">current_domain</span><span class="p">,</span> <span class="p">{}</span>
+        <span class="p">)</span>
 </code></pre></div>
 <p>Compliant, the domain names no adapter; a self-rooted repository call resolves
 to no FQN and is not flagged:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">total</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_dao</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"x"</span><span class="p">)</span>  <span class="c1"># self-rooted -&gt; no finding</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderRepository</span><span class="p">(</span><span class="n">Repository</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">named</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">):</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>  <span class="c1"># self-rooted -&gt; no finding</span>
 </code></pre></div>
 <h2 id="how-to-fix">How to fix</h2>
 <ul>
@@ -4771,7 +4775,9 @@ to no FQN and is not flagged:</p>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">provision</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">return</span> <span class="n">protean</span><span class="o">.</span><span class="n">adapters</span><span class="o">.</span><span class="n">broker</span><span class="o">.</span><span class="n">inline</span><span class="o">.</span><span class="n">InlineBroker</span><span class="p">(</span><span class="s2">"default"</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="p">{})</span>
+        <span class="k">return</span> <span class="n">protean</span><span class="o">.</span><span class="n">adapters</span><span class="o">.</span><span class="n">broker</span><span class="o">.</span><span class="n">inline</span><span class="o">.</span><span class="n">InlineBroker</span><span class="p">(</span>
+            <span class="s2">"default"</span><span class="p">,</span> <span class="n">current_domain</span><span class="p">,</span> <span class="p">{}</span>
+        <span class="p">)</span>
 </code></pre></div>
 <p>To adopt the rule on a codebase with pre-existing violations, grandfather the
 first <em>N</em> findings with the <code>[lint].suppressions</code> allow-list:</p>

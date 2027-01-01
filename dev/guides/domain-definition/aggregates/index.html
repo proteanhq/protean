@@ -5320,9 +5320,9 @@ Protean offers, with its options.</p>
 <span class="n">publishing</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 
 <span class="k">with</span> <span class="n">publishing</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-    <span class="n">post</span> <span class="o">=</span> <span class="n">Post</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"My First Post"</span><span class="p">,</span> <span class="n">created_on</span><span class="o">=</span><span class="s2">"2024-01-01"</span><span class="p">)</span>
-<span class="hll">    <span class="nb">print</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">post</span><span class="o">.</span><span class="n">to_dict</span><span class="p">(),</span> <span class="n">indent</span><span class="o">=</span><span class="mi">4</span><span class="p">))</span>
-</span></code></pre></div>
+<span class="hll">    <span class="n">post</span> <span class="o">=</span> <span class="n">Post</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"My First Post"</span><span class="p">,</span> <span class="n">created_on</span><span class="o">=</span><span class="n">datetime</span><span class="o">.</span><span class="n">date</span><span class="p">(</span><span class="mi">2024</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
+</span>    <span class="nb">print</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">post</span><span class="o">.</span><span class="n">to_dict</span><span class="p">(),</span> <span class="n">indent</span><span class="o">=</span><span class="mi">4</span><span class="p">))</span>
+</code></pre></div>
 <p>This would output something like:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
 <span class="w">    </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"My First Post"</span><span class="p">,</span>

@@ -503,7 +503,7 @@ def parse_color(value: object) -> Color:
     """Parse a raw value into a Color, accepting an existing Color unchanged."""
     if isinstance(value, Color):
         return value
-    return Color(value)  # type: ignore[arg-type]
+    return Color(str(value))
 
 
 def color_to_hex(color: Color) -> str:

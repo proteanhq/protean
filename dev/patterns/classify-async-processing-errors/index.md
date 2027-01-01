@@ -25,6 +25,8 @@ from protean.utils.eventing import Message
 from protean.utils.globals import current_domain
 
 logger = logging.getLogger(__name__)
+
+domain = Domain(name="Storefront")
 type OrderId = str
 
 
@@ -214,7 +216,7 @@ DATA_ERROR_PATTERNS = (
 
 def _is_transient(exc: Exception) -> bool:
     """Determine if an exception is transient and likely to succeed on retry."""
-    if isinstance(exc, BaseExceptionGroup):
+    if isinstance(exc, ExceptionGroup):
         # Retrying re-runs every sibling that an idempotency marker does not
         # skip, so it only helps when all of them failed transiently.
         return all(_is_transient(inner) for inner in exc.exceptions)
@@ -226,7 +228,7 @@ def _is_transient(exc: Exception) -> bool:
 
 def _is_data_error(exc: Exception) -> bool:
     """Determine if an exception is caused by bad message data."""
-    if isinstance(exc, BaseExceptionGroup):
+    if isinstance(exc, ExceptionGroup):
         # One member blaming the message data is enough: a retry will hit the
         # same bad payload.
         return any(_is_data_error(inner) for inner in exc.exceptions)
@@ -260,6 +262,23 @@ The subscription retries every failure, whatever `handle_error` decides. `handle
 For transient errors, the best action in `handle_error` is minimal logging:
 
 ```
+# Stand-ins for the team's alerting tools. They record each alert so a test
+# can see which path a failure took.
+alerts: list[tuple[str, str, Exception]] = []
+
+
+def _alert_data_error(handler_name, exc, message):
+    alerts.append(("data", handler_name, exc))
+
+
+def _alert_logic_error(handler_name, exc, message):
+    alerts.append(("logic", handler_name, exc))
+
+
+def _alert_stale_projection(handler_name, exc, message):
+    alerts.append(("stale", handler_name, exc))
+
+
 class InventoryEventHandler(
     EventHandler,
     part_of=Inventory,
@@ -420,6 +439,10 @@ Note the escalation: transient errors log at `WARNING`, data errors at `ERROR`, 
 To avoid repeating the classification logic in every handler, extract it into a mixin:
 
 ```
+# A handler or a projector gets a ``Message``. A subscriber gets the raw payload.
+type FailedMessage = Message | dict[str, Any]
+
+
 class ErrorClassificationMixin:
     """Classifies handler exceptions into transient, data, and logic errors.
 
@@ -431,7 +454,7 @@ class ErrorClassificationMixin:
     _extra_data_error_types: tuple = ()
 
     @classmethod
-    def handle_error(cls, exc: Exception, message: Message) -> None:
+    def handle_error(cls, exc: Exception, message: FailedMessage) -> None:
         if cls._classify_transient(exc):
             cls.on_transient_error(exc, message)
         elif cls._classify_data_error(exc):
@@ -443,7 +466,7 @@ class ErrorClassificationMixin:
     def _classify_transient(cls, exc: Exception) -> bool:
         # Retrying re-runs every sibling that an idempotency marker does not
         # skip, so it only helps when all of them failed transiently.
-        if isinstance(exc, BaseExceptionGroup):
+        if isinstance(exc, ExceptionGroup):
             return all(cls._classify_transient(e) for e in exc.exceptions)
         types = TRANSIENT_EXCEPTION_TYPES + cls._extra_transient_types
         if isinstance(exc, types):
@@ -455,7 +478,7 @@ class ErrorClassificationMixin:
     def _classify_data_error(cls, exc: Exception) -> bool:
         # A group means several sibling methods failed. One member blaming the
         # message data is enough, since a retry hits the same payload.
-        if isinstance(exc, BaseExceptionGroup):
+        if isinstance(exc, ExceptionGroup):
             return any(cls._classify_data_error(e) for e in exc.exceptions)
         types = DATA_ERROR_TYPES + cls._extra_data_error_types
         if isinstance(exc, types):
@@ -464,21 +487,32 @@ class ErrorClassificationMixin:
         return any(p in msg for p in DATA_ERROR_PATTERNS)
 
     @classmethod
-    def on_transient_error(cls, exc: Exception, message: Message) -> None:
+    def on_transient_error(cls, exc: Exception, message: FailedMessage) -> None:
         logger.warning("Transient error in %s: %s", cls.__name__, exc)
 
     @classmethod
-    def on_data_error(cls, exc: Exception, message: Message) -> None:
+    def on_data_error(cls, exc: Exception, message: FailedMessage) -> None:
         logger.error("Data error in %s: %s", cls.__name__, exc, exc_info=exc)
 
     @classmethod
-    def on_logic_error(cls, exc: Exception, message: Message) -> None:
+    def on_logic_error(cls, exc: Exception, message: FailedMessage) -> None:
         logger.critical("Logic error in %s: %s", cls.__name__, exc, exc_info=exc)
 ```
 
 Use it in handlers:
 
 ```
+class _PagerDuty:
+    """Stand-in for the PagerDuty client. It records each incident."""
+
+    def __init__(self):
+        self.incidents = []
+
+    def trigger(self, **incident):
+        self.incidents.append(incident)
+
+
+pagerduty = _PagerDuty()
 class InventoryEventHandler(
     ErrorClassificationMixin,
     EventHandler,
@@ -494,7 +528,7 @@ class InventoryEventHandler(
             repo.add(inventory)
 
     @classmethod
-    def on_logic_error(cls, exc: Exception, message: Message) -> None:
+    def on_logic_error(cls, exc: Exception, message: FailedMessage) -> None:
         super().on_logic_error(exc, message)
         pagerduty.trigger(
             summary=f"Logic error in {cls.__name__}: {exc}",
@@ -510,12 +544,12 @@ class ProjectorErrorMixin(ErrorClassificationMixin):
     means the read model is stale and users see wrong data."""
 
     @classmethod
-    def on_data_error(cls, exc: Exception, message: Message) -> None:
+    def on_data_error(cls, exc: Exception, message: FailedMessage) -> None:
         super().on_data_error(exc, message)
         _alert_stale_projection(cls.__name__, exc, message)
 
     @classmethod
-    def on_logic_error(cls, exc: Exception, message: Message) -> None:
+    def on_logic_error(cls, exc: Exception, message: FailedMessage) -> None:
         super().on_logic_error(exc, message)
         _alert_stale_projection(cls.__name__, exc, message)
 
@@ -543,6 +577,11 @@ class OrderDashboardProjector(
 Subscribers that consume messages from external brokers also have `handle_error`. The same classification applies:
 
 ```
+class MarkOrderPaid(Command, part_of="Order"):
+    order_id: OrderId
+    amount: float
+
+
 class PaymentCompletedSubscriber(
     ErrorClassificationMixin,
     Subscriber,

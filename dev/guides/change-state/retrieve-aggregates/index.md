@@ -10,12 +10,16 @@ Pass the identity to the repository's `get()`:
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 
 
+type PersonId = str
+
+
 class Person(Aggregate):
+    person_id: PersonId = auto(identifier=True)
     name: str = field(max_length=50)
     email: str = field(max_length=254)
 
@@ -23,7 +27,7 @@ class Person(Aggregate):
 domain.init()
 with domain.domain_context():
     person = Person(
-        id="1",  # (1)
+        person_id="1",  # (1)
         name="John Doe",
         email="john.doe@localhost",
     )
@@ -34,7 +38,7 @@ with domain.domain_context():
 
 ```
 In [1]: domain.repository_for(Person).get("1")
-Out[1]: <Person: Person object (id: 1)>
+Out[1]: <Person: Person object (person_id: 1)>
 ```
 
 `get()` raises `ObjectNotFoundError` when no aggregate has that identity.
@@ -370,7 +374,11 @@ from protean.utils.query import Q
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     status: str = field(max_length=20, default="pending")
     total: float | None = None
     shipping_region: str | None = field(max_length=10, default=None)
@@ -409,7 +417,7 @@ repo = domain.repository_for(Order)
 overdue = repo.find(overdue_orders())
 
 # Compose: overdue AND high-value
-critical = repo.find(overdue_orders(grace_days=3) & high_value_orders(5000))
+critical = repo.find(overdue_orders(grace_days=3) & high_value_orders(Decimal(5000)))
 
 # Compose: high-value in a specific region
 regional = repo.find(high_value_orders() & in_region("US"))
@@ -418,7 +426,7 @@ regional = repo.find(high_value_orders() & in_region("US"))
 stale = repo.find(~recent_orders(within_days=7))
 
 # Check existence
-needs_escalation = repo.exists(overdue_orders() & high_value_orders(5000))
+needs_escalation = repo.exists(overdue_orders() & high_value_orders(Decimal(5000)))
 ```
 
 Pass them to `filter()` when you need to sort or page:
@@ -439,7 +447,9 @@ Call them in a custom repository's methods:
 # fragment
 class OrderRepository(Repository, part_of=Order):
     def critical_orders(self) -> list:
-        return self.find(overdue_orders(grace_days=3) & high_value_orders(5000)).items
+        return self.find(
+            overdue_orders(grace_days=3) & high_value_orders(Decimal(5000))
+        ).items
 
     def has_overdue_in_region(self, region: str) -> bool:
         return self.exists(overdue_orders() & in_region(region))
@@ -522,9 +532,9 @@ class OverdueOrders(Specification):
         deadline = datetime.now(UTC) - self.grace_period
         return Q(status="pending", due_date__lt=deadline)
 
-    def is_satisfied_by(self, order) -> bool:
+    def is_satisfied_by(self, entity) -> bool:
         deadline = datetime.now(UTC) - self.grace_period
-        return order.status == "pending" and order.due_date < deadline
+        return entity.status == "pending" and entity.due_date < deadline
 
 
 class HighValueOrders(Specification):
@@ -534,8 +544,8 @@ class HighValueOrders(Specification):
     def to_query(self) -> Q:
         return Q(total__gte=self.min_amount)
 
-    def is_satisfied_by(self, order) -> bool:
-        return order.total >= self.min_amount
+    def is_satisfied_by(self, entity) -> bool:
+        return entity.total >= self.min_amount
 ```
 
 Pass `to_query()` to `find()` to query the database. Call `is_satisfied_by()` to check an aggregate in memory:
@@ -543,8 +553,10 @@ Pass `to_query()` to `find()` to query the database. Call `is_satisfied_by()` to
 ```
 # fragment
 # Database query
-critical = OverdueOrders(grace_days=3) & HighValueOrders(min_amount=5000)
-results = repo.find(critical.to_query())
+critical_orders = OverdueOrders(grace_days=3) & HighValueOrders(
+    min_amount=Decimal(5000)
+)
+results = repo.find(critical_orders.to_query())
 
 
 # In-memory check (no database hit)

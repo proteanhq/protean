@@ -5359,19 +5359,12 @@ and event store settings:</p>
 </code></pre></div>
 <hr />
 <h2 id="wiring-domains-in-fastapi">Wiring domains in FastAPI</h2>
-<p>Use <code>DomainContextMiddleware</code> to route HTTP requests to the correct domain
-context based on URL prefix:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># my_app/api/app.py</span>
+<p>Create the app with a lifespan that initializes every domain at startup and
+closes it at shutdown:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># my_app/api/app.py</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">asynccontextmanager</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">FastAPI</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-    <span class="n">DomainContextMiddleware</span><span class="p">,</span>
-    <span class="n">register_exception_handlers</span><span class="p">,</span>
-<span class="p">)</span>
 
 <span class="c1"># Also import identity_domain, catalogue_domain and fulfillment_domain</span>
 <span class="c1"># from my_app.identity, my_app.catalogue and my_app.fulfillment.</span>
@@ -5395,6 +5388,15 @@ context based on URL prefix:</p>
 
 
 <span class="n">app</span> <span class="o">=</span> <span class="n">FastAPI</span><span class="p">(</span><span class="n">lifespan</span><span class="o">=</span><span class="n">lifespan</span><span class="p">)</span>
+</code></pre></div>
+<p>Use <code>DomainContextMiddleware</code> to route HTTP requests to the correct domain
+context based on URL prefix:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">DomainContextMiddleware</span><span class="p">,</span>
+    <span class="n">register_exception_handlers</span><span class="p">,</span>
+<span class="p">)</span>
 
 <span class="n">app</span><span class="o">.</span><span class="n">add_middleware</span><span class="p">(</span>
     <span class="n">DomainContextMiddleware</span><span class="p">,</span>

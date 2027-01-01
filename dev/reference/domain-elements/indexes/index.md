@@ -88,12 +88,12 @@ class Order(Aggregate):
 class OrderModel(
     DatabaseModel,
     part_of=Order,
-    indexes=[
+    indexes=(
         Index.from_sql(
             "postgresql",
             'CREATE INDEX ix_order_data_gin ON "order" USING gin (data jsonb_path_ops)',
         ),
-    ],
+    ),
 ):
     pass
 ```

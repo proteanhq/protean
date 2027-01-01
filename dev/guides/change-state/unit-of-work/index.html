@@ -5025,6 +5025,30 @@ transaction, and handle the errors of a commit. Handler methods, <code>@use_case
 and <code>repository.add()</code> open one without any code from you. To learn what a UoW
 commits and what a rollback undoes, see
 <a href="../../../concepts/foundations/changing-state/#a-unit-of-work-commits-the-changes-together">Changing State</a>.</p>
+<p>The examples on this page use this <code>Order</code> aggregate:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">exceptions</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
+
+<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Sales"</span><span class="p">)</span>
+
+
+<span class="nb">type</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
+    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">choices</span><span class="o">=</span><span class="p">[</span><span class="s2">"PENDING"</span><span class="p">,</span> <span class="s2">"CONFIRMED"</span><span class="p">],</span> <span class="n">default</span><span class="o">=</span><span class="s2">"PENDING"</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">confirm</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="c1"># The status changes first, so a failed confirm leaves a changed</span>
+        <span class="c1"># object behind. Only a commit would make the change permanent.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"CONFIRMED"</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">total</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">exceptions</span><span class="o">.</span><span class="n">ValidationError</span><span class="p">(</span>
+                <span class="p">{</span><span class="s2">"total"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"An empty order cannot be confirmed"</span><span class="p">]}</span>
+            <span class="p">)</span>
+</code></pre></div>
 <h2 id="open-a-unit-of-work-by-hand">Open a Unit of Work by hand</h2>
 <p>Open one in a script, a data migration, a shell session or a test that needs
 several calls in one transaction. Activate the domain first, for example with

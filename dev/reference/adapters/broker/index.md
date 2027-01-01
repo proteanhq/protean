@@ -97,7 +97,7 @@ You can check broker capabilities at runtime:
 
 ```
 from protean import Domain
-from protean.port.broker import BrokerCapabilities
+from protean.port.broker import BrokerCapabilities, BrokerMessage
 
 domain = Domain(name="Capabilities")
 domain.init()
@@ -106,6 +106,8 @@ with domain.domain_context():
     # Get a broker instance
     broker = domain.brokers["default"]
     broker.publish("orders", {"order_id": "A1"})
+
+    messages: list[BrokerMessage] = []
 
     # Check for one capability
     if BrokerCapabilities.CONSUMER_GROUPS in broker.capabilities:
@@ -142,7 +144,7 @@ domain.config["brokers"]["notifications"] = {"provider": "inline"}
 # Deliver to subscribers as soon as a message is published
 domain.config["message_processing"] = "sync"
 
-welcomed = []
+welcomed: list[str] = []
 
 
 class UserEventSubscriber(Subscriber, stream="user-events"):

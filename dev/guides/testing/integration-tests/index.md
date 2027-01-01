@@ -50,15 +50,17 @@ from protean.utils.globals import current_domain
 
 domain = Domain(name="Warehouse")
 
+type OrderId = str
+
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     product_id: str
     quantity: int
 
 
 class OrderCancelled(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
 
 
 class OrderItem(Entity, part_of="Order"):
@@ -67,6 +69,7 @@ class OrderItem(Entity, part_of="Order"):
 
 
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_id: str | None = field(max_length=50, default=None)
     status: str = field(max_length=20, default="placed")
     items: list[OrderItem] = field(default_factory=list)
@@ -77,7 +80,7 @@ class Order(Aggregate):
         for item in items:
             order.raise_(
                 OrderPlaced(
-                    order_id=order.id,
+                    order_id=order.order_id,
                     product_id=item.product_id,
                     quantity=item.quantity,
                 )
@@ -86,7 +89,7 @@ class Order(Aggregate):
 
 
 class InventoryReserved(Event, part_of="Reservation"):
-    order_id: str
+    order_id: OrderId
 
 
 class Reservation(Aggregate):
@@ -107,7 +110,7 @@ class ReservationRepository(Repository, part_of=Reservation):
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: str = field(identifier=True)
+    order_id: OrderId = field(identifier=True)
     product_id: str
     qty: int
 
@@ -118,7 +121,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
         order = Order.create(
             customer_id="anonymous",
             items=[OrderItem(product_id=command.product_id, quantity=command.qty)],
-            id=command.order_id,
+            order_id=command.order_id,
         )
         current_domain.repository_for(Order).add(order)
 
@@ -199,7 +202,8 @@ def test_order_creates_inventory_reservation():
 
     # Assert: Verify inventory was reserved
     with domain.domain_context():
-        reservation = domain.repository_for(Reservation).get_by_order(order.id)
+        repo = cast(ReservationRepository, domain.repository_for(Reservation))
+        reservation = repo.get_by_order(order.order_id)
         assert reservation is not None
         assert reservation.quantity == 5
 ```
@@ -222,7 +226,7 @@ def test_order_fulfillment_flow():
     engine.run()
 
     with domain.domain_context():
-        order = domain.repository_for(Order).get(order.id)
+        order = domain.repository_for(Order).get(order.order_id)
         assert order.status == "shipped"
 ```
 
@@ -412,7 +416,7 @@ def place_order(customer, book_id, name, qty, title):
     domain.process(
         PlaceOrder.from_dict(
             {
-                "customer_id": customer.id,
+                "customer_id": customer.customer_id,
                 "items": [{"book_id": book_id, "quantity": qty}],
             }
         )
@@ -433,18 +437,18 @@ def check_projection(book_id, sold, title):
 
 @then(parsers.parse('the order status should be "{status}"'))
 def check_status(order, status):
-    assert domain.repository_for(Order).get(order.id).status == status
+    assert domain.repository_for(Order).get(order.order_id).status == status
 
 
 @then(parsers.parse('"{title}" should have {expected:d} copies in stock'))
 def check_stock(book_id, title, expected):
-    inventory = domain.repository_for(Inventory).find_by_book(book_id)
+    inventory = domain.repository_for(Inventory).find_by(book_id=book_id)
     assert inventory.quantity == expected
 
 
 @then(parsers.parse('"{name}" should have {count:d} order in their history'))
 def check_history(customer, name, count):
-    customer = domain.repository_for(Customer).get(customer.id)
+    customer = domain.repository_for(Customer).get(customer.customer_id)
     assert len(customer.order_history) == count
 ```
 
@@ -481,7 +485,7 @@ def update_price(book, price):
 @when("the book is persisted and reloaded", target_fixture="reloaded")
 def persist_and_reload(book):
     domain.repository_for(Book).add(book)
-    return domain.repository_for(Book).get(book.id)
+    return domain.repository_for(Book).get(book.book_id)
 
 
 @then(parsers.parse('the reloaded book should have title "{title}"'))

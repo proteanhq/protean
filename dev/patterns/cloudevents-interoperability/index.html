@@ -3339,7 +3339,18 @@ intended:</p>
 <hr />
 <h2 id="applying-the-pattern">Applying the Pattern</h2>
 <h3 id="publishing-to-an-external-kafka-topic">Publishing to an external Kafka topic</h3>
-<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">KafkaProducer</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Stands in for a Kafka client and keeps what it was asked to send."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">sent</span> <span class="o">=</span> <span class="p">[]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">send</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">topic</span><span class="p">,</span> <span class="n">value</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">sent</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">topic</span><span class="p">,</span> <span class="n">value</span><span class="p">))</span>
+
+
+<span class="n">kafka_producer</span> <span class="o">=</span> <span class="n">KafkaProducer</span><span class="p">()</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">handle</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span>
@@ -3379,12 +3390,27 @@ mechanics.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.eventing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Message</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
 
+<span class="nb">type</span> <span class="n">PaymentId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Payment</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">payment_id</span><span class="p">:</span> <span class="n">PaymentId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">ConfirmPayment</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Payment</span><span class="p">):</span>
+    <span class="n">payment_id</span><span class="p">:</span> <span class="n">PaymentId</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
+
 
 <span class="k">class</span><span class="w"> </span><span class="nc">PaymentWebhookSubscriber</span><span class="p">(</span><span class="n">Subscriber</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="s2">"payment-webhooks"</span><span class="p">):</span>
     <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">payload</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">message</span> <span class="o">=</span> <span class="n">Message</span><span class="o">.</span><span class="n">from_cloudevent</span><span class="p">(</span><span class="n">payload</span><span class="p">)</span>
 
-        <span class="k">if</span> <span class="n">message</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"com.stripe.payment.succeeded"</span><span class="p">:</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="n">message</span><span class="o">.</span><span class="n">metadata</span>
+            <span class="ow">and</span> <span class="n">message</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"com.stripe.payment.succeeded"</span>
+        <span class="p">):</span>
             <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
                 <span class="n">ConfirmPayment</span><span class="p">(</span>
                     <span class="n">payment_id</span><span class="o">=</span><span class="n">message</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="s2">"payment_intent_id"</span><span class="p">],</span>

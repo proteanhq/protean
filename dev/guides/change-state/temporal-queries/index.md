@@ -8,31 +8,41 @@ The examples on this page use this event-sourced `Order`. The order `order-123` 
 
 ```
 from datetime import UTC, datetime
+from typing import cast
 
-from protean import Aggregate, Domain, Event, UnitOfWork, apply
+from protean import (
+    Aggregate,
+    Domain,
+    Event,
+    EventSourcedRepository,
+    UnitOfWork,
+    apply,
+)
 from protean.fields import auto
 
 domain = Domain(name="Shop")
 
+type OrderId = str
+
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer: str
 
 
 class ItemAdded(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     product: str
     quantity: int
 
 
 class Order(Aggregate, event_sourced=True):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer: str
     item_count: int = 0
 
     @classmethod
-    def place(cls, order_id: str, customer: str) -> "Order":
+    def place(cls, order_id: OrderId, customer: str) -> "Order":
         order = cls(order_id=order_id, customer=customer)
         order.raise_(OrderPlaced(order_id=order_id, customer=customer))
         return order
@@ -56,7 +66,7 @@ class Order(Aggregate, event_sourced=True):
 domain.init()
 
 with domain.domain_context():
-    repo = domain.repository_for(Order)
+    repo = cast(EventSourcedRepository, domain.repository_for(Order))
 
     # Versions 0 to 3: the order is placed and three items are added
     order = Order.place("order-123", customer="Alice")
@@ -73,13 +83,15 @@ with domain.domain_context():
     repo.add(order)
 ```
 
+`repository_for()` declares `Repository` as its return type. The `cast()` tells a type checker that this repository is an `EventSourcedRepository`, whose `get()` takes a version or a time.
+
 ## Load an aggregate at a version
 
 Pass `at_version` to `get()`. Count from 0: version 0 is the state after the first event, and version 1 is the state after the second.
 
 ```
 with domain.domain_context():
-    repo = domain.repository_for(Order)
+    repo = cast(EventSourcedRepository, domain.repository_for(Order))
 
     # State after the 6th event (version 5)
     order_v5 = repo.get("order-123", at_version=5)
@@ -95,7 +107,7 @@ Pass a `datetime` as `as_of`. Protean replays the events written on or before it
 
 ```
 with domain.domain_context():
-    repo = domain.repository_for(Order)
+    repo = cast(EventSourcedRepository, domain.repository_for(Order))
 
     # The order as it stood at `cutoff`, before the last three items.
     # `cutoff` can be any datetime, for example
@@ -111,7 +123,7 @@ A temporal query reads the event store even inside a Unit of Work that already l
 
 ```
 with domain.domain_context():
-    repo = domain.repository_for(Order)
+    repo = cast(EventSourcedRepository, domain.repository_for(Order))
 
     with UnitOfWork():
         current = repo.get("order-123")
@@ -152,31 +164,34 @@ Call `get_or_none()` with the same arguments when a missing state is a normal ou
 
 ```
 from datetime import datetime
+from typing import cast
 
-def balance_or_zero(account_id: str) -> float:
-    repo = domain.repository_for(Account)
+from protean import EventSourcedRepository
 
-    # Returns None when the account has no event stream
-    account = repo.get_or_none(account_id)
-    if account is None:
-        return 0.0
-    return account.balance
+def items_or_zero(order_id: str) -> int:
+    repo = domain.repository_for(Order)
+
+    # Returns None when the order has no event stream
+    order = repo.get_or_none(order_id)
+    if order is None:
+        return 0
+    return order.item_count
 
 
-def balance_at_version(account_id: str, version: int) -> float | None:
-    repo = domain.repository_for(Account)
+def items_at_version(order_id: str, version: int) -> int | None:
+    repo = cast(EventSourcedRepository, domain.repository_for(Order))
 
     # Returns None when the stream has no event at that version
-    account = repo.get_or_none(account_id, at_version=version)
-    return None if account is None else account.balance
+    order = repo.get_or_none(order_id, at_version=version)
+    return None if order is None else order.item_count
 
 
-def balance_as_of(account_id: str, as_of: datetime) -> float | None:
-    repo = domain.repository_for(Account)
+def items_as_of(order_id: str, as_of: datetime) -> int | None:
+    repo = cast(EventSourcedRepository, domain.repository_for(Order))
 
     # Returns None when the stream has no events on or before as_of
-    account = repo.get_or_none(account_id, as_of=as_of)
-    return None if account is None else account.balance
+    order = repo.get_or_none(order_id, as_of=as_of)
+    return None if order is None else order.item_count
 ```
 
 ## Find the cause of an error

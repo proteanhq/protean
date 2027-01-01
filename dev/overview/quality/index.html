@@ -2240,7 +2240,8 @@ missing pre-commit hook, a <code>--no-verify</code>, or a web edit:</p>
 <ol>
 <li><strong>Lint</strong>: <code>ruff check</code>, <code>ruff format --check</code> and the cognitive
    complexity check, the same checks as the pre-commit hook.</li>
-<li><strong>Type check</strong>: <code>mypy --strict</code> over <code>src/protean</code>.</li>
+<li><strong>Type check</strong>: <code>mypy --strict</code> over <code>src/protean</code>, and mypy and pyright with
+   no plugin over the docs examples.</li>
 <li><strong>Test suite</strong>: the in-memory core suite (<code>protean test</code>) on every supported
    Python version, and the <code>Adapters</code> check: PostgreSQL and Redis always, plus
    each adapter whose files the pull request changes (<code>tests/adapters.toml</code>).
@@ -2352,7 +2353,7 @@ you change these figures.</p>
 </tr>
 <tr>
 <td>Type checking</td>
-<td>mypy (with custom Protean plugin)</td>
+<td>mypy with the Protean plugin over the framework, and mypy and pyright with no plugin over the docs examples</td>
 </tr>
 <tr>
 <td>Test framework</td>

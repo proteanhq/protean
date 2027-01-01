@@ -1,6 +1,24 @@
 # Type Checking
 
-Type checking a Protean domain needs no plugin. pyright and mypy read the annotations and the `field()` calls in the body of an element class and of its parent elements. Neither checker reads the fields that a mixin declares. Both checkers report a constructor call that:
+Type checking a Protean domain needs no plugin. Set up mypy in `pyproject.toml`:
+
+```
+[tool.mypy]
+python_version = "3.12"
+check_untyped_defs = true
+```
+
+`check_untyped_defs` makes mypy check the body of a function that has no annotations. Set up pyright in the same file:
+
+```
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+```
+
+The [mypy plugin](#mypy-plugin) is an optional aid. It adds checks for what the annotations do not show, such as the `id` that Protean adds. With no plugin, both checkers report a read of that `id`. Declare an identifier, such as `order_id: str = auto(identifier=True)`, and both checkers know it.
+
+Both checkers read the annotations and the `field()` calls in the body of an element class and of its parent elements. Neither checker reads the fields that a mixin declares. Both checkers report a constructor call that:
 
 - leaves out a [required keyword](#constructor-keywords)
 - passes a value of the wrong type
@@ -22,8 +40,6 @@ Order(name=None)    # error: name takes a str
 Both checkers also compare the `default` or `default_factory` of a `field()` call with the annotation. They compare `choices` when the call passes neither of the two. A `field()` call that passes `transitions` gets no check of `default`, `default_factory` or `choices`.
 
 When a field has a `converter`, pyright takes the type of its constructor keyword from the converter's parameter. mypy takes it from the annotation.
-
-Protean also ships an optional [mypy plugin](#mypy-plugin). It adds checks for what the annotations do not show, such as the `id` that Protean adds.
 
 ## Constructor keywords
 
@@ -349,7 +365,7 @@ The plugin leaves keywords passed as `**opts` unchecked, because mypy's parser d
 
 ## VS Code
 
-When you run mypy through the VS Code **Mypy Type Checker** extension (`ms-python.mypy-type-checker`), turn off Pylance's strict checker, because it cannot read the plugin. The settings combination:
+When you use the mypy plugin through the VS Code **Mypy Type Checker** extension (`ms-python.mypy-type-checker`), turn off Pylance's strict checker, because it cannot read the plugin. With no plugin, Pylance reads Protean classes as pyright does, and you can leave it on. The settings for the plugin:
 
 ```
 {

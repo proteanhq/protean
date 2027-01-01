@@ -10,26 +10,31 @@ Create a `Message` from the event, and call `to_cloudevent()`:
 
 ```
 from protean import Aggregate, Domain, Event
+from protean.fields import auto
 from protean.utils.eventing import Message
 
 domain = Domain(name="MyApp")
 domain.config["source_uri"] = "https://orders.example.com"
 
 
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     total: float
 
 
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     total: float
 
     def place(self):
         self.raise_(
             OrderPlaced(
-                order_id=self.id, customer_id=self.customer_id, total=self.total
+                order_id=self.order_id, customer_id=self.customer_id, total=self.total
             )
         )
 
@@ -37,7 +42,7 @@ class Order(Aggregate):
 domain.init()
 
 with domain.domain_context():
-    order = Order(id="abc123", customer_id="cust-456", total=99.99)
+    order = Order(order_id="abc123", customer_id="cust-456", total=99.99)
     order.place()
     event = order._events[0]
 
@@ -131,6 +136,7 @@ class ExternalOrderSubscriber(Subscriber, stream="external-orders"):
         order_id = message.data["order_id"]
 
         # Access CloudEvents-specific attributes
+        assert message.metadata is not None  # from_cloudevent() always sets it
         source = message.metadata.extensions["ce_source"]
         subject = message.metadata.extensions.get("ce_subject")
 
@@ -164,10 +170,12 @@ ce = original.to_cloudevent()
 
 restored = Message.from_cloudevent(ce)
 assert restored.data == original.data
-assert restored.metadata.headers.id == original.metadata.headers.id
-assert (
-    restored.metadata.domain.correlation_id == original.metadata.domain.correlation_id
-)
+
+sent, received = original.metadata, restored.metadata
+assert sent is not None and received is not None
+assert received.headers.id == sent.headers.id
+assert sent.domain is not None and received.domain is not None
+assert received.domain.correlation_id == sent.domain.correlation_id
 ```
 
 When you call `to_cloudevent()` on a message you received, Protean sets `source` again and leaves out `subject`. [`source_uri`](https://docs.proteanhq.com/dev/reference/configuration/#source_uri) lists the values that `source` can take. The original values are in the `ce_source` and `ce_subject` keys of `message.metadata.extensions`.

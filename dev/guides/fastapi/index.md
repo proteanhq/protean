@@ -359,6 +359,10 @@ Protean's FastAPI integration provides middleware and exception handlers as conv
 # Flask example
 from flask import Flask, g
 
+from protean import Domain
+
+domain = Domain(name="Ordering")
+
 app = Flask(__name__)
 
 
@@ -370,7 +374,7 @@ def push_domain_context() -> None:
 
 
 @app.teardown_request
-def pop_domain_context(exc: Exception | None) -> None:
+def pop_domain_context(exc: BaseException | None) -> None:
     if hasattr(g, "domain_ctx"):
         g.domain_ctx.pop(exc)
 ```

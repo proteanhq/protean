@@ -44,12 +44,13 @@ domain = Domain(name="bookshelf")
 
 ### Identity Types
 
-The types of the aggregates' identities go in `bookshelf/identities.py`:
+The identity types of the aggregates and of `OrderItem` go in `bookshelf/identities.py`:
 
 ```
 # fragment
 type BookId = str
 type OrderId = str
+type OrderItemId = str
 type InventoryId = str
 ```
 
@@ -70,7 +71,7 @@ from bookshelf.events import (
     OrderConfirmed,
     OrderShipped,
 )
-from bookshelf.identities import BookId, InventoryId, OrderId
+from bookshelf.identities import BookId, InventoryId, OrderId, OrderItemId
 from protean import Aggregate, Entity, Index, ValueObject, invariant
 from protean.exceptions import ValidationError
 from protean.fields import auto, field
@@ -175,9 +176,10 @@ domain.register(Order)
 
 
 class OrderItem(Entity, part_of=Order):
+    order_item_id: OrderItemId = auto(identifier=True)
     book_title: str = field(max_length=200)
     quantity: int
-    unit_price: Money | None = None
+    unit_price: Money
 
 
 domain.register(OrderItem)

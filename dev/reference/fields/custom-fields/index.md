@@ -34,6 +34,9 @@ def format_coupon(coupon: CouponCode) -> str:
 `field()` takes the two functions:
 
 ```
+from protean.fields import field
+
+
 class Order(Aggregate):
     coupon: CouponCode | None = field(
         default=None, converter=parse_coupon, serializer=format_coupon
@@ -166,7 +169,7 @@ def parse_color(value: object) -> Color:
     """Parse a raw value into a Color, accepting an existing Color unchanged."""
     if isinstance(value, Color):
         return value
-    return Color(value)  # type: ignore[arg-type]
+    return Color(str(value))
 ```
 
 `color_to_hex` returns the string to store. The field takes both functions:

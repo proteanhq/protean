@@ -3587,13 +3587,16 @@ once on a custom repository, not as a <code>filter(...)</code> copied into every
         <span class="k">return</span> <span class="p">{</span><span class="n">c</span><span class="o">.</span><span class="n">code</span><span class="p">:</span> <span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">all_active</span><span class="p">()}</span>
 </code></pre></div>
 <p>Consumers get a typed list or a typed map, never raw rows:</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">currency_dropdown</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Currency</span><span class="p">]:</span>
-    <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Currency</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">cast</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">currency_dropdown</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Currency</span><span class="p">]:</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">CurrencyRepository</span><span class="p">,</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Currency</span><span class="p">))</span>
     <span class="k">return</span> <span class="n">repo</span><span class="o">.</span><span class="n">all_active</span><span class="p">()</span>  <span class="c1"># list[Currency]</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">validate_currency</span><span class="p">(</span><span class="n">code</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Currency</span><span class="p">:</span>
-    <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Currency</span><span class="p">)</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">CurrencyRepository</span><span class="p">,</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Currency</span><span class="p">))</span>
     <span class="n">by_code</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">as_map</span><span class="p">()</span>  <span class="c1"># {"USD": Currency(...), "EUR": ...}</span>
 
     <span class="k">if</span> <span class="n">code</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">by_code</span><span class="p">:</span>

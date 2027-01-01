@@ -224,6 +224,10 @@ from protean.integrations.logging import (
 )
 
 
+class PermissionDenied(Exception):
+    pass
+
+
 def check_admin_access(user, resource):
     if not user.can_access(resource):
         log_security_event(

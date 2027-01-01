@@ -17,12 +17,16 @@ from protean import (
     current_domain,
     use_case,
 )
-from protean.fields import field
+from protean.fields import auto, field
 
 auth = Domain(name="Auth")
 
 
+type UserId = str
+
+
 class User(Aggregate):
+    user_id: UserId = auto(identifier=True)
     email: str | None = None
     name: str | None = None
     status: str = field(choices=["INACTIVE", "ACTIVE", "ARCHIVED"], default="INACTIVE")
@@ -30,7 +34,7 @@ class User(Aggregate):
     @classmethod
     def register(cls, email: str, name: str):
         user = cls(email=email, name=name)
-        user.raise_(Registered(user_id=user.id, email=user.email, name=user.name))
+        user.raise_(Registered(user_id=user.user_id, email=user.email, name=user.name))
 
         return user
 
@@ -39,21 +43,21 @@ class User(Aggregate):
 
 
 class Registered(Event, part_of=User):
-    user_id: str | None = None
+    user_id: UserId
     email: str | None = None
     name: str | None = None
 
 
 class UserApplicationServices(ApplicationService, part_of=User):
     @use_case
-    def register_user(self, email: str, name: str) -> str:
+    def register_user(self, email: str, name: str) -> UserId:
         user = User.register(email, name)
         current_domain.repository_for(User).add(user)
 
-        return user.id
+        return user.user_id
 
     @use_case
-    def activate_user(self, user_id: str) -> None:
+    def activate_user(self, user_id: UserId) -> None:
         user = current_domain.repository_for(User).get(user_id)
         user.activate()
         current_domain.repository_for(User).add(user)
@@ -76,7 +80,11 @@ Write one method for each use case. Load the aggregate or create it, call its me
 
 ```
 # fragment
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     items: list[str] = field(default_factory=list)
 
@@ -87,11 +95,11 @@ class Order(Aggregate):
 
 class OrderApplicationServices(ApplicationService, part_of=Order):
     @use_case
-    def place_order(self, customer_id: str, items: list) -> str:
+    def place_order(self, customer_id: str, items: list) -> OrderId:
         # Everything inside here runs within a UnitOfWork
         order = Order.create(customer_id=customer_id, items=items)
         current_domain.repository_for(Order).add(order)
-        return order.id
+        return order.order_id
 ```
 
 Protean runs the method in a [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/index.md). Change one aggregate in each use case, because the Unit of Work commits every aggregate that `add()` saved in it. [One transaction, one aggregate](https://docs.proteanhq.com/dev/concepts/foundations/changing-state/#one-transaction-one-aggregate) names the warning that the commit logs otherwise.
@@ -122,20 +130,20 @@ Return the value from the method. The caller gets it when the call ends:
 # fragment
 class UserApplicationServices(ApplicationService, part_of=User):
     @use_case
-    def register_user(self, email: str, name: str) -> str:
+    def register_user(self, email: str, name: str) -> UserId:
         user = User.register(email, name)
         current_domain.repository_for(User).add(user)
-        return user.id  # Return the new entity's identifier
+        return user.user_id  # Return the new entity's identifier
 
     @use_case
-    def activate_user(self, user_id: str) -> None:
+    def activate_user(self, user_id: UserId) -> None:
         user = current_domain.repository_for(User).get(user_id)
         user.activate()
         current_domain.repository_for(User).add(user)
         # No return value needed for mutative operations
 
     @use_case
-    def get_user(self, user_id: str) -> User:
+    def get_user(self, user_id: UserId) -> User:
         return current_domain.repository_for(User).get(user_id)
 ```
 
@@ -150,10 +158,10 @@ from protean.exceptions import ValidationError
 
 class UserApplicationServices(ApplicationService, part_of=User):
     @use_case
-    def register_user(self, email: str, name: str) -> str:
+    def register_user(self, email: str, name: str) -> UserId:
         user = User.register(email, name)
         current_domain.repository_for(User).add(user)
-        return user.id
+        return user.user_id
 
 
 # In the API layer

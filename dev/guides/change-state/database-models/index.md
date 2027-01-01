@@ -95,7 +95,7 @@ class Customer(Aggregate):
 
 
 class CustomerModel(DatabaseModel, part_of=Customer, database_type="sqlite"):
-    name = sa.Column("full_name")
+    name: sa.Column[str] = sa.Column("full_name")
 ```
 
 A model declares a rename under a field name, a link attribute such as `order_id`, or the attribute of a value object field, such as `shipping_address_city`.

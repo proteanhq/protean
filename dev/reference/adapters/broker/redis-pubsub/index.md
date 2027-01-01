@@ -97,7 +97,7 @@ A subscriber is a class with a `__call__` method that receives each message as a
 
 ```
 # fragment
-pushed = []
+pushed: list[tuple[str, str]] = []
 
 
 class NotificationSubscriber(
@@ -125,11 +125,12 @@ with domain.domain_context():
     broker.publish("orders", {"type": "order.created", "order_id": "A1"})
 
     # Each group keeps its own position in the list, so both read the message
-    _, billing_message = broker.get_next("orders", "billing")
-    shipping_id, shipping_message = broker.get_next("orders", "shipping")
+    for_billing = broker.get_next("orders", "billing")
+    for_shipping = broker.get_next("orders", "shipping")
 
     # Acknowledgment is not supported: ack() returns False
-    acknowledged = broker.ack("orders", shipping_id, "shipping")
+    if for_shipping is not None:
+        acknowledged = broker.ack("orders", for_shipping.id, "shipping")
 ```
 
 The broker does not track whether a message was processed. `ack` and `nack` log a warning and return `False`.

@@ -169,12 +169,12 @@ class OrderPlaced(Event, part_of="Order"):
 class PlaceOrder(Command, part_of="Order"):
     customer_id: CustomerId
     items: list[dict[str, Any]] = field(default_factory=list)
-    shipping_address: dict[str, Any] | list[Any] = field(default_factory=dict)
+    shipping_address: dict[str, Any] = field(default_factory=dict)
 
 
 class RenewSubscriptionOrder(Command, part_of="Order"):
     previous_order_id: OrderId
-    current_prices: dict[str, Any] | list[Any] = field(default_factory=dict)
+    current_prices: dict[str, float] = field(default_factory=dict)
 
 
 class CreateReplacementOrder(Command, part_of="Order"):
@@ -426,6 +426,24 @@ Classmethods on the aggregate cover most cases. Sometimes the assembly work does
 A standalone factory is just a class in the domain layer. It needs no framework registration; it is plain Python:
 
 ```
+class CartLine(Entity, part_of="Cart"):
+    product_id: str
+    product_name: str
+    quantity: int = field(min_value=1)
+    unit_price: float
+
+
+class Cart(Aggregate):
+    items: list[CartLine] = field(default_factory=list)
+
+
+class Customer(Aggregate):
+    customer_id: CustomerId = auto(identifier=True)
+    name: str
+    is_suspended: bool = False
+    default_address: Address | None = None
+
+
 # domain/order/factories.py
 
 
@@ -486,6 +504,22 @@ def place_order(self, command: PlaceOrder):
 Subscribers receive raw dicts from outside systems. A standalone factory turns that payload into a domain aggregate:
 
 ```
+from datetime import datetime
+
+
+class Money(ValueObject):
+    cents: int
+    currency: str = field(max_length=3)
+
+
+class Payment(Aggregate):
+    external_id: str
+    amount: Money | None = None
+    status: str = "pending"
+    customer_email: str | None = None
+    paid_at: datetime | None = None
+
+
 # domain/payment/factories.py
 from datetime import UTC, datetime
 from typing import ClassVar
@@ -549,6 +583,8 @@ ______________________________________________________________________
 You can test a factory classmethod on its own, with no infrastructure:
 
 ```
+import pytest
+
 class TestOrderCreation:
     def test_from_cart_creates_order_with_items(self, test_domain):
         order = Order.from_cart(

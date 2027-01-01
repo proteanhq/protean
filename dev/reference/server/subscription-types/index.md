@@ -98,16 +98,20 @@ See [Dead Letter Queues](https://docs.proteanhq.com/dev/guides/server/dead-lette
 Failed messages are automatically retried with configurable delays:
 
 ```
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     total: float
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     total: float
 
 
-class OrderEventHandler(
+class RetryingHandler(
     EventHandler,
     part_of=Order,
     subscription_type="stream",
@@ -206,7 +210,9 @@ class Outer:
 Filter messages by their origin stream. Use this filter when your handler processes events raised in response to specific commands:
 
 ```
-class OrderEventHandler(EventHandler, part_of=Order, source_stream="manage_order"): ...
+class OriginFilteredHandler(
+    EventHandler, part_of=Order, source_stream="manage_order"
+): ...
 ```
 
 ### EventStoreSubscription Configuration Options
@@ -260,7 +266,7 @@ If you do not explicitly specify a `subscription_type` or `subscription_profile`
 ### StreamSubscription Configuration
 
 ```
-class OrderEventHandler(
+class StreamHandler(
     EventHandler,
     part_of=Order,
     subscription_type="stream",
@@ -277,7 +283,7 @@ class OrderEventHandler(
 Or using a profile:
 
 ```
-class OrderEventHandler(
+class ProductionHandler(
     EventHandler, part_of=Order, subscription_profile="production"
 ): ...
 ```
@@ -285,7 +291,7 @@ class OrderEventHandler(
 ### EventStoreSubscription Configuration
 
 ```
-class OrderEventHandler(
+class EventStoreHandler(
     EventHandler,
     part_of=Order,
     subscription_type="event_store",
@@ -301,7 +307,7 @@ Or using a profile:
 
 ```
 class OrderSummary(Projection):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     total: float | None = None
 
 

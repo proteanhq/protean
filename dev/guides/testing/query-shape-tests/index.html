@@ -5020,8 +5020,10 @@ production. A fourth, <code>capture_queries</code>, yields the raw statements fo
 assertions the three do not cover (such as INSERT ordering):</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">cast</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy.orm</span><span class="w"> </span><span class="kn">import</span> <span class="n">Session</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ticketing</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.pytest</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -5164,7 +5166,8 @@ assertion catches it:</p>
 
 <span class="nd">@pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">database</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">test_a_wrapped_count_fails</span><span class="p">(</span><span class="n">ticket_repo</span><span class="p">):</span>
-    <span class="n">engine</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">databases</span><span class="p">[</span><span class="s2">"default"</span><span class="p">]</span><span class="o">.</span><span class="n">get_connection</span><span class="p">()</span><span class="o">.</span><span class="n">get_bind</span><span class="p">()</span>
+    <span class="n">session</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">Session</span><span class="p">,</span> <span class="n">domain</span><span class="o">.</span><span class="n">databases</span><span class="p">[</span><span class="s2">"default"</span><span class="p">]</span><span class="o">.</span><span class="n">get_connection</span><span class="p">())</span>
+    <span class="n">engine</span> <span class="o">=</span> <span class="n">session</span><span class="o">.</span><span class="n">get_bind</span><span class="p">()</span><span class="o">.</span><span class="n">engine</span>
     <span class="n">wrapped</span> <span class="o">=</span> <span class="s2">"SELECT count(*) FROM (SELECT id FROM ticket LIMIT 5) AS anon_1"</span>
 
     <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="ne">AssertionError</span><span class="p">):</span>
@@ -5196,9 +5199,9 @@ children:</p>
         <span class="n">order_repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
 
     <span class="n">tables</span> <span class="o">=</span> <span class="p">[</span>
-        <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s1">'INSERT INTO "?(\w+)'</span><span class="p">,</span> <span class="n">statement</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">)</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+        <span class="n">insert</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
         <span class="k">for</span> <span class="n">statement</span><span class="p">,</span> <span class="n">_params</span> <span class="ow">in</span> <span class="n">captured</span>
-        <span class="k">if</span> <span class="n">statement</span><span class="o">.</span><span class="n">lstrip</span><span class="p">()</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"INSERT"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">insert</span> <span class="o">:=</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s1">'\s*INSERT INTO "?(\w+)'</span><span class="p">,</span> <span class="n">statement</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">))</span>
     <span class="p">]</span>
     <span class="k">assert</span> <span class="n">tables</span><span class="p">,</span> <span class="s2">"no INSERTs captured; the hook did not fire"</span>
     <span class="k">assert</span> <span class="n">tables</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="s2">"order"</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">tables</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="s2">"order_item"</span><span class="p">)</span>
@@ -5215,7 +5218,8 @@ provider, pass the engine explicitly:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="nd">@pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">database</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">test_poll_on_an_explicit_engine</span><span class="p">(</span><span class="n">ticket_repo</span><span class="p">):</span>
-    <span class="n">my_engine</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">databases</span><span class="p">[</span><span class="s2">"default"</span><span class="p">]</span><span class="o">.</span><span class="n">get_connection</span><span class="p">()</span><span class="o">.</span><span class="n">get_bind</span><span class="p">()</span>
+    <span class="n">session</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">Session</span><span class="p">,</span> <span class="n">domain</span><span class="o">.</span><span class="n">databases</span><span class="p">[</span><span class="s2">"default"</span><span class="p">]</span><span class="o">.</span><span class="n">get_connection</span><span class="p">())</span>
+    <span class="n">my_engine</span> <span class="o">=</span> <span class="n">session</span><span class="o">.</span><span class="n">get_bind</span><span class="p">()</span><span class="o">.</span><span class="n">engine</span>
 
     <span class="k">with</span> <span class="n">assert_query_count</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="n">my_engine</span><span class="p">):</span>
         <span class="n">ticket_repo</span><span class="o">.</span><span class="n">find_pending</span><span class="p">(</span><span class="n">limit</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>

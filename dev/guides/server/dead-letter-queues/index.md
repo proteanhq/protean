@@ -27,12 +27,16 @@ The handler keeps processing the messages that follow, so one failing message do
 The examples on this page use a handler that fails when a book has no ISBN:
 
 ```
+type BookId = str
+
+
 class Book(Aggregate):
+    book_id: BookId = auto(identifier=True)
     isbn: str | None = field(max_length=13, default=None)
 
 
 class BookAdded(Event, part_of=Book):
-    book_id: str
+    book_id: BookId
     isbn: str | None = field(max_length=13, default=None)
 
 
@@ -46,7 +50,7 @@ def shelf_label(isbn: str) -> str:
 class CatalogHandler(EventHandler, part_of=Book):
     @handle(BookAdded)
     def on_book_added(self, event: BookAdded) -> None:
-        shelf_labels[event.book_id] = shelf_label(event.isbn)
+        shelf_labels[event.book_id] = shelf_label(event.isbn)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
 ```
 
 ______________________________________________________________________
@@ -319,6 +323,13 @@ alert_callback = "myapp.alerts.page_oncall"
 
 ```
 # myapp/alerts.py
+sent_alerts: list[dict] = []
+
+
+def send_pagerduty_event(summary: str, severity: str) -> None:
+    sent_alerts.append({"summary": summary, "severity": severity})
+
+
 def page_oncall(dlq_stream: str, depth: int, threshold: int) -> None:
     send_pagerduty_event(
         summary=f"DLQ {dlq_stream} has {depth} entries (threshold {threshold})",

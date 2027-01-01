@@ -4845,12 +4845,12 @@ element. A database model takes only <code>Index.from_sql</code> entries, and a 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderModel</span><span class="p">(</span>
     <span class="n">DatabaseModel</span><span class="p">,</span>
     <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">,</span>
-    <span class="n">indexes</span><span class="o">=</span><span class="p">[</span>
+    <span class="n">indexes</span><span class="o">=</span><span class="p">(</span>
         <span class="n">Index</span><span class="o">.</span><span class="n">from_sql</span><span class="p">(</span>
             <span class="s2">"postgresql"</span><span class="p">,</span>
             <span class="s1">'CREATE INDEX ix_order_data_gin ON "order" USING gin (data jsonb_path_ops)'</span><span class="p">,</span>
         <span class="p">),</span>
-    <span class="p">],</span>
+    <span class="p">),</span>
 <span class="p">):</span>
     <span class="k">pass</span>
 </code></pre></div>

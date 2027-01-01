@@ -115,7 +115,7 @@ class OrderPlaced(Event, part_of=Order):
     order_id: str
 
 
-handled_orders = []
+handled_orders: list[str] = []
 
 
 class OrderEventHandler(EventHandler, part_of=Order):
@@ -131,7 +131,7 @@ class OrderEventHandler(EventHandler, part_of=Order):
 Handlers can explicitly specify which stream category to subscribe to:
 
 ```
-report = []
+report: list[dict] = []
 
 
 class OrderReportHandler(EventHandler, part_of=Order, stream_category="all_orders"):
@@ -151,14 +151,18 @@ Protean prefixes a handler's category with the domain name when the category has
 When an event on one aggregate's stream must change another aggregate, the handler stays with the aggregate that owns the event. It issues a command, and the other aggregate's command handler does the write. Take an `Order` that raises `OrderShipped`, and an `Inventory` that changes through a `ReduceStock` command:
 
 ```
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     product_id: str
     quantity: int
 
     def ship(self):
         self.raise_(
             OrderShipped(
-                order_id=self.id,
+                order_id=self.order_id,
                 product_id=self.product_id,
                 quantity=self.quantity,
             )
@@ -166,7 +170,7 @@ class Order(Aggregate):
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     product_id: str
     quantity: int
 
@@ -174,7 +178,7 @@ class OrderShipped(Event, part_of=Order):
 class Inventory(Aggregate):
     product_id: str = auto(identifier=True)
     in_stock: int
-    applied_order_ids: list[str] = field(default_factory=list)
+    applied_order_ids: list[OrderId] = field(default_factory=list)
 
     def reduce_stock(self, order_id, quantity):
         self.in_stock -= quantity
@@ -182,7 +186,7 @@ class Inventory(Aggregate):
 
 
 class ReduceStock(Command, part_of=Inventory):
-    order_id: str
+    order_id: OrderId
     product_id: str
     quantity: int
 ```
@@ -261,8 +265,8 @@ subscription = engine.subscription_factory.create_subscription(
 Multiple handlers can subscribe to the same stream category. Each handler gets its own subscription with independent position tracking:
 
 ```
-notified = []
-counted = []
+notified: list[str] = []
+counted: list[str] = []
 
 
 class OrderNotificationHandler(EventHandler, part_of=Order):
@@ -332,7 +336,7 @@ class Order(Aggregate, stream_category="customer_order"): ...
 
 
 # Less clear
-class Order(Aggregate, stream_category="ord"): ...
+class Invoice(Aggregate, stream_category="inv"): ...
 ```
 
 ### 2. Be Consistent

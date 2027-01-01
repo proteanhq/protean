@@ -3630,7 +3630,7 @@ configuration.</p>
 <p>Broker subscriptions connect <strong>subscribers</strong> to external message brokers. They
 are used for consuming messages from systems outside your domain. A subscriber
 receives each message's payload in its <code>__call__</code> method:</p>
-<div class="highlight"><pre><span></span><code><span class="n">external_orders</span> <span class="o">=</span> <span class="p">[]</span>
+<div class="highlight"><pre><span></span><code><span class="n">external_orders</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">ExternalOrderSubscriber</span><span class="p">(</span><span class="n">Subscriber</span><span class="p">,</span> <span class="n">broker</span><span class="o">=</span><span class="s2">"default"</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="s2">"external_orders"</span><span class="p">):</span>
@@ -3668,7 +3668,7 @@ receives each message's payload in its <code>__call__</code> method:</p>
 <p>Handlers can subscribe to a different stream category. A handler on a shared
 stream such as <code>all_orders</code> usually reads every event on it with
 <code>@handle("$any")</code>, for a report or an audit log:</p>
-<div class="highlight"><pre><span></span><code><span class="n">report</span> <span class="o">=</span> <span class="p">[]</span>
+<div class="highlight"><pre><span></span><code><span class="n">report</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderReportHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">,</span> <span class="n">stream_category</span><span class="o">=</span><span class="s2">"all_orders"</span><span class="p">):</span>

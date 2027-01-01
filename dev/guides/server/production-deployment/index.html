@@ -5170,6 +5170,7 @@ their FastAPI app:</p>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.fastapi.health</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_health_router</span>
 
+<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"OrdersApi"</span><span class="p">)</span>
 <span class="n">app</span> <span class="o">=</span> <span class="n">FastAPI</span><span class="p">()</span>
 <span class="n">app</span><span class="o">.</span><span class="n">include_router</span><span class="p">(</span><span class="n">create_health_router</span><span class="p">(</span><span class="n">domain</span><span class="p">))</span>
 </code></pre></div>

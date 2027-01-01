@@ -5251,6 +5251,26 @@ primary stream.</p>
 event produced inside the block is tagged with the specified priority:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.processing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Priority</span><span class="p">,</span> <span class="n">processing_priority</span>
 
+
+<span class="nb">type</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">loyalty_tier</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"BRONZE"</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">UpdateCustomer</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Customer</span><span class="p">):</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">loyalty_tier</span><span class="p">:</span> <span class="nb">str</span>
+
+
+<span class="n">records_to_process</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="s2">"cust-1"</span><span class="p">,</span> <span class="s2">"tier"</span><span class="p">:</span> <span class="s2">"GOLD"</span><span class="p">},</span>
+    <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="s2">"cust-2"</span><span class="p">,</span> <span class="s2">"tier"</span><span class="p">:</span> <span class="s2">"SILVER"</span><span class="p">},</span>
+<span class="p">]</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">backfill_loyalty_tiers</span><span class="p">():</span>
     <span class="k">with</span> <span class="n">processing_priority</span><span class="p">(</span><span class="n">Priority</span><span class="o">.</span><span class="n">LOW</span><span class="p">):</span>
         <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">records_to_process</span><span class="p">:</span>
@@ -5280,6 +5300,18 @@ raises.</p>
 <h3 id="explicit-parameter">Explicit Parameter</h3>
 <p>Pass <code>priority</code> directly to a single <code>domain.process()</code> call:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.processing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Priority</span><span class="p">,</span> <span class="n">processing_priority</span>
+
+
+<span class="nb">type</span> <span class="n">ProductId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Product</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">product_id</span><span class="p">:</span> <span class="n">ProductId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">ReindexProduct</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Product</span><span class="p">):</span>
+    <span class="n">product_id</span><span class="p">:</span> <span class="n">ProductId</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
 
 <span class="k">def</span><span class="w"> </span><span class="nf">reindex_catalog</span><span class="p">():</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>

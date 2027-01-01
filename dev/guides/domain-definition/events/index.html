@@ -5063,9 +5063,11 @@ such as <code>OrderPlaced</code> or <code>PaymentProcessed</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Authentication"</span><span class="p">)</span>
+
+<span class="nb">type</span> <span class="n">UserId</span> <span class="o">=</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">UserStatus</span><span class="p">(</span><span class="n">Enum</span><span class="p">):</span>
@@ -5074,26 +5076,27 @@ such as <code>OrderPlaced</code> or <code>PaymentProcessed</code>:</p>
 
 
 <span class="hll"><span class="k">class</span><span class="w"> </span><span class="nc">UserActivated</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"User"</span><span class="p">):</span>
-</span><span class="hll">    <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span>
+</span><span class="hll">    <span class="n">user_id</span><span class="p">:</span> <span class="n">UserId</span>
 </span>
 
 <span class="hll"><span class="k">class</span><span class="w"> </span><span class="nc">UserRenamed</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"User"</span><span class="p">):</span>
-</span><span class="hll">    <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span>
+</span><span class="hll">    <span class="n">user_id</span><span class="p">:</span> <span class="n">UserId</span>
 </span><span class="hll">    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
 </span>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">User</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">user_id</span><span class="p">:</span> <span class="n">UserId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">status</span><span class="p">:</span> <span class="n">UserStatus</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 <span class="hll">    <span class="k">def</span><span class="w"> </span><span class="nf">activate</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span class="hll">        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">UserStatus</span><span class="o">.</span><span class="n">ACTIVE</span>
-</span><span class="hll">        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">UserActivated</span><span class="p">(</span><span class="n">user_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">))</span>
+</span><span class="hll">        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">UserActivated</span><span class="p">(</span><span class="n">user_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">user_id</span><span class="p">))</span>
 </span>
 <span class="hll">    <span class="k">def</span><span class="w"> </span><span class="nf">change_name</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span class="hll">        <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="n">name</span>
-</span><span class="hll">        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">UserRenamed</span><span class="p">(</span><span class="n">user_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">))</span>
+</span><span class="hll">        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">UserRenamed</span><span class="p">(</span><span class="n">user_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">user_id</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">))</span>
 </span></code></pre></div>
 <p>Events are always connected to an Aggregate class, specified with the
 <code>part_of</code> class keyword. An exception to this rule is when the
@@ -5148,28 +5151,28 @@ the command.</p>
 fields and the metadata that Protean adds. The
 <a href="../../../reference/api/eventing/">eventing reference</a> describes each metadata
 field:</p>
-<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">user</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>User<span class="o">(</span><span class="nv">id</span><span class="o">=</span><span class="s2">"1"</span>,<span class="w"> </span><span class="nv">email</span><span class="o">=</span><span class="s2">"&lt;EMAIL&gt;"</span>,<span class="w"> </span><span class="nv">name</span><span class="o">=</span><span class="s2">"&lt;NAME&gt;"</span><span class="o">)</span>
+<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">user</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>User<span class="o">(</span><span class="nv">user_id</span><span class="o">=</span><span class="s2">"1"</span>,<span class="w"> </span><span class="nv">name</span><span class="o">=</span><span class="s2">"&lt;NAME&gt;"</span>,<span class="w"> </span><span class="nv">email</span><span class="o">=</span><span class="s2">"&lt;EMAIL&gt;"</span><span class="o">)</span>
 
-In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>user.login<span class="o">()</span>
+In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>user.activate<span class="o">()</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span><span class="nv">event</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>user._events<span class="o">[</span><span class="m">0</span><span class="o">]</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>event
-Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>UserLoggedIn<span class="o">(</span><span class="nv">user_id</span><span class="o">=</span><span class="s1">'1'</span><span class="o">)</span>
+Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>UserActivated<span class="o">(</span><span class="nv">user_id</span><span class="o">=</span><span class="s1">'1'</span><span class="o">)</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">5</span><span class="o">]</span>:<span class="w"> </span>event.to_dict<span class="o">()</span>
 Out<span class="o">[</span><span class="m">5</span><span class="o">]</span>:
 <span class="hll"><span class="o">{</span><span class="s1">'user_id'</span>:<span class="w"> </span><span class="s1">'1'</span>,
 </span><span class="w"> </span><span class="s1">'_metadata'</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'headers'</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'authentication::user-1-0.1'</span>,
 <span class="w">                           </span><span class="s1">'time'</span>:<span class="w"> </span><span class="s1">'2026-10-07T03:44:25.153399+00:00'</span>,
-<span class="w">                           </span><span class="s1">'type'</span>:<span class="w"> </span><span class="s1">'Authentication.UserLoggedIn.v1'</span>,
+<span class="w">                           </span><span class="s1">'type'</span>:<span class="w"> </span><span class="s1">'Authentication.UserActivated.v1'</span>,
 <span class="w">                           </span><span class="s1">'stream'</span>:<span class="w"> </span><span class="s1">'authentication::user-1'</span>,
 <span class="w">                           </span><span class="s1">'traceparent'</span>:<span class="w"> </span>None,
 <span class="w">                           </span><span class="s1">'idempotency_key'</span>:<span class="w"> </span>None,
 <span class="w">                           </span><span class="s1">'deadline'</span>:<span class="w"> </span>None<span class="o">}</span>,
 <span class="w">               </span><span class="s1">'envelope'</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'specversion'</span>:<span class="w"> </span><span class="s1">'1.0'</span>,
 <span class="w">                            </span><span class="s1">'checksum'</span>:<span class="w"> </span><span class="s1">'cd9d7b681c5e44fab98ffa379db7c5ee5a143824dc235117339b54221ab2e2c8'</span><span class="o">}</span>,
-<span class="w">               </span><span class="s1">'domain'</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'fqn'</span>:<span class="w"> </span><span class="s1">'__main__.UserLoggedIn'</span>,
+<span class="w">               </span><span class="s1">'domain'</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'fqn'</span>:<span class="w"> </span><span class="s1">'__main__.UserActivated'</span>,
 <span class="w">                          </span><span class="s1">'kind'</span>:<span class="w"> </span><span class="s1">'EVENT'</span>,
 <span class="w">                          </span><span class="s1">'origin_stream'</span>:<span class="w"> </span>None,
 <span class="w">                          </span><span class="s1">'stream_category'</span>:<span class="w"> </span><span class="s1">'authentication::user'</span>,

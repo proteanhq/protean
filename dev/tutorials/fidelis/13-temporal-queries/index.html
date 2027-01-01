@@ -2327,13 +2327,17 @@ history, we can reconstruct the aggregate at <strong>any historical point</stron
 <p>Use <code>at_version</code> to reconstruct the aggregate after a specific event:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">account_at_version</span><span class="p">(</span><span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">version</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Account</span><span class="p">:</span>
-    <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">))</span>
 
     <span class="c1"># What was the state after the given event?</span>
     <span class="n">account</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account_id</span><span class="p">,</span> <span class="n">at_version</span><span class="o">=</span><span class="n">version</span><span class="p">)</span>
     <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Balance at version </span><span class="si">{</span><span class="n">version</span><span class="si">}</span><span class="s2">: $</span><span class="si">{</span><span class="n">account</span><span class="o">.</span><span class="n">balance</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">account</span>
 </code></pre></div>
+<p>The repository of an event-sourced aggregate is an <code>EventSourcedRepository</code>,
+and its <code>get()</code> takes <code>at_version</code> and <code>as_of</code>. <code>repository_for()</code> is annotated
+to return a <code>Repository</code>, so the <code>cast</code> tells the type checker which class it
+is.</p>
 <p>Versions are 0-indexed. <code>at_version=0</code> gives you the state after the
 first event (the creation event). <code>at_version=5</code> gives you the state
 after the sixth event.</p>
@@ -2341,7 +2345,7 @@ after the sixth event.</p>
 <p>Use <code>as_of</code> to reconstruct the aggregate at a specific point in time:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">account_as_of</span><span class="p">(</span><span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">moment</span><span class="p">:</span> <span class="n">datetime</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Account</span><span class="p">:</span>
-    <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">))</span>
 
     <span class="n">account</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account_id</span><span class="p">,</span> <span class="n">as_of</span><span class="o">=</span><span class="n">moment</span><span class="p">)</span>
     <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Balance on </span><span class="si">{</span><span class="n">moment</span><span class="si">:</span><span class="s2">%B %d</span><span class="si">}</span><span class="s2">: $</span><span class="si">{</span><span class="n">account</span><span class="o">.</span><span class="n">balance</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
@@ -2492,6 +2496,7 @@ query.</p>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">cast</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">Aggregate</span><span class="p">,</span>
@@ -2499,6 +2504,7 @@ query.</p>
     <span class="n">CommandHandler</span><span class="p">,</span>
     <span class="n">Domain</span><span class="p">,</span>
     <span class="n">Event</span><span class="p">,</span>
+    <span class="n">EventSourcedRepository</span><span class="p">,</span>
     <span class="n">apply</span><span class="p">,</span>
     <span class="n">handle</span><span class="p">,</span>
     <span class="n">invariant</span><span class="p">,</span>
@@ -2671,7 +2677,7 @@ query.</p>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">account_at_version</span><span class="p">(</span><span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">version</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Account</span><span class="p">:</span>
-    <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">))</span>
 
     <span class="c1"># What was the state after the given event?</span>
     <span class="n">account</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account_id</span><span class="p">,</span> <span class="n">at_version</span><span class="o">=</span><span class="n">version</span><span class="p">)</span>
@@ -2680,7 +2686,7 @@ query.</p>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">account_as_of</span><span class="p">(</span><span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">moment</span><span class="p">:</span> <span class="n">datetime</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Account</span><span class="p">:</span>
-    <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">))</span>
 
     <span class="n">account</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account_id</span><span class="p">,</span> <span class="n">as_of</span><span class="o">=</span><span class="n">moment</span><span class="p">)</span>
     <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Balance on </span><span class="si">{</span><span class="n">moment</span><span class="si">:</span><span class="s2">%B %d</span><span class="si">}</span><span class="s2">: $</span><span class="si">{</span><span class="n">account</span><span class="o">.</span><span class="n">balance</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
@@ -2715,6 +2721,7 @@ query.</p>
                 <span class="n">opening_deposit</span><span class="o">=</span><span class="mf">1000.00</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
+        <span class="k">assert</span> <span class="n">account_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Account opened: </span><span class="si">{</span><span class="n">account_id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
         <span class="c1"># Event 1: DepositMade   -&gt; balance $1500</span>

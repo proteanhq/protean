@@ -5209,7 +5209,7 @@ each one:</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_payment_failed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">PaymentFailed</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"cancelled"</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>  <span class="c1"># (2)</span>
-            <span class="n">CancelOrder</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">)</span>
+            <span class="n">CancelOrder</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">)</span>
         <span class="p">)</span>
 </code></pre></div>
 <ol>
@@ -5295,7 +5295,11 @@ event class for its event. Register the class with the event's type string:</p>
 </code></pre></div>
 <p>Handle the class in the process manager, and add the other domain's stream to
 <code>stream_categories</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderFulfillmentPM</span><span class="p">(</span>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ReserveInventory</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderFulfillmentPM</span><span class="p">(</span>
     <span class="n">ProcessManager</span><span class="p">,</span>
     <span class="n">stream_categories</span><span class="o">=</span><span class="p">[</span>
         <span class="s2">"ecommerce::order"</span><span class="p">,</span>  <span class="c1"># Own domain</span>
@@ -5316,7 +5320,7 @@ event class for its event. Register the class with the event's type string:</p>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="s2">"awaiting_payment"</span><span class="p">:</span>
             <span class="k">return</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"awaiting_inventory"</span>
-        <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">ReserveInventory</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
+        <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">ReserveInventory</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
 
     <span class="nd">@handle</span><span class="p">(</span><span class="n">InventoryReserved</span><span class="p">,</span> <span class="n">correlate</span><span class="o">=</span><span class="s2">"order_id"</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_inventory_reserved</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">InventoryReserved</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>

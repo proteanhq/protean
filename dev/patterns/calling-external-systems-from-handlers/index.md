@@ -344,6 +344,17 @@ class NotificationCommandHandler(CommandHandler, part_of=Notification):
 The sending method makes the call and reaches no repository. It hands the write to the `RecordDispatchResult` command with `asynchronous=True`:
 
 ```
+class Outcome:
+    def __init__(self, ok: bool) -> None:
+        self.ok = ok
+
+
+class Channel:
+    def send(self, recipient: str, body: str) -> Outcome:
+        raise NotImplementedError("Connect a real channel, such as an email provider")
+
+
+channel = Channel()
 class NotificationDispatcher(EventHandler, part_of=Notification):
     @handle(NotificationDispatchStarted)
     def send(self, event):

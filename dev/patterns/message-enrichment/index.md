@@ -69,6 +69,15 @@ from uuid import uuid4
 from protean.utils.globals import g
 
 
+# A stand-in token format, "<tenant>:<user>", in place of a real auth library.
+def decode_tenant_from_token(token: str) -> str:
+    return token.split(":")[0]
+
+
+def decode_user_from_token(token: str) -> str:
+    return token.split(":")[1]
+
+
 class TenantContextMiddleware:
     """Extract tenant_id from the auth token and store it in g."""
 
@@ -99,6 +108,8 @@ With tenant context in `g`, register enrichers that copy `tenant_id`, `user_id` 
 With enrichers handling cross-cutting metadata, the domain model carries only business data:
 
 ```
+from protean.exceptions import ValidationError
+
 class OrderItem(Entity, part_of="Order"):
     product_id: str
     quantity: int
@@ -232,6 +243,13 @@ class OrderAuditProjector(
 Enrichers can inspect the event or aggregate to decide what metadata to add. This is useful when different event types need different extensions:
 
 ```
+ENABLED_FLAGS = {"new_pricing_model"}
+
+
+def is_feature_enabled(name: str) -> bool:
+    return name in ENABLED_FLAGS
+
+
 @domain.event_enricher
 def enrich_with_feature_flags(event, aggregate):
     """Attach active feature flags only for events that need them."""

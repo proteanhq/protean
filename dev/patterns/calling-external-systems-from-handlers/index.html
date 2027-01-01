@@ -3506,7 +3506,18 @@ records the result look like this:</p>
 </code></pre></div>
 <p>The sending method makes the call and reaches no repository. It hands the write
 to the <code>RecordDispatchResult</code> command with <code>asynchronous=True</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">NotificationDispatcher</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Notification</span><span class="p">):</span>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Outcome</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ok</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">ok</span> <span class="o">=</span> <span class="n">ok</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Channel</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">send</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">recipient</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">body</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Outcome</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s2">"Connect a real channel, such as an email provider"</span><span class="p">)</span>
+
+
+<span class="n">channel</span> <span class="o">=</span> <span class="n">Channel</span><span class="p">()</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">NotificationDispatcher</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Notification</span><span class="p">):</span>
     <span class="nd">@handle</span><span class="p">(</span><span class="n">NotificationDispatchStarted</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">send</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">):</span>
         <span class="c1"># The channel call reaches no repository.</span>

@@ -5189,8 +5189,10 @@ least one item, and its shipment and notes are optional:</p>
 
     <span class="c1"># From child to parent</span>
     <span class="n">item</span> <span class="o">=</span> <span class="n">order</span><span class="o">.</span><span class="n">items</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-    <span class="n">parent</span> <span class="o">=</span> <span class="n">item</span><span class="o">.</span><span class="n">order</span>  <span class="c1"># The Order object</span>
-    <span class="n">parent_id</span> <span class="o">=</span> <span class="n">item</span><span class="o">.</span><span class="n">order_id</span>  <span class="c1"># The Order's ID value</span>
+    <span class="c1"># The Order object</span>
+    <span class="n">parent</span> <span class="o">=</span> <span class="n">item</span><span class="o">.</span><span class="n">order</span>  <span class="c1"># type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]</span>
+    <span class="c1"># The Order's ID value</span>
+    <span class="n">parent_id</span> <span class="o">=</span> <span class="n">item</span><span class="o">.</span><span class="n">order_id</span>  <span class="c1"># type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]</span>
 </code></pre></div>
 <p>The <a href="../../../reference/fields/association-fields/#child-entity-annotations">association fields reference</a>
 lists every form of the annotation, the <code>field()</code> options a child field takes and
@@ -5306,8 +5308,10 @@ by default.</p>
 
     <span class="c1"># From child to parent</span>
     <span class="n">comment</span> <span class="o">=</span> <span class="n">post</span><span class="o">.</span><span class="n">comments</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-    <span class="n">post</span> <span class="o">=</span> <span class="n">comment</span><span class="o">.</span><span class="n">post</span>  <span class="c1"># Post object</span>
-    <span class="n">post_id</span> <span class="o">=</span> <span class="n">comment</span><span class="o">.</span><span class="n">post_id</span>  <span class="c1"># Post's ID value</span>
+    <span class="c1"># The Post object</span>
+    <span class="n">post</span> <span class="o">=</span> <span class="n">comment</span><span class="o">.</span><span class="n">post</span>  <span class="c1"># type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]</span>
+    <span class="c1"># The Post's ID value</span>
+    <span class="n">post_id</span> <span class="o">=</span> <span class="n">comment</span><span class="o">.</span><span class="n">post_id</span>  <span class="c1"># type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]</span>
 </code></pre></div>
 <p>A child that declares <code>post</code> or <code>post_id</code> itself raises <code>IncorrectUsageError</code>.
 Remove the declared field, or rename it when it holds other data.</p>
@@ -5362,12 +5366,16 @@ state. This order refuses two items for the same product:</p>
 <p>Store the identity of the other aggregate in a simple field, such as one annotated
 <code>str</code>. A field annotated with an aggregate class raises <code>IncorrectUsageError</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="nb">type</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>  <span class="c1"># References Customer aggregate</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span>  <span class="c1"># References Customer aggregate</span>
     <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"OrderItem"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">email</span><span class="p">:</span> <span class="s2">"Email | None"</span> <span class="o">=</span> <span class="kc">None</span>
 
@@ -5386,7 +5394,7 @@ state. This order refuses two items for the same product:</p>
 <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
     <span class="n">jane</span> <span class="o">=</span> <span class="n">Customer</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Jane"</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="n">Email</span><span class="p">(</span><span class="n">address</span><span class="o">=</span><span class="s2">"jane@example.com"</span><span class="p">))</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Customer</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">jane</span><span class="p">)</span>
-    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="n">jane</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="n">jane</span><span class="o">.</span><span class="n">customer_id</span><span class="p">)</span>
 
     <span class="n">customer</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Customer</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">customer_id</span><span class="p">)</span>
 </code></pre></div>

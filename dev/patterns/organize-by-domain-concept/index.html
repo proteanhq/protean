@@ -3438,15 +3438,16 @@ capability file sits next to the <code>Customer</code> aggregate it changes:</p>
     ├── customer.py    # The aggregate
     └── addresses.py   # A capability
 </code></pre></div>
-<p><code>identities.py</code> holds the type of the customer's identity, which the aggregate
-and the commands both use:</p>
+<p><code>identities.py</code> holds the types of the customer's and the address's identities,
+which the aggregate and the commands both use:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="nb">type</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="nb">str</span>
+<span class="nb">type</span> <span class="n">AddressId</span> <span class="o">=</span> <span class="nb">str</span>
 </code></pre></div>
 <p><code>customer/customer.py</code> holds the aggregate:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">identity.identities</span><span class="w"> </span><span class="kn">import</span> <span class="n">CustomerId</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">identity.identities</span><span class="w"> </span><span class="kn">import</span> <span class="n">AddressId</span><span class="p">,</span> <span class="n">CustomerId</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Entity</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ObjectNotFoundError</span>
@@ -3454,6 +3455,7 @@ and the commands both use:</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Address</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Customer"</span><span class="p">):</span>
+    <span class="n">address_id</span><span class="p">:</span> <span class="n">AddressId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">street</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">city</span><span class="p">:</span> <span class="nb">str</span>
 
@@ -3465,13 +3467,13 @@ and the commands both use:</p>
     <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">addresses</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Address</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
-    <span class="n">default_address_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">default_address_id</span><span class="p">:</span> <span class="n">AddressId</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">add_address</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">street</span><span class="p">,</span> <span class="n">city</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">addresses</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Address</span><span class="p">(</span><span class="n">street</span><span class="o">=</span><span class="n">street</span><span class="p">,</span> <span class="n">city</span><span class="o">=</span><span class="n">city</span><span class="p">))</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">remove_address</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">address_id</span><span class="p">):</span>
-        <span class="n">address</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">addresses</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">id</span> <span class="o">==</span> <span class="n">address_id</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="n">address</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">addresses</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">address_id</span> <span class="o">==</span> <span class="n">address_id</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">address</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ObjectNotFoundError</span><span class="p">(</span><span class="s2">"No linked entities matching criteria found"</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">addresses</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">address</span><span class="p">)</span>
@@ -3479,7 +3481,7 @@ and the commands both use:</p>
             <span class="bp">self</span><span class="o">.</span><span class="n">default_address_id</span> <span class="o">=</span> <span class="kc">None</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">set_default_address</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">address_id</span><span class="p">):</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">address</span><span class="o">.</span><span class="n">id</span> <span class="o">==</span> <span class="n">address_id</span> <span class="k">for</span> <span class="n">address</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">addresses</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">address</span><span class="o">.</span><span class="n">address_id</span> <span class="o">==</span> <span class="n">address_id</span> <span class="k">for</span> <span class="n">address</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">addresses</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">ObjectNotFoundError</span><span class="p">(</span><span class="s2">"No linked entities matching criteria found"</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">default_address_id</span> <span class="o">=</span> <span class="n">address_id</span>
 
@@ -3491,7 +3493,7 @@ addresses:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">identity.customer.customer</span><span class="w"> </span><span class="kn">import</span> <span class="n">Customer</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">identity.identities</span><span class="w"> </span><span class="kn">import</span> <span class="n">CustomerId</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">identity.identities</span><span class="w"> </span><span class="kn">import</span> <span class="n">AddressId</span><span class="p">,</span> <span class="n">CustomerId</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Command</span><span class="p">,</span> <span class="n">CommandHandler</span><span class="p">,</span> <span class="n">handle</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
@@ -3508,7 +3510,7 @@ addresses:</p>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">RemoveAddress</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Customer</span><span class="p">):</span>
     <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span>
-    <span class="n">address_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">address_id</span><span class="p">:</span> <span class="n">AddressId</span>
 
 
 <span class="n">domain</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">RemoveAddress</span><span class="p">)</span>
@@ -3516,7 +3518,7 @@ addresses:</p>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">SetDefaultAddress</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Customer</span><span class="p">):</span>
     <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span>
-    <span class="n">address_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">address_id</span><span class="p">:</span> <span class="n">AddressId</span>
 
 
 <span class="n">domain</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">SetDefaultAddress</span><span class="p">)</span>

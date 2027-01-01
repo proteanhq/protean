@@ -17,7 +17,7 @@ An aggregate field that a repository query **filters on** but that **no declared
 
 It reports one finding per uncovered field per call-site: the same field filtered in two methods yields two findings, each pointing at its own query.
 
-A query is a call to one of the repository read surfaces (`filter`, `get`, `find`, `find_by`, `exclude`). The rule counts the call when its receiver statically resolves to a registered repository or aggregate class, or is self-rooted (`self._dao`) inside a repository. The finding is attributed to the **aggregate** (that is where the `Index()` fix and the natural suppression site live), names the field, and points at the call-site as `<element>.<method>, line N`, the enclosing element and source line, stable across machines so it does not pollute the content-checksummed IR (the absolute source path is deliberately left out).
+A query is a call to one of the repository read surfaces (`filter`, `get`, `find`, `find_by`, `exclude`). The rule counts the call when its receiver statically resolves to a registered repository or aggregate class, or is self-rooted (`self.query`) inside a repository. The finding is attributed to the **aggregate** (that is where the `Index()` fix and the natural suppression site live), names the field, and points at the call-site as `<element>.<method>, line N`, the enclosing element and source line, stable across machines so it does not pollute the content-checksummed IR (the absolute source path is deliberately left out).
 
 An operator lookup such as `age__gte`, `status__in`, or `email__contains` filters its base field. The rule strips the `__<lookup>` suffix and evaluates the base (`age`, `status`, `email`), so it flags an operator query on an unindexed column and passes one on an indexed column.
 
@@ -64,11 +64,11 @@ class Order(Aggregate, indexes=[Index("status")]):
 class OrderRepository(Repository, part_of=Order):
     def by_reference(self, reference):
         # filters `reference`, which no index covers -> UNINDEXED_FILTER_PATH
-        return self._dao.filter(reference=reference)
+        return self.query.filter(reference=reference)
 
     def open(self):
         # filters `status`, the leading column of Index("status") -> no finding
-        return self._dao.filter(status="open")
+        return self.query.filter(status="open")
 ```
 
 Compliant. The filtered field is indexed:

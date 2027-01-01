@@ -177,7 +177,7 @@ class OrderPaymentPM(
     def on_payment_failed(self, event: PaymentFailed) -> None:
         self.status = "cancelled"
         current_domain.process(  # (2)
-            CancelOrder(order_id=self.order_id)
+            CancelOrder(order_id=event.order_id)
         )
 ```
 
@@ -268,6 +268,10 @@ domain.register_external_event(
 Handle the class in the process manager, and add the other domain's stream to `stream_categories`:
 
 ```
+class ReserveInventory(Command, part_of="Order"):
+    order_id: str
+
+
 class OrderFulfillmentPM(
     ProcessManager,
     stream_categories=[
@@ -289,7 +293,7 @@ class OrderFulfillmentPM(
         if self.status != "awaiting_payment":
             return
         self.status = "awaiting_inventory"
-        current_domain.process(ReserveInventory(order_id=self.order_id))
+        current_domain.process(ReserveInventory(order_id=event.order_id))
 
     @handle(InventoryReserved, correlate="order_id")
     def on_inventory_reserved(self, event: InventoryReserved) -> None:

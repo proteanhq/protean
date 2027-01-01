@@ -101,8 +101,11 @@ ______________________________________________________________________
 Only aggregates marked with `event_sourced=True` use the event store for persistence:
 
 ```
+type AccountId = str
+
+
 class AccountOpened(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
 
 
 class Deposited(Event, part_of="Account"):
@@ -110,11 +113,12 @@ class Deposited(Event, part_of="Account"):
 
 
 class Account(Aggregate, event_sourced=True):
+    account_id: AccountId = auto(identifier=True)
     balance: float = 0.0
 
     @classmethod
     def open(cls, account_id):
-        account = cls(id=account_id)
+        account = cls(account_id=account_id)
         account.raise_(AccountOpened(account_id=account_id))
         return account
 
@@ -124,7 +128,7 @@ class Account(Aggregate, event_sourced=True):
     # The first event sets every field: replay starts from a blank aggregate
     @apply
     def on_opened(self, event: AccountOpened):
-        self.id = event.account_id
+        self.account_id = event.account_id
         self.balance = 0.0
 
     @apply

@@ -85,6 +85,7 @@ from fastapi import FastAPI
 from protean import Domain
 from protean.integrations.fastapi.health import create_health_router
 
+domain = Domain(name="Orders")
 app = FastAPI()
 app.include_router(create_health_router(domain))
 ```
@@ -175,6 +176,9 @@ spec:
 When you create and tear down domains from test or tooling code, call `domain.close()` yourself:
 
 ```
+def do_the_work() -> None: ...
+
+
 def run_tool():
     try:
         with domain.domain_context():

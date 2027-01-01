@@ -2412,6 +2412,8 @@ domain services without passing the domain around explicitly.</p>
                 <span class="n">opening_deposit</span><span class="o">=</span><span class="mf">1000.00</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
+        <span class="c1"># process() returns None when Protean defers the command</span>
+        <span class="k">assert</span> <span class="n">account_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Account opened: </span><span class="si">{</span><span class="n">account_id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
         <span class="c1"># Make a deposit via a command</span>
@@ -2650,6 +2652,8 @@ protect the aggregate from invalid state transitions.</p>
                 <span class="n">opening_deposit</span><span class="o">=</span><span class="mf">1000.00</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
+        <span class="c1"># process() returns None when Protean defers the command</span>
+        <span class="k">assert</span> <span class="n">account_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Account opened: </span><span class="si">{</span><span class="n">account_id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
         <span class="c1"># Make a deposit via a command</span>

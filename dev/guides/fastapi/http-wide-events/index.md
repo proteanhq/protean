@@ -117,8 +117,26 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from protean import Aggregate, Command, CommandHandler, handle
 from protean.utils.globals import current_domain
 from protean.utils.logging import bind_event_context
+
+class Order(Aggregate):
+    customer_id: str
+    book_id: str
+
+
+class PlaceOrder(Command, part_of=Order):
+    customer_id: str
+    book_id: str
+
+
+class PlaceOrderHandler(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place_order(self, command: PlaceOrder) -> None:
+        order = Order(customer_id=command.customer_id, book_id=command.book_id)
+        current_domain.repository_for(Order).add(order)
+
 
 class PlaceOrderRequest(BaseModel):
     customer_id: str

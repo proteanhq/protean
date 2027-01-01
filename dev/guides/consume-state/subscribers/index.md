@@ -12,7 +12,7 @@ Subclass `Subscriber`, and name the broker stream in `stream`. Write a `__call__
 import logging
 
 from protean import Aggregate, Domain, Subscriber
-from protean.fields import field
+from protean.fields import auto, field
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +20,11 @@ domain = Domain()
 domain.config["message_processing"] = "sync"
 
 
+type PaymentId = str
+
+
 class Payment(Aggregate):
+    payment_id: PaymentId = auto(identifier=True)
     order_id: str
     amount: float
     status: str = field(choices=["PENDING", "CONFIRMED", "FAILED"], default="PENDING")
@@ -56,7 +60,7 @@ if __name__ == "__main__":
         )
 
         # Verify payment was confirmed by the subscriber
-        updated = domain.repository_for(Payment).get(payment.id)
+        updated = domain.repository_for(Payment).get(payment.payment_id)
         print(f"Payment status: {updated.status}")
         assert updated.status == "CONFIRMED"
         print("Payment confirmed successfully!")
@@ -101,6 +105,18 @@ A name that is not configured makes `domain.init()` raise `ConfigurationError`. 
 Check the fields and their types before you use them. In Python, `bool` is a subclass of `int`, so refuse `True` and `False` before you check for a number:
 
 ```
+class Payment(Aggregate):
+    order_id: str
+    status: str = field(max_length=20)
+    amount: float
+
+
+class RecordPayment(Command, part_of=Payment):
+    order_id: str
+    status: str = field(max_length=20)
+    amount: float
+
+
 class PaymentWebhookSubscriber(Subscriber, stream="payments"):
     REQUIRED_FIELDS = ("order_id", "status", "amount")
 
@@ -132,6 +148,11 @@ class PaymentWebhookSubscriber(Subscriber, stream="payments"):
 Set `idempotent=True`. Protean then records each message it processed, and skips the message when it arrives again:
 
 ```
+class Shipment(Aggregate):
+    order_id: str
+    items: list[str] = field(default_factory=list)
+
+
 class OrderSubscriber(Subscriber, stream="orders", idempotent=True):
     def __call__(self, payload: dict) -> None:
         current_domain.repository_for(Shipment).add(
@@ -230,6 +251,20 @@ from protean.utils.globals import current_domain, g
 from protean.utils.query import Q
 
 logger = logging.getLogger(__name__)
+class Shipment(Aggregate):
+    order_id: str
+    items: list[str] = field(default_factory=list)
+
+
+class ProcessedMessage(Aggregate):
+    message_id: str
+
+
+class CreateShipment(Command, part_of=Shipment):
+    order_id: str
+    items: list[str] = field(default_factory=list)
+
+
 class OrderSubscriber(Subscriber, stream="orders"):
     def __call__(self, payload: dict) -> None:
         msg = g.message_in_context
@@ -262,7 +297,7 @@ Here two subscribers process messages from a payment gateway and a shipping prov
 import logging
 
 from protean import Aggregate, Domain, Subscriber
-from protean.fields import field
+from protean.fields import auto, field
 
 logger = logging.getLogger(__name__)
 
@@ -270,7 +305,11 @@ domain = Domain()
 domain.config["message_processing"] = "sync"
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_email: str = field(max_length=255)
     total_amount: float
     status: str = field(
@@ -330,31 +369,31 @@ if __name__ == "__main__":
         # Create an order
         order = Order(customer_email="alice@example.com", total_amount=149.99)
         domain.repository_for(Order).add(order)
-        print(f"Order created: {order.id} (status: {order.status})")
+        print(f"Order created: {order.order_id} (status: {order.status})")
 
         # Simulate external payment gateway confirming payment
         domain.brokers["default"].publish(
             "payment_gateway",
             {
-                "order_id": str(order.id),
+                "order_id": str(order.order_id),
                 "status": "SUCCESS",
                 "transaction_id": "txn-42",
             },
         )
 
         # Verify order is now paid
-        updated = domain.repository_for(Order).get(order.id)
+        updated = domain.repository_for(Order).get(order.order_id)
         print(f"After payment webhook: status={updated.status}")
         assert updated.status == "PAID"
 
         # Simulate external shipping provider sending an update
         domain.brokers["default"].publish(
             "shipping_updates",
-            {"order_id": str(order.id), "tracking_number": "TRACK-12345"},
+            {"order_id": str(order.order_id), "tracking_number": "TRACK-12345"},
         )
 
         # Verify order is now shipped
-        updated = domain.repository_for(Order).get(order.id)
+        updated = domain.repository_for(Order).get(order.order_id)
         print(f"After shipping webhook: status={updated.status}")
         assert updated.status == "SHIPPED"
 
