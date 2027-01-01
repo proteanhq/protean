@@ -23,7 +23,7 @@ page.
 | `log_file_prefix` | str | `"protean"` | Prefix for log file names. Produces `<prefix>.log` and `<prefix>_error.log`. |
 | `max_bytes` | int | `10485760` (10 MB) | Max size per rotating log file before rotation. |
 | `backup_count` | int | `5` | Number of rotated files to retain. |
-| `slow_handler_threshold_ms` | float | `500` | Duration in ms above which a handler emits a `protean.perf.slow_handler` WARNING and the wide event is tagged `status="slow"`. Set to `0` to disable slow-handler tagging. A value that is not a number counts as `500`. |
+| `slow_handler_threshold_ms` | float | `500` | Duration in ms above which a handler emits a `protean.perf.slow_handler` WARNING and the wide event is tagged `status="slow"`. An HTTP request with a longer `http_duration_ms` and a status below 500 gets the same tag on its [wide event](#accesshttp_completed), with no `protean.perf` WARNING. Set to `0` to disable the tag for handlers and HTTP requests. A value that is not a number, or is too large for a float, counts as `500`. |
 | `slow_query_threshold_ms` | float | `100` | Duration in ms above which a SQLAlchemy query emits a `protean.adapters.database.sqlalchemy.slow_query` WARNING. |
 | `slow_query_truncate_chars` | int | `500` | Max SQL statement length in the slow-query log event. Trailing characters are replaced with `...`. `0` disables truncation. |
 | `redact` | list[str] | see [Redaction](#redaction) | Additional keys (case-insensitive) to mask with `[REDACTED]`. Unioned with the built-in defaults, never replaces them. `redact = []` masks the defaults alone. |
@@ -37,9 +37,13 @@ page.
     stdout, so server log collection is unaffected.
 
 The three slow-handler and slow-query keys come from the domain of the active
-domain context. When no domain context is active, a query handler that
-`domain.dispatch()` runs uses the keys of the domain it is called on. Any other
-code there uses the defaults.
+domain context. When no domain context is active, the source depends on the code
+that reads the key:
+
+- **Query handler that `domain.dispatch()` runs**: the domain it is called on.
+- **Wide event of an HTTP request that matches no domain**: the domain with the
+  longest prefix in the middleware's `route_domain_map`.
+- **Any other code**: the defaults.
 
 ### `[logging.sampling]`
 
@@ -56,7 +60,7 @@ wide-event volume becomes a cost concern at scale, enable sampling.
 | `enabled` | bool | `false` | Master switch. When `false`, no sampling is applied and every event is kept. |
 | `default_rate` | float | `0.05` | Fraction of happy-path events kept (0.0–1.0). Applied after the always-keep rules. |
 | `always_keep_errors` | bool | `true` | Keep events with `status="failed"` or emitted at level `ERROR` / `CRITICAL` / `FATAL`. |
-| `always_keep_slow` | bool | `true` | Keep events with `status="slow"` (duration exceeded `slow_handler_threshold_ms`). |
+| `always_keep_slow` | bool | `true` | Keep handler and HTTP events with `status="slow"` (duration exceeded `slow_handler_threshold_ms`). |
 | `critical_streams` | list[str] | `[]` | `fnmatch` glob patterns matched against `message_type` (case-sensitive). `message_type` is the full type string, such as `Billing.PaymentCaptured.v1`, so start a pattern with `*.` to match on the class name. Matching events are always kept. |
 
 Rules apply in this order; first match wins:
@@ -556,7 +560,8 @@ Emitted on responses with status `< 500`.
 | `http_method` | `str` | HTTP method (`GET`, `POST`, …). |
 | `http_path` | `str` | Requested URL path, query string excluded. |
 | `http_status` | `int` | Response status code. |
-| `http_duration_ms` | `float` | Time from request entry to response, rounded to 2 decimals. |
+| `http_duration_ms` | `float` | Time from request entry to the start of the response, rounded to 2 decimals. The time spent streaming a body is not included. |
+| `status` | `str` | `"slow"` when `http_duration_ms > slow_handler_threshold_ms` and the threshold is above `0`, in place of a `status` your app bound. On any other request, Protean sets no `status`. |
 | `route_name` | `str` | FastAPI route name, `""` when no route matched. |
 | `route_pattern` | `str` | FastAPI route pattern (e.g. `"/orders/{id}"`). |
 | `request_id` | `str` | Value of the incoming `X-Request-ID` header or an auto-generated hex (max 200 chars). |
@@ -573,10 +578,11 @@ Emitted on responses with status `< 500`.
 
 Emitted on responses with status `>= 500` and on unhandled endpoint exceptions.
 Same fields as `access.http_completed`, plus `error_type` and `error_message`
-when an exception was raised (and `exc_info` carrying the traceback). The
-middleware always echoes `X-Request-ID` on the response (including on
-synthesised 500s), so operators can use it to find a failed HTTP request's
-records in the log aggregator.
+when an exception was raised (and `exc_info` carrying the traceback). Protean sets
+no `status` on this event, however long the request ran. The middleware always
+echoes `X-Request-ID` on the response (including on synthesised 500s), so
+operators can use it to find a failed HTTP request's records in the log
+aggregator.
 
 When no `access.http_failed` event records an unhandled exception, the
 middleware logs `Unhandled error in <METHOD> <path>` at ERROR level, with the

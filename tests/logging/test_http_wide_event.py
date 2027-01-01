@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Iterable
 from uuid import uuid4
 
@@ -734,3 +735,93 @@ class TestResolverPathWideEvent:
         # The resolver maps the path to test_domain, so the request gets a
         # generated correlation_id.
         assert records[0].correlation_id != ""
+
+
+# Every request runs longer than the first threshold and under the second.
+ALWAYS_SLOW_MS = 0.000001
+NEVER_SLOW_MS = 3_600_000
+
+
+def _status_app(**middleware_options) -> FastAPI:
+    app = FastAPI()
+    app.add_middleware(DomainContextMiddleware, **middleware_options)
+
+    @app.get("/orders/plain")
+    def plain():
+        return {"ok": True}
+
+    @app.get("/orders/sleep")
+    def sleep():
+        time.sleep(0.01)
+        return {"ok": True}
+
+    @app.get("/orders/bound")
+    def bound():
+        bind_event_context(status="pending")
+        return {"ok": True}
+
+    @app.get("/orders/bound-unavailable")
+    def bound_unavailable():
+        bind_event_context(status="pending")
+        raise HTTPException(status_code=503)
+
+    @app.get("/orders/bound-raises")
+    def bound_raises():
+        bind_event_context(status="pending")
+        raise RuntimeError("boom")
+
+    return app
+
+
+def _get_record(app: FastAPI, path: str, caplog) -> logging.LogRecord:
+    with caplog.at_level(logging.DEBUG, logger="protean"):
+        TestClient(app).get(path)
+    [record] = _http_records(caplog)
+    return record
+
+
+class TestSlowRequestStatus:
+    def test_zero_threshold_sets_no_status(self, test_domain, caplog):
+        test_domain.config["logging"]["slow_handler_threshold_ms"] = 0
+        app = _status_app(route_domain_map={"/orders": test_domain})
+
+        record = _get_record(app, "/orders/sleep", caplog)
+
+        assert record.http_duration_ms > 0
+        assert not hasattr(record, "status")
+
+    @pytest.mark.parametrize(
+        ("threshold", "path", "expected"),
+        [
+            (ALWAYS_SLOW_MS, "/orders/bound", "slow"),
+            (NEVER_SLOW_MS, "/orders/bound", "pending"),
+            (ALWAYS_SLOW_MS, "/orders/bound-unavailable", "pending"),
+            (ALWAYS_SLOW_MS, "/orders/bound-raises", "pending"),
+        ],
+    )
+    def test_slow_replaces_a_bound_status_only_on_a_slow_request_below_500(
+        self, test_domain, caplog, threshold, path, expected
+    ):
+        test_domain.config["logging"]["slow_handler_threshold_ms"] = threshold
+        app = _status_app(route_domain_map={"/orders": test_domain})
+
+        assert _get_record(app, path, caplog).status == expected
+
+    def test_threshold_too_large_for_a_float_still_logs_the_event(
+        self, test_domain, caplog
+    ):
+        test_domain.config["logging"]["slow_handler_threshold_ms"] = 10**400
+        app = _status_app(route_domain_map={"/orders": test_domain})
+
+        record = _get_record(app, "/orders/plain", caplog)
+
+        assert record.getMessage() == "access.http_completed"
+
+    def test_slow_request_logs_nothing_on_the_perf_logger(self, test_domain, caplog):
+        test_domain.config["logging"]["slow_handler_threshold_ms"] = ALWAYS_SLOW_MS
+        app = _status_app(route_domain_map={"/orders": test_domain})
+
+        record = _get_record(app, "/orders/plain", caplog)
+
+        assert record.status == "slow"
+        assert [r for r in caplog.records if r.name.startswith("protean.perf")] == []

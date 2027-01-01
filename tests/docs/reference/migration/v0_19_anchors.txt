@@ -103,6 +103,7 @@ a-save-removes-children-from-a-list-field-before-it-writes-edited-ones
 a-save-through-outside_uow-stays-out-of-the-unit-of-work
 a-shallow-copy-of-a-child-entity-belongs-to-no-aggregate
 a-shallow-copy-of-an-aggregate-has-its-own-state-and-events
+a-slow-http-request-logs-status-slow
 a-standard-repository-on-an-event-sourced-aggregate-raises
 a-state-stored-aggregate-refuses-a-child-of-another-aggregate
 a-status-transition-map-refuses-a-state-outside-its-enum
