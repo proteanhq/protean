@@ -642,15 +642,17 @@ The checker understands three evolution mechanisms:
     The checker compares the `removal` version with the version you are releasing.
     Pass that version with `--current-version` on
     [`protean ir diff`](../cli/ir.md#protean-ir-diff) or the `protean-check-compat`
-    hook. Without it, the removal of a deprecated element or field is breaking. The
-    message names the option when the `deprecated` block has a `removal` version. A
-    removal with no `removal` version is breaking at every version.
+    hook. Without that version, `deprecated` does not make a removal safe. The message
+    of a breaking removal then names the option when the `deprecated` block has a
+    `removal` version. A `deprecated` block with no `removal` version does not make a
+    removal safe at any version. `reserved` and an upcaster can each make a field
+    removal safe without `deprecated`.
 
     A missing version segment counts as zero, so `2.3` equals `2.3.0`. The first
     segments that differ decide the order, and both must be numbers. So `v2.3` and
     `2.3rc1` do not reach the removal version `2.3`, and `v9.9` does not reach
-    `v10.0`. The removal stays breaking, and the message says that the two versions
-    cannot be compared.
+    `v10.0`. `deprecated` then does not make the removal safe, and the message of a
+    breaking removal says that the two versions cannot be compared.
 
     When the removal of an aggregate or a projection is expected, the checker rates
     each entity, value object, command, event and database model removed with it by
@@ -771,7 +773,7 @@ baseline cannot be loaded or compared. Under `"off"` it skips the comparison.
 The hook takes the version you are releasing from `--current-version`, and uses it for
 every domain in the `[domains]` table. That version decides the rating of a removed
 deprecated element or field, as [Deprecation grace](#evolution-aware-classification)
-describes. Without the option, the removal is breaking.
+describes. Without the option, `deprecated` does not make the removal safe.
 
 ### `[staleness]`
 

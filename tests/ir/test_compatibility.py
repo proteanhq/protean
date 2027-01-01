@@ -5,7 +5,7 @@ from enum import Enum
 
 import pytest
 
-from protean import Aggregate, Entity, ValueObject, invariant
+from protean import Aggregate, DatabaseModel, Entity, ValueObject, invariant
 from protean.fields import auto, computed, field
 from protean.ir.diff import (
     CompatibilityChange,
@@ -1406,6 +1406,49 @@ class TestElementsRemovedWithTheirParent:
         group["projection"]["deprecated"] = _DUE
         left = _minimal_ir(projections={"app.View": group})
         assert _rated(_run(left, _minimal_ir(), current_version)) == rated
+
+    @pytest.mark.parametrize(
+        ("options", "columns", "breaking"),
+        [
+            ({}, {}, []),
+            (
+                {"schema_name": "legacy_orders"},
+                {},
+                ["Table name changes from 'legacy_orders' to 'order'"],
+            ),
+            (
+                {"database_type": "memory"},
+                {"name": "full_name"},
+                ["Field 'name' changes its stored name from 'full_name' to 'name'"],
+            ),
+        ],
+    )
+    def test_an_expected_database_model_removal_keeps_a_stored_name_change_breaking(
+        self, options, columns, breaking
+    ):
+        def ir(*, with_model: bool) -> dict:
+            order = type(
+                "Order",
+                (Aggregate,),
+                {"__module__": "shop", **field_namespace({"name": str})},
+            )
+            if not with_model:
+                return shared.build_ir(order)
+            model = type(
+                "OrderModel",
+                (DatabaseModel,),
+                {"__module__": "shop", **columns},
+                part_of=order,
+                deprecated=_DUE,
+                **options,
+            )
+            return shared.build_ir(order, model)
+
+        report = _run(ir(with_model=True), ir(with_model=False), "2.3")
+        assert [c.change_type for c in report.safe_changes] == ["element_removed"]
+        assert [
+            (c.change_type, c.message.split(" in ")[0]) for c in report.breaking_changes
+        ] == [("stored_name_changed", message) for message in breaking]
 
 
 class TestDeprecatedFieldOfAnAggregateWithFactEvents:

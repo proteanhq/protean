@@ -156,8 +156,9 @@ def diff(
                 "The version you are releasing (e.g. 2.3). Removing a deprecated "
                 "element or field is safe once this version reaches its "
                 "'removal' version, unless the removal causes another breaking "
-                "change. Without it, that removal is breaking. Only numeric "
-                "segments are compared, so leave out a 'v' prefix."
+                "change. Without it, 'deprecated' does not make the removal "
+                "safe. Only numeric segments are compared, so leave out a 'v' "
+                "prefix."
             ),
         ),
     ] = "",

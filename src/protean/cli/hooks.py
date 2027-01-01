@@ -300,8 +300,8 @@ def _build_compat_parser() -> argparse.ArgumentParser:
             "The version you are releasing (e.g. 2.3). Removing a deprecated "
             "element or field passes once this version reaches its 'removal' "
             "version, unless the removal causes another breaking change. "
-            "Without it, that removal is breaking. Only numeric segments are "
-            "compared, so leave out a 'v' prefix."
+            "Without it, 'deprecated' does not make the removal pass. Only "
+            "numeric segments are compared, so leave out a 'v' prefix."
         ),
     )
     return parser
@@ -394,8 +394,8 @@ def check_compat_hook() -> None:
     ``.protean/config.toml``. ``compatibility.strictness`` in ``config.toml``
     sets the outcome: ``"off"`` skips the check, ``"warn"`` prints breaking
     changes without blocking, and ``"strict"`` blocks on them. In every domain,
-    removing a deprecated element or field is breaking until ``--current-version``
-    reaches its ``removal`` version.
+    ``deprecated`` makes the removal of an element or field safe only when
+    ``--current-version`` has reached its ``removal`` version.
 
     Raises:
         SystemExit: Always. Code 0 when there are no breaking changes, or when

@@ -226,8 +226,8 @@ To turn Protean deprecation warnings into test failures, add the filter in
 
 An element or field declared with
 `deprecated={"since": "2.0", "removal": "2.3"}` may be removed in release 2.3.
-The checks report the removal as breaking until you tell them which version you
-are releasing. To remove it:
+The checks use `deprecated` to rate the removal as safe only when you tell them which
+version you are releasing. To remove the element or field:
 
 1. Delete the element or field. When you delete an aggregate or a projection,
    check that each entity, value object, command, event and database model you
@@ -269,7 +269,7 @@ The reference describes
 
 ### Removals that stay breaking
 
-These changes are breaking after the version is reached:
+After the version is reached, these changes are still breaking:
 
 - **An event field that moves a Protobuf number**: The check reports
   `field_number_changed` when a field that sorts after the removed one gets another
@@ -279,6 +279,11 @@ These changes are breaking after the version is reached:
   reports `element_removed` for the value object.
 - **A deprecated element that you move**: The check reports `element_removed` when
   the element moves to another aggregate or projection.
+- **A database model that sets a stored name**: The check reports
+  `stored_name_changed` when the table or a column gets another name without the
+  model, such as when the model's `schema_name` differs from the default table name.
+  Set the same name in another database model of the element, or rename the
+  table or column in a database migration.
 - **A child with no `deprecated` of its own**: The check reports `element_removed`
   for each one you delete with its aggregate or projection.
 
