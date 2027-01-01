@@ -86,7 +86,8 @@ shows what each broker supports.
 
 ## Pick an event store
 
-Protean writes every event you raise to the event store, including the events of
+When you save an aggregate with its repository's `add()`, the commit of the Unit of Work
+writes the events you raised on it to the event store. This includes the events of
 aggregates that are not event-sourced. Stay on `memory` when one process runs the
 whole application and you can lose the events at exit. Set `event_processing` and
 `command_processing` to `"sync"`, so that handlers run in that process.

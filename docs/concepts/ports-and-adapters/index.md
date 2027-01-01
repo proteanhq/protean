@@ -315,9 +315,10 @@ message again after a failure. A broker without acknowledgement can lose a messa
 when a consumer crashes.
 
 **Event store:** restart and sharing both matter, and for more than event-sourced
-aggregates. The Unit of Work appends every raised event to the event store, whatever
-way the aggregate is stored. Event-sourced aggregates and process managers load their
-state from the event store. A projection rebuild reads the events again. With the default
+aggregates. When the Unit of Work commits, it appends the events raised on each aggregate
+saved with its repository's `add()`, whatever way the aggregate is stored. Event-sourced
+aggregates and process managers load their state from the event store. A projection
+rebuild reads the events again. With the default
 [subscription type](../../reference/server/subscription-types.md), `protean server`
 also reads new events and commands from the event store. A server in its own process
 therefore needs a store that the web application shares.
