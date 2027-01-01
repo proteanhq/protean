@@ -217,6 +217,7 @@ def test_sql_range_prints_only_the_pending_migration(tmp_path, monkeypatch):
 
 
 LONGER_NAME = (NEW_FIELD_MODELS / "longer_name.py").read_text(encoding="utf-8")
+DECIMAL_PRICE = (NEW_FIELD_MODELS / "decimal_price.py").read_text(encoding="utf-8")
 
 
 def product_definition(url: str) -> dict[str, object]:
@@ -360,23 +361,20 @@ def test_sqlite_command_applies_the_whole_script_or_none_of_it(
 @pytest.mark.sqlite
 @needs_sqlite_shell
 def test_sqlite_shell_cannot_copy_a_table_with_a_decimal_field(tmp_path, monkeypatch):
-    model = PRODUCT_WITH_PRICE.replace("price: int", "price: Decimal")
-    assert model != PRODUCT_WITH_PRICE
-    model = f"from decimal import Decimal\n\n{model}"
     integer = "sa.Column('price', sa.Integer())"
     assert integer in PRODUCT_TABLE_WITH_PRICE
     table = PRODUCT_TABLE_WITH_PRICE.replace(
         integer, "sa.Column('price', sa.String(collation='protean_decimal'))"
     )
     project = make_project(tmp_path, monkeypatch, {"default": sqlite_db("shop.db")})
-    project.write(model)
+    project.write(DECIMAL_PRICE)
     project.run_ok("init")
     project.run_ok("migrate", "-m", "initial")
     project.run_ok("upgrade")
     project.add_products("Lamp")
     url = f"sqlite:///{tmp_path / 'shop.db'}"
     initial = project.versions()[0]
-    project.write(model.replace("max_length=50", "max_length=100"))
+    project.write(DECIMAL_PRICE.replace("max_length=50", "max_length=100"))
     project.run_ok("migrate", "-m", "longer name")
     (latest,) = set(project.versions()) - {initial}
     generated = latest.read_text(encoding="utf-8")
