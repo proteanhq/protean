@@ -824,8 +824,18 @@ class TestDomainConfigureLoggingWiresSampling:
                 access.removeFilter(other)
 
 
-def _sampled_http_domain(name: str, sampling: dict | None) -> Domain:
-    config: dict = {"logging": {"sampling": sampling}} if sampling else {}
+# Every request runs longer than the first threshold and under the second.
+ALWAYS_SLOW_MS = 0.000001
+NEVER_SLOW_MS = 3_600_000
+
+
+def _sampled_http_domain(
+    name: str, sampling: dict | None, slow_threshold_ms: float = NEVER_SLOW_MS
+) -> Domain:
+    logging_config: dict = {"slow_handler_threshold_ms": slow_threshold_ms}
+    if sampling:
+        logging_config["sampling"] = sampling
+    config: dict = {"logging": logging_config}
     domain = Domain(root_path=str(Path(__file__).parent), name=name, config=config)
     domain.init(traverse=False)
     domain.configure_logging(level="INFO", format="json")
@@ -847,6 +857,10 @@ def _http_app(domain: Domain) -> FastAPI:
     @app.get("/missing")
     def missing():
         raise HTTPException(status_code=404)
+
+    @app.get("/unavailable")
+    def unavailable():
+        raise HTTPException(status_code=503)
 
     return app
 
@@ -969,6 +983,96 @@ class TestHttpWideEventSampling:
         assert response.status_code == 500
         captured = capsys.readouterr()
         assert _http_lines(captured.out + captured.err, "access.http_failed") == []
+
+    @pytest.mark.parametrize(
+        ("path", "http_status", "level"),
+        [("/ping", 200, "info"), ("/missing", 404, "warning")],
+    )
+    def test_slow_request_kept_at_zero_rate(self, capsys, path, http_status, level):
+        domain = _sampled_http_domain(
+            "HttpSamplingSlow",
+            {"enabled": True, "default_rate": 0.0, "always_keep_slow": True},
+            slow_threshold_ms=ALWAYS_SLOW_MS,
+        )
+        client = TestClient(_http_app(domain))
+
+        response = client.get(path)
+
+        assert response.status_code == http_status
+        captured = capsys.readouterr()
+        [event] = _http_lines(captured.out + captured.err, "access.http_completed")
+        assert event["status"] == "slow"
+        assert event["sampling_rule"] == "slow"
+        assert event["level"] == level
+
+    def test_request_under_the_threshold_dropped_at_zero_rate(self, capsys):
+        domain = _sampled_http_domain(
+            "HttpSamplingFast",
+            {"enabled": True, "default_rate": 0.0, "always_keep_slow": True},
+            slow_threshold_ms=NEVER_SLOW_MS,
+        )
+        client = TestClient(_http_app(domain))
+
+        response = client.get("/ping")
+
+        assert response.status_code == 200
+        captured = capsys.readouterr()
+        assert _http_lines(captured.out + captured.err, "access.http_completed") == []
+
+    @pytest.mark.parametrize(
+        ("path", "http_status"), [("/boom", 500), ("/unavailable", 503)]
+    )
+    def test_slow_failed_request_kept_by_the_error_rule(
+        self, capsys, path, http_status
+    ):
+        domain = _sampled_http_domain(
+            "HttpSamplingSlowError",
+            {"enabled": True, "default_rate": 0.0, "always_keep_slow": True},
+            slow_threshold_ms=ALWAYS_SLOW_MS,
+        )
+        client = TestClient(_http_app(domain), raise_server_exceptions=False)
+
+        response = client.get(path)
+
+        assert response.status_code == http_status
+        captured = capsys.readouterr()
+        [event] = _http_lines(captured.out + captured.err, "access.http_failed")
+        assert event["sampling_rule"] == "error"
+        assert "status" not in event
+
+    def test_slow_request_dropped_at_zero_rate_without_keep_slow(self, capsys):
+        domain = _sampled_http_domain(
+            "HttpSamplingSlowDropped",
+            {"enabled": True, "default_rate": 0.0, "always_keep_slow": False},
+            slow_threshold_ms=ALWAYS_SLOW_MS,
+        )
+        client = TestClient(_http_app(domain))
+
+        response = client.get("/ping")
+
+        assert response.status_code == 200
+        captured = capsys.readouterr()
+        assert _http_lines(captured.out + captured.err, "access.http_completed") == []
+
+    def test_slow_replaces_a_contextvar_status_in_the_rendered_line(self, capsys):
+        domain = _sampled_http_domain(
+            "HttpSamplingBoundStatus",
+            {"enabled": True, "default_rate": 0.0, "always_keep_slow": True},
+            slow_threshold_ms=ALWAYS_SLOW_MS,
+        )
+        app = _http_app(domain)
+
+        @app.middleware("http")
+        async def bind_status(request, call_next):
+            with structlog.contextvars.bound_contextvars(status="pending"):
+                return await call_next(request)
+
+        response = TestClient(app).get("/ping")
+
+        assert response.status_code == 200
+        captured = capsys.readouterr()
+        [event] = _http_lines(captured.out + captured.err, "access.http_completed")
+        assert event["status"] == "slow"
 
     def test_partial_rate_draws_once_per_event(self, capsys, monkeypatch):
         # The filter keeps on the first draw. A second draw would return 0.9 and

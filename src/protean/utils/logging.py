@@ -728,8 +728,8 @@ def _use_logging_config_of(domain: "Domain") -> Iterator[None]:
 def get_logging_config_value[T](key: str, default: T) -> T:
     """Return a value from the ``[logging]`` config section of the current domain.
 
-    Outside a domain context, a query handler that ``Domain.dispatch()`` runs gets
-    the value of the dispatching domain. Any other caller there gets ``default``,
+    Outside a domain context, a caller inside a :func:`_use_logging_config_of` block
+    gets the value of that block's domain. Any other caller there gets ``default``,
     with no warning from ``current_domain``. An absent key, or a ``[logging]`` value
     that is not a table, also gives ``default`` with no warning. Callers such as
     per-query instrumentation run on a hot path.

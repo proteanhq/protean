@@ -5,6 +5,7 @@ import structlog
 from fastapi.testclient import TestClient
 
 from protean.integrations.logging import ProteanCorrelationFilter
+from protean.utils.logging import bind_event_context
 from tests.docs.support import load_example
 
 pytestmark = [pytest.mark.no_test_domain, pytest.mark.fastapi]
@@ -184,3 +185,24 @@ def test_bound_fields_cannot_overwrite_framework_fields(http_events):
     assert event.request_id == "req-real"
     # A field that is not reserved still goes through.
     assert event.user_id == "user-42"
+
+
+def test_slow_replaces_a_bound_status_on_a_slow_request_only(http_events):
+    example = load_example("guides/fastapi/http-wide-events/003/domain.py")
+    logging_config = example.domain.config["logging"]
+
+    @example.app.get("/orders/status")
+    def order_status() -> dict:
+        bind_event_context(status="pending")
+        return {"ok": True}
+
+    client = TestClient(example.app)
+    logging_config["slow_handler_threshold_ms"] = 0.000001
+    client.get("/orders/status")
+    logging_config["slow_handler_threshold_ms"] = 3_600_000
+    client.get("/orders/status")
+
+    slow, fast = http_events()
+    assert slow.status == "slow"
+    assert fast.status == "pending"
+    assert not hasattr(slow, "message_type")

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable, Iterable
-from contextlib import nullcontext
+from contextlib import AbstractContextManager, nullcontext
 from typing import Any, override
 from uuid import uuid4
 
@@ -18,7 +18,12 @@ from starlette.types import ASGIApp
 from protean.domain import Domain
 from protean.integrations.logging import LOG_RECORD_RESERVED_ATTRS
 from protean.utils.globals import g
-from protean.utils.logging import _mark_serving, http_access_logger
+from protean.utils.logging import (
+    _handler_status,
+    _mark_serving,
+    _use_logging_config_of,
+    http_access_logger,
+)
 
 _CORRELATION_HEADER = "X-Correlation-ID"
 _REQUEST_ID_HEADER = "X-Request-ID"
@@ -95,6 +100,10 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
     correlation IDs. Its correlation ID is the one in the response header. The
     ``protean.access`` events of handlers that run in the request's domain context
     carry the same request ID.
+
+    A request that runs longer than ``[logging].slow_handler_threshold_ms`` and
+    returns below 500 gets ``status="slow"`` on its wide event. That value replaces
+    a ``status`` the application bound.
 
     Args:
         app: The ASGI application, which Starlette passes in.
@@ -227,6 +236,14 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
             ),
         }
 
+    def _logging_config_scope(
+        self, request_domain: Domain | None
+    ) -> AbstractContextManager[None]:
+        """Make a request with no domain read ``[logging]`` from the default domain."""
+        if request_domain is None and self._default_domain is not None:
+            return _use_logging_config_of(self._default_domain)
+        return nullcontext()
+
     @override
     async def dispatch(
         self, request: Request, call_next: RequestResponseEndpoint
@@ -303,18 +320,19 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
                     **structlog.contextvars.get_contextvars(),
                     **http_extras,
                 }
-                self._emit_http_wide_event(
-                    request=request,
-                    response=response,
-                    status_code=status_code,
-                    duration_ms=duration_ms,
-                    request_id=request_id,
-                    correlation_id=correlation_id,
-                    commands_dispatched=commands_dispatched,
-                    error_info=error_info,
-                    app_context=app_context,
-                    config=http_config,
-                )
+                with self._logging_config_scope(domain):
+                    self._emit_http_wide_event(
+                        request=request,
+                        response=response,
+                        status_code=status_code,
+                        duration_ms=duration_ms,
+                        request_id=request_id,
+                        correlation_id=correlation_id,
+                        commands_dispatched=commands_dispatched,
+                        error_info=error_info,
+                        app_context=app_context,
+                        config=http_config,
+                    )
             elif error_info is not None:
                 # No wide event records the error, so log it here.
                 logging.getLogger(__name__).error(
@@ -430,6 +448,11 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
                     "user_agent": user_agent,
                 }
             )
+
+            # The tail sampler's slow rule matches on this field. A 5xx gets no
+            # ``status``, because the error rule matches its log level.
+            if status_code < 500 and _handler_status(error_info, duration_ms) == "slow":
+                extra["status"] = "slow"
 
             if config["log_request_headers"]:
                 extra["http_request_headers"] = dict(request.headers)

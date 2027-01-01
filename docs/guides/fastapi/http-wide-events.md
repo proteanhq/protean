@@ -182,11 +182,23 @@ for how the IDs propagate across services.
 HTTP requests can have much higher volume than domain operations
 (scanners, health checks, bots). `Domain.configure_logging` applies the
 [tail sampling config](../server/logging.md#control-wide-event-volume-with-tail-sampling)
-to the `protean.access.http` logger as well as to `protean.access`. The framework
-sets no `status` and no `message_type` on an HTTP wide event. The slow and
-critical-stream rules match it only when the app binds one of those fields
-with `bind_event_context()`. With `always_keep_errors` on, the error rule
-keeps every 5xx and unhandled exception. `default_rate` samples the rest.
+to the `protean.access.http` logger as well as to `protean.access`. Three rules
+can keep an HTTP wide event whatever the `default_rate`:
+
+- **Error rule**: with `always_keep_errors` on, it keeps every 5xx and unhandled
+  exception.
+- **Slow rule**: with `always_keep_slow` on, it keeps every event with
+  `status = "slow"`. Protean sets that value when a request runs longer than
+  [`slow_handler_threshold_ms`](../../reference/logging.md#logging-config-section)
+  and returns a status below 500.
+- **Critical-stream rule**: it matches only when your app binds a `message_type`
+  with `bind_event_context()`. Protean sets no `message_type` on an HTTP wide
+  event.
+
+`default_rate` samples the rest.
+
+On a slow request, `"slow"` replaces a `status` that your app bound with
+`bind_event_context()`. On every other request, the event keeps your value.
 
 A common production shape:
 
@@ -195,12 +207,13 @@ A common production shape:
 enabled = true
 default_rate = 0.01          # keep 1% of happy-path requests
 always_keep_errors = true    # all 5xx and unhandled exceptions
-always_keep_slow = true      # domain handlers over the threshold
+always_keep_slow = true      # requests and handlers over the threshold
 critical_streams = ["*.Payment*", "*.Auth*"]  # domain message types
 ```
 
 Combined with `[logging.http].exclude_paths` for liveness probes, this config
-typically cuts HTTP wide event volume by 95 %+ and still keeps every error.
+typically cuts HTTP wide event volume by 95 %+ and still keeps every error and
+every slow request.
 
 ---
 
