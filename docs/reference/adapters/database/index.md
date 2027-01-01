@@ -378,12 +378,17 @@ cannot support them:
 
 | Feature | PostgreSQL | SQLite | SQL Server | Memory | Elasticsearch |
 |---------|:----------:|:------:|:----------:|:------:|:-------------:|
-| Composite / `unique` / `desc` | ✅ | ✅ | ✅ | advisory | — |
+| `unique` | ✅ | ✅ | ✅ | ✅ | — |
+| Composite / `desc` | ✅ | ✅ | ✅ | advisory | — |
 | Partial (`where=`) | ✅ | ✅ | ⚠️ | advisory | — |
 | Covering (`include=`) | ✅ | ⚠️ | ✅ | advisory | — |
 
 ⚠️ = falls back to a full index with a logged warning. The memory provider
-validates declarations but does not enforce them.
+enforces a unique index that has no `where`. A save that repeats the key raises
+`ValidationError`, and a key with a `None` part never repeats. It validates the
+other declarations and does not apply them. See
+[Dialect support](../../domain-elements/indexes.md#dialect-support) for MySQL and
+for the full rules.
 
 ## Read the tables a SQL provider owns
 

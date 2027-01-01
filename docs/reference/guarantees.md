@@ -210,10 +210,10 @@ store.
 | | Synchronous | Asynchronous |
 |---|---|---|
 | **When it runs** | Inline, after the commit | Background engine, after the event is durable |
-| **Delivery** | At-most-once, no retry | At-least-once |
+| **Delivery** | At-most-once | At-least-once |
 | **Ordering** | Breadth-first chain order ([ADR-0053](../adr/0053-run-each-sync-event-handler-under-its-event.md)) | Per category by `global_position`; `$all` by `global_position` |
 | **Consistency** | Read models updated before `domain.process()` returns | Eventual |
-| **Retry** | None | Up to `max_retries` on a recovery pass |
+| **Retry** | In place, on a version conflict or a configured transient error | Up to `max_retries` on a recovery pass |
 | **Terminal state** | The error reaches the caller | `Exhausted`: position dropped, listed by `protean eventstore dlq` |
 
 See [EventStoreSubscription
@@ -222,9 +222,22 @@ of each setting named below.
 
 ### Synchronous handlers
 
-A synchronous handler runs once, after the aggregate write has committed. Its
-failure does not roll back that write. The error reaches the caller as
-`TransactionError`, or as `ExpectedVersionError` for a version conflict.
+A synchronous handler runs after the aggregate write has committed. Its failure
+does not roll back that write. The caller gets a
+[`TransactionError`](exceptions.md#transactionerror) for a failure of any type,
+`ExpectedVersionError` included. Its `__cause__` is the handler's exception.
+
+The other handlers of the event still run. When several handlers fail, the
+`__cause__` is an `ExceptionGroup` that holds their exceptions.
+
+A command handler does not rerun when a synchronous handler fails, because
+neither [retry policy](configuration/index.md#version-retry) matches a
+`TransactionError` by default. Protean reruns a method of an event handler or a
+projector in place when that method's own save raises `ExpectedVersionError`. It
+also reruns the method on a
+[transient error](configuration/index.md#transient-retry) when that retry is
+enabled. The caller sees the error only after the last rerun fails. A process
+manager's method does not rerun.
 
 ### Asynchronous delivery
 
