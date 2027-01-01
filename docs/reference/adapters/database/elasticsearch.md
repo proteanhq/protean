@@ -294,7 +294,8 @@ The index is named `articles`, from the database model's `schema_name` option.
 
 - **No Real Transactions**: Elasticsearch does not support ACID transactions.
   The session object provides no-op `commit()` and `rollback()` methods. Data
-  is indexed immediately on write.
+  is indexed immediately on write. Use it for projections, and keep an aggregate
+  whose changes must commit together on a provider with transactions.
 - **Eventual Consistency**: Newly indexed documents may not be immediately
   searchable. Elasticsearch refreshes indices periodically (default: 1 second).
 - **No Whole-Collection Filters**: On a list or set field, `exact` and `in` raise

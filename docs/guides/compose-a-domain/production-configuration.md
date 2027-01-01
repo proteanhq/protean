@@ -65,7 +65,7 @@ take:
 - [Cache](../../reference/adapters/cache/index.md#configuration): Memory and
   Redis.
 
-[Choose Adapters](choosing-adapters.md) compares the providers.
+[Choosing Adapters](choosing-adapters.md) shows how to pick one for each port.
 
 ---
 

@@ -109,7 +109,7 @@ in detail.
 - [Register Elements](../guides/compose-a-domain/register-elements.md): How elements register themselves with the domain.
 - [Initialize the Domain](../guides/compose-a-domain/initialize-domain.md): Call `init()` to wire everything together.
 - [Activate the Domain](../guides/compose-a-domain/activate-domain.md): Bind the domain to a context for use.
-- [When to Compose](../guides/compose-a-domain/when-to-compose.md): Lifecycle and timing of domain composition.
+- [When to Compose](../guides/compose-a-domain/when-to-compose.md): Where to initialize the domain and push its context in FastAPI, Flask, a script, and the Protean server.
 - [Configure for Production](../guides/compose-a-domain/production-configuration.md): Environment overlays, env var substitution, adapter selection.
 - [Run Schema Migrations](../guides/compose-a-domain/schema-migrations.md): Change tables with migrations from the dev box, through CI, to production.
 - [Choosing Adapters](../guides/compose-a-domain/choosing-adapters.md): Pick the right database, broker, event store, and cache for each workload.
