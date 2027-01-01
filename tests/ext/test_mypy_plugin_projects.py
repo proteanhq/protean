@@ -42,7 +42,7 @@ class Project:
     def copy(self, source: Path, name: str | None = None) -> None:
         shutil.copyfile(source, self.root / (name or source.name))
 
-    def replace(self, name: str, old: str, new: str) -> None:
+    def edit_file(self, name: str, old: str, new: str) -> None:
         text = (self.root / name).read_text()
         assert old in text
         (self.root / name).write_text(text.replace(old, new))
@@ -463,7 +463,7 @@ class TestRecheckAfterAnEdit:
             assert shop.check(*_SHOP_FILES, cache=True) == original
             for edit, (name, old, new) in _EDITS.items():
                 source = (shop.root / name).read_text()
-                shop.replace(name, old, new)
+                shop.edit_file(name, old, new)
                 fresh = shop.check(*_SHOP_FILES)
                 assert fresh != original, edit
                 assert shop.check(*_SHOP_FILES, cache=True) == fresh, edit
@@ -509,7 +509,7 @@ class TestParentModules:
         assert parents.of("items", str(shop.root / "elsewhere" / "items.py")) == []
 
     def test_file_that_does_not_parse_is_skipped(self, shop: Project) -> None:
-        shop.replace(
+        shop.edit_file(
             "orders.py", "class Order(Aggregate):", "class Order(Aggregate) (:"
         )
         assert self._parents(shop, "items") == []
@@ -524,7 +524,7 @@ class TestParentModules:
         assert self._parents(shop, "items") == ["orders"]
 
     def test_parent_with_a_base_from_another_package(self, shop: Project) -> None:
-        shop.replace(
+        shop.edit_file(
             "orders.py",
             "from protean import Aggregate",
             "from library import Aggregate",
@@ -532,11 +532,11 @@ class TestParentModules:
         assert self._parents(shop, "items") == ["orders"]
 
     def test_annotation_that_does_not_parse_is_skipped(self, shop: Project) -> None:
-        shop.replace("orders.py", 'list["OrderItem"]', '"Order Item"')
+        shop.edit_file("orders.py", 'list["OrderItem"]', '"Order Item"')
         assert self._parents(shop, "items") == []
 
     def test_parent_with_a_generic_base(self, shop: Project) -> None:
-        shop.replace(
+        shop.edit_file(
             "orders.py", "class Order(Aggregate):", "class Order(Aggregate[str]):"
         )
         assert self._parents(shop, "items") == ["orders"]
