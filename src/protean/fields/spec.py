@@ -2463,13 +2463,18 @@ def empty_value_fix(model: Any, error: Any) -> str:
 
     For an empty list or set item, the sentence names a shared type for the items.
 
-    Returns ``""`` when ``error`` is from another check, for an identifier, and
+    Returns ``""`` when ``error`` is from another check, such as a ``validators``
+    callable that raises the same Pydantic error type, for an identifier, and
     when the ``field()`` of the value declares its own ``min_length``. The
     ``field()`` of an item is the one in its shared type, so the ``min_length`` of
     the list or set does not count for it.
     """
     loc = error["loc"]
     if model is None or not loc or error["type"] not in _TOO_SHORT_ERRORS:
+        return ""
+    # A validator can raise Pydantic's length error types with no ``min_length``.
+    ctx = error.get("ctx", {})
+    if ctx.get(_CALLABLE_MARK):
         return ""
     if loc[0] == getattr(model, _ID_FIELD_NAME, None):
         return ""
@@ -2479,7 +2484,7 @@ def empty_value_fix(model: Any, error: Any) -> str:
     # Pydantic reports the framework's floor of 1 and a declared one alike. A
     # field that a plain mixin declares with no ``field()`` has no spec, and its
     # floor can replace a declared 0.
-    if error["ctx"]["min_length"] != 1 or (spec is not None and spec.min_length == 1):
+    if ctx.get("min_length") != 1 or (spec is not None and spec.min_length == 1):
         return ""
     if len(loc) > 1:
         return (

@@ -4,6 +4,8 @@ import warnings
 from typing import Annotated, Any, ClassVar
 
 import pytest
+from pydantic import field_validator
+from pydantic_core import PydanticCustomError
 
 from protean import (
     Aggregate,
@@ -15,6 +17,7 @@ from protean import (
     Query,
     ValueObject,
 )
+from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import FieldSpec, auto, field
 from protean.ir.builder import IRBuilder
@@ -820,6 +823,37 @@ class TestTheRuleHoldsForAPlainMixinOnEveryElementKind:
 
         assert fields["body"]["min_length"] == 1
         assert fields["slots"]["min_length"] == 1
+
+
+class TestAValidatorThatRaisesAPydanticLengthError:
+    @pytest.mark.parametrize("context", [None, {"min_length": 1}])
+    def test_a_validators_callable_keeps_its_own_text(self, test_domain, context):
+        def refuse(value: str) -> None:
+            raise PydanticCustomError("string_too_short", "Too few words", context)
+
+        class Essay(Aggregate):
+            body: str = field(validators=[refuse])
+
+        test_domain.register(Essay)
+        test_domain.init(traverse=False)
+
+        assert _messages(Essay, body="one") == {"body": ["Too few words"]}
+
+    def test_a_field_validator_with_no_context_keeps_its_own_text(self, test_domain):
+        with pytest.warns(RemovedInProtean021Warning):
+
+            class Essay(Aggregate):
+                body: str
+
+                @field_validator("body")
+                @classmethod
+                def refuse(cls, value: str) -> str:
+                    raise PydanticCustomError("string_too_short", "Too few words")
+
+        test_domain.register(Essay)
+        test_domain.init(traverse=False)
+
+        assert _messages(Essay, body="one") == {"body": ["Too few words"]}
 
 
 _TOO_SHORT = f"String should have at least 1 character{VALUE_FIX}"
