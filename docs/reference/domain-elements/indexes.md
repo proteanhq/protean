@@ -175,6 +175,8 @@ from it.
 
 For each declared `Index` that covers an optional field, Protean builds a second
 index that does hold the key. The declared index stays, and filters read it.
+A field with a default counts as optional here, because its column accepts an
+empty value.
 
 | Database | Sort index | Where the key is stored |
 |----------|------------|-------------------------|
@@ -186,7 +188,8 @@ index that does hold the key. The declared index stays, and filters read it.
   such as `ix_order_placed_at_nl`. Protean shortens a name that is longer than
   the database allows and ends it with a hash of the full name. MySQL and
   MariaDB allow 64 characters.
-- **Columns**: The key of each optional column comes before the column.
+- **Columns**: The key of each optional column comes before the column, so an
+  optional column takes two key parts.
 - **Uniqueness**: The sort index is not unique. The declared index enforces
   `unique=True`.
 - **Generated columns**: Protean maps no field to them, so entities and
@@ -249,38 +252,6 @@ A `RawIndex`'s DDL string stays opaque: only its `dialect` is checked.
 Validation rejects a name outside the rendered set (a typo like `postgres`, or
 a dialect with no renderer) at registration, because every call site would
 otherwise drop it silently.
-
----
-
-## Sorting on an optional field
-
-An empty field (`None`) sorts after every value in ascending order, and before every
-value in descending order. The memory adapter and every SQL database sort it this way.
-Elasticsearch puts empty fields last in both directions.
-
-SQLite, MySQL, MariaDB and SQL Server sort an empty field first by default. On these
-databases, Protean adds a key to each sort on an optional field. A plain index does not
-hold that key, so Protean builds a second index for each declared `Index` that covers an
-optional field. A field with a default counts as optional here, because its column
-accepts an empty value. The second index holds the key, and the database can serve the
-sort from it. Its name is the first index's name with an `_nl` suffix. Protean shortens
-a name that is too long for the database and ends it with a hash.
-
-Each optional field takes two key parts in the second index: the added key and the
-column. Protean builds no second index when its key would pass a limit of the database:
-
-| Database | Second index | Most key parts | Most key bytes |
-|---|---|---|---|
-| SQLite | Yes | No limit applied | No limit applied |
-| MySQL 8.0.13 and later, MariaDB | Yes | 16 | 3072 |
-| MySQL before 8.0.13 | No | | |
-| SQL Server | Yes | 32 | 1700 |
-| PostgreSQL | No, because it already sorts empty fields this way | | |
-
-Set `null_sort_indexes = false` on the database's
-[`[databases.<name>]` block](../configuration/index.md#databases) to build only the
-declared index. A sort returns the same order without the second index, and the database
-then sorts the matching rows itself.
 
 ---
 

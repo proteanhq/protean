@@ -376,7 +376,7 @@ Pass a list to sort by several fields:
 --8<-- "guides/change-state/retrieve-aggregates/001/domain.py:order_by_fields"
 ```
 
-[Sorting on an optional field](../../reference/domain-elements/indexes.md#sorting-on-an-optional-field)
+[Sort order of empty fields](../../reference/adapters/database/index.md#sort-order-of-empty-fields)
 states where a record with an empty field goes.
 
 ## Page through results {#pagination}
