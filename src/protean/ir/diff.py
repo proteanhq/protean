@@ -3284,8 +3284,8 @@ def _field_change_kind(left: dict[str, Any], right: dict[str, Any]) -> str | Non
         return "type"
     # A reader still on the old value type can reject rows written under the
     # new one, so every value type difference breaks, widening included. The
-    # Avro and Protobuf schemas write only ``content_type``, so a reordered
-    # union, which holds the same set of types, breaks too.
+    # Avro and Protobuf schemas write only ``content_type``, so a reorder that
+    # changes ``content_type`` breaks too, with the same set of types.
     if left.get("content_type") != right.get("content_type") or (
         _value_types(left) != _value_types(right)
     ):

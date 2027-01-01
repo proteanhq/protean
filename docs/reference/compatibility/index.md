@@ -486,8 +486,9 @@ rows can fail to load, and adding one means the old code can reject new rows.
 | <code>dict[str, int &#124; str]</code> | `dict[str, int]` | **Breaking** (`field_type_changed`) |
 | <code>dict[str, int &#124; str]</code> | <code>dict[str, str &#124; int]</code> | **Breaking** (`field_type_changed`) |
 
-A reordered union breaks because its `content_type` changes. `content_type` names
-the first type in the annotation. For a `Literal` or an Enum that mixes numbers, it
+A reordered union breaks when its `content_type` changes. `content_type` names
+the first type in the annotation, so a reorder that keeps the first type gives no
+`field_type_changed`. For a `Literal` or an Enum that mixes numbers, it
 names the widest type, so `list[Literal[1, 0.5]]` gives `Float`. The Avro and
 Protobuf schemas take the item or value type from `content_type` alone.
 

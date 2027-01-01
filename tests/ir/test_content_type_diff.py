@@ -602,6 +602,18 @@ class TestUnionValueTypes:
         assert _breaks(left, right, EVENT_FQN) == []
         assert _contract_breaks(left, right) == []
 
+    def test_a_reorder_that_keeps_the_first_type_gives_no_entry(self):
+        left = _build_union(tiers=dict[str, int | str | float])
+        right = _build_union(tiers=dict[str, int | float | str])
+
+        for old, new in zip(_tiers_entries(left), _tiers_entries(right), strict=True):
+            assert old["content_type"] == new["content_type"] == "Integer"
+            assert old["content_types"] == ["Float", "Integer", "String"]
+            assert new["content_types"] == ["Float", "Integer", "String"]
+        assert _breaks(left, right) == []
+        assert _breaks(left, right, EVENT_FQN) == []
+        assert _contract_breaks(left, right) == []
+
     @pytest.mark.parametrize(
         "item",
         [Literal["a", None], Literal[None, "a"]],  # noqa: PYI061 - the forms under test
