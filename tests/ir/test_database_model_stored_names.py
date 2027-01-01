@@ -2202,6 +2202,16 @@ class TestAnIRThatRecordsNoLinks:
         assert _stored_name_changes(older, current) == []
         assert _stored_name_changes(current, older) == []
 
+    def test_a_reference_has_only_the_link_named_for_the_parent_identifier(self):
+        older = _without_links(_holding_ir({"parts": _HasMany("Part")}))
+        newer = _holding_ir({"parts": None})
+
+        (forward,) = _stored_name_changes(older, newer)
+        (backward,) = _stored_name_changes(newer, older)
+
+        assert "from 'product_sku' to 'product_id'" in forward
+        assert "from 'product_id' to 'product_sku'" in backward
+
     def test_a_second_link_leaves_a_renamed_via_link_in_place(self):
         columns = {"chief_id": "ref"}
         older = _without_links(_holding_ir({"parts": "chief_id"}, columns=columns))
