@@ -559,10 +559,10 @@ def generate_element_schema(
     The schema of a ``nullable`` field, and of a ``reference`` field, is wrapped
     in ``anyOf`` with ``{"type": "null"}``. The element is read as IR v0.5.0, so
     a field with no ``nullable`` key refuses ``None`` unless it is a
-    ``reference``. The ``items`` schema of a list or set whose item type is a
-    union with ``None`` gets the same wrapper, and so does the
-    ``additionalProperties`` schema of a ``Dict`` whose value type is a union
-    with ``None``. An array has no ``items``, and an object has no
+    ``reference``. The ``items`` schema of a list or set whose item type
+    accepts ``None`` gets the same wrapper, and so does the
+    ``additionalProperties`` schema of a ``Dict`` whose value type accepts
+    ``None``. An array has no ``items``, and an object has no
     ``additionalProperties``, when Protean has no JSON Schema for its item or
     value type. A referenced value object or entity goes in
     ``$defs`` under its fully qualified name

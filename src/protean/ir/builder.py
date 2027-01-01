@@ -1793,13 +1793,13 @@ class IRBuilder:
 
     @staticmethod
     def _add_nullable(field: Any, entry: dict[str, Any]) -> None:
-        """Add ``nullable`` when the field's annotation is a union with ``None``."""
+        """Add ``nullable`` when the field's annotation accepts ``None``."""
         if IRBuilder._accepts_none(field._python_type):
             entry["nullable"] = True
 
     @staticmethod
     def _accepts_none(python_type: Any) -> bool:
-        """Return whether ``python_type`` is a union with ``None``.
+        """Return whether ``python_type`` is a union with ``None``, a ``Literal`` that lists it or an Enum with a ``None`` value.
 
         The check looks through ``type`` statements and ``Annotated`` wrappers.
         """
@@ -1813,7 +1813,10 @@ class IRBuilder:
                 arg is type(None) or IRBuilder._accepts_none(arg)
                 for arg in typing.get_args(python_type)
             )
-        return False
+        if isinstance(python_type, type) and issubclass(python_type, Enum):
+            # A member's value can be unhashable, which ``_enum_values`` refuses.
+            return any(m.value is None for m in python_type.__members__.values())
+        return origin is typing.Literal and None in typing.get_args(python_type)
 
     @staticmethod
     def _add_identity_flags(field: Any, entry: dict[str, Any]) -> None:

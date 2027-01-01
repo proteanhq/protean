@@ -294,8 +294,8 @@ def write_schemas(
         ValueError: *fmt* is not a supported format, two elements map to
             the same schema file, or two value objects with one FQN and
             different fields would share a definition. With ``"protobuf"``, also
-            when the item or value type of a field is a union with ``None``. It
-            also raises as
+            when the item or value type of a field accepts ``None``. It also
+            raises as
             :func:`~protean.ir.generators.protobuf.generate_proto_schema` and
             :func:`~protean.ir.shared_types.resolve_shared_types` do. When a
             schema cannot be generated, the call writes no file.
@@ -329,7 +329,7 @@ def write_all_schemas(
     Raises:
         ValueError: When two elements map to the same schema file, when two
             value objects with one FQN and different fields would share a
-            definition, or when the item or value type of a field is a union with
+            definition, or when the item or value type of a field accepts
             ``None``, which Protobuf cannot carry. It also raises as
             :func:`~protean.ir.generators.protobuf.generate_proto_schema` and
             :func:`~protean.ir.shared_types.resolve_shared_types` do. When a

@@ -43,6 +43,7 @@ def unwrap_type(python_type: type | None) -> type | None:
         ``Email`` from ``type Email = Annotated[str, ...]`` -> ``str``
         ``float | None`` -> ``float``
         ``str | int | UUID`` -> ``str`` (first non-None arg)
+        ``Literal[None] | int`` -> ``int`` (first arg with a value other than None)
         ``list[str]`` -> ``list[str]`` (unchanged)
         ``Literal['A','B'] | None`` -> ``str`` (first Literal arg type)
         ``Literal[1, 0.5]`` -> ``float`` (the widest of mixed numbers)
@@ -65,7 +66,7 @@ def unwrap_type(python_type: type | None) -> type | None:
         # Python folds ``None | None`` to ``NoneType``, so a union always has
         # a member that is not None.
         args = [a for a in typing.get_args(python_type) if a is not type(None)]
-        return unwrap_type(args[0])
+        return unwrap_type(next((a for a in args if _member_types(a)), args[0]))
 
     if origin is typing.Literal:
         return literal_type(typing.get_args(python_type))
@@ -74,11 +75,13 @@ def unwrap_type(python_type: type | None) -> type | None:
 
 
 def literal_type(literal_args: tuple[Any, ...]) -> type:
-    """Return the type of a ``Literal``'s values.
+    """Return the type of the values of a ``Literal`` or an Enum.
 
     Mixed numbers give the widest type among them, and any other mix gives
-    the type of the first value.
+    the type of the first value. ``None`` counts as no value, and no values
+    give ``str``.
     """
+    literal_args = tuple(arg for arg in literal_args if arg is not None)
     arg_types = {type(arg) for arg in literal_args}
     if len(arg_types) > 1 and arg_types <= {bool, int, float}:
         # A float field accepts an integer choice and an integer field
@@ -140,8 +143,8 @@ def content_type_name(python_type: Any) -> str:
 def content_type_names(python_type: Any) -> list[str]:
     """Return the sorted, distinct IR type names of the values an item or dict value can hold.
 
-    Each member of a union other than ``None`` gives a name, and so does each
-    type of value in a ``Literal`` or an Enum.
+    Each member of a union gives a name, and so does each type of value in a
+    ``Literal`` or an Enum. ``None`` gives no name.
     """
     return sorted({content_type_name(member) for member in _member_types(python_type)})
 
@@ -157,10 +160,12 @@ def _member_types(python_type: Any) -> list[Any]:
         members = [arg for arg in args if arg is not type(None)]
         return [each for member in members for each in _member_types(member)]
     if origin is typing.Literal:
-        return [each for arg in args for each in _member_types(type(arg))]
+        values = [arg for arg in args if arg is not None]
+        return [each for value in values for each in _member_types(type(value))]
     if isinstance(python_type, type) and issubclass(python_type, Enum):
-        value_types = {type(m.value) for m in python_type.__members__.values()}
-        if len(value_types) > 1:
+        values = [m.value for m in python_type.__members__.values()]
+        value_types = {type(value) for value in values if value is not None}
+        if values and len(value_types) != 1:
             return list(value_types)
     return [python_type]
 

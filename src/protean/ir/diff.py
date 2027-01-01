@@ -3283,13 +3283,25 @@ def _field_change_kind(left: dict[str, Any], right: dict[str, Any]) -> str | Non
     if _shape_type(left) != _shape_type(right):
         return "type"
     # A reader still on the old value type can reject rows written under the
-    # new one, so every content_type difference breaks, widening included.
-    if left.get("content_type") != right.get("content_type"):
+    # new one, so every value type difference breaks, widening included. The
+    # Avro and Protobuf schemas write only ``content_type``, so a reorder that
+    # changes ``content_type`` breaks too, with the same set of types.
+    if left.get("content_type") != right.get("content_type") or (
+        _value_types(left) != _value_types(right)
+    ):
         return "content_type"
     shape = _classify_decimal_shape(left, right)
     if shape is None:
         return _classify_nullability(left, right)
     return "decimal_widened" if shape == "widened" else "decimal_breaking"
+
+
+def _value_types(field: dict[str, Any]) -> set[str]:
+    """Return the name of every type the field's items or values can hold.
+
+    A field that records none gives ``{"None"}``.
+    """
+    return {str(t) for t in field.get("content_types") or [field.get("content_type")]}
 
 
 _NULLABILITY_KEYS = ("nullable", "content_nullable")
@@ -3380,15 +3392,19 @@ def _decimal_shape_delta(left: dict[str, Any], right: dict[str, Any]) -> str:
 
 
 def _content_type_delta(left: dict[str, Any], right: dict[str, Any]) -> str:
-    """Describe how ``content_type`` differs: ``from 'unset' to 'TierPrice'``."""
+    """Describe how the value types differ: ``from 'Integer | String' to 'Integer'``.
 
-    def shown(value: Any) -> str:
-        return "unset" if value is None else str(value)
+    Each side names its ``content_type`` first and its other types in sorted
+    order. A side with no ``content_type`` reads ``unset``.
+    """
 
-    return (
-        f"from '{shown(left.get('content_type'))}' "
-        f"to '{shown(right.get('content_type'))}'"
-    )
+    def shown(field: dict[str, Any]) -> str:
+        first = field.get("content_type")
+        if first is None:
+            return "unset"
+        return " | ".join([str(first), *sorted(_value_types(field) - {str(first)})])
+
+    return f"from '{shown(left)}' to '{shown(right)}'"
 
 
 def _precision_widened_change(

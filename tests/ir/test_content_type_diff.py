@@ -1,19 +1,24 @@
 """A change to a ``Dict`` or ``List`` field's value type breaks old payloads.
 
 The field's ``type`` stays ``Dict`` or ``List`` on both sides, so the change
-shows up only in the IR's ``content_type``. Old and new code stop accepting
-the same rows whichever way the value type moves, so every difference breaks.
+shows up only in the IR's ``content_type``, and in ``content_types`` when the
+field holds a union. Every difference in either one breaks.
 """
 
 from __future__ import annotations
 
+import copy
+import datetime
 import decimal
 import json
+import uuid
 from collections.abc import Callable
+from enum import Enum
 from types import SimpleNamespace
-from typing import Any
+from typing import Annotated, Any, Literal
 
 import pytest
+from pydantic import BaseModel, Field
 from typer.testing import CliRunner
 
 from protean import Aggregate, Domain, Event, ValueObject
@@ -26,6 +31,7 @@ from protean.ir.diff import (
     classify_changes,
     diff_ir,
 )
+from protean.ir.generators.schema_writer import write_schemas
 from tests.ir.support.type_namespace import field_namespace
 
 pytestmark = pytest.mark.no_test_domain
@@ -40,6 +46,36 @@ runner = CliRunner()
 # value object registered on the same domain. It returns the annotation of the field,
 # or an ``(annotation, value)`` pair.
 FieldFactory = Callable[[SimpleNamespace], Any]
+
+
+class Grade(Enum):
+    GOLD = "a"
+    UNGRADED = None
+
+
+class Level(Enum):
+    UNSET = None
+    FIRST = 1
+
+
+class PlainGrade(Enum):
+    GOLD = "a"
+
+
+class OnlyNone(Enum):
+    UNSET = None
+
+
+class Payload(Enum):
+    BASIC = {"size": 1}
+
+
+class OptionalPayload(Enum):
+    BASIC = {"size": 1}
+    UNSET = None
+
+
+type NoneAlias = Literal[None]  # noqa: PYI061 - the form under test
 
 
 def _build(published: bool = True, **fields: FieldFactory) -> dict[str, Any]:
@@ -92,6 +128,53 @@ def _build(published: bool = True, **fields: FieldFactory) -> dict[str, Any]:
         return IRBuilder(domain).build()
     finally:
         domain.close()
+
+
+def _build_union(**fields: Any) -> dict[str, Any]:
+    """Build a domain whose ``Price`` and published ``Repriced`` inherit *fields* from a Pydantic model."""
+    # Protean refuses a union item type in an annotation on the element itself.
+    base = type(
+        "PriceBase", (BaseModel,), {"__module__": "shop", **field_namespace(fields)}
+    )
+    domain = Domain(name="Shop")
+    try:
+        price = type("Price", (base, Aggregate), {"__module__": "shop"})
+        domain.register(price)
+        repriced = type(
+            "Repriced",
+            (base, Event),
+            {"__module__": "shop"},
+            part_of=price,
+            published=True,
+        )
+        domain.register(repriced)
+        domain.init(traverse=False)
+        return IRBuilder(domain).build()
+    finally:
+        domain.close()
+
+
+def _tiers_entries(ir: dict[str, Any], name: str = "tiers") -> list[dict[str, Any]]:
+    """Return the entry of field *name* on the aggregate, the event and the event's contract."""
+    cluster = ir["clusters"][PRICE_FQN]
+    return [
+        cluster["aggregate"]["fields"][name],
+        cluster["events"][EVENT_FQN]["fields"][name],
+        ir["contracts"]["events"][0]["fields"][name],
+    ]
+
+
+def _as_older_ir(
+    ir: dict[str, Any], content_type: str | None, name: str = "tiers"
+) -> dict[str, Any]:
+    """Return a copy of *ir* as an IR older than v0.5.0, with *content_type* on field *name*."""
+    ir = {**copy.deepcopy(ir), "ir_version": "0.3.0"}
+    for entry in _tiers_entries(ir, name):
+        entry.pop("content_types", None)
+        entry.pop("content_type")
+        if content_type is not None:
+            entry["content_type"] = content_type
+    return ir
 
 
 def _breaks(left: dict[str, Any], right: dict[str, Any], fqn: str = PRICE_FQN):
@@ -460,6 +543,334 @@ class TestRenames:
         assert result["contracts"].get("breaking_changes", []) == []
         assert [r["type"] for r in result["contracts"]["renamed_fields"]] == [
             "contract_field_renamed"
+        ]
+
+
+class TestUnionValueTypes:
+    @pytest.mark.parametrize(
+        ("left_type", "right_type", "left_name", "right_name"),
+        [
+            (dict[str, int | str], dict[str, int], "Integer | String", "Integer"),
+            (
+                dict[str, int | str],
+                dict[str, int | bool],
+                "Integer | String",
+                "Integer | Boolean",
+            ),
+            (
+                dict[str, int | str],
+                dict[str, str | int],
+                "Integer | String",
+                "String | Integer",
+            ),
+            (dict[str, int], dict[str, int | str], "Integer", "Integer | String"),
+            (
+                dict[str, str | uuid.UUID | int | float | datetime.date | bool],
+                dict[str, str],
+                "String | Boolean | Date | Float | Integer | UUID",
+                "String",
+            ),
+            (list[int | str], list[int], "Integer | String", "Integer"),
+            (set[int | str], set[int], "Integer | String", "Integer"),
+        ],
+        ids=[
+            "narrowed",
+            "one-type-replaced",
+            "reordered",
+            "widened",
+            "other-types-sorted",
+            "list",
+            "set",
+        ],
+    )
+    def test_a_changed_union_breaks_in_both_lists(
+        self, left_type, right_type, left_name, right_name
+    ):
+        left, right = _build_union(tiers=left_type), _build_union(tiers=right_type)
+
+        assert _breaks(left, right) == [
+            ("field_type_changed", "tiers", _message(left_name, right_name))
+        ]
+        assert _breaks(left, right, EVENT_FQN) == [
+            ("field_type_changed", "tiers", _message(left_name, right_name, "EVENT"))
+        ]
+        assert [
+            (c["type"], c["field"], c["message"]) for c in _contract_breaks(left, right)
+        ] == [
+            (
+                "contract_field_type_changed",
+                "tiers",
+                (
+                    f"Field 'tiers' value type changed from '{left_name}' to "
+                    f"'{right_name}' in published event '{EVENT_TYPE}'"
+                ),
+            )
+        ]
+
+    def test_an_unchanged_union_gives_no_entry(self):
+        left = _build_union(tiers=dict[str, int | str])
+        right = _build_union(tiers=(dict[str, int | str], Field(description="Tiers")))
+
+        for old, new in zip(_tiers_entries(left), _tiers_entries(right), strict=True):
+            assert old["content_types"] == new["content_types"] == ["Integer", "String"]
+            assert old != new
+        assert _breaks(left, right) == []
+        assert _breaks(left, right, EVENT_FQN) == []
+        assert _contract_breaks(left, right) == []
+
+    def test_a_reorder_that_keeps_the_first_type_gives_no_entry(self):
+        left = _build_union(tiers=dict[str, int | str | float])
+        right = _build_union(tiers=dict[str, int | float | str])
+
+        for old, new in zip(_tiers_entries(left), _tiers_entries(right), strict=True):
+            assert old["content_type"] == new["content_type"] == "Integer"
+            assert old["content_types"] == ["Float", "Integer", "String"]
+            assert new["content_types"] == ["Float", "Integer", "String"]
+        assert _breaks(left, right) == []
+        assert _breaks(left, right, EVENT_FQN) == []
+        assert _contract_breaks(left, right) == []
+
+    @pytest.mark.parametrize(
+        "item",
+        [Literal["a", None], Literal[None, "a"]],  # noqa: PYI061 - the forms under test
+        ids=["none-last", "none-first"],
+    )
+    def test_none_in_a_literal_is_no_value_type(self, item):
+        listed = _build_union(tiers=list[item])
+        joined = _build_union(tiers=list[Literal["a"] | None])
+        refused = _build_union(tiers=list[Literal["a"]])
+
+        for entry in _tiers_entries(listed):
+            assert entry["content_type"] == "String"
+            assert entry["content_nullable"] is True
+            assert "content_types" not in entry
+        assert _tiers_entries(listed) == _tiers_entries(joined)
+        assert _breaks(refused, listed) == []
+        assert _contract_breaks(refused, listed) == []
+        assert [b[0] for b in _breaks(listed, refused)] == ["field_made_non_nullable"]
+
+    @pytest.mark.parametrize(
+        "only_none",
+        [
+            Literal[None],  # noqa: PYI061 - the form under test
+            Annotated[Literal[None], "note"],  # noqa: PYI061 - the form under test
+            NoneAlias,
+            OnlyNone,
+        ],
+        ids=["literal", "annotated", "alias", "enum"],
+    )
+    @pytest.mark.parametrize("none_first", [True, False])
+    def test_a_union_member_that_holds_only_none_is_no_value_type(
+        self, only_none, none_first
+    ):
+        item = only_none | int if none_first else int | only_none
+        listed = _build_union(tiers=list[item], level=item)
+        joined = _build_union(tiers=list[int | None], level=int | None)
+
+        for entry in _tiers_entries(listed):
+            assert entry["content_type"] == "Integer"
+        for entry in _tiers_entries(listed, "level"):
+            assert entry["type"] == "Integer"
+        assert _tiers_entries(listed) == _tiers_entries(joined)
+        assert _tiers_entries(listed, "level") == _tiers_entries(joined, "level")
+        assert _breaks(listed, joined) == []
+        assert _contract_breaks(listed, joined) == []
+
+    @pytest.mark.parametrize(
+        ("enum_cls", "accepts_none"), [(Payload, False), (OptionalPayload, True)]
+    )
+    def test_a_union_with_an_enum_of_dict_values_builds(self, enum_cls, accepts_none):
+        ir = _build_union(tiers=list[str | enum_cls], level=str | enum_cls)
+
+        for entry in _tiers_entries(ir):
+            assert entry["content_type"] == "String"
+            assert entry.get("content_nullable", False) is accepts_none
+        for entry in _tiers_entries(ir, "level"):
+            assert entry["type"] == "String"
+            assert entry.get("nullable", False) is accepts_none
+
+    def test_a_falsy_literal_value_is_a_value_type(self):
+        ir = _build_union(tiers=list[Literal[0, "a"]])
+
+        for entry in _tiers_entries(ir):
+            assert entry["content_type"] == "Integer"
+            assert entry["content_types"] == ["Integer", "String"]
+            assert "content_nullable" not in entry
+
+    @pytest.mark.parametrize(
+        ("enum_cls", "content_type"), [(Grade, "String"), (Level, "Integer")]
+    )
+    def test_a_none_enum_value_is_no_value_type(self, enum_cls, content_type):
+        ir = _build_union(tiers=list[enum_cls])
+
+        for entry in _tiers_entries(ir):
+            assert entry["content_type"] == content_type
+            assert entry["content_nullable"] is True
+            assert "content_types" not in entry
+
+    def test_an_enum_with_a_none_value_compares_as_an_optional_enum(self):
+        listed = _build_union(tiers=list[Grade])
+        joined = _build_union(tiers=list[PlainGrade | None])
+        refused = _build_union(tiers=list[PlainGrade])
+
+        assert _tiers_entries(listed) != _tiers_entries(joined)
+        assert _breaks(listed, joined) == []
+        assert _breaks(listed, joined, EVENT_FQN) == []
+        assert _contract_breaks(listed, joined) == []
+        assert [b[0] for b in _breaks(listed, refused)] == ["field_made_non_nullable"]
+
+    @pytest.mark.parametrize(
+        ("accepts", "refuses", "ir_type"),
+        [
+            (Literal["a", None], Literal["a"], "String"),  # noqa: PYI061 - the form under test
+            (Grade, PlainGrade, "String"),
+            (Level, int, "Integer"),
+        ],
+        ids=["literal", "enum", "enum-none-first"],
+    )
+    def test_a_scalar_that_lists_none_is_nullable(self, accepts, refuses, ir_type):
+        left, right = _build_union(tiers=accepts), _build_union(tiers=refuses)
+
+        for old, new in zip(_tiers_entries(left), _tiers_entries(right), strict=True):
+            assert (old["type"], old["nullable"]) == (ir_type, True)
+            assert "nullable" not in new
+        # The Enum also loses a choice, which the check reports as its own break.
+        assert "field_made_non_nullable" in [b[0] for b in _breaks(left, right)]
+        assert "contract_field_made_non_nullable" in [
+            c["type"] for c in _contract_breaks(left, right)
+        ]
+
+    def test_a_dict_whose_values_are_all_none_is_not_nullable(self):
+        for entry in _tiers_entries(_build_union(tiers=dict[str, None])):
+            assert entry["type"] == "Dict"
+            assert "nullable" not in entry
+
+    @pytest.mark.parametrize(
+        "item",
+        [Literal["a", None], Grade],  # noqa: PYI061 - the form under test
+        ids=["literal", "enum"],
+    )
+    def test_protobuf_refuses_an_item_type_that_lists_none(self, item, tmp_path):
+        ir = _build_union(tiers=list[item])
+
+        with pytest.raises(ValueError) as exc:
+            write_schemas(ir, tmp_path, fmt="protobuf")
+        assert str(exc.value).endswith(
+            "accepts None as an item, and Protobuf cannot carry a None item. "
+            "Remove None from the item type."
+        )
+
+    def test_a_value_type_written_as_a_number_is_a_break(self):
+        left = _build_union(tiers=dict[str, int])
+        right = copy.deepcopy(left)
+        for entry in _tiers_entries(left):
+            entry["content_type"] = 5
+
+        assert _breaks(left, right) == [
+            ("field_type_changed", "tiers", _message("5", "Integer"))
+        ]
+        assert len(_contract_breaks(left, right)) == 1
+
+    @pytest.mark.parametrize(
+        ("union", "narrowed"),
+        [
+            pytest.param(dict[str, int | str], dict[str, int], id="dict"),
+            pytest.param(list[int | str], list[int], id="list"),
+            pytest.param(set[int | str], set[int], id="set"),
+        ],
+    )
+    def test_a_rename_that_narrows_the_union_is_breaking(self, union, narrowed):
+        left = _build_union(tiers=union)
+        right = _build_union(
+            tier_prices=(
+                narrowed,
+                Field(json_schema_extra={"_renamed_from": ["tiers"]}),
+            )
+        )
+
+        detail = (
+            "Field 'tiers' renamed to 'tier_prices' with a value type change from "
+            "'Integer | String' to 'Integer'"
+        )
+        assert _breaks(left, right, EVENT_FQN) == [
+            ("field_type_changed", "tiers", f"{detail} in EVENT '{EVENT_FQN}'")
+        ]
+        assert [c["message"] for c in _contract_breaks(left, right)] == [
+            f"{detail} in published event '{EVENT_TYPE}'"
+        ]
+
+
+class TestUnionValueTypesAgainstAnOlderIR:
+    """An IR older than v0.5.0 has no ``content_types``, and each IR compares as recorded."""
+
+    @pytest.mark.parametrize("older_side", ["left", "right"])
+    @pytest.mark.parametrize(
+        ("content_type", "shown"),
+        [
+            ("Integer", "Integer"),
+            ("String", "String"),
+            ("Union", "Union"),
+            (None, "unset"),
+        ],
+    )
+    def test_a_union_breaks_and_the_message_names_the_types_each_ir_records(
+        self, older_side, content_type, shown
+    ):
+        newer = _build_union(tiers=dict[str, int | str])
+        older = _as_older_ir(newer, content_type)
+        if older_side == "left":
+            left, right, names = older, newer, (shown, "Integer | String")
+        else:
+            left, right, names = newer, older, ("Integer | String", shown)
+
+        assert _breaks(left, right) == [
+            ("field_type_changed", "tiers", _message(*names))
+        ]
+        assert _breaks(left, right, EVENT_FQN) == [
+            ("field_type_changed", "tiers", _message(*names, "EVENT"))
+        ]
+        assert [c["message"] for c in _contract_breaks(left, right)] == [
+            (
+                f"Field 'tiers' value type changed from '{names[0]}' to "
+                f"'{names[1]}' in published event '{EVENT_TYPE}'"
+            )
+        ]
+
+    @pytest.mark.parametrize("older_side", ["left", "right"])
+    def test_an_unchanged_single_value_type_gives_no_entry(self, older_side):
+        newer = _build_union(tiers=(dict[str, int], Field(description="Tiers")))
+        older = _as_older_ir(_build_union(tiers=dict[str, int]), "Integer")
+        left, right = (older, newer) if older_side == "left" else (newer, older)
+
+        assert _tiers_entries(left) != _tiers_entries(right)
+        assert _breaks(left, right) == []
+        assert _breaks(left, right, EVENT_FQN) == []
+        assert _contract_breaks(left, right) == []
+
+    @pytest.mark.parametrize("older_side", ["left", "right"])
+    def test_a_renamed_union_breaks(self, older_side):
+        left = _build_union(tiers=dict[str, int | str])
+        right = _build_union(
+            tier_prices=(
+                dict[str, int | str],
+                Field(json_schema_extra={"_renamed_from": ["tiers"]}),
+            )
+        )
+        if older_side == "left":
+            left = _as_older_ir(left, "Integer")
+            change = "from 'Integer' to 'Integer | String'"
+        else:
+            right = _as_older_ir(right, "Integer", "tier_prices")
+            change = "from 'Integer | String' to 'Integer'"
+
+        detail = (
+            f"Field 'tiers' renamed to 'tier_prices' with a value type change {change}"
+        )
+        assert _breaks(left, right, EVENT_FQN) == [
+            ("field_type_changed", "tiers", f"{detail} in EVENT '{EVENT_FQN}'")
+        ]
+        assert [c["message"] for c in _contract_breaks(left, right)] == [
+            f"{detail} in published event '{EVENT_TYPE}'"
         ]
 
 

@@ -91,12 +91,12 @@ def field_numbers(fields: dict[str, dict[str, Any]]) -> dict[str, int]:
 
 
 def _check_items_refuse_none(fqn: str, fields: dict[str, dict[str, Any]]) -> None:
-    """Raise ``ValueError`` when a field of the element ``fqn`` has an item or value type that is a union with ``None``."""
+    """Raise ``ValueError`` when a field of the element ``fqn`` has an item or value type that accepts ``None``."""
     for fname, fspec in sorted(fields.items()):
         if fspec.get("content_nullable"):
             raise ValueError(
                 f"Field {fname!r} of {fqn} accepts None as an item, and Protobuf "
-                f"cannot carry a None item. Remove '| None' from the item type."
+                f"cannot carry a None item. Remove None from the item type."
             )
 
 
@@ -110,7 +110,7 @@ def _message_body(
     """Return the lines of the message ``name``, which holds the fields of the element ``fqn``.
 
     Raises:
-        ValueError: When the item or value type of a field is a union with ``None``.
+        ValueError: When the item or value type of a field accepts ``None``.
     """
     _check_items_refuse_none(fqn, fields)
     lines = [f"message {name} {{"]
@@ -302,7 +302,7 @@ def generate_proto_schema(
             element's name. The message names both FQNs. It also raises when
             this file uses two value objects with one FQN and different fields,
             and a field entry carries the fields of one of them. It also raises
-            when the item or value type of a field in this file is a union with
+            when the item or value type of a field in this file accepts
             ``None``, because Protobuf cannot carry a ``None`` item. That message
             names the field and the element that declares it.
     """

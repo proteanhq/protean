@@ -10,5 +10,5 @@ The Avro schema of a collection such as <code>list[str &#124; None]</code> accep
 ---fix---
 
 Register the new generated schemas with every registry and consumer that holds the old ones.
-To generate Protobuf schemas, remove <code>&#124; None</code> from the item type.
+To generate Protobuf schemas, remove `None` from the item type.
 See [Optional fields](../../reference/cli/schema.md#optional-fields), and [`protean schema generate`](../../reference/cli/schema.md#protean-schema-generate) for the files that a failed run leaves.
