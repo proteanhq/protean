@@ -59,9 +59,11 @@ sequenceDiagram
 
 ### Projectors run each handler method in a Unit of Work. { data-toc-label="Transactions" }
 
-The writes of one method commit together when the method returns. When the method raises,
-none of its writes is saved, and the
-[subscription](../async-processing/subscriptions.md) decides whether the event runs again.
+On a database with transactions, the writes of one method commit together when the method
+returns, and none of them is saved when it raises. A cache saves each record as soon as the
+method adds it, and the record stays when the method raises later. The
+[subscription](../async-processing/subscriptions.md) decides whether a failed event runs
+again.
 
 ### Projectors are similar to event handlers but target projections. { data-toc-label="vs. Event Handlers" }
 

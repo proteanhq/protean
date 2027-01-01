@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 
 from protean import Aggregate, Event, Upcaster
@@ -105,6 +107,56 @@ class TestV1EventUpcast:
         event = msg.to_domain_object()
 
         assert event._metadata.headers.id == "msg-001"
+
+
+class TestPayloadGivenToUpcast:
+    def test_a_datetime_arrives_as_text(self, test_domain):
+        received = []
+
+        class Shipped(Event, part_of=Order):
+            __version__ = 2
+            order_id: str
+            shipped_at: datetime
+            carrier: str
+
+        class AddCarrier(Upcaster, event_type=Shipped, from_version=1, to_version=2):
+            def upcast(self, data: dict) -> dict:
+                received.append(data["shipped_at"])
+                return {**data, "carrier": "unknown"}
+
+        test_domain.register(Shipped)
+        test_domain.register(AddCarrier)
+        test_domain.init(traverse=False)
+        stored = Shipped(
+            order_id="order-1",
+            shipped_at=datetime(2025, 1, 1, tzinfo=UTC),
+            carrier="DHL",
+        ).payload
+        del stored["carrier"]
+        raw = _raw_message("Test.Shipped.v1", 1, stored)
+
+        event = Message.deserialize(raw, validate=False).to_domain_object()
+
+        [shipped_at] = received
+        assert isinstance(shipped_at, str)
+        assert datetime.fromisoformat(shipped_at) == datetime(2025, 1, 1, tzinfo=UTC)
+        assert event.shipped_at == datetime(2025, 1, 1, tzinfo=UTC)
+
+    def test_a_change_in_place_changes_the_data_of_the_message(self, test_domain):
+        raw = _raw_message(
+            "Test.OrderPlaced.v1",
+            1,
+            {"order_id": "order-1", "amount": 42.0},
+        )
+        msg = Message.deserialize(raw, validate=False)
+
+        msg.to_domain_object()
+
+        assert msg.data == {
+            "order_id": "order-1",
+            "total_amount": 42.0,
+            "currency": "USD",
+        }
 
 
 class TestV2EventUpcast:

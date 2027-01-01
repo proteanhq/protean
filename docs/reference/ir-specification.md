@@ -327,7 +327,7 @@ depends on the handler kind and the broker; see
 
 Event handlers include a `handlers` map, an optional `source_stream` for origin
 filtering, `stream_category`, and a `subscription` block. The `$any` wildcard
-key means the handler processes all events on its stream.
+key holds the method for the events on the stream that no other key names.
 
 Event handlers carry an optional `sequential_by` too, with the same meaning
 and type as on command handlers.

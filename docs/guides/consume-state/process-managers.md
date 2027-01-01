@@ -7,7 +7,7 @@ aggregates, such as an order that moves from payment to shipping. To learn how a
 manager connects the steps, and when an event handler is enough, see
 [Process Managers](../../concepts/building-blocks/process-managers.md).
 
-## Define a process manager
+## Define a process manager {#defining-a-process-manager}
 
 Subclass `ProcessManager`, and add the fields that record the progress of the process.
 Write one method for each event, and decorate it with `@handle`:
@@ -65,9 +65,9 @@ Call `current_domain.process()` in a handler method to start the next step:
 --8<-- "guides/consume-state/process-managers/003/domain.py:full"
 ```
 
-1. The command handler of `Payment` handles `RequestPayment`. It raises
-   `PaymentConfirmed` or `PaymentFailed`, which the process manager reads from the
-   `ecommerce::payment` stream.
+1. The command handler of `Payment` handles `RequestPayment`. The `Payment` aggregate
+   raises `PaymentConfirmed` or `PaymentFailed`, and the process manager reads the event
+   from the `ecommerce::payment` stream.
 
 2. When the payment fails, the process manager cancels the order. `end=True` then
    completes the process.
@@ -173,7 +173,7 @@ class OrderFulfillmentPM(
 
     @classmethod
     def handle_error(cls, exc: Exception, message):
-        logger.error(f"PM failed to process {message.type}: {exc}")
+        logger.error(f"PM failed to process {message.metadata.headers.type}: {exc}")
 ```
 
 [Custom error handling](../server/error-handling.md#custom-error-handling) states what

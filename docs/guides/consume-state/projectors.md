@@ -6,7 +6,7 @@ Here is how to write the class that fills a [projection](./projections.md) from 
 learn how events reach a projector, and how it differs from an event handler, see
 [Projectors](../../concepts/building-blocks/projectors.md).
 
-## Define a projector
+## Define a projector {#defining-a-projector}
 
 Subclass `Projector`, and name the projection in `projector_for`. Name the aggregates that
 raise the events in `aggregates`:
@@ -22,7 +22,8 @@ raise the events in `aggregates`:
 ```
 
 Write one method for each event, and decorate it with `@on`. In the method, load or create
-the record, and save it with `add()`.
+the record, and save it with `add()`. For a projection in a cache,
+[write through the cache](./projections.md#write-a-record).
 
 The [`Projector` reference][protean.Projector] lists every class keyword.
 
@@ -107,8 +108,10 @@ option covers on each database, and what happens to messages that the method pub
 
 ## Retry transient failures {#transient-failure-retries}
 
-Set `retries` to run a method again after a transient error. To cover two runs that create
-the same record at the same time, add `TransactionError` to `retry_exceptions`:
+Set `retries` to run a method again after a transient error. Two runs that create the same
+record at the same time need one more setting. The second run fails with
+`TransactionError`, and the retry of version conflicts does not cover that exception. Name
+it in `retry_exceptions`:
 
 ??? example "The elements this example uses"
 
@@ -119,6 +122,10 @@ the same record at the same time, add `TransactionError` to `retry_exceptions`:
 ```python
 --8<-- "guides/consume-state/projectors/005/domain.py:projector"
 ```
+
+`retry_exceptions` replaces the configured exceptions, so this projector retries
+`TransactionError` only. To retry a dropped connection or a timeout too, add
+`"builtins.ConnectionError"` and `"builtins.TimeoutError"` to the list.
 
 The method must look for the record each time it runs, as this one does with
 `get_or_none()`. The second run then finds the record and updates it.
@@ -131,7 +138,8 @@ domain.
 
 ## Handle events that arrive out of order {#event-ordering}
 
-Save the time of the last event on the projection, and skip an event that is older:
+Save the time of the last event on the projection, and skip an event unless it is newer.
+Skip a repeated `OrderCreated` when the record exists:
 
 ??? example "The elements this example uses"
 
@@ -142,6 +150,9 @@ Save the time of the last event on the projection, and skip an event that is old
 ```python
 --8<-- "guides/consume-state/projectors/006/domain.py:projector"
 ```
+
+When `OrderShipped` arrives before `OrderCreated`, `get()` raises `ObjectNotFoundError`.
+The subscription then delivers `OrderShipped` again, up to its retry limit.
 
 To apply the events of one entity in order, set `sequential_by` to a field that every
 handled event has, such as `sequential_by="product_id"`.

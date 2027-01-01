@@ -98,7 +98,7 @@ Convert an event to a CloudEvent and back, and compare the two messages:
 ```
 
 When you call `to_cloudevent()` on a message you received, Protean sets `source` again,
-from your own domain. The original value is in `message.metadata.extensions["ce_source"]`.
+from your own domain, and leaves out `subject`. The original values are in the `ce_source` and `ce_subject` keys of `message.metadata.extensions`.
 
 ---
 

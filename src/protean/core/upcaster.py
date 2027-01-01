@@ -76,12 +76,15 @@ class Upcaster(Element, OptionsMixin):
         """Return the event payload ``data`` converted to the schema of ``to_version``.
 
         Protean calls it each time it reads an event stored at ``from_version``.
-        The method can change ``data`` in place or return a new dict.
+        The method can change ``data`` in place or return a new dict. A change in
+        place also changes the ``data`` of the ``Message`` being read. Return a new
+        dict when your code converts one ``Message`` more than once.
 
         Args:
-            data: The raw event payload at ``from_version``, as the event store
-                holds it. Each value is in its serialized form, such as text for
-                a ``datetime``.
+            data: The raw event payload at ``from_version``. It is the stored
+                payload, or the dict that the previous upcaster of the chain
+                returned. Each stored value is in its serialized form, such as
+                text for a ``datetime``.
         """
         ...
 

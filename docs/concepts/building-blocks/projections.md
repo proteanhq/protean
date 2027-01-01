@@ -81,7 +81,8 @@ projections through it, so a read cannot change the projection. The
 | `domain.view_for(Projection)` | A `ReadView` | A lookup, a filter or a page of records |
 | `domain.connection_for(Projection)` | The client of the database or cache | A query that `ReadView` cannot run, such as a SQL aggregation |
 
-A projector writes through `domain.repository_for(Projection)`.
+A projector writes a projection in a database through `domain.repository_for(Projection)`,
+and a projection in a cache through `domain.cache_for(Projection)`.
 
 ### Projections can aggregate data across aggregates. { data-toc-label="Cross-Aggregate Views" }
 

@@ -1483,7 +1483,7 @@ class Message(Element, BaseModel, OptionsMixin):
         | ``specversion`` | Literal ``"1.0"`` |
         | ``id`` | ``metadata.headers.id`` |
         | ``type`` | ``metadata.headers.type`` |
-        | ``source`` | ``source_uri`` config, or ``urn:protean:<domain>`` when it is not set |
+        | ``source`` | ``source_uri`` config of the active domain. When it is not set, or no domain context is active, ``urn:protean:<domain>`` with the normalized domain name, such as ``my_app`` for ``My App`` |
 
         **Optional attributes** (included when available):
 
@@ -1499,7 +1499,7 @@ class Message(Element, BaseModel, OptionsMixin):
         |---|---|
         | ``traceparent`` | ``metadata.headers.traceparent`` (W3C) |
         | ``sequence`` | ``metadata.domain.sequence_id`` |
-        | ``proteansequencetype`` | ``"DotNotation"`` when the sequence holds a dot, else ``"Integer"`` |
+        | ``proteansequencetype`` | ``"DotNotation"`` when the sequence holds a dot, else ``"Integer"``. An event of an event-sourced aggregate has an integer sequence, and an event of any other aggregate has one with a dot |
         | ``proteancorrelationid`` | ``metadata.domain.correlation_id`` |
         | ``proteancausationid`` | ``metadata.domain.causation_id`` |
         | ``proteanchecksum`` | ``metadata.envelope.checksum`` |

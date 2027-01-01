@@ -112,6 +112,10 @@ In development and tests, run each subscriber inside the call to `publish()`:
 message_processing = "sync"
 ```
 
+Inside a Unit of Work, the subscribers run when it commits.
+[Processing modes](../../concepts/building-blocks/subscribers.md#processing-modes) states
+what happens when one of them raises.
+
 [Subscriptions](../../concepts/async-processing/subscriptions.md) explains how the server
 reads from a broker.
 
@@ -129,7 +133,8 @@ Use `handle_error` to log the failure or to notify someone.
 happens to the message afterwards.
 
 With `message_processing = "sync"`, Protean does not call `handle_error`. Catch the
-exception around `publish()`.
+exception around `publish()`. When you publish inside a Unit of Work, catch the
+`TransactionError` around the whole `with UnitOfWork()` block.
 
 ## Read the message id {#accessing-message-context}
 

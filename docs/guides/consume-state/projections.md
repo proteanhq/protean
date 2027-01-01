@@ -6,7 +6,7 @@ Here is how to define a view of your data that is shaped for reading, and how to
 it. [Projectors](./projectors.md) fill the view from events. To learn what a projection is
 for, see [Projections](../../concepts/building-blocks/projections.md).
 
-## Define a projection
+## Define a projection {#defining-a-projection}
 
 Subclass `Projection`, and add a field for each value that the reader needs:
 
@@ -94,7 +94,7 @@ when `count()` works on a cache.
 
 To query an aggregate, [use its repository](../change-state/retrieve-aggregates.md).
 
-### Show one page of results
+### Show one page of results {#pagination}
 
 Call `limit()` and `offset()`, and read the page details from the result:
 
@@ -120,11 +120,15 @@ projection. Use it for a SQL aggregation, an Elasticsearch query or a Redis `SCA
 
 ## Write a record
 
-In a projector, save a record through the repository of the projection:
+In a projector, save a record in a database through the repository of the projection:
 
 ```python
 --8<-- "guides/consume-state/projections/001/domain.py:write"
 ```
+
+A projection in a cache has no repository, and `repository_for()` raises
+`IncorrectUsageError` for it. Call `domain.cache_for(ProductInventory).add(inventory_record)`
+instead.
 
 ---
 

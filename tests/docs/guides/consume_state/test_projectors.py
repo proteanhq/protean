@@ -446,6 +446,30 @@ class TestEventOrdering:
         assert status.status == "CREATED"
         assert status.last_updated == created.metadata.headers.time
 
+    def test_a_repeated_created_event_keeps_the_shipped_status(self, ordering):
+        ex = ordering
+        order = ex.Order(customer_name="Ada")
+        persist(ex, order, ex.OrderCreated(order_id=order.id))
+        persist(ex, order, ex.OrderShipped(order_id=order.id))
+        created, shipped = stored_messages(ex, order)
+
+        ex.OrderStatusProjector._handle(created)
+        ex.OrderStatusProjector._handle(shipped)
+        ex.OrderStatusProjector._handle(created)
+
+        status = record(ex, ex.OrderStatus, order.id)
+        assert status.status == "SHIPPED"
+        assert status.last_updated == shipped.metadata.headers.time
+
+    def test_a_shipped_event_before_the_created_event_raises(self, ordering):
+        ex = ordering
+        order = ex.Order(customer_name="Ada")
+        persist(ex, order, ex.OrderShipped(order_id=order.id))
+        [shipped] = stored_messages(ex, order)
+
+        with pytest.raises(ObjectNotFoundError):
+            ex.OrderStatusProjector._handle(shipped)
+
 
 class TestErrorHandling:
     def test_product_added_creates_inventory_once(self, inventory):

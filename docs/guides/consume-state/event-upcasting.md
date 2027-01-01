@@ -9,7 +9,8 @@ runs an upcaster, see
 
 1. Change the event class, and increase its `__version__`.
 2. Subclass `Upcaster`. Name the event in `event_type`, the stored version in
-   `from_version`, and the next version in `to_version`.
+   `from_version`, and the next version in `to_version`. Put the class in the module of the
+   event, or in an `upcasters.py` module beside it.
 3. Write an `upcast()` method that takes the old payload as a dict and returns the new one.
 
 ```python
@@ -44,7 +45,7 @@ Set the value that is true for every old event:
 --8<-- "guides/consume-state/event-upcasting/001/domain.py:upcaster"
 ```
 
-### Split a field
+### Split a field {#scenario-2-splitting-a-field}
 
 Remove the old field from the payload, and add the new ones. Here `customer_name` becomes
 `first_name` and `last_name`:
@@ -61,7 +62,7 @@ Remove the old field from the payload, and add the new ones. Here `customer_name
 To rename a field without splitting it, leave out the upcaster and declare the new field
 with [`renamed_from`](../../reference/fields/arguments.md#renamed_from).
 
-### Move fields into a value object
+### Move fields into a value object {#scenario-3-changing-data-structure}
 
 Build a dict with the value object's fields:
 
@@ -69,7 +70,7 @@ Build a dict with the value object's fields:
 --8<-- "guides/consume-state/event-upcasting/003/domain.py:nest-address"
 ```
 
-### Convert an event through several versions
+### Convert an event through several versions {#scenario-4-multi-step-chain}
 
 Write one upcaster for each step. Protean runs them in order:
 
@@ -84,7 +85,7 @@ This example renames `amount` in the second step to show two steps together. A r
 its own needs an upcaster only when it
 [moves a Protobuf field number](../../patterns/event-versioning-and-evolution.md#renaming-a-field).
 
-### Remove a field
+### Remove a field {#scenario-5-removing-an-obsolete-field}
 
 Take the field out of the payload. By default, the current class refuses a field that it
 does not declare:
@@ -93,7 +94,7 @@ does not declare:
 --8<-- "guides/consume-state/event-upcasting/005/domain.py:upcaster"
 ```
 
-### Compute a field from the others
+### Compute a field from the others {#scenario-6-computing-a-derived-field}
 
 Calculate the value from the old payload:
 
@@ -130,8 +131,11 @@ chain that ends at its `__version__`:
 - **"Duplicate upcaster"**: Two upcasters start at the same version. Delete one.
 - **"does not converge"**: The versions form a cycle, or end at two versions. Add the
   missing step, or correct `to_version`.
+- **"Cycle detected"**: Some versions form a cycle beside a chain that ends. Correct the
+  `to_version` that points back.
 - **"no event is registered with type string"**: The last `to_version` and the event's
-  `__version__` differ. Change one of them.
+  `__version__` differ, or the name in `event_type` matches no event. Change one of the
+  versions, or correct the name.
 
 The [`Upcaster` errors](../../reference/domain-elements/element-bases.md#upcaster-errors)
 list every error.
@@ -159,7 +163,8 @@ names the versions.
 - **You renamed the event class**: Keep the old class registered, because its name is part
   of the type of every stored event.
 - **One event becomes two, or two become one**: Create new event types. An upcaster
-  converts one event at a time.
+  converts one event at a time. For the events already stored, raise compensating events or
+  use the [copy-transform pattern](../../patterns/event-versioning-and-evolution.md#the-copy-transform-pattern).
 - **The stored events must change**: Use a
   [migration strategy](../../patterns/event-versioning-and-evolution.md#migration-strategies).
   An upcaster never changes the event store.

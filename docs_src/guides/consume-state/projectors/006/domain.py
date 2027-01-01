@@ -35,6 +35,10 @@ class OrderStatusProjector(Projector, projector_for=OrderStatus, aggregates=[Ord
     def on_order_created(self, event: OrderCreated):
         repository = current_domain.repository_for(OrderStatus)
 
+        # The same event can arrive twice
+        if repository.get_or_none(event.order_id):
+            return
+
         # Use event timestamp to handle ordering
         status = OrderStatus(
             order_id=event.order_id,

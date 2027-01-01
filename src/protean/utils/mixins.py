@@ -549,7 +549,8 @@ class handle:
         def on_order_placed(self, event): ...
 
     Args:
-        target_cls: The message class, or an event type string. The string is an
+        target_cls: The message class. An event handler also accepts a string, and
+            every other handler refuses one at ``domain.init()``. The string is an
             event type such as ``"Customers.CustomerFact.v1"`` for an event with no
             local class, or ``"$any"`` for a wildcard handler that receives every
             event in the stream that no other method of the class handles.

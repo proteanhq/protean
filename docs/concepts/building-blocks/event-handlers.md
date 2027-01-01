@@ -70,7 +70,8 @@ logic focused and independently testable.
 
 The wildcard `$any` is the exception. A `$any` method handles the events that no other
 method of the class handles. It receives only the events of the stream category the class
-subscribes to, and a class has at most one.
+subscribes to. With an `event_store` subscription, `stream_category="$all"` gives it the
+events of every category. A class has at most one `$any` method.
 
 ### Event handlers change other aggregates through commands. { data-toc-label="Cross-Aggregate" }
 
@@ -98,8 +99,9 @@ run. Two kinds of failure end the run early: a version conflict that remains aft
 retries, and an exception that is no subclass of `Exception`, such as
 `KeyboardInterrupt`.
 
-A single failure is raised as itself. Several failures are raised together as an
-`ExceptionGroup`.
+`handle_error` receives a single failure as itself, and several failures together as an
+`ExceptionGroup`. With `event_processing = "sync"`, the code that commits the Unit of Work
+gets a `TransactionError`, and its `__cause__` is that failure or group.
 
 Two steps that must happen in order belong in one method. As an alternative, the first
 step raises an event that the second step handles.

@@ -453,6 +453,7 @@ raises.
 | A command, from the moment `domain.process()` takes it | A UUID4 |
 | An event of an event-sourced aggregate | `<stream>-<version>`, such as `myapp::order-abc123-0` |
 | An event of any other aggregate | `<stream>-<version>.<event_number>`, such as `myapp::order-abc123-0.1` |
+| An event built from metadata that already holds an ID | That ID |
 
 Protean stores the message that a command handler or an event handler handles in
 `g.message_in_context`, under synchronous and asynchronous processing. A message
@@ -536,8 +537,10 @@ Guide: [Application Services](../../guides/change-state/application-services.md)
 ### `Projection` { #projection }
 
 A denormalized, query-optimized read model used on the read side of CQRS.
-Projections take simple field types and value object fields. They refuse
-fields that hold an entity or an aggregate. A required value object field needs a
+Projections take simple field types and value object fields. A field whose type
+names an entity or an aggregate raises `IncorrectUsageError`. The class statement
+raises it for a class. For a quoted name, the class statement or `domain.init()`
+raises it, whichever resolves the name. A required value object field needs a
 value object in the constructor. The constructor refuses the name of a single column,
 such as `shipping_address_city="Pune"`, with a `ValidationError` that names the value
 object to pass. `from_dict()` takes a dict of the value object's fields.

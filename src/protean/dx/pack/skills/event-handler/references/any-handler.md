@@ -1,6 +1,6 @@
 # Catch-All ($any) Handler
 
-The `@handle("$any")` decorator creates a catch-all handler that processes any event on the subscribed stream, regardless of event type.
+The `@handle("$any")` decorator creates a catch-all handler. It processes each event on the subscribed stream that no other method of the class handles.
 
 ## Overview
 

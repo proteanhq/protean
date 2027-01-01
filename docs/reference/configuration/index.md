@@ -240,10 +240,14 @@ Default: `async`
 
 ### `source_uri`
 
-Sets the `source` attribute of each CloudEvent that `Message.to_cloudevent()` creates.
-When it is not set, `source` is the first of these values that applies:
+Sets the `source` attribute of each CloudEvent that `Message.to_cloudevent()` creates
+while a domain context is active. Without an active context, Protean cannot read the
+setting. When the setting is absent or cannot be read, `source` is the first of these
+values that applies:
 
-1. **A domain context is active**: `urn:protean:<domain-name>`, from the domain's name.
+1. **A domain context is active**: `urn:protean:<domain_name>`, from the domain's name in
+   lowercase with underscores between words. A domain named `My App` gives
+   `urn:protean:my_app`.
 2. **The message has a stream category**: `urn:protean:<domain-part>`, from the text before
    `::` in the category.
 3. **Neither applies**: `urn:protean:unknown`.

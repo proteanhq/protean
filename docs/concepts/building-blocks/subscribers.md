@@ -70,8 +70,13 @@ sequenceDiagram
 ```
 
 With `message_processing = "sync"`, the call to `publish()` runs each subscriber of the
-stream before it returns. An exception in a subscriber reaches the code that called
-`publish()`.
+stream before it returns. When one subscriber raises, the subscribers after it do not run,
+and the exception reaches the code that called `publish()`.
+
+Inside a Unit of Work, `publish()` only records the message, and the subscribers run when
+the Unit of Work commits. An exception in a subscriber then reaches the code that commits,
+as the cause of a `TransactionError`. An `ExpectedVersionError` or a `ConfigurationError`
+arrives unchanged. The writes of the Unit of Work are already saved at that point.
 
 ### Subscribers can skip a message that arrives twice. { #repeated-messages data-toc-label="Repeated Messages" }
 

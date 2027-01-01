@@ -13,12 +13,8 @@ domain = Domain(
 # --8<-- [end:config]
 
 
-# --8<-- [start:stream]
 class ExternalOrderSubscriber(Subscriber, stream="external_orders"):
     def __call__(self, payload: dict) -> None: ...
-
-
-# --8<-- [end:stream]
 
 
 # --8<-- [start:broker]
