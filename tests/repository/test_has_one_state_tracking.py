@@ -1149,6 +1149,28 @@ class TestNewObjectInTwoFieldsOfAnEnclosedEntity:
         assert (_stored(Clerk), _stored(Key)) == ([], [])
 
     @pytest.mark.parametrize("assigned, other", [("main", "spare"), ("spare", "main")])
+    def test_loaded_child_dropped_from_a_list_replacement_is_not_checked(
+        self, assigned, other
+    ):
+        key = Key(name="k")
+        company = Company(branches=[Office(first=Clerk(main=key, spare=key))])
+        repo = current_domain.repository_for(Company)
+        repo.add(company)
+        company = repo.get(company.id)
+        [stored] = company.branches
+        company.branches.remove(stored)
+        branch = Office(id=stored.id, name="o2")
+        company.branches.append(branch)
+        # The read loads the clerk of the stored branch, which the save deletes.
+        setattr(branch.first, assigned, Key(id=key.id, name="k2"))
+        repo.add(company)
+
+        assert branch.first is None
+        [branch] = repo.get(company.id).branches
+        assert (branch.name, branch.first) == ("o2", None)
+        assert (_stored(Clerk), _stored(Key)) == ([], [])
+
+    @pytest.mark.parametrize("assigned, other", [("main", "spare"), ("spare", "main")])
     def test_save_refuses_it_in_a_stored_child_given_to_a_new_parent(
         self, assigned, other
     ):

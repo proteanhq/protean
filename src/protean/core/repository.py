@@ -17,7 +17,7 @@ from protean.exceptions import (
     ObjectNotFoundError,
     ValidationError,
 )
-from protean.fields.association import _HasMany, _HasOne
+from protean.fields.association import _HasMany, _HasOne, _pending_removals
 from protean.fields.tempdata import (
     HasManyChanges,
     HasOneChanges,
@@ -238,8 +238,10 @@ class Repository(Element, OptionsMixin):
                 aggregate runs, and inside a ``post`` invariant that assigning
                 one child or changing a child list runs. No row is written.
             ValidationError: A new object in a single child field has the identity of
-                the stored child, and an invariant fails without the stored
-                entities that the save deletes. No row is written.
+                the stored child, or one in a child list has the identity of a child
+                removed from that list of the same entity, and an invariant fails
+                without the stored entities that the save deletes. The same check
+                covers each new entity under such an object. No row is written.
             TransactionError: The active Unit of Work started in another
                 domain, or no Unit of Work is active and another domain's
                 context is. No row is written.
@@ -1104,19 +1106,32 @@ def _tree_to_save(entity: Any, *, replaces: bool = False) -> Iterator[Any]:
     for name, field in association_fields(entity).items():
         dropped = only_loaded(entity, name).values() if replaces else ()
         dropped_ids = {id(child) for child in dropped}
+        removed = _removed_keys(entity, field)
         for child in _loaded_children(entity, name):
             if id(child) not in dropped_ids:
                 yield from _tree_to_save(
-                    child, replaces=_in_replacement(field, child, replaces)
+                    child, replaces=_in_replacement(field, child, replaces, removed)
                 )
 
 
-def _in_replacement(field: Any, child: Any, replaces: bool) -> bool:
-    """Return whether ``child`` of ``field`` is a new ``_HasOne`` child, or a new entity under one.
+def _removed_keys(entity: Any, field: Any) -> set[Any]:
+    """Return the key of each stored child removed from ``field`` since the last save.
 
-    ``replaces`` is the answer for the parent of ``child``.
+    The set is empty for a ``_HasOne``.
     """
-    return _is_new(child) and (replaces or isinstance(field, _HasOne))
+    return _pending_removals(field, entity) if isinstance(field, _HasMany) else set()
+
+
+def _in_replacement(field: Any, child: Any, replaces: bool, removed: set[Any]) -> bool:
+    """Return whether ``child`` of ``field`` is a new child that can replace a stored one, or a new entity under one.
+
+    A new ``_HasOne`` child always counts. A new ``_HasMany`` child counts when
+    ``removed``, the keys from ``_removed_keys``, has its key. ``replaces`` is the
+    answer for the parent of ``child``.
+    """
+    return _is_new(child) and (
+        replaces or isinstance(field, _HasOne) or child_key(child) in removed
+    )
 
 
 def _holds_stored(
@@ -1163,12 +1178,13 @@ def _partial_replacement_error(
 
 
 def _drop_loaded_children(repo: Repository, item: Any) -> None:
-    """Take the loaded entities out of each new ``_HasOne`` child in the tree under ``item``.
+    """Take the loaded entities out of each new child under ``item`` that can replace a stored one.
 
-    A new child can have the identity of the stored child it replaces. A read of a
-    field that its constructor did not set then loads the entities enclosed in the
-    stored child, and this save deletes them. An entity that a pending change records
-    stays, because the caller gave it.
+    That is each new ``_HasOne`` child, and each new ``_HasMany`` child with the identity
+    of a child removed from the same field. A new child can have the identity of the
+    stored child it replaces. A read of a field that its constructor did not set then
+    loads the entities enclosed in the stored child, and this save deletes them. An
+    entity that a pending change records stays, because the caller gave it.
 
     A rollback puts the entities back on a provider that undoes the writes.
 
@@ -1195,17 +1211,19 @@ def _take_loaded_children(
 ) -> Iterator[tuple[Any, str, dict[int, Any]]]:
     """Take the loaded children out, and yield ``(entity, field name, children)`` for each field that had any.
 
-    ``replaces`` is true for a new entity that a ``_HasOne`` holds, and for the new
-    entities under it. Only loaded fields are followed.
+    ``replaces`` is true for a new entity that a ``_HasOne`` holds, for a new entity in
+    a ``_HasMany`` with the identity of a child removed from that field, and for the
+    new entities under either. Only loaded fields are followed.
     """
     for field_name, field in association_fields(entity).items():
+        removed = _removed_keys(entity, field)
         if replaces and (children := take_loaded(entity, field_name)):
             yield entity, field_name, children
         held = entity.state_.fields_cache.get(field_name)
         for child in held if isinstance(held, list) else [held]:
             if child is not None:
                 yield from _take_loaded_children(
-                    child, replaces=_in_replacement(field, child, replaces)
+                    child, replaces=_in_replacement(field, child, replaces, removed)
                 )
 
 

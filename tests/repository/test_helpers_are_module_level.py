@@ -33,6 +33,7 @@ HELPERS = [
     "_stored_outside_field",
     "_refuse_partial_replacement",
     "_tree_to_save",
+    "_removed_keys",
     "_in_replacement",
     "_holds_stored",
     "_row_exists",
