@@ -134,6 +134,36 @@ during `protean db setup`:
 - Storage-specific indexes (GIN, GiST, BRIN, expression) via
   `Index.from_sql("postgresql", ddl)` in the `indexes` of a database model.
 
+## Lists with no item type {#lists-with-no-item-type}
+
+PostgreSQL has no equality or ordering operator for a `JSON` column. The column of a
+list that declares no item type, such as `list[Any]`, is a `JSON` column, so these
+calls fail on it:
+
+| Call | Result |
+|---|---|
+| `exact` with a collection, `in` with a list of collections | `NotImplementedError` |
+| `gt`, `gte`, `lt`, `lte`, `order_by` | A database error |
+| A text lookup other than `contains` | A database error |
+| `any`, `overlap`, `contains` | [`NotImplementedError` on every adapter](./memory.md#list-lookups) |
+| The field in the `fields` of an `Index` | `setup_database()` fails |
+
+Declare the item type, as in `list[str]`, to get an `ARRAY` column. A `list[str]` column
+takes `exact`, `in`, `gt`, `gte`, `lt`, `lte`, `order_by`, `any`, `overlap`, `contains` and
+an `Index`.
+
+PostgreSQL also holds these fields as `JSON`:
+
+- **A list or set whose [serializer](../../fields/custom-fields.md#collections) returns a
+  `dict` or a `list` for each item**: The column is `JSON`, and the calls in the table fail
+  the same way.
+- **A list of value objects**: The column is an `ARRAY` of `JSON` items. `exact` with a
+  collection and `in` raise `NotImplementedError`. `any` and `order_by` raise a database
+  error. `gt`, `gte`, `lt`, `lte`, `overlap` and `contains` raise one when PostgreSQL
+  compares a stored list. `contains` first
+  [refuses some values](./index.md#lookups-on-list-set-and-dict-fields), such as a list
+  that holds a dict.
+
 ## Claims in a Unit of Work {#claims-in-a-unit-of-work}
 
 `DAO.claim()` commits before it returns when no Unit of Work is active. Inside a

@@ -19,14 +19,8 @@ Customer(id="legacy-1")
 # ValidationError: {'id': ["'legacy-1' is not a valid integer"]}
 ```
 
-The same rule covers the value an `identity_function` returns, the copy of the
-`id` in a fact event, and the identifier passed to a repository's `get()`. In a
-filter on the `id`, or on the link that Protean adds to a child, such as
-`order_id`, a lookup that compares values also converts digit text.
 [Automatic identity field](../../reference/domain-elements/identity.md#automatic-identity-field)
-states what each identity type accepts and which lookups convert.
-
-Saving an object whose link holds digit text stores the `int`.
+states which other calls and lookups convert the text.
 
 An identifier you declare, such as `ref: str = field(identifier=True,
 max_length=50)`, is unchanged.

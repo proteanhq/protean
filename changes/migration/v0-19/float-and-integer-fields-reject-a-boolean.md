@@ -10,11 +10,9 @@ A `float` or `int` field accepted `True` and `False` and stored them as
 for each element. A flag passed to a numeric field by mistake was saved as a
 number with no error.
 
-The fields now reject `True` and `False` with a `ValidationError` keyed on the
-field name. This holds at construction on aggregates, entities, value objects,
-commands and events, and on assignment to an aggregate or entity field. The fields accept every other value
-they accepted before, including a string that holds a number. `decimal.Decimal`
-and `bool` fields are unchanged.
+The fields now
+[reject `True` and `False` with a `ValidationError`](../../reference/fields/simple-fields.md#integer) keyed on
+the field name. `decimal.Decimal` and `bool` fields are unchanged.
 
 ```python
 # fragment

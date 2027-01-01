@@ -5,11 +5,9 @@ checklist: migrate-data
 ---
 ## A field named `element_type` raises
 
-`element_type` is a reserved field name. An aggregate, entity, value object,
-command, event, query, projection or process manager that declares a field with
-this name raises `IncorrectUsageError` when Python creates the class. So does a
-class that lists its element base and a mixin that declares the field, as in
-`class Book(LabelMixin, Aggregate)`. The message names the field and the class.
+`element_type` is now a
+[reserved field name](../../reference/fields/defining-fields.md). A class that declares a field with
+this name, or takes one from a mixin, raises `IncorrectUsageError`.
 
 In 0.18, a class registered when its body declared the field in one of these
 forms:

@@ -248,7 +248,8 @@ sequenceDiagram
    the database commit failed after a stored append. A handler's failure,
    `ExpectedVersionError` included, therefore arrives as a `TransactionError` with the
    handler's exception as its `__cause__`. When two or more handler methods fail, the
-   `__cause__` is an `ExceptionGroup` of their exceptions.
+   `__cause__` is an `ExceptionGroup` of their exceptions. See
+   [Synchronous handlers](../../reference/guarantees.md#synchronous-handlers).
 
 7. **Clear events**: The Unit of Work removes the gathered events from their
    aggregates. When a broker publish, a synchronous handler or a command deferred

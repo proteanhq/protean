@@ -49,10 +49,10 @@ aggregate, the identifier can still be the number.
 [An event-sourced aggregate cannot declare a unique field](#an-event-sourced-aggregate-cannot-declare-a-unique-field)
 has the details.
 
-`_create_new()` calls a function such as `next_invoice_number` only for the
-identifier, and leaves any other number `None`. In the factory method of an
-event-sourced aggregate, call the function yourself and put the number in the
-creation event. Set the field from the event in the `@apply` handler.
+`_create_new()`
+[calls `next_invoice_number` only for the identifier](../../reference/domain-elements/identity.md#declarations-that-generate-a-value).
+In the factory method of an event-sourced aggregate, call the function yourself and put
+the number in the creation event. Set the field from the event in the `@apply` handler.
 
 The function must return a number higher than every stored one. Read the number
 from a source every process shares, such as a database sequence.

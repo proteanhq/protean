@@ -6,6 +6,11 @@ infrastructure adapters.
 
 See [Compose a Domain](../../guides/compose-a-domain/index.md) for a practical guide.
 
+`current_domain`, `current_uow` and `g` use Python's `contextvars`. Each OS thread
+starts with no domain context. A new asyncio task copies the context of the code that
+creates it, so a task created inside a Unit of Work sees the same `current_uow`. The
+context holds across an `await`.
+
 ::: protean.domain.Domain
     options:
       show_root_heading: false

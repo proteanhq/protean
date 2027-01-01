@@ -110,6 +110,11 @@ the column of each of those fields is a key column. Protean raises
 `IncorrectUsageError` when one of them has no bounded length. This check also
 reads the type that a custom database model declares.
 
+SQL Server refuses a `VARCHAR` column with a length over 8000. A primary key holds at
+most
+[900 bytes](https://learn.microsoft.com/en-us/sql/sql-server/maximum-capacity-specifications-for-sql-server),
+and SQL Server refuses a longer value when you save it.
+
 SQL Server allows 32 columns and 1700 bytes in the key of a unique constraint.
 Protean checks neither limit:
 
@@ -117,6 +122,8 @@ Protean checks neither limit:
   creating the table fails with SQL Server's error.
 - When a stored key is over 1700 bytes, the save raises `TransactionError`. The
   same happens for a plain unique field.
+
+The key of an index that is not unique has the same 1700-byte limit.
 
 The default collation of SQL Server ignores letter case, and Protean sets no
 collation. A unique constraint then counts `"abc"` and `"ABC"` as equal, but the

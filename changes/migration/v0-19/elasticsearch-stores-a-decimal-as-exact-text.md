@@ -7,31 +7,9 @@ checklist: migrate-data
 
 The Elasticsearch adapter used to store a `Decimal` as a JSON number, which
 kept about 16 significant digits. It now stores the exact value as text, in a
-field, a list, a set and a dict. The text has no trailing zeros after the point
-and no exponent:
-
-| Value | Stored text |
-| --- | --- |
-| `Decimal("1.10")` | `1.1` |
-| `Decimal("2.0")` | `2` |
-| `Decimal("-3.10")` | `-3.1` |
-| `Decimal("1E+25")` | `10000000000000000000000000` |
-| `Decimal("-0")` | `0` |
-
-Saves, `update_all()` and filters turn a `Decimal`, an `int` or a `float` into
-this text. `update_all()` and filters use a `str` as you wrote it, so
-`filter(amount="1.50")` misses the stored `1.5`. Pass `Decimal("1.50")` instead.
-As before, `update_all()` raises `DatabaseError` for a `Decimal` that is `NaN` or
-infinite.
-
-A `Decimal` field, and a list, set or dict of `Decimal`, loads a saved
-`Decimal("1.10")` as `Decimal("1.1")`. The two are equal. When you load an aggregate, a field with
-`choices` holds the choice as you declared it, such as `Decimal("1.50")`.
-`only()` returns `Decimal("1.5")` for the same choice.
-
-A value object inside a list, a set, a dict or another value object is stored as
-a JSON object. A `Decimal` in that object is stored as the text of `str()`, such
-as `1.10` or `1E+25`, and loads as you saved it.
+field, a list, a set and a dict. `Decimal("1.10")` is stored as `1.1`, and loads as
+`Decimal("1.1")`. [Field Mapping](../../reference/adapters/database/elasticsearch.md#field-mapping) states
+the form of the text, and how a filter and `update_all()` read a `str`.
 
 ### Who is affected
 

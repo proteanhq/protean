@@ -14,6 +14,12 @@ traced through the system.
     options:
       inherited_members: false
 
+An event or a command rebuilt from a stored message keeps its stored `origin_stream`,
+`correlation_id` and `causation_id`, also when a stored value is empty.
+
+`_metadata.event_store` holds the `position` and the `global_position` of a message read
+from the event store. It is `None` on a new message.
+
 This metadata belongs to an event of an event-sourced `User` aggregate:
 
 ```json

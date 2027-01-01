@@ -139,7 +139,9 @@ In the example, `from_dict` builds `shipping_address` as an `Address` and each i
 a `LineItem`. `from_dict` passes an object that is already built through
 unchanged.
 
-The constructor and an assignment refuse a dict in each of these fields. They
+The constructor, an assignment and `replace()` on a value object refuse a dict in
+each of these fields. So do `append()`, `extend()` and `+=` on a list of value
+objects or child entities of an aggregate, an entity or a projection. They
 raise `ValidationError` keyed by the field, and the message names `from_dict`:
 
 ```shell
@@ -248,6 +250,10 @@ a cache, and each aggregate that it loads from a snapshot, in this mode.
 A load calls no `from_dict` that a class defines for itself. A load from a database
 also takes the version of an aggregate from the stored record.
 
+Protean also builds each event and command that it reads from a stored message in
+this mode. A stored message that the build refuses raises
+[`DeserializationError`](../exceptions.md#deserializationerror).
+
 ```python
 # fragment
 data = order.to_dict()
@@ -261,11 +267,11 @@ included. It ignores the value of a
 [`@computed` field](../fields/defining-fields.md#computed-fields), which the
 method computes on each read. A string field with [`sanitize=True`](../fields/arguments.md#sanitize)
 sanitizes the stored text too. Rebuild mode also builds each nested dict in
-rebuild mode. The `post` invariants run as in create mode. No `pre` invariant
+rebuild mode, before the `before` validators of the outer field run. The `post` invariants run as in create mode. No `pre` invariant
 runs. The field checks run, with these exceptions:
 
 - **Length of a UUID identifier:** The
-  [36-character limit](../../guides/migration/v0-19.md#an-identifier-stored-as-uuid-text-holds-36-characters)
+  [36-character limit](./identity.md#identity-types)
   on an identifier with no `max_length` does not apply.
 - **Time field that no event has set:** Rebuild mode accepts a stored `None` in a
   `timestamp()` field of an event-sourced aggregate or its entity. It also accepts

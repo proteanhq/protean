@@ -112,6 +112,9 @@ debugging. It holds these fields:
 | `failed_at` | Time of the last failure |
 | `retry_count` | Attempts made. A message that cannot be deserialized records `max_retries` |
 
+With priority lanes on, Protean counts retries per stream and entry ID. A primary entry and
+a backfill entry with the same ID have separate counts.
+
 ##### Managing DLQ Messages
 
 Protean provides built-in tools to inspect and act on DLQ messages without
@@ -255,6 +258,22 @@ f"position-{subscriber_name}-{stream_category}"
         "domain": {"kind": "READ_POSITION", "origin_stream": "orders"},
     },
 }
+```
+
+#### Renamed handlers {#renamed-handler}
+
+The position stream and the Redis consumer group take their names from the fully
+qualified name of the event handler, projector, process manager or subscriber. The
+name includes the module. A handler that you rename, or move to another class or module,
+starts again from the first message in the stream and repeats its side effects. To keep
+the position after a rename or a move within the module, set `__qualname__` in the class
+body to the old name:
+
+```python
+# fragment
+class Outer:
+    class OrderEventHandler(EventHandler, part_of=Order):
+        __qualname__ = "OrderEventHandler"
 ```
 
 #### Origin Stream Filtering

@@ -10,9 +10,11 @@ generates, and `auto(identifier=True)` makes that value the identifier.
 records.
 
 The field name `element_type` is reserved, because Protean stores the element's
-kind in the class attribute of that name. A domain element that declares a field
-named `element_type` raises `IncorrectUsageError` when Python creates the class.
-So does `class Memo(LabelMixin, Aggregate)` when `LabelMixin` declares the field.
+kind in the class attribute of that name. An aggregate, entity, value object,
+command, event, query, projection or process manager that declares a field named
+`element_type` raises `IncorrectUsageError` when Python creates the class. So does
+`class Memo(LabelMixin, Aggregate)` when `LabelMixin` declares the field. The message
+names the field and the class.
 
 ## Annotations and `field()` {#plain-type-style}
 
@@ -61,7 +63,8 @@ The rule covers fields declared with a `str` annotation, with or without
 `field()` or `auto()`, and a `str` field with `choices`. The rule skips abstract elements, commands and events. The
 identifier of a cache-backed projection needs no `max_length` unless it sets
 `unique=True` or an `Index` lists it in `fields`. An `auto()` identifier annotated `str` on the `uuid`
-strategy needs no `max_length`. `Domain.init()` checks each field again, after
+strategy needs no `max_length`. A column in the `include` of an `Index` needs none
+either. `Domain.init()` checks each field again, after
 every alias and setting is in place.
 
 Protean stores a UUID it generates as text in a `VARCHAR(36)` column, so a
@@ -101,8 +104,12 @@ A field declared with a bare annotation or `field()` is required unless it has a
 - `notes: str | None = field()` is required, and it accepts `None` as its value.
   A SQL database stores a required field in a `NOT NULL` column, so saving
   `None` in `notes` fails there. Declare `notes: str | None = None` to store
-  `None`. A value object field is the exception: `address: Address | None` gets
-  nullable columns, so it stores `None`.
+  `None`. Three kinds of field store `None` there. A value object field such as
+  `address: Address | None` gets nullable columns. On SQLite, PostgreSQL, MySQL and
+  MariaDB, a list [kept in a JSON column](container-fields.md#none-in-a-json-list), such as
+  `tags: list[Any] | None = field()`, stores the JSON value `null`. So does a dict
+  field such as `settings: dict[str, Any] | None = field()`. SQL Server binds SQL
+  `NULL` for both, so saving `None` in a required list or dict fails there.
 
 A field declared by its annotation refuses an empty value:
 
@@ -598,6 +605,7 @@ field of the value object instead.
 | `price.replace(total=...)` on a value object | Raises `ValidationError` keyed on the field name. |
 | `order.total = ...` | Raises `InvalidOperationError`. |
 | `to_dict()` and a message payload | Include the value. |
+| Pydantic's `model_dump()` and `model_dump_json()` | Leave out the value. |
 | `from_dict()` | Refuses the key. In [rebuild mode](../domain-elements/object-model.md#rebuild-mode), ignores it. |
 | Save | Writes the value to a nullable column of the return type. A value object return type gets one column for each of its fields. |
 | Load | Ignores the stored value. |
@@ -635,6 +643,10 @@ A shared return type can carry rules, such as `choices`. Protean checks the
 returned value against them only when it builds a
 [fact event](../../guides/domain-definition/events.md#fact-events). A save of an
 aggregate without fact events stores the value unchecked.
+
+A save of an aggregate with fact events raises `ValidationError` when the method returns a
+`datetime` outside the supported range in UTC. A returned set of `datetime` items is
+counted against the `min_length` of its type after equal instants count as one.
 
 Protean raises `IncorrectUsageError` when Python creates a class with one of
 these methods:

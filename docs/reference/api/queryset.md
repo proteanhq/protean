@@ -6,6 +6,9 @@ filtering, excluding, ordering, pagination, and lookup operations.
 See [Retrieve Aggregates guide](../../guides/change-state/retrieve-aggregates.md)
 for practical usage.
 
+Each call to `QuerySet.update()` or `DAO.update()` emits a `RemovedInProtean020Warning`.
+Protean 0.20.0 removes both methods.
+
 ::: protean.core.queryset.QuerySet
     options:
       show_root_heading: false
@@ -137,6 +140,8 @@ A reference to another column of the same row, for use as the right-hand side
 of a lookup inside `filter()`/`Q` (e.g. `filter(retry_count__lt=F("max_retries"))`).
 The in-memory and SQLAlchemy adapters resolve `F` natively, but the
 Elasticsearch adapter raises `NotImplementedError` for `F`-bearing predicates.
+An `F` is the whole value of a lookup. An `F` inside a list, tuple, set or dict, as in
+`filter(retries__in=[F("cap")])`, raises `IncorrectUsageError` at any depth.
 See the [Retrieve Aggregates guide](../../guides/change-state/retrieve-aggregates.md#comparing-two-fields-with-f)
 for usage.
 
@@ -154,6 +159,10 @@ they can be combined into boolean expressions and passed to `filter()` and
 `exclude()`. Combine `Q` objects with `&` (AND), `|` (OR), and `~` (NOT) to
 express conditions that keyword arguments alone cannot, for example `filter(Q(status="active") | Q(status="pending"))`. `Q` is
 a top-level export: `from protean import Q`.
+
+`~Q(a=1, b=2)` leaves out only the records that meet both conditions.
+`exclude(a=1, b=2)` leaves out the records that meet either condition, because
+`exclude()` negates each positional `Q` and each keyword on its own.
 
 ::: protean.utils.query.Q
     options:

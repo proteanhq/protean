@@ -35,6 +35,9 @@ Out[2]:
 
 The field holds one nested value and takes an instance. A dict raises
 `ValidationError` that names [`from_dict`](../domain-elements/object-model.md#from_dict).
+Any other value that is not an instance, and `None` for a field that does not accept it,
+raises `ValidationError` with `Input should be an instance of Address`. `to_dict()` of an
+aggregate or an entity gives `None` for an optional field with no value.
 The database stores one column per field of the value object, such as
 `shipping_address_city`. Pass and read the value object as a whole:
 
@@ -60,8 +63,30 @@ value object is stored whole in one column. For an `address` field that holds an
 | `address` | `zip_code` | `address_zip_code` |
 | `address` | `location` | `address_location` (the whole `GeoLocation`) |
 
+A column is `NOT NULL` when the value object field and the inner field are both required
+and the annotation of the value object field does not accept `None`. The column of a
+nested value object is nullable when any value object field above it is optional.
+
 To store a value object field under another column name, name `address_street` in a
 [database model](../../guides/change-state/database-models.md#renaming-a-stored-column).
+
+`Domain.init()` raises `IncorrectUsageError` when a column of the value object has the
+same name as the column of another declared field, of an internal field such as
+`_version`, or of another value object field. Rename one of the fields. An event-sourced
+aggregate stores the value object in its events, and `Domain.init()` makes this check on
+it too.
+
+A filter, a sort and `only()` name an inner field by its path, as in
+`filter(shipping_address__city="Pune")`. They raise `KeyError` for the field name
+`shipping_address`.
+
+On an element that stores the value object in columns, an `Address | None` field loads as
+`None` when every one of its columns is empty. So a saved `Address()` with every field
+`None` loads as `None`. An `Address` field loads as `Address()`.
+
+On such an element, a save raises `IncorrectUsageError` when the field holds an instance of a subclass that
+adds fields to `Address`, because the added fields have no column. Assign an `Address`, or
+annotate the field with the subclass.
 
 `field()` gives the field its options, such as `default`, `description`,
 `unique`, `frozen` and `init`. A keyword that fits a scalar type, such as
@@ -182,6 +207,26 @@ In [3]: user2 = User(email="jane.doe@gmail.com", roles=[1, 2])
 ValidationError: {'roles': ['item 0: Input should be a valid string', 'item 1: Input should be a valid string']}
 ```
 
+### `None` in a list or dict kept as JSON {#none-in-a-json-list}
+
+SQLite, MySQL and MariaDB keep a list field in a JSON column. PostgreSQL does so for a
+list with no item type, such as `list[Any] | None`, and for a list whose serializer returns
+a dict or a list for each item. The default of the field decides what `None` stores:
+
+| Declaration | Stored for `None` | `isnull=True` |
+|---|---|---|
+| With a default, as in <code>list[Any] &#124; None = None</code> | SQL `NULL` | Finds the row |
+| With no default, as in <code>list[Any] &#124; None = field()</code> | The JSON value `null`, because the column is `NOT NULL` | Does not find the row |
+
+On these databases, a dict field such as `dict[str, Any] | None` stores `None` as the JSON
+value `null`, with or without a default. `isnull=True` does not find the row.
+
+### Items of a list with no item type {#items-with-no-type}
+
+A `list[Any]` field takes items that JSON holds: a string, a number, a boolean,
+`None`, a list or a dict. A `Decimal`, `date`, `datetime`, `UUID` or NaN item raises
+`ValidationError`. Each item loads with its own type.
+
 ### Items with `choices`
 
 On an element that keeps the
@@ -211,6 +256,10 @@ does not parse, and text of a value outside the choices, raises
 A list of Enum items with `int` values reads text only when the Enum subclasses
 `int`. When `Priority` is a plain `Enum` with the values 1 and 2, `list[Priority]`
 accepts `1` and refuses `"1"`. When `Priority` is an `IntEnum`, it accepts both.
+
+On PostgreSQL, a list or set whose item type has `choices` of one value type takes the
+column of the same item type without `choices`, such as `INTEGER[]` for `int` choices. A
+`list[X | None]` field takes the column of `list[X]`.
 
 ### List of Value Objects
 
@@ -290,7 +339,10 @@ A change to a list, dict or set nested inside the field's value counts the same
 way.
 
 The outer list, dict or set of a process manager field is a plain one. A change
-to it, such as `append()` on the list, runs no check. The exception is a stored
+to it, such as `append()` on the list, runs no check, so `append()` on a list of
+value objects accepts a dict. `+=` changes the list and then assigns it to the
+field. The assignment raises `ValidationError` for a dict, and the list keeps the
+added dict. The exception is a stored
 value that breaks a rule of its field, such as a list longer than `max_length`.
 After a load, that value is read-only, and a change to it raises
 `IncorrectUsageError`. To change it, assign a new value. A list, dict or set

@@ -6,8 +6,9 @@ checklist: migrate-data
 ## The `ValueObject` field is removed
 
 Importing `ValueObject` from `protean.fields` raises `ImportError`. The name
-`ValueObject` in `protean` is the base class of a value object. Annotate a field
-with the value object class instead.
+`ValueObject` in `protean` is the base class of a value object.
+[Annotate a field with the value object class](../../reference/fields/container-fields.md#valueobject)
+instead.
 
 [`protean upgrade`](../../reference/cli/upgrade.md#value-objects-children-and-references)
 rewrites the declarations in a class body:
@@ -43,9 +44,9 @@ Change these uses by hand:
   field that uses the call.
 - **The name `ValueObject` read without a call, as in `KIND = ValueObject`**: Use the
   value object class in its place. The command lists this line as left unchanged.
-  It leaves the line out of the report when the module does not import `ValueObject`
-  by name and has a star import from outside `protean.fields`, such as
-  `from protean import *`. Check those modules by hand.
+  Check each module with a star import, such as `from protean import *`, by hand,
+  because the command can
+  [leave the line out of the report](../../reference/cli/upgrade.md#associations-and-references-left-unchanged).
 - **An import that no code of the module uses**: Delete it. The command can leave an
   import that another module reads or that `__all__` lists, and does not report it.
 - **A class named by its module path, such as `ValueObject("shop.addresses.Address")`**:
@@ -55,22 +56,21 @@ Change these uses by hand:
 ### Differences between the field and the annotation
 
 - **Error text of a wrong value**: A value of another type, or `None` for a
-  required field, gives `Input should be an instance of Address`. On an aggregate, an
+  required field, [gives `Input should be an instance of Address`](../../reference/fields/container-fields.md#annotation-form). On an aggregate, an
   entity or a projection, 0.18 gave `Value is not a valid type for this field.` for
   a wrong type and `is required` for `None`. Leaving out a required field of an
   aggregate or an entity still gives `is required`. A projection
   [now gives it too](#projections-require-their-required-value-objects).
-- **Several failing `validators`**: The error holds the message of the first one. In
-  0.18, it held the message of each validator that raised `ValidationError`.
+- **Several failing `validators`**: The error holds
+  [the message of the first one](../../reference/fields/arguments.md#validators). In 0.18, it held the message of each validator that raised `ValidationError`.
 - **`renamed_from` on a value object field of an entity**: The value object that Protean
   [builds from the entity](../../reference/compatibility/index.md#value-objects-built-from-an-entity)
-  drops it. `protean ir diff` reports the rename as a breaking `field_removed` on a
-  fact event that holds the entity.
-- **`to_dict()` of an unset field**: `to_dict()` of an aggregate or an entity
-  returns `None` under the name of an optional field with no value. In 0.18, it left
-  the name out.
-- **A required value object that holds only `None`**: A saved `Address()` loads as that
-  `Address()`. In 0.18, it loaded as `None`, and the next save of an aggregate with
+  drops it.
+- **`to_dict()` of an unset field**: The result now
+  [holds `None` under the field's name](../../reference/fields/container-fields.md#annotation-form).
+  In 0.18, `to_dict()` of an aggregate or an entity left the name out.
+- **A required value object that holds only `None`**: A saved `Address()`
+  [loads as that `Address()`](../../reference/fields/container-fields.md#annotation-form). In 0.18, it loaded as `None`, and the next save of an aggregate with
   `fact_events=True` stored a `null` for the field in the fact event. See
   [Read a fact event with a `null` value object](#read-a-fact-event-with-a-null-value-object).
 - **A `default`**: It applies when the code leaves the argument out. See the
@@ -118,8 +118,9 @@ SQLite steps above write an empty list there. On another database, declare the f
 ### Reindex a `ValueObjectList` field on Elasticsearch
 
 Protean 0.18 mapped `ValueObjectList(content_type=ValueObject(Address))` to the
-Elasticsearch type `nested`. A new index maps a `list[Address]` field dynamically, as an
-object. An index that 0.18 created keeps the `nested` type. It still loads and saves
+Elasticsearch type `nested`. A new index
+[maps a `list[Address]` field dynamically](../../reference/adapters/database/elasticsearch.md#field-mapping),
+as an object. An index that 0.18 created keeps the `nested` type. It still loads and saves
 records, and an `isnull` filter on the field treats every record as `None`, as in 0.18.
 
 To make `depots__isnull` find the right records,

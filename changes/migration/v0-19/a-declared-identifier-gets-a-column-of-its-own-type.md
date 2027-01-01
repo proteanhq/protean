@@ -23,12 +23,13 @@ A declared identifier now gets a column of its own type on every
 | An `int` | `INTEGER` |
 | A `uuid.UUID` | UUID |
 
-A UUID column is `CHAR(32)` on SQLite and MySQL, `UUID` on PostgreSQL and
-`UNIQUEIDENTIFIER` on SQL Server.
+[Enum and UUID fields](../../reference/fields/defining-fields.md#enum-and-uuid-fields) gives the type
+of a UUID column on each database.
 
 The implicit `id` field, and an `auto()` field annotated with the type of the
-domain's `identity_type`, keep the column type the `identity_type` sets. On a
-`string` domain, the length of that column depends on the field:
+domain's `identity_type`, keep the
+[column type of that `identity_type`](../../reference/domain-elements/identity.md#identity-types). On a
+`string` domain, the length of that column now depends on the field:
 
 | Identifier on a `string` domain | Column now |
 |---|---|
@@ -36,13 +37,11 @@ domain's `identity_type`, keep the column type the `identity_type` sets. On a
 | The implicit `id`, on the `uuid` strategy | `VARCHAR(36)` |
 | `auto()` with no `max_length`, on the `uuid` strategy | `VARCHAR(36)` |
 
-On the `function` strategy, a `string` domain requires a `max_length` on an
-`auto()` identifier and raises `ConfigurationError` for the implicit `id`. See
+On the `function` strategy, follow
 [A key `str` field needs a `max_length`](#a-key-str-field-needs-a-max_length).
 
-A column that links to an entity, such as a child's `<parent>_id` column, takes
-the type of the identifier it points to. Outside MySQL and MariaDB, a string link
-column carries no length.
+A column that links to an entity, such as a child's `<parent>_id` column, now takes
+[the type of the identifier it points to](../../reference/domain-elements/identity.md#identity-types).
 
 ### Who is affected
 
@@ -72,7 +71,8 @@ identifier that had `increment=True`, follow
 - **A link to a converted identifier**: Convert the link column to the same
   base type as the identifier.
 
-An `INTEGER` column holds values up to 2147483647. When the stored values of
+An `INTEGER` column holds
+[values up to 2147483647](../../reference/configuration/index.md#identity_type). When the stored values of
 an `int` identifier exceed it, the conversion fails. Declare that column
 as `BIGINT` in a custom database model, and convert the column to `BIGINT`.
 

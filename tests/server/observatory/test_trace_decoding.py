@@ -357,6 +357,24 @@ class TestTraceDetail:
         assert response.status_code == 200
         assert response.json()["_stream_id"] == "1-0"
 
+    def test_an_absent_trace_is_not_found(self, test_domain):
+        redis_conn = MagicMock(spec=redis.Redis)
+        redis_conn.xrange.return_value = []
+
+        response = _client(test_domain, redis_conn).get("/api/traces/1-0")
+
+        assert response.status_code == 404
+        assert response.json() == {"error": "Trace not found"}
+
+    def test_a_failed_read_is_reported(self, test_domain):
+        redis_conn = MagicMock(spec=redis.Redis)
+        redis_conn.xrange.side_effect = redis.ResponseError("WRONGTYPE")
+
+        response = _client(test_domain, redis_conn).get("/api/traces/1-0")
+
+        assert response.status_code == 500
+        assert response.json() == {"error": "Failed to read trace"}
+
 
 class TestHandlerTraceMetrics:
     def test_malformed_entries_are_skipped(self):

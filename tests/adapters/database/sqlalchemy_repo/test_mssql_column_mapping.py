@@ -19,6 +19,7 @@ from sqlalchemy import types as sa_types
 from sqlalchemy.dialects import mssql as mssql_dialect
 from sqlalchemy.dialects import mysql as mysql_dialect
 from sqlalchemy.dialects import postgresql as postgresql_dialect
+from sqlalchemy.dialects import sqlite as sqlite_dialect
 from sqlalchemy.orm import mapped_column
 from sqlalchemy.schema import CreateIndex, CreateTable
 
@@ -665,6 +666,33 @@ def test_a_stated_not_null_list_column_stores_none_as_json_null():
 
     assert column.nullable is False
     assert column.type.none_as_null is False
+
+
+class Profile(Aggregate):
+    tags: list[Any] | None = field()
+    settings: dict[str, Any] | None = field()
+
+
+@pytest.mark.parametrize(
+    "provider_cls, uri, dialect, binds_sql_null",
+    [
+        (MssqlDatabase, MSSQL_URI, mssql_dialect.dialect(), True),
+        (MysqlDatabase, MYSQL_URI, mysql_dialect.dialect(), False),
+        (PostgresqlDatabase, POSTGRES_URI, postgresql_dialect.dialect(), False),
+        (SqliteDatabase, "sqlite:///:memory:", sqlite_dialect.dialect(), False),
+    ],
+    # These ids match no marker name, so no test is skipped without its server.
+    ids=["sql-server", "my-sql", "postgres-ql", "sq-lite"],
+)
+@pytest.mark.parametrize("name", ["tags", "settings"])
+def test_none_in_a_required_list_or_dict_is_sql_null_only_on_sql_server(
+    provider_cls, uri, dialect, binds_sql_null, name
+):
+    column = table_for(Profile, provider_cls, uri).c[name]
+    bind = column.type.dialect_impl(dialect).bind_processor(dialect)
+
+    assert column.nullable is False
+    assert (bind(None) is None) is binds_sql_null
 
 
 class Contact(

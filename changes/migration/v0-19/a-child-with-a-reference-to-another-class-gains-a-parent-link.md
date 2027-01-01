@@ -8,9 +8,8 @@ checklist: migrate-data
 Before 0.19, a child entity that declared a `Reference` to any class got no link
 to its parent. In 0.19, Protean adds the parent object and the link to every child.
 In this example, `OrderItem` now has an `order` attribute and stores the link
-`order_id`. When an annotated field of `Order`, such as `items: list[OrderItem]`,
-holds the child, `OrderItem` cannot declare a field named `order` or `order_id`.
-`domain.init()` raises `IncorrectUsageError` for it.
+`order_id`. A child that declares a field with one of these names now
+[raises `IncorrectUsageError`](../../reference/fields/association-fields.md#link-to-the-parent).
 
 ```python
 # fragment

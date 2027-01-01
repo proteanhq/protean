@@ -58,8 +58,9 @@ class CustomerElasticsearchModel(
 
 ### Value objects and links { #stored-names-of-value-objects-and-links }
 
-- **An attribute of a value object** is stored as `<field>_<attribute>` in each
-  element that embeds the value object. In 0.18, a save stored no value for
+- **An attribute of a value object** is stored as
+  [`<field>_<attribute>`](../../reference/fields/container-fields.md#annotation-form) in each element that embeds
+  the value object. In 0.18, a save stored no value for
   an attribute that set `referenced_as`, and two fields of one value object shared its
   column. Each field now has its own column. To name that column, rename it on the
   model of each element, as in `home_city = sa.Column("town")`.
@@ -70,7 +71,8 @@ class CustomerElasticsearchModel(
   identifier. With `code = String(identifier=True, referenced_as="ref")` on
   `Basket`, the link `basket_ref` becomes `basket_code`. To keep the column, rename
   the link, as in `basket_code = sa.Column("basket_ref")`.
-- **The link of a child** takes the name in `via`, as in
+- **The link of a child** takes the
+  [name in `via`](../../reference/fields/association-fields.md#customizing-foreign-keys-with-via), as in
   `items: list["Item"] = field(via="basket_ref", default_factory=list)`.
 
 ### Query and index names

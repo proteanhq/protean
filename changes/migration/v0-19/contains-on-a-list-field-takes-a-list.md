@@ -16,37 +16,30 @@ adapter tested one item, so `tags__contains="a"` matched `["a", "b"]` and
 one item. SQLite, MySQL, MariaDB and SQL Server ran a substring match on the
 list's JSON text, so `tags__contains="a"` also matched `["cat"]`.
 
-On every adapter, `contains` on a list or set field now raises
-`IncorrectUsageError` for these values:
+On every adapter, `contains` on a list or set field now raises `IncorrectUsageError` for a
+[single item](../../reference/adapters/database/index.md#lookups-on-list-set-and-dict-fields),
+such as `tags__contains="a"`. It also raises for an empty list and for a list that holds
+`None`, which only the memory adapter matched.
 
-- a value that is not a list, a tuple or an `F` column reference, such as
-  `tags__contains="a"`
-- an empty list
-- a list that holds a list, a tuple, a set or a dict
-- a list that holds `None`, which only the memory adapter matched. Filter
-  missing values with `isnull`.
+On SQLite, MySQL, MariaDB and SQL Server, `contains`, `any` and `overlap` on a list or set
+field now [raise `NotImplementedError`](../../reference/adapters/database/index.md#lookups-on-list-set-and-dict-fields).
+On SQLite, `any` and `overlap` raised `AttributeError` before.
 
-SQLite, MySQL, MariaDB and SQL Server store a list or set as JSON text and
-cannot compare its items. On these databases, `contains`, `any` and `overlap`
-on a list or set field now raise `NotImplementedError`. On SQLite, `any` and
-`overlap` raised `AttributeError` before.
+A list, tuple or set value for `contains` on a string field with no `choices` now raises
+[`IncorrectUsageError`](../../reference/adapters/database/index.md#required-lookups).
 
-`contains` on a string field keeps its substring match on every adapter. A
-list, tuple or set value on a string field now raises `IncorrectUsageError`.
-
-On Elasticsearch, a list or set field now maps to `text` with a `wildcard`
-sub-field named `keyword` when its items are `str`, `uuid.UUID`, members of an
-Enum whose values are all `str`, or `str` choices. Elasticsearch used to choose
-the mapping of such a list field from the first item it stored. Protean 0.18
-mapped a set field to `keyword`. `contains` reads the sub-field and matches an
-item of any length.
+On Elasticsearch, a list or set field of `str`, `uuid.UUID`, `str`-valued Enum or `str`
+choice items now maps to
+[`text` with a `wildcard` sub-field named `keyword`](../../reference/adapters/database/elasticsearch.md#field-mapping).
+Elasticsearch used to choose the mapping of such a list field from the first item it
+stored. Protean 0.18 mapped a set field to `keyword`.
 
 ### Who is affected
 
 - **A filter that passes one item to `contains` on a list or set field**: The
   filter raises `IncorrectUsageError`.
-- **A filter that passes a list to `contains` on a string field**: The filter
-  raises `IncorrectUsageError`.
+- **A filter that passes a list to `contains` on a string field with no `choices`**:
+  The filter raises `IncorrectUsageError`.
 - **A filter with `contains`, `any` or `overlap` on a list or set field on
   SQLite, MySQL, MariaDB or SQL Server**: The filter raises
   `NotImplementedError`.
@@ -69,7 +62,7 @@ item of any length.
   until you drop, recreate and reindex the index.
 - **A filter with `any`, `overlap`, `gt`, `gte`, `lt` or `lte` on an
   Elasticsearch field that had the `date` mapping**: On the new index, these
-  lookups compare the given value with the single words of an item and raise no
+  lookups [compare single words](../../reference/adapters/database/elasticsearch.md#field-mapping) and raise no
   error. `any=["2026-01-01"]` and `overlap=["2026-01-01"]` match nothing. With
   `["2026-01-01"]` and `["2026-03-03"]` stored, `gt="2026-02-01"` used to match
   the second and now matches neither. `lt="2026-02-01"` used to match the first
@@ -107,5 +100,4 @@ one `contains` filter per item with `Q` and `|`.
 To keep `gt`, `gte`, `lt`, `lte` or `order_by` on a field of ISO 8601 dates, map
 the field to `Keyword()` in a
 [custom model](../../reference/adapters/database/elasticsearch.md#custom-elasticsearch-model)
-before you reindex. In step 3, check that the field has the type `keyword`. All
-of these lookups, and `any`, `overlap` and `contains`, then compare whole items.
+before you reindex. In step 3, check that the field has the type `keyword`.

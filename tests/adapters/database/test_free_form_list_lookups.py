@@ -280,6 +280,21 @@ def test_isnull_finds_a_free_form_list_set_to_none(domain):
     assert _names(items) == ["first"]
 
 
+@pytest.mark.parametrize(
+    "domain",
+    ["sqlite", pytest.param("postgresql", marks=pytest.mark.postgresql)],
+    indirect=True,
+)
+def test_exact_none_finds_a_free_form_list_set_to_none_on_sql(domain):
+    repo = domain.repository_for(Ledger)
+    repo.add(Ledger(name="first", history=["x"], rows=None))
+    repo.add(Ledger(name="second", history=["x"], rows=[{"k": 1}]))
+
+    items = repo.query.filter(rows=None).all().items
+
+    assert _names(items) == ["first"]
+
+
 @pytest.mark.parametrize("domain", ["memory"], indirect=True)
 class TestOtherLookupsOnFreeFormListPass:
     @pytest.fixture

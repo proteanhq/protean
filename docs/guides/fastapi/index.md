@@ -194,7 +194,7 @@ domain's classes.
 | `domain.init()` | Startup (lifespan) | Traverses elements, resolves references, connects adapters, once per process |
 | `domain.setup_database()` | Startup (lifespan) | Creates tables and outbox, once per deployment |
 | `domain.close()` | Shutdown (lifespan `finally`) | Releases adapter connections and the domain's classes. Once `init()` has finished, runs even when the app exits through an exception |
-| Domain context push/pop | Middleware | Each request needs its own context for thread-local state |
+| Domain context push/pop | Middleware | Each request needs its own domain context |
 | Exception mapping | App setup | Registered once at import time |
 
 ### Multi-domain startup

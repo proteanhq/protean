@@ -80,6 +80,9 @@ picks how Protean generates the value, and
 [`identity_type`](../configuration/index.md#identity_type) picks its type.
 With the default settings, the value is a UUID string.
 
+A SQL database stores the identifier in a `NOT NULL` column. On SQLite, a table created
+before 0.19 keeps its nullable column, and schema autogenerate does not report it.
+
 An identifier cannot change once it is set. Assigning another value raises
 `InvalidOperationError`:
 
@@ -391,6 +394,10 @@ names the field and the first such choice. The check refuses these declarations:
 | `ratio: float = field(choices=[1, 2.5])` | `1`, an `int` |
 | <code>size: str &#124; None = field(choices=["S", None])</code> | `None` |
 | `day: date = field(choices=[datetime(2026, 1, 1)])` | the `datetime` value |
+
+On a SQL database, a field with `choices` gets the column of its annotated type. `int`
+choices give an integer column, and `str` choices with `max_length=20` give
+`VARCHAR(20)`.
 
 On an element that keeps the
 [default model configuration](../domain-elements/object-model.md#pydantic-validators-and-settings),

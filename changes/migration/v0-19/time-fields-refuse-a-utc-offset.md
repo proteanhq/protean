@@ -14,7 +14,7 @@ database treated the value differently:
   offset.
 
 A `time` field that an element class declares, or takes from a plain mixin's
-`field()`, now holds only a time with no `tzinfo` or UTC offset:
+`field()`, now [holds only a time with no `tzinfo` or UTC offset](../../reference/fields/simple-fields.md#time-and-timedelta):
 
 ```python
 # fragment
@@ -26,46 +26,30 @@ Shop(opens=time(9, tzinfo=UTC))
 # ValidationError: {'opens': ['A `time` field takes a time with no `tzinfo` or UTC offset. Pass a naive `time`, and keep the time zone in a field of its own']}
 ```
 
-The rule covers `time`, `list[time]`, `set[time]` and `dict[str, time]`, with or
-without `| None`, on every kind of element. A plain value over a
-field inherited from another Protean element, such as `opens = time(1)` on a plain
-mixin,
+A plain value over a field inherited from another Protean element, such as
+`opens = time(1)` on a plain mixin,
 [replaces only the default](#a-plain-value-over-an-inherited-field-keeps-the-fields-rules).
 
-The rule skips a field that the element takes from a Pydantic model that is not a
-Protean element, and a field that a plain mixin annotates without `field()`. A
-query on such a field accepts the values that the field holds. To apply the rule,
-declare the field on the element class.
+A field [skips the rule](../../reference/fields/simple-fields.md#time-and-timedelta) when
+the element takes it from a Pydantic model that is not a Protean element, or when a plain
+mixin annotates it without `field()`. To apply the rule, declare the field on the element
+class.
 
 These uses now raise too:
 
-- Text with an offset, such as `"09:00:00Z"`, raises `ValidationError` when the
-  field or an `update_all()` takes it.
-- A number, such as `3600`, raises `ValidationError` when the field or an
-  `update_all()` takes it. The field read it as seconds after midnight UTC.
-- A `time` with a `tzinfo` in a repository query's filter or in an
-  `update_all()` raises `ValidationError`.
-- When an element class or a plain mixin's `field()` declares a `time` field by
-  its annotation, a default or choice with a `tzinfo` raises
-  `IncorrectUsageError`. The error comes as Python creates the class, or at
-  `domain.init()` when the annotation holds a name that Python cannot resolve
-  while it creates the class. A default skips this check when the field has a
-  `before`, `wrap` or `plain` Pydantic validator. When you build an instance with
-  the default, an aware `time` that a `before` validator returns, or that a `wrap`
-  validator passes to its handler, raises `ValidationError`. A `plain` validator
-  replaces the check, so the field keeps the value that the validator returns.
+- **Text with an offset, such as `"09:00:00Z"`**: `ValidationError`.
+- **A number, such as `3600`**: `ValidationError`. The field read it as seconds after
+  midnight UTC.
+- **A `time` with a `tzinfo` in a repository query's filter or in an `update_all()`**:
+  `ValidationError`.
+- **A choice with a `tzinfo`**: `IncorrectUsageError`.
+- **A default with a `tzinfo`**: `IncorrectUsageError`.
+  [Other rules](../../reference/fields/simple-fields.md#time-and-timedelta) apply to the
+  value that a default function returns and to a field with a Pydantic validator.
 
 ### Keep the time zone in its own field
 
-```python
-# fragment
-class Shop(Aggregate):
-    opens: time
-    time_zone: str = field(max_length=64)
-
-
-Shop(opens=time(9), time_zone="Europe/Paris")
-```
+[Store the time zone in a second field](../../reference/fields/simple-fields.md#time-and-timedelta), such as `time_zone: str`.
 
 Replace a number of seconds with a `time`, such as `time(1)` for `3600`.
 

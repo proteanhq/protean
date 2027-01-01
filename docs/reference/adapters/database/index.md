@@ -291,6 +291,9 @@ installed and no PostgreSQL driver is, the `postgresql` provider registers,
 and `domain.init()` raises `ConfigurationError` that names the extra to
 install.
 
+Protean skips a plugin that fails to load. It logs an `ImportError` at DEBUG. For any other
+error it logs a WARNING that names the plugin.
+
 ### Third-Party Providers
 
 External packages can register their own providers by adding an entry point in
@@ -346,6 +349,89 @@ it.
 
 Providers may register additional lookups beyond this required set.
 
+On a string field, `contains` matches a substring. A list, tuple or set value raises
+`IncorrectUsageError`. Protean does not make this check on a string field with `choices`,
+and the result of such a filter depends on the adapter.
+
+## Lookups on list, set and dict fields
+
+`contains`, `any` and `overlap` compare the items of a list or set field, such as
+`tags: list[str]`:
+
+| Lookup | Matches a field that holds |
+|--------|----------------------------|
+| `tags__contains=["urgent", "paid"]` | Both items |
+| `tags__any="urgent"` | The item |
+| `tags__overlap=["urgent", "paid"]` | At least one of the items |
+
+The memory, PostgreSQL and Elasticsearch adapters run these lookups. SQLite, MySQL,
+MariaDB and SQL Server store a list or set as JSON text, and the lookups raise
+`NotImplementedError` there.
+
+On Elasticsearch, a list or set of strings maps to `text` by default. On that mapping,
+`any` and `overlap` compare the given value with single lowercase words of each item.
+`tags__any="urgent"` matches `["not urgent"]`, and `tags__any="Urgent"` misses
+`["Urgent"]`. `contains` compares whole items. The
+[Elasticsearch field mapping](./elasticsearch.md#field-mapping) lists the item types this
+applies to, and the custom model that makes `any` and `overlap` compare whole items.
+
+Some fields do not take these lookups:
+
+- **A list with no item type, such as `list[Any]`**: They raise `NotImplementedError` on
+  every adapter.
+- **A list or set whose [serializer](../../fields/custom-fields.md#collections) returns a
+  `dict` or a `list` for each item**: They raise `NotImplementedError` on every adapter.
+- **A list of value objects**: On PostgreSQL, they raise a database error when they
+  compare a stored list. The column is an array of `JSON` items, and PostgreSQL has no
+  equality operator for `JSON`. On Elasticsearch, `any` and `overlap` find no row, and
+  `contains` raises `DatabaseError`. Compare the items in Python.
+
+`contains` on a list or set field raises `IncorrectUsageError` for these values:
+
+- a value that is not a list, a tuple or an `F` column reference, such as `"urgent"`
+- an empty list
+- a list that holds a list, a tuple, a set or a dict
+- a list that holds `None`. Filter missing values with `isnull`.
+
+`exact` and `in` compare the whole collection. `exact` takes one collection, and `in`
+takes a list of collections:
+
+- **List**: The order of the items and repeated items count. `tags=["a", "b"]` does not
+  match `["b", "a"]`.
+- **Set**: Neither counts. The filter takes a set, a list or a tuple.
+- **Empty collection**: It matches an empty collection and never `None`.
+- **Single item**: `tags="a"` and `tags__in=["a", "b"]` raise `IncorrectUsageError`.
+
+On SQLite, MySQL, MariaDB and SQL Server, `exact` and `in` find no row for some values
+that Python calls equal:
+
+- SQLite, MariaDB and SQL Server compare the JSON text. A dict does not match a stored
+  dict with the same keys in another order, in a dict field or inside a list. `[1, 2]`
+  does not match a stored `[1.0, 2.0]`.
+- On all four, `Decimal("10.5")` does not match a stored `Decimal("10.50")`.
+
+Two databases refuse some of these filters with `NotImplementedError`:
+
+- PostgreSQL refuses `in`, and `exact` with a value other than `None`, on a field it
+  stores as `JSON` or as an array of `JSON` items. Examples are a dict, a list of dicts,
+  a list of value objects and a list with no item type. A single item on a list field raises `IncorrectUsageError`.
+- Elasticsearch refuses [both lookups](elasticsearch.md#limitations) on a list or set
+  field.
+
+## Sort order of empty fields
+
+`order_by()` places a field that holds `None` by the direction of the sort:
+
+| Provider | Ascending | Descending |
+|----------|-----------|------------|
+| Memory, PostgreSQL, SQLite, MySQL, MariaDB, SQL Server | Last | First |
+| Elasticsearch | Last | Last |
+
+On SQLite, MySQL, MariaDB and SQL Server, Protean adds a key to each sort on an
+optional field, because these databases place NULL first in ascending order.
+[Sort indexes](../../domain-elements/indexes.md#sort-indexes) lets the database
+serve such a sort from an index.
+
 ## Operating guidance
 
 1. **Start with in-memory, switch later**: Develop and test with the memory
@@ -378,12 +464,17 @@ cannot support them:
 
 | Feature | PostgreSQL | SQLite | SQL Server | Memory | Elasticsearch |
 |---------|:----------:|:------:|:----------:|:------:|:-------------:|
-| Composite / `unique` / `desc` | ✅ | ✅ | ✅ | advisory | — |
+| `unique` | ✅ | ✅ | ✅ | ✅ | — |
+| Composite / `desc` | ✅ | ✅ | ✅ | advisory, enforced when `unique` | — |
 | Partial (`where=`) | ✅ | ✅ | ⚠️ | advisory | — |
 | Covering (`include=`) | ✅ | ⚠️ | ✅ | advisory | — |
 
 ⚠️ = falls back to a full index with a logged warning. The memory provider
-validates declarations but does not enforce them.
+enforces a unique index that has no `where`. A save that repeats the key raises
+`ValidationError`, and a key with a `None` part never repeats. It validates the
+other declarations and does not apply them. See
+[Dialect support](../../domain-elements/indexes.md#dialect-support) for MySQL and
+for the full rules.
 
 ## Read the tables a SQL provider owns
 
@@ -405,6 +496,9 @@ The property holds:
   with `idempotent=True`;
 - the `messages` and `snapshots` tables of a
   [`sql` event store](../eventstore/sql.md) that shares this provider.
+
+The `id` of an `outbox` or `processed_message` row is a `str` that holds a generated UUID,
+on every `identity_type`. Its column is `VARCHAR(36)`.
 
 It holds no table for an event-sourced aggregate or its entities, a projection
 stored in a cache, an element declared with `abstract=True`, or an element

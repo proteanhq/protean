@@ -79,13 +79,25 @@ it has no `max_length`:
 When the caller passes such an identifier a value over 36 characters, the
 constructor and `_create_new()` raise `ValidationError`. Declare a `max_length`
 to accept longer values. The settings of the domain that holds the class decide
-the limit. The limit also covers a cache-backed projection, which has no column.
+the limit. The limit also covers a cache-backed projection, which has no column, and an
+element whose custom database model declares a wider column. An integer counts by
+the characters of its text, a minus sign included. `model_json_schema()` on the
+class lists no `maxLength` for the limit.
+
+A projector runs the check when it builds a projection. When a stored event gives
+the projection a longer identifier, a rebuild logs the error, counts the event as
+skipped and continues.
 
 The limit does not apply to these values:
 
 - a value that Protean loads from a database, a cache or a snapshot
 - a value that an `@apply` handler gives to its own aggregate or to a child of
   that aggregate
+
+On a SQL provider, the column of a link, such as a child's `order_id`, takes the
+type of the identifier it points to. On MySQL and MariaDB, the link to a string
+identifier also takes its length. On the other databases, the link to a string
+identifier has no length.
 
 ### Automatic identity field
 
@@ -98,6 +110,10 @@ the active domain:
 | `string` | Turns a `uuid.UUID` into text. |
 | `integer` | Turns digit text into an `int`. Raises `ValidationError` for any other value that is not an `int`, such as a `bool`, a `float` or a `uuid.UUID`. |
 | `uuid` | Turns UUID text into a `uuid.UUID`. Raises `ValidationError` for any other value that is not a `uuid.UUID`. |
+
+An `auto()` identifier annotated `uuid.UUID` takes the same values. A repository's
+`get()` converts its argument as the constructor does. The `ValidationError` names the
+identifier field.
 
 Digit text holds the digits 0 to 9, with an optional minus sign in front. `"42"`
 becomes `42`, and `"007"` becomes `7`. Text with a space, a plus sign or an
@@ -122,6 +138,8 @@ or on the link to that `id` that a child entity holds:
 Every other lookup passes the text to the provider unchanged. A SQL provider
 raises an error for `any` and `overlap` on these fields.
 
+Saving an object whose link holds digit text stores the `int`.
+
 Under `uuid`, compare the identity with a `uuid.UUID`, or compare `str(obj.id)`
 with text. Under `integer`, compare it with an `int`.
 
@@ -136,6 +154,10 @@ context, the added `id` keeps the type of the value it is given.
 | `auto()` | Generated |
 | `field(identifier=True)` | None generated: the constructor raises `ValidationError` |
 | `field(identifier=True, default_factory=...)` | The return value of the factory |
+
+`_create_new()` calls the `default_factory` of the identifier. Of the other
+factories, it calls `list`, `set` and `dict` alone. A field with any other factory, such as
+`default_factory=lambda: []`, stays `None`.
 
 ## Errors
 

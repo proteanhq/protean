@@ -153,11 +153,29 @@ Work of a second domain raises it in these cases:
 - A Unit of Work starts under one domain's context inside an open Unit of Work
   of another domain.
 - A repository of one domain reads or writes inside an open Unit of Work of
-  another domain.
+  another domain. Event-sourced and projection repositories raise too.
 - `add()` runs with no Unit of Work open, on a repository of a domain other than
-  the active one.
-- A projection rebuild of one domain runs inside an open Unit of Work of another
-  domain.
+  the active one. `add()` starts its Unit of Work in the active domain.
+- An aggregate that is not event-sourced reads its stored child entities while its
+  own domain is active and the open Unit of Work belongs to another domain. The aggregate reads them when it is built or
+  loaded, also when a DAO from `outside_uow()` loads it. A `list[OrderItem]` field
+  reads nothing when the constructor receives its children. An `OrderItem | None`
+  field reads nothing when the constructor receives its child or `None`.
+- `rebuild_projection()` of one domain runs inside an open Unit of Work of another
+  domain. So does `rebuild_all_projections()` of a domain that has a projection.
+- A synchronous event handler of one domain sends a synchronous command under
+  another domain's context.
+
+The Unit of Work of a command handler or an event handler starts in the active
+domain. Protean stores a synchronous command in its domain's event store before the
+Unit of Work of its handler starts. When that Unit of Work raises `TransactionError`,
+the stored command stays there, and no handler runs it later.
+
+For a failed commit, `extra_info` on the exception holds `original_exception`,
+`original_message`, `sessions`, `events_count` and `messages_count`.
+
+[Version retry](configuration/index.md#version-retry) reruns a handler for
+`ExpectedVersionError`. It does not rerun one for `TransactionError`.
 
 **What to do:** For a failed commit, read `__cause__` for the original error.
 Check what is stored before you retry, because a retry can apply the changes

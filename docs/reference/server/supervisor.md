@@ -194,7 +194,7 @@ INFO, so worker DEBUG records are dropped. Set up logging before you call
 Then call `supervisor.run()`.
 
 The `debug` argument is deprecated and is removed in 0.20.0. Pass
-`log_level="DEBUG"` instead. `Reloader` takes the same arguments and has the
+`log_level="DEBUG"` instead. When a call passes both, `log_level` applies. `Reloader` takes the same arguments and has the
 same deprecation.
 
 ## Production Deployment

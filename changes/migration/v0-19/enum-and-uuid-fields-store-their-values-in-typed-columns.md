@@ -5,10 +5,6 @@ checklist: migrate-data
 ---
 ## Enum and UUID fields store their values in typed columns
 
-An Enum field holds the Enum member, and a `uuid.UUID` field holds a `UUID`
-object. Protean stores the member's value and the UUID, and loads them back as
-the member and a `UUID` object.
-
 The SQL adapter used to give an Enum field and a `uuid.UUID` field that is not
 an identifier the column of a `str` field. On PostgreSQL, it gave a
 `VARCHAR[]` column to every `list[X | None]`, `list[time]` and
@@ -30,17 +26,16 @@ it stores:
 An item type gets `choices` from a
 [shared field type](../../reference/fields/defining-fields.md#shared-field-types), as in
 `list[Size]` with `type Size = Annotated[int, field(choices=[2, 10])]`.
+[Enum and UUID fields](../../reference/fields/defining-fields.md#enum-and-uuid-fields) gives the UUID
+column of each database.
 
-A UUID column is `CHAR(32)` on SQLite, MySQL and MariaDB, `UUID` on PostgreSQL
-and `UNIQUEIDENTIFIER` on SQL Server. A `list[uuid.UUID]` field keeps its
-`VARCHAR[]` column on PostgreSQL.
+The Elasticsearch adapter used to map an Enum field with `int` values to `keyword`. It now
+[maps the field to `integer`](../../reference/fields/defining-fields.md#enum-and-uuid-fields).
 
-The Elasticsearch adapter maps an Enum field with `int` values to `integer`.
-It used to map the field to `keyword`.
-
-A text lookup (`iexact`, `contains`, `icontains`, `startswith` or `endswith`)
-on a `uuid.UUID` field that is not an identifier now raises
-`NotImplementedError` on every adapter. Filter the field with `exact` or `in`.
+A text lookup (`iexact`, `contains`, `icontains`, `startswith` or `endswith`) on a
+`uuid.UUID` field that is not an identifier now
+[raises `NotImplementedError`](../../reference/fields/defining-fields.md#enum-and-uuid-fields). Filter the
+field with `exact` or `in`.
 
 ### Who is affected
 

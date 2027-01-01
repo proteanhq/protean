@@ -19,17 +19,10 @@ An identifier declared as `digest: bytes = field(identifier=True)`
 [raises `IncorrectUsageError`](#an-identifier-declared-with-field-follows-the-identifier-rules)
 on every database when Python creates the class.
 
-The change covers a `bytes | None` field, a `bytes` field with `choices` and a
-`bytes` field of an embedded value object. A list, set or dict of `bytes` gets no binary column. Protean 0.19
-stores its values as base64 text.
-
-MySQL, MariaDB and SQL Server cannot use the new column as a key. On these
-databases Protean raises `IncorrectUsageError` when it builds the model for an
-aggregate, entity or projection with a unique `bytes` field or an `Index` over a
-`bytes` field. The error names the field and the class. Protean accepts both when a
-[custom database model](../change-state/database-models.md)
-declares a sized column for the field, such as `VARBINARY(64)`. PostgreSQL and
-SQLite accept both.
+The change also covers a `bytes` field with `choices` and a `bytes` field of an embedded
+value object. [Column type of a `bytes` field](../../reference/fields/simple-fields.md#column-type-of-a-bytes-field)
+states how a list, set or dict stores `bytes`, and which databases refuse the new column as
+a key.
 
 ### Who is affected
 

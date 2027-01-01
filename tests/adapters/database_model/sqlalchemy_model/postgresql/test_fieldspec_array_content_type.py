@@ -1,8 +1,9 @@
 import pytest
 from sqlalchemy import types as sa_types
 from sqlalchemy.dialects import postgresql as psql
+from sqlalchemy.exc import ProgrammingError
 
-from protean import Aggregate
+from protean import Aggregate, ValueObject
 from protean.fields import FieldSpec, field
 from protean.utils.globals import current_domain
 
@@ -15,6 +16,15 @@ class DictListAggregate(Aggregate):
         content_type=FieldSpec(dict | list, default=dict),
         default=list,
     )
+
+
+class Point(ValueObject):
+    x: int
+
+
+class PointListAggregate(Aggregate):
+    label: str | None = field(max_length=50, default=None)
+    payloads: list[Point] = field(default_factory=list)
 
 
 class StringListAggregate(Aggregate):
@@ -131,3 +141,44 @@ class TestFieldSpecArrayPersistence:
 
         refreshed = current_domain.repository_for(IntListAggregate).get(agg.id)
         assert refreshed.scores == [42, 99]
+
+
+@pytest.mark.postgresql
+@pytest.mark.parametrize(
+    "aggregate_cls, item",
+    [(DictListAggregate, {"x": 1}), (PointListAggregate, Point(x=1))],
+)
+class TestLookupsOnAnArrayOfJSONItems:
+    @pytest.fixture
+    def repo(self, test_domain, aggregate_cls, item):
+        test_domain.register(aggregate_cls)
+        test_domain.init(traverse=False)
+        repo = test_domain.repository_for(aggregate_cls)
+        # PostgreSQL raises for most of these lookups only when it compares a row.
+        repo.add(aggregate_cls(payloads=[item]))
+        yield repo
+        repo._dao.delete_all()
+
+    @pytest.mark.parametrize("lookup", ["any", "overlap", "gt", "gte", "lt", "lte"])
+    def test_a_comparison_raises_a_database_error(self, repo, item, lookup):
+        value = item if lookup == "any" else [item]
+
+        with pytest.raises(ProgrammingError, match="json"):
+            repo.query.filter(**{f"payloads__{lookup}": value}).all()
+
+    def test_contains_raises_a_database_error(self, repo, item):
+        # ``contains`` refuses a dict item before the query runs.
+        value = ["x"] if isinstance(item, dict) else [item]
+
+        with pytest.raises(ProgrammingError, match="json"):
+            repo.query.filter(payloads__contains=value).all()
+
+    def test_order_by_raises_a_database_error(self, repo, item):
+        with pytest.raises(ProgrammingError, match="json"):
+            repo.query.order_by("payloads").all()
+
+    def test_exact_and_in_raise_before_the_query_runs(self, repo, item):
+        with pytest.raises(NotImplementedError, match="no equality operator"):
+            repo.query.filter(payloads=[item]).all()
+        with pytest.raises(NotImplementedError, match="no equality operator"):
+            repo.query.filter(payloads__in=[[item]]).all()

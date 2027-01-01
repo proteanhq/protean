@@ -574,7 +574,11 @@ The checker understands three evolution mechanisms:
   entities those calls would have added are not rebuilt. Reading, comparing or
   reordering the list, as `len()`, iteration, indexing, `==` and `sort()` do,
   raises an `AttributeError` that names the field. `self.items is None` and
-  `isinstance(self.items, list)` return `False`. The safe rating
+  `isinstance(self.items, list)` return `False`. `pop` returns `None`. Replay
+  decides by the name alone, so it also drops a list call on a reserved name
+  that was a plain field. Outside replay, an assignment or a list call on a
+  reserved name raises, so an `@apply` handler that runs for a new event cannot
+  write a removed field. The safe rating
   assumes the retained handlers only write the removed name: a handler that reads the removed collection
   still breaks replay, and a handler that builds a child entity needs that
   entity class to stay in the domain. The checker rates only the aggregate's
@@ -683,11 +687,28 @@ ordering = "ordering.domain"
 | `strictness` | string | `"strict"` | `"strict"` exits non-zero on breaking changes. `"warn"` reports but allows. `"off"` skips the comparison: `ir diff` still checks its options and loads both sides, exits 2 if either step fails, then exits 0. |
 | `exclude` | list of strings | `[]` | Fully-qualified names of elements to leave out of the compatibility report. A published event's contract breaks are still checked; see [Published event contracts](#published-event-contracts). |
 
+The `protean-check-compat` pre-commit hook compares the live domain with the `ir.json`
+committed at `--base`, which defaults to `HEAD`. It does not read the staged `ir.json`.
+On a breaking change, the hook exits 1 under `"strict"`, and prints the change and exits
+0 under `"warn"`. Under both settings, it exits 1 when a domain does not load, or when the
+baseline cannot be loaded or compared. Under `"off"` it skips the comparison.
+
 ### `[staleness]`
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `enabled` | boolean | `true` | Whether the staleness check (`protean ir check`) is active. Set to `false` to skip. |
+
+The `protean-check-staleness` pre-commit hook reads the same key, and exits 0 when it is
+`false`. The hook exits 1 in these cases:
+
+- `ir.json` is stale or missing.
+- `ir.json` has another schema version.
+- The domain or the config file does not load.
+- No `--domain` is given and the config file lists no domain.
+
+With `--fix`, the hook regenerates an `ir.json` that is stale, is missing or has another
+schema version, and stages it with git.
 
 ### `[domains]`
 

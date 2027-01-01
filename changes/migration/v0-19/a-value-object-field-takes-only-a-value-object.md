@@ -42,22 +42,19 @@ attribute by its path, as in `filter(shipping_address__city="Pune")`. See
 To find a child by its value object, compare the whole value, as in
 `next(line for line in order.lines if line.return_address == Address(city="Pune"))`.
 
-These rules apply to every field annotated with a value object, such as
-`Address` or `Address | None`:
+These cases now raise `IncorrectUsageError`:
 
-- `Domain.init()` raises `IncorrectUsageError` when two fields store a column
-  with the same name. The check covers a declared field, an internal field
-  such as `_version`, and a column of another value object field. Two inner
-  fields of one value object that a database model stores under one name raise
-  `IncorrectUsageError` too, when the domain registers the model or at
-  `Domain.init()`. Rename one of the fields, or give each its own stored name in the
+- Two fields [store a column with the same name](../../reference/fields/container-fields.md#annotation-form).
+  Rename one of the fields.
+- A database model
+  [stores two inner fields of one value object under one name](../../reference/domain-elements/element-bases.md#renamed-columns).
+  Give each its own stored name in the
   [database model](../change-state/database-models.md#renaming-a-stored-column).
-- An `Index` that names the value object field raises `IncorrectUsageError`
-  at `Domain.init()`. The message lists the paths to name instead.
-- Saving a subclass of the declared value object raises
-  `IncorrectUsageError` when the subclass adds fields, because the added
-  fields have no column. Assign the declared class, or declare the field with
-  the subclass.
+- An `Index` [names the value object field](../../reference/domain-elements/indexes.md#validation). The
+  message lists the paths to name instead.
+- A save stores a subclass of the declared value object that
+  [adds fields](../../reference/fields/container-fields.md#annotation-form). Assign the declared class, or
+  declare the field with the subclass.
 
 A value object declared by annotation, as in
 `shipping_address: Address | None = None`, is now stored in one column per
@@ -73,14 +70,12 @@ The new storage changes these behaviours of an annotated value object:
   rejects a second record with the same value.
   [A unique value object gets a database constraint](#a-unique-value-object-gets-a-database-constraint)
   states when a SQL database enforces the uniqueness too.
-- A query must name an attribute by its path, as in
-  `filter(shipping_address__city="Pune")`. `filter()`, `order_by()` and
-  `only()` raise `KeyError` for the field name `shipping_address`.
-- A value object whose type accepts `None`, such as `Address | None`, loads as
-  `None` when every one of its columns is empty. A saved `Address()` with
-  every field `None` used to load as that `Address()`, and now loads as
-  `None`. A type that refuses `None`, such as `Address`, still loads the
-  `Address()`.
+- A query must
+  [name an inner field by its path](../../reference/fields/container-fields.md#annotation-form), as in
+  `filter(shipping_address__city="Pune")`.
+- A saved `Address()` with every field `None` used to load as that `Address()`. In an
+  `Address | None` field, it now
+  [loads as `None`](../../reference/fields/container-fields.md#annotation-form).
 
 - **New deployments**: Nothing to do.
 - **Existing SQL deployments**: Move the data from each pickled column into

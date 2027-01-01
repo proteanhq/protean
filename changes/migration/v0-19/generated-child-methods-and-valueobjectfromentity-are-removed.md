@@ -52,14 +52,14 @@ After:
 --8<-- "reference/migration/v0-19/003/domain.py:after"
 ```
 
-`from_value_object()` still builds an entity from a value object that has the
-entity's fields.
+[`from_value_object()`](../../reference/domain-elements/object-model.md#from_value_object) still builds an
+entity from a value object.
 
 ### Differences between the old methods and the list calls
 
-- **Adding a child twice**: `append` and `extend` raise `IncorrectUsageError` for
-  a child that the list holds, and for another object with its identity. Change
-  the held child in place, or remove it first.
+- **Adding a child twice**: `append` and `extend`
+  [raise `IncorrectUsageError`](../../reference/fields/association-fields.md#list-operations). Change the held
+  child in place, or remove it first.
 - **Removing a child the list does not hold**: `remove` raises `ValueError`.
   `remove_<field>()` ignored such a child.
 - **Finding a child**: `next(...)` raises `StopIteration` when no child matches,
@@ -77,6 +77,5 @@ entity's fields.
   such as `_filter_cache: dict = PrivateAttr(default_factory=dict)`.
 - **An `@apply` method of an old event**: Rewrite `self.add_items(...)` as
   `self.items.append(...)` also when `items` is in `reserved`. During replay,
-  `append`, `extend`, `+=`, `remove`, `pop`, `clear` and `del` on a reserved name
-  do nothing. Other list calls on it, such as `insert`, `sort` and `index`, raise
-  `AttributeError`, and so does `self.add_items`.
+  [a reserved name ignores the new call](../../reference/compatibility/index.md#evolution-aware-classification)
+  and raises `AttributeError` for `self.add_items`.

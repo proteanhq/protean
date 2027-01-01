@@ -153,6 +153,9 @@ through a binary float and never lose precision.
 - **`max_value`**: The maximum numeric value of the field.
 - **`min_value`**: The minimum numeric value of the field.
 
+Protean checks `precision` and `scale` again when it loads a stored event. An event
+that holds more digits than its field allows raises `DeserializationError`.
+
 Each bound must be a finite number. The field raises `ValidationError` when you
 declare it with a NaN or infinite bound, or an `int` bound with more digits
 than Python writes as text (4300 by default).
@@ -203,8 +206,8 @@ A field that you declare on an element class, or with `field()` on a plain
 mixin, holds every value as a UTC-aware `datetime`. It reads a naive value,
 or a naive string, as UTC and converts an aware value to UTC. It converts its
 `choices` the same way when it is declared. Each item of a `list[datetime]` or
-`set[datetime]` field and each value of a `dict[str, datetime]` field, declared in one of these two places,
-follow the same rule.
+`set[datetime]` field and each value of a `dict[str, datetime]` field, declared in one of
+these two places, follow the same rule. A `date` field does not follow the rule.
 
 A field that the element takes from a Pydantic model that is not a Protean element
 skips the rule and keeps each `datetime` as given. So does a field that a plain
@@ -215,16 +218,34 @@ A plain value over a field inherited from another Protean element, such as
 `at = datetime(2026, 1, 1)`, replaces only the default. The field keeps the rule.
 The value can come from the class body or from a plain mixin.
 
-A fact event class copies the fields of an aggregate. The copy of a declared
-field follows the rule of that field. One copy differs. When a Pydantic model types a field with a
+A fact event class copies the fields of an aggregate, and it holds a value object for each
+child entity. The copy of a declared field follows the rule of that field. One copy differs. When a Pydantic model types a field with a
 [shared field type](./defining-fields.md#shared-field-types), the field skips the
 rule and its copy follows it. The copy of a
 [`@computed`](./defining-fields.md#computed-fields) field follows the rule of a
-field declared with the method's return type.
+field declared with the method's return type. The copy of a value object field applies
+this to the `@computed` methods of its value object. The aggregate, entity or value
+object keeps each `datetime` that the method returns as given. To read the same value from
+both, return a UTC-aware `datetime`.
+
+`update_all()` and `claim()` convert each `datetime` in a list, set or dict field that
+follows the rule to UTC before they store it. A filter on the field converts each
+`datetime` in its value the same way. Both parse text inside the collection, such as
+`["2026-01-01T09:00:00"]`, as the field does. `update_all()` stores text that does not
+parse in a `list[datetime]` field as given on the memory and SQLite adapters. The field
+itself refuses that text.
 
 Compare a field that follows the rule with an aware value, such as
 `datetime.now(UTC)`: Python raises `TypeError` when `<` compares a naive
-`datetime` with an aware one.
+`datetime` with an aware one. `==` between the two raises no error and returns `False`.
+
+`default_factory=datetime.now` returns the host's local time, and the field reads it as
+UTC. Declare `default_factory=lambda: datetime.now(UTC)` instead.
+
+The [IR](../ir-specification.md#field-attributes) and the JSON Schema that
+[`protean schema`](../cli/schema.md) generates list each datetime choice in UTC, as
+`"2026-01-01T09:00:00+00:00"`. Pydantic's `model_json_schema()` writes the same choice as
+`"2026-01-01T09:00:00Z"`.
 
 ```python hl_lines="11"
 --8<-- "guides/domain-definition/fields/simple-fields/006/domain.py:full"
@@ -418,7 +439,7 @@ A `time` field that you declare on an element class, or with `field()` on a
 plain mixin, holds a time with no `tzinfo` or UTC offset. The field raises
 `ValidationError` for an aware `time`, for text with an offset, such as
 `"09:00:00Z"`, and for a number. The rule covers each `time` in a list, a set or
-a dict.
+a dict, on every kind of element.
 
 A plain value over a field inherited from another Protean element, such as
 `opens = time(1)`, replaces only the default. The field keeps these checks. The
@@ -427,7 +448,8 @@ value can come from the class body or from a plain mixin.
 A choice with a `tzinfo` raises `IncorrectUsageError`. So does a default with a
 `tzinfo`, except in the cases below. The error comes as Python creates the class, or at
 `domain.init()` when the annotation holds a name that Python cannot resolve while it
-creates the class.
+creates the class. In that case, the field refuses the values above from
+`domain.init()`.
 
 In these cases, an aware default raises `ValidationError` when you build an
 instance with it:
@@ -847,7 +869,8 @@ declare the field on the element class with `field()`.
 
 ### Column type of a `bytes` field
 
-A SQL database stores a `bytes` field in a binary column:
+A SQL database stores a `bytes` field in a binary column. A `bytes` field with `choices`
+and a `bytes` field of an embedded value object get the same column:
 
 | Database | Column |
 |---|---|
@@ -860,7 +883,8 @@ A `list`, `set` or `dict` stores its `bytes` items as base64 text.
 
 MySQL, MariaDB and SQL Server cannot index the whole binary column. Protean
 raises `IncorrectUsageError` for a `bytes` field with `unique=True` when it
-builds the model for one of these databases. The check skips a field when a
+builds the model for one of these databases. The error names the field and the class.
+The check skips a field when a
 [custom database model](../../guides/change-state/database-models.md) declares
 the type of its column. Declare a sized type, such as `VARBINARY(64)`. An `Index`
 over a `bytes` field raises the same error, unless the model declares a sized

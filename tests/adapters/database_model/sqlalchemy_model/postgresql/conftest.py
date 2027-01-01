@@ -30,6 +30,7 @@ def _setup_domain():
             DictListAggregate,
             FloatListAggregate,
             IntListAggregate,
+            PointListAggregate,
             StringListAggregate,
         )
         from .test_json_datatype import Event
@@ -45,6 +46,7 @@ def _setup_domain():
         domain.register(IntegerArrayUser)
         domain.register(IntListAggregate)
         domain.register(Person)
+        domain.register(PointListAggregate)
         domain.register(Provider)
         domain.register(StringListAggregate)
         domain.register(User)
@@ -64,6 +66,7 @@ def _setup_domain():
         domain.repository_for(IntegerArrayUser)._dao
         domain.repository_for(IntListAggregate)._dao
         domain.repository_for(Person)._dao
+        domain.repository_for(PointListAggregate)._dao
         domain.repository_for(Provider)._dao
         domain.repository_for(StringListAggregate)._dao
         domain.repository_for(User)._dao

@@ -404,6 +404,9 @@ The `handler.failed` and `message.dlq` trace events of a time range.
 One trace event, looked up by its Redis stream ID. `GET /api/traces` returns
 that ID as `_stream_id`.
 
+An unknown ID returns 404. An entry that does not decode returns 500, and
+`GET /api/traces` leaves that entry out.
+
 #### Handlers: `GET /api/handlers`
 
 Every registered handler with its trace metrics and subscription status, and a

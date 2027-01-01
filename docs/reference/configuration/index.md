@@ -167,7 +167,9 @@ Default: `string`
     Otherwise `Domain.init()` raises `ConfigurationError`, naming the
     aggregate, entity or projection and its provider. An element whose
     custom database model declares the identity column is not checked,
-    because the model sets that column's type. The memory provider
+    because the model sets that column's type. The integer column is `INTEGER`.
+    It holds values up to 2147483647, except on SQLite, which stores larger
+    values. The memory provider
     holds the 128-bit value. Elasticsearch stores it as a string, so it
     loads back as a string. The rule does not apply to either provider.
 
@@ -298,6 +300,11 @@ Precedence is field kwarg > this domain default > framework default. A field
 that passes `sanitize=True` or `sanitize=False` always wins over the domain
 default, so a domain default of `true` still lets a single field opt out with
 `sanitize=False`.
+
+A field with no `sanitize=` reads the setting each time it validates a value, also when
+Protean loads the value from a database or replays an event. After a domain sets
+`sanitize = true`, Protean sanitizes stored text on its next load. Sanitizing can make
+text longer. A value that grows past the field's `max_length` fails to load.
 
 The value is checked when the domain loads its config. `sanitize` must be a
 boolean, or one of the strings `true`/`1`/`yes`/`on`/`false`/`0`/`no`/`off`, or
@@ -449,6 +456,14 @@ fails with `ExpectedVersionError`.
 | `base_delay_seconds` | float | `0.05` | Wait before the first retry. Each further retry doubles it. |
 | `max_delay_seconds` | float | `1.0` | Longest wait before a retry. |
 
+When `[server.version_retry]` is not a table, or holds a value that is not a number,
+Protean uses the defaults. It logs one warning for each distinct `[server]` table.
+
+Only the outermost handler reruns. A handler called inside an active Unit of Work runs
+once, whatever `[server.version_retry]`, `[server.transient_retry]` and its own `retries`
+say. Protean still checks its [transient retry](#transient-retry) settings before it runs,
+and raises `ConfigurationError` for the same values as it does for an outermost handler.
+
 See [Version conflict
 auto-retry](../../guides/server/error-handling.md#version-conflict-auto-retry).
 
@@ -468,6 +483,11 @@ retry on for that handler, and `0` turns it off.
 | `base_delay_seconds` | float | `0.1` | Wait before the first retry. |
 | `max_delay_seconds` | float | `5.0` | Longest wait before a retry. |
 | `exceptions` | list[str] | `["builtins.ConnectionError", "builtins.TimeoutError", "protean.exceptions.SendError"]` | Exceptions that count as transient, as dotted paths or bare builtin names. |
+
+When `[server.transient_retry]` is not a table, or holds a value that is not a number,
+Protean uses the defaults and logs a warning. When the retry is active for a handler,
+an exception path that Protean cannot import raises `ConfigurationError`. A handler called inside an active Unit of Work
+[runs once](#version-retry).
 
 See [Transient retry](../../guides/server/error-handling.md#transient-retry).
 
@@ -587,6 +607,10 @@ managed database provider has no outbox table. The check includes a provider
 that stores no aggregate. [`protean db setup`](../cli/data/database.md) creates
 the table.
 
+The server runs outbox processors only for a managed provider that a concrete aggregate
+names in its `database` option. An aggregate with no `database` option counts for the
+`default` provider. An event-sourced aggregate counts too.
+
 ```toml
 --8<-- "reference/configuration/index/outbox.toml"
 ```
@@ -600,6 +624,10 @@ the table.
 | `messages_per_tick` | int | `50` | Most rows the outbox processor claims in one tick. |
 | `tick_interval` | float | `0.01` | Seconds between ticks. |
 | `max_tick_interval` | float \| None | `None` | Longest wait of an idle processor, in seconds. Each empty tick doubles the wait up to this value. When it is unset, not above `tick_interval`, or when `tick_interval` is `0`, the wait stays at `tick_interval`. See [Reduce idle polling](../../guides/server/outbox.md#reduce-idle-polling). |
+
+With `external_brokers` set, each outbox processor claims only the rows whose
+`target_broker` names its broker. With it empty, a processor claims the rows of every
+broker.
 
 `[outbox.retry]` keys:
 

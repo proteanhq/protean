@@ -100,6 +100,11 @@ the problem at startup instead of at runtime:
 - **Broker capability**: The target broker must advertise the
   `STREAM_PARTITIONING` capability. The inline broker is the accepted exception
   (it is a no-op there); any other broker without the capability is rejected.
+- **Type of the option**: On an event handler, a projector or a command handler,
+  `sequential_by` must be a non-empty string. `True`, `False` and `""` raise
+  `IncorrectUsageError`. On a process manager, `sequential_by` is a boolean. Protean reads
+  any other value by its truth value and emits a deprecation warning. Protean 0.20.0
+  removes that support.
 
 ## Key values that are rejected
 

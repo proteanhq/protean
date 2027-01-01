@@ -6,17 +6,8 @@ checklist: migrate-data
 ## `exact` and `in` on a list or set field compare the whole collection
 
 On a list or set field, such as `tags: list[str]`, `exact` and `in` now compare
-the whole collection. `exact` takes one collection, and `in` takes a list of
-collections. A list compares the order of its items and
-repeated items. A set compares neither. An empty collection matches an empty
-one, and never matches `None`.
-
-SQLite, MariaDB and SQL Server compare the stored JSON text. On these
-databases, a list of dicts does not match when the keys of a dict are in
-another order, and `[1, 2]` does not match a stored `[1.0, 2.0]`. On these
-databases and on MySQL, `Decimal("10.5")` does not match a stored
-`Decimal("10.50")`. The reference gives
-[more examples](../../reference/api/queryset.md#values-that-a-json-comparison-misses).
+the [whole collection](../../reference/adapters/database/index.md#lookups-on-list-set-and-dict-fields).
+`exact` takes one collection, and `in` takes a list of collections.
 
 The adapters used to read these filters in different ways:
 
@@ -34,19 +25,16 @@ The adapters used to read these filters in different ways:
   adapter does.
 
 On every adapter, `exact` and `in` on a list or set field now raise
-`IncorrectUsageError` for a single item, such as `tags="a"` or
+[`IncorrectUsageError` for a single item](../../reference/adapters/database/index.md#lookups-on-list-set-and-dict-fields), such as `tags="a"` or
 `tags__in=["a", "b"]`.
 
-Two databases cannot compare every collection, and now raise
-`NotImplementedError`:
+Two databases cannot compare every collection, and now raise `NotImplementedError`:
 
-- Elasticsearch raises for `exact` and `in` on every list or set field, for any
-  value except a single item.
-- PostgreSQL raises for `in`, and for `exact` with any value except `None`, on a
-  field it stores as `JSON`. Examples are a `dict`, a list of dicts, a list of
-  value objects, and a list with no item type. A filter by a collection or a
-  dict raised a database error before. A single item on a list field raises
-  `IncorrectUsageError`, as on every adapter.
+- Elasticsearch raises for
+  [`exact` and `in` on a list or set field](../../reference/adapters/database/elasticsearch.md#limitations).
+- PostgreSQL raises for `in`, and for `exact` with any value except `None`, on
+  [a field it stores as `JSON`](../../reference/adapters/database/index.md#lookups-on-list-set-and-dict-fields). A filter
+  by a collection or a dict raised a database error before.
 
 ### Who is affected
 

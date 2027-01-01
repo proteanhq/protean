@@ -195,7 +195,7 @@ rebuild the projection after a rename.
 
 The `key_pattern` on `_get_all`, `count`, and `remove_by_key_pattern` is a glob.
 `*` matches any run of characters, `?` matches one, `[...]` is a character
-class, and other characters are literal. Adapters agree on `*`, `?`, and
+class, and other characters are literal. A pattern matches case-sensitively. Adapters agree on `*`, `?`, and
 literal characters; bracket negation and escaping can differ, so pass the
 pattern `pattern_for` returns.
 

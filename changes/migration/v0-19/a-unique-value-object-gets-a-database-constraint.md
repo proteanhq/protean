@@ -5,27 +5,20 @@ checklist: migrate-data
 ---
 ## A unique value object gets a database constraint
 
-When a value object has two or more fields that are not `@computed`, a field with
-`unique=True` that holds it gets a `UNIQUE` constraint over their columns on every
-SQL database. When every field is `@computed`, there is no constraint, and the
-repository check alone applies. A value object with one field that is not
-`@computed` gets a unique column. A
-[custom database model](../change-state/database-models.md) that
-declares this one column without renaming it must set `unique=True` on it. With
-the constraint, two saves that run at the same time can no longer store the same
-value. The database refuses the second, and the save raises `TransactionError`. A
-duplicate that the repository finds first still raises `ValidationError`.
+A field with `unique=True` that holds a value object now gets a
+[`UNIQUE` constraint](../../reference/fields/arguments.md#unique) over the columns of the value
+object on every SQL database. Two saves that run at the same time can no longer store
+the same value. The database refuses the second, and the save raises
+`TransactionError`. A [custom database model](../change-state/database-models.md) that
+declares the one column of a value object without renaming it must set `unique=True` on
+it. A value object whose fields are all `@computed` gets no constraint, and only the
+repository checks it.
 
-`domain.init()` raises `IncorrectUsageError`, on every database, when a field of
-the unique value object that is not `@computed`:
+On SQL Server, only one row can hold `None` in an optional unique value object field.
 
-- accepts `None`
-- holds another value object, a dict, a list or a set
-- is annotated `str` with no `max_length`, or with a class whose `serializer`
-  returns `str`
-
-[`unique`](../../reference/fields/arguments.md#unique) states the whole rule. To pass the
-check, change the value object:
+`domain.init()` now raises `IncorrectUsageError` when a field of the unique value object
+breaks [the rule of `unique`](../../reference/fields/arguments.md#unique). To pass the check,
+change the value object:
 
 - Make each of these fields required, as in `number: str = field(max_length=15)`.
 - Replace a field whose `serializer` returns `str` with a `str` field that has a
@@ -34,16 +27,10 @@ check, change the value object:
   identify the value into a value object of their own, and set `unique=True` on
   that one.
 
-MySQL, MariaDB and SQL Server cannot index a column with no bounded length. On
-these databases, Protean raises `IncorrectUsageError` when it generates such a
-column for a field of the unique value object:
-
-- a `bytes` field
-- an Enum field with `str` values
-
-On MySQL and MariaDB, Protean also raises it when
+On MySQL, MariaDB and SQL Server, Protean raises it too for a column that
+[cannot be a key](../../reference/fields/arguments.md#unique). On MySQL and MariaDB, it also raises when
 [the widths of the columns](../../reference/adapters/database/mysql.md#string-columns-used-as-keys)
-add up to more than 3072 bytes. To fix either error, declare a bounded type that
+add up to more than the limit of a key. To fix either error, declare a bounded type that
 fits the key for the column in a custom database model, or move the field out of the
 unique value object.
 
@@ -101,7 +88,3 @@ shows.
 
 - **Memory and Elasticsearch**: Neither has the constraint. The repository check
   still runs before each save.
-
-SQL Server counts two empty values as equal in a unique constraint. An optional
-unique value object can be `None` in only one row there, the same as any optional
-unique field.

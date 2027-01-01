@@ -7,17 +7,16 @@ checklist: migrate-data
 
 **Behaviour change, event handlers that set `stream_category` or
 `source_stream`, and projectors that set `stream_categories`.** Protean now
-prefixes each of these values with the domain name when the value has no `::`.
+[prefixes each of these values with the domain name](../../reference/domain-elements/element-bases.md#event-handler)
+when the value has no `::`.
 In a domain named `ecommerce`, `stream_category="all_orders"` registers as
 `ecommerce::all_orders`, which is the category an aggregate with
-`stream_category="all_orders"` writes to. Two values stay as written: `$all`,
-and a value that already contains `::`, such as `billing::invoice`.
+`stream_category="all_orders"` writes to.
 
-An aggregate's category follows a different rule. Protean prefixes it even
-when it contains `::`, so an aggregate with `stream_category="billing::invoice"`
-in a domain named `ecommerce` writes to `ecommerce::billing::invoice`. To read
-that aggregate, a handler names `ecommerce::billing::invoice` or uses
-`part_of`.
+Protean still prefixes an aggregate's category
+[even when it contains `::`](../../reference/domain-elements/element-bases.md#aggregate). To read such an
+aggregate, a handler names the prefixed category, such as
+`ecommerce::billing::invoice`, or uses `part_of`.
 
 The handler and the projector now read the same streams on the memory store
 and on Message DB. Before, Message DB delivered nothing to a bare category, and

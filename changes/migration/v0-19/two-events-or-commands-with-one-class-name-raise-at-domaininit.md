@@ -5,17 +5,16 @@ checklist: migrate-data
 ---
 ## Two events or commands with one class name raise at `domain.init()`
 
-An event or command's type string is `Domain.ClassName.vN`. It holds no module
-and no aggregate. Before 0.19, a domain could register two events or commands
+An event or command's [type string](../../reference/ir-specification.md#message-type-string-__type__)
+is `Domain.ClassName.vN`. Before 0.19, a domain could register two events or commands
 with one class name, such as a `Cancelled` event in an `orders` module and
 another in a `shipments` module. At one version, both classes got one type
 string, and a stored message of either class loaded as the class registered
 last. At different versions, their upcasters joined one chain.
 
-`domain.init()` now raises `ConfigurationError` when two events or commands
-share a class name, at any versions. An event and a command with one name raise
-too. `protean check` reports the same error. The message names each class by
-its module and class name:
+`domain.init()` now
+[raises `ConfigurationError`](../../reference/domain-elements/element-bases.md#type-strings) when two events or commands share a class name, at any
+versions. The message names each class by its module and class name:
 
 ```python
 # fragment
@@ -32,13 +31,9 @@ class Cancelled(Event, part_of=Shipment):  # in shipments/events.py
 # add an upcaster from each older one.'}
 ```
 
-The check also counts the fact event of each aggregate with `fact_events=True`
-and the transition event of each process manager. Two aggregates named `Order`
-with fact events collide on `OrderFactEvent`, and the message names the two
-aggregates. Python can import one file under two module paths, such as
-`shop.orders.events` and `orders.events`, which gives two classes with one name.
-The message names that case, and the fix is to import the module under one
-path.
+The check also counts the [fact events and transition events](../../reference/domain-elements/element-bases.md#type-strings) that the domain
+generates. When the message names one file under two module paths, such as
+`shop.orders.events` and `orders.events`, import the module under one path.
 
 Rename one class, such as `OrderCancelled`. A stored message keeps the type
 string it was written with, so the stored messages of both classes still carry
@@ -84,11 +79,11 @@ class UpcastOrderPlacedV1ToV2(
         return data
 ```
 
-`domain.init()` also raises `ConfigurationError` for an upcaster whose
-`event_type` is a class that the domain does not register but that shares its
-name with a registered event or command. Before 0.19, the upcaster joined the
-chain of the registered class. Pass the registered class as `event_type`.
+`domain.init()` also [raises `ConfigurationError` for an upcaster](../../reference/domain-elements/element-bases.md#upcaster) whose
+`event_type` is another class with the name of a registered event or command. Before
+0.19, the upcaster joined the chain of the registered class. Pass the registered class as
+`event_type`.
 
-An upcaster raises `IncorrectUsageError` for a `from_version` or
-`to_version` of `True` or `False`. Before 0.19, it read `True` as version 1.
-Write the version as an integer.
+An upcaster [raises `IncorrectUsageError`](../../reference/domain-elements/element-bases.md#upcaster) for a `from_version` or `to_version` of
+`True` or `False`. Before 0.19, it read `True` as version 1. Write the version as an
+integer.

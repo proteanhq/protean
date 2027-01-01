@@ -9,35 +9,15 @@ Before 0.19, a field declared by its annotation accepted an empty value.
 `body: str` and `nickname: str = "anon"` accepted `""`, `slots: list[str]`
 accepted `[]` and `[""]`, and `nick: str = ""` built.
 
-Protean now applies these rules to a field declared by its annotation:
+Such a `str` field with no `| None`, each item of a `list[str]` or `set[str]`, and a
+collection field with no default now
+[refuse an empty value](../../reference/fields/defining-fields.md#plain-type-style). A `str` field
+with no `| None` and no `min_length` raises `IncorrectUsageError` when it declares the
+default `""`, `max_length=0` or the choice `""`. The IR and each fact event
+[record the `min_length`](../../reference/ir-specification.md#field-attributes) of these fields.
 
-- A `str` field with no `| None` refuses `""`, with or without a default.
-- Each item of a `list[str]` or `set[str]` refuses `""`. The message names the
-  item by its index in a list, as in `item 1: ...`, and by its value in a set,
-  as in `item '': ...`.
-- A `list`, `set` or `dict` field with no default refuses `[]`, `set()` or `{}`.
-- A `str` field with no `| None` and the default `""` raises
-  `IncorrectUsageError` when Python creates the class.
-- A `str` field with no `| None` and no `min_length` that declares
-  `max_length=0` or the choice `""` raises `IncorrectUsageError` when Python
-  creates the class. A `list`, `set` or `dict` field with no default and no
-  `min_length` that declares `max_length=0` raises the same error.
-- The IR records `"min_length": 1` on a `str` field with no `| None`, and on a
-  `list`, `set` or `dict` field with no default.
-- A fact event keeps the `min_length` of each field it copies.
-- An annotation on a plain mixin follows the same rules when it has no value, a
-  plain default or a `field()`. A plain mixin is a base class that is neither a
-  Protean element nor a Pydantic model.
-  [Defining fields](../../reference/fields/defining-fields.md) lists the mixin fields the
-  rules skip.
-
-A `str | None` field accepts `""`, and so does an item of a
-`list[str | None]`.
-
-An error that Pydantic reports on a list or set item now starts with the
-item's name. A field validator's error, such as the boolean check on a
-`list[int]`, sits on the whole field and names no item. This example shows an item
-error:
+An error on a list or set item now starts with
+[the item's name](../../reference/fields/defining-fields.md#plain-type-style):
 
 ```python
 # fragment
