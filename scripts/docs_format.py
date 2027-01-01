@@ -10,17 +10,19 @@ classes, heading levels, and sentence case in headings and nav labels.
     uv run python scripts/docs_format.py compare-text origin/main
     uv run python scripts/docs_format.py compare-ids <before> <after>
 
-`check` lists each fault on the pages in `PAGES` and on their nav labels.
-`apply` fixes the faults a script can fix and lists the rest. `words` adds a row to
-`scripts/heading_words.csv` for each capitalised heading word that has no mark.
+`check` lists each fault on the pages in `PAGES` and on their nav labels. It does not
+report a word marked `keep` that a heading writes in lowercase. `apply` fixes the
+faults a script can fix and lists the rest. `words` adds a row to
+`scripts/heading_words.csv` for each heading word that sentence case could lower and
+that has no mark.
 `compare-text` reports a heading or nav label that changed in more than letter case
 since the branch left a git ref. `compare-ids` reports a page whose heading ids
 differ between two built sites. Each command exits 1 when it reports something,
 except `words`.
 
 A mark in `heading_words.csv` is `keep` or `lower`. To change how headings write a
-word, edit its mark and run `apply`. A word that `apply` has already lowered in a
-heading does not get its capital back.
+word, edit its mark and run `apply`. `apply` never restores a capital, so a person
+restores each one after a change from `lower` to `keep`.
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ from __future__ import annotations
 import argparse
 import ast
 import csv
+import io
 import json
 import re
 import subprocess
@@ -37,6 +40,7 @@ import tomllib
 import warnings
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
@@ -56,6 +60,10 @@ PAGES = (
     "reference/server/configuration.md",
     "tutorials/bookshelf/16-process-managers.md",
 )
+
+# Whether `check` and `apply` also cover the nav labels of sections. A section names
+# no page, so `PAGES` cannot select its label.
+NAV_SECTIONS = False
 
 # Names that keep their capitals in every heading. A name in all capitals or with
 # an inner capital, such as `PostgreSQL`, needs no entry.
@@ -82,19 +90,23 @@ KEEP_NAMES = frozenset(
 )
 KEEP_PHRASES = (
     "Claude Code",
+    "Command Query Responsibility Segregation",
     "GitHub Actions",
     "Github Actions",
     "GitHub Code Scanning",
     "JSON Schema",
     "Message DB",
     "Redis Streams",
+    "Scenario Outline",
+    "Scenario Outlines",
     "SQL Server",
     "Unit of Work",
     "Units of Work",
+    "VS Code",
 )
 
 # Names styled in lowercase. The first word after a colon stays lowercase for these.
-LOWERCASE_NAMES = frozenset({"mypy", "pytest", "structlog"})
+LOWERCASE_NAMES = frozenset({"mypy", "npm", "pip", "pytest", "structlog", "uv"})
 
 _SHELL_COMMAND = re.compile(
     r"\s*(?:\$|alembic|brew|cat|cd|cp|curl|docker|echo|export|gh|git|ls|make|mkdir|"
@@ -120,7 +132,10 @@ class Fault:
 
 # --- Lines of a page ---------------------------------------------------------
 
-_FENCE = re.compile(r"^(?P<indent>[ \t]*)(?P<run>`{3,}|~{3,})(?P<info>.*)$")
+_FENCE = re.compile(
+    r"^(?P<prefix>[ \t]*(?:>[ \t]*|(?:[-*+]|\d+\.)[ \t]+)*)"  # quote and list markers
+    r"(?P<run>`{3,}|~{3,})(?P<info>.*)$"
+)
 
 
 @dataclass(frozen=True)
@@ -137,7 +152,8 @@ class Line:
 
     @property
     def indent(self) -> int:
-        return len(self.text) - len(self.text.lstrip())
+        text = self.text.expandtabs(4)
+        return len(text) - len(text.lstrip())
 
 
 def _front_matter_length(lines: list[str]) -> int:
@@ -146,11 +162,22 @@ def _front_matter_length(lines: list[str]) -> int:
     return 0
 
 
+def _follows_list_marker(fence: re.Match[str]) -> bool:
+    return bool(fence["prefix"].strip("> \t"))
+
+
+def _closes(line: str, opener: re.Match[str]) -> bool:
+    if _follows_list_marker(opener):
+        return line.strip("> \t") == opener["run"]
+    return line.rstrip() == opener["prefix"] + opener["run"]
+
+
 def page_lines(text: str) -> list[Line]:
     """Return every line of `text` with its kind.
 
-    A fence closes on a line that repeats its opening run at the same
-    indentation, as `pymdownx.superfences` reads it.
+    A fence closes on a line that repeats its opening run after the same
+    indentation and quote markers, as `pymdownx.superfences` reads it. A fence that
+    opens on the line of a list marker closes at any indentation.
 
     Raises:
         ValueError: A fence never closes.
@@ -166,7 +193,7 @@ def page_lines(text: str) -> list[Line]:
             if fence and "`" not in fence["info"]:
                 opener = fence
             found.append(Line(number, line, "open" if opener else "text"))
-        elif line.rstrip() == opener["indent"] + opener["run"]:
+        elif _closes(line, opener):
             opener = None
             found.append(Line(number, line, "close"))
         else:
@@ -218,22 +245,38 @@ def _blocks(text: str) -> Iterator[tuple[Line, str]]:
             yield opener, "\n".join(body)
 
 
+# A tag is the first word after the fence, or the first class of an attribute list.
+# An option such as `title="x"` is no tag.
+_TAG = re.compile(r"\s*(?:\.?[\w#.+-]+(?!\S)|\{\s*(?:#\S+\s+)?\.\w)")
+
+
+def _tag_fault(opener: Line, body: str) -> Fault | None:
+    fence = _FENCE.match(opener.text)
+    if fence is None:
+        return None
+    if _follows_list_marker(fence):
+        return Fault(opener.number, "open the fence on the line after the list marker")
+    if _TAG.match(fence["info"]):
+        return None
+    if fence["info"].strip() or ">" in fence["prefix"]:
+        return Fault(opener.number, "the fence has no tag")
+    if language := code_language(body):
+        message = f"the fence has no tag, and its body looks like {language}"
+        return Fault(opener.number, message)
+    return Fault(opener.number, "the fence has no tag", f"{opener.text.rstrip()}text")
+
+
 def untagged_fences(text: str) -> list[Fault]:
-    """Report each fence with no language tag. The fix tags it `text`."""
-    faults = []
-    for opener, body in _blocks(text):
-        if opener.text.strip().strip("`~"):
-            continue
-        if language := code_language(body):
-            message = f"the fence has no tag, and its body looks like {language}"
-            faults.append(Fault(opener.number, message))
-        else:
-            fixed = f"{opener.text.rstrip()}text"
-            faults.append(Fault(opener.number, "the fence has no tag", fixed))
-    return faults
+    """Report each fence with no language tag, or on the line of a list marker.
+
+    The fix tags a fence `text`. A person fixes a fence whose body looks like code,
+    one that sets only options, one in a block quote and one after a list marker.
+    """
+    faults = (_tag_fault(opener, body) for opener, body in _blocks(text))
+    return [fault for fault in faults if fault]
 
 
-_SHELL_TAG = re.compile(r"^(\s*(?:`{3,}|~{3,})\s*)(bash|sh)(?![\w-])")
+_SHELL_TAG = re.compile(r"^([\s>]*(?:`{3,}|~{3,})\s*)(bash|sh)(?![\w-])")
 
 
 def shell_tags(text: str) -> list[Fault]:
@@ -271,8 +314,9 @@ def admonition_markers(text: str) -> list[Fault]:
 def _body_fault(marker: Line, following: Iterable[Line]) -> Fault | None:
     """Return the first body line at the wrong indent.
 
-    A line that follows with no blank line belongs to the body whatever its
-    indent. After a blank line, a line at the marker's indent ends the body.
+    The rule takes a line that follows with no blank line as meant for the body,
+    although Python-Markdown renders it outside the box when its indent is too
+    small. After a blank line, a line at the marker's indent ends the body.
     """
     previous, first = marker, True
     for line in following:
@@ -426,19 +470,25 @@ def _words(title: str) -> Iterator[tuple[int, str, str]]:
         opens = ""
 
 
+def _is_label(title: str, column: int) -> bool:
+    """Tell whether the word at `column` is the "A" of a title such as "Option A: x"."""
+    return re.match(r"A\s*(?:[:{]|$)", title[column:]) is not None
+
+
 def sentence_case(title: str, marks: Mapping[str, str]) -> tuple[str, list[str]]:
     """Return `title` in sentence case, and its capitalised words with no mark.
 
     `marks` maps a word to `keep` or `lower`. A word with no mark stays as it is.
-    A code span or a number at the start of the title counts as its first word.
+    A code span or a number at the start of the title counts as its first word. An
+    "A" before a colon or at the end of the title is a label and keeps its capital.
     """
     letters = list(title)
     unmarked = []
     for column, text, opens in _words(title):
         word = base_word(text)
-        if opens == "colon" and word not in LOWERCASE_NAMES:
+        if opens == "colon" and word.islower() and word not in LOWERCASE_NAMES:
             letters[column] = text[0].upper()
-        if opens or not _is_candidate(word):
+        if opens or not _is_candidate(word) or _is_label(title, column):
             continue
         if word not in marks:
             unmarked.append(word)
@@ -497,14 +547,21 @@ def nav_labels(config: str) -> list[tuple[Line, int, str, str | None]]:
 
 
 def nav_case(
-    config: str, marks: Mapping[str, str], pages: Iterable[str]
+    config: str,
+    marks: Mapping[str, str],
+    pages: Iterable[str],
+    *,
+    sections: bool = False,
 ) -> list[Fault]:
-    """Report each nav label of `pages` that is not in sentence case."""
+    """Report each nav label of `pages` that is not in sentence case.
+
+    With `sections`, report the label of every section too.
+    """
     pages = set(pages)
     return [
         fault
         for line, at, label, page in nav_labels(config)
-        if page in pages
+        if (sections if page is None else page in pages)
         for fault in _case_faults(line, label, at, marks)
     ]
 
@@ -515,11 +572,31 @@ _COLUMNS = ("word", "mark", "count", "example heading")
 
 
 def read_rows(path: Path) -> dict[str, dict[str, str]]:
-    """Return the rows of the word list by word."""
+    """Return the rows of the word list by word, or nothing when there is no file.
+
+    Raises:
+        ValueError: The header is wrong, a row has a missing or an extra field, or
+            a word has two rows.
+    """
     if not path.exists():
         return {}
+    rows: dict[str, dict[str, str]] = {}
     with path.open(newline="", encoding="utf-8") as file:
-        return {row["word"]: row for row in csv.DictReader(file)}
+        reader = csv.reader(file)
+        if next(reader, None) != list(_COLUMNS):
+            raise ValueError(f"{path.name}:1: the header is not {','.join(_COLUMNS)}")
+        for fields in reader:
+            where = f"{path.name}:{reader.line_num}"
+            if len(fields) != len(_COLUMNS):
+                raise ValueError(
+                    f"{where}: the row has {len(fields)} fields, "
+                    f"and it needs {len(_COLUMNS)}"
+                )
+            row = dict(zip(_COLUMNS, fields, strict=True))
+            if row["word"] in rows:
+                raise ValueError(f"{where}: {row['word']!r} already has a row")
+            rows[row["word"]] = row
+    return rows
 
 
 def read_marks(path: Path) -> dict[str, str]:
@@ -584,14 +661,31 @@ def prose_uses(text: str) -> Counter[str]:
     return uses
 
 
+@contextmanager
+def _naming(path: Path) -> Iterator[None]:
+    """Add the path of the file to a `ValueError` that its text raises."""
+    try:
+        yield
+    except ValueError as error:
+        raise ValueError(f"{path.relative_to(REPO)}: {error}") from error
+
+
 def missing_rows(existing: Mapping[str, object]) -> list[dict[str, str]]:
-    """Return a row for each capitalised heading word that has none.
+    """Return a row for each heading word that sentence case could lower and has none.
+
+    A word gets no row when it only opens a title or follows a colon, or when it is
+    in all capitals, has an inner capital or belongs to a seed name.
 
     The proposed mark is `keep` when the prose of the docs writes the word with a
     capital more often than without one.
     """
-    texts = [page.read_text(encoding="utf-8") for page in _listed_pages()]
-    titles = [title for text in texts for _, _, title in headings(text)]
+    titles: list[str] = []
+    uses: Counter[str] = Counter()
+    for page in _listed_pages():
+        text = page.read_text(encoding="utf-8")
+        with _naming(page):
+            titles += [title for _, _, title in headings(text)]
+            uses += prose_uses(text)
     titles += [
         label
         for _, _, label, page in nav_labels(NAV.read_text(encoding="utf-8"))
@@ -603,7 +697,6 @@ def missing_rows(existing: Mapping[str, object]) -> list[dict[str, str]]:
         for word in sentence_case(title, {})[1]:
             counts[word] += 1
             examples.setdefault(word, title)
-    uses = sum((prose_uses(text) for text in texts), Counter[str]())
     return [
         {
             "word": word,
@@ -636,7 +729,7 @@ def page_rules(marks: Mapping[str, str]) -> list[Callable[[str], list[Fault]]]:
 
 def nav_rules(marks: Mapping[str, str]) -> list[Callable[[str], list[Fault]]]:
     """Return every rule for `mkdocs.yml`. `marks` is the word list."""
-    return [lambda text: nav_case(text, marks, PAGES)]
+    return [lambda text: nav_case(text, marks, PAGES, sections=NAV_SECTIONS)]
 
 
 def fix(text: str, rules: Iterable[Callable[[str], list[Fault]]]) -> str:
@@ -660,18 +753,30 @@ def _scope() -> list[tuple[Path, list[Callable[[str], list[Fault]]]]]:
 
 def check() -> list[str]:
     """Return `path:line: message` for each fault in scope."""
-    return [
-        f"{path.relative_to(REPO)}:{fault.line}: {fault.message}"
-        for path, rules in _scope()
-        for rule in rules
-        for fault in rule(path.read_text(encoding="utf-8"))
-    ]
+    found = []
+    for path, rules in _scope():
+        text = path.read_text(encoding="utf-8")
+        with _naming(path):
+            found += [
+                f"{path.relative_to(REPO)}:{fault.line}: {fault.message}"
+                for rule in rules
+                for fault in rule(text)
+            ]
+    return found
 
 
 def apply() -> list[str]:
-    """Fix every fault in scope that has a fix, and return the faults left."""
+    """Fix every fault in scope that has a fix, and return the faults left.
+
+    Raises:
+        ValueError: A page cannot be read. No file has changed.
+    """
+    fixed = {}
     for path, rules in _scope():
-        path.write_text(fix(path.read_text(encoding="utf-8"), rules), encoding="utf-8")
+        with _naming(path):
+            fixed[path] = fix(path.read_text(encoding="utf-8"), rules)
+    for path, text in fixed.items():
+        path.write_text(text, encoding="utf-8")
     return check()
 
 
@@ -679,10 +784,11 @@ def words() -> list[str]:
     """Add the missing rows to the word list, and return no problem."""
     rows = read_rows(WORDS)
     rows.update({row["word"]: row for row in missing_rows(rows)})
-    with WORDS.open("w", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, _COLUMNS, lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(sorted(rows.values(), key=lambda row: row["word"]))
+    table = io.StringIO()
+    writer = csv.DictWriter(table, _COLUMNS, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(sorted(rows.values(), key=lambda row: row["word"]))
+    WORDS.write_text(table.getvalue(), encoding="utf-8", newline="")
     return []
 
 
@@ -713,23 +819,37 @@ def _git(*arguments: str) -> str:
     ).stdout
 
 
+def _changed_files(fork: str) -> list[tuple[str, str]]:
+    """Return the status and path of each changed file in `docs/`, and of `mkdocs.yml`.
+
+    An untracked file has the status `A`. With `-z`, git prints a path that is not
+    ASCII as it is.
+    """
+    scope = ("--", "docs", NAV.name)
+    fields = _git("diff", "-z", "--name-status", "--no-renames", fork, *scope)
+    parts = fields.split("\0")[:-1]
+    new = _git("ls-files", "-z", "--others", "--exclude-standard", *scope)
+    return [
+        *zip(parts[::2], parts[1::2], strict=True),
+        *(("A", path) for path in new.split("\0")[:-1]),
+    ]
+
+
 def compare_text(base: str) -> list[str]:
     """Report the changed titles in `docs/` and `mkdocs.yml` since the branch left `base`."""
     fork = _git("merge-base", base, "HEAD").strip()
-    changed = _git(
-        "diff", "--name-status", "--no-renames", fork, "--", "docs", NAV.name
-    )
+    changed = _changed_files(fork)
     problems = []
-    for entry in changed.splitlines():
-        status, path = entry.split("\t")
+    for status, path in changed:
         if not path.endswith((".md", NAV.name)):
             continue
         if status != "M":
             problems.append(f"{path}: the page was added or removed")
             continue
         after = (REPO / path).read_text(encoding="utf-8")
-        problems += changed_titles(path, _git("show", f"{fork}:{path}"), after)
-    print(f"Compared {len(changed.splitlines())} changed files with {fork[:9]}.")
+        with _naming(REPO / path):
+            problems += changed_titles(path, _git("show", f"{fork}:{path}"), after)
+    print(f"Compared {len(changed)} changed files with {fork[:9]}.")
     return problems
 
 

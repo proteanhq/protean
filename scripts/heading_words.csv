@@ -1,5 +1,4 @@
 word,mark,count,example heading
-A,lower,1,Solution A: Combine into a single handler
 Acceptable,lower,2,When Thin Events Are Acceptable
 Accepted,lower,1,Testing That Valid State Is Accepted
 Access,lower,4,Data Access Object (DAO)
@@ -125,7 +124,7 @@ Classes,lower,7,In Classes
 Cleanup,lower,3,Message Cleanup
 Cluster,lower,1,Other Cluster Elements
 Clusters,lower,1,Aggregate Clusters
-Code,lower,10,Common Code Smells and Anti-Patterns
+Code,lower,9,Common Code Smells and Anti-Patterns
 Codes,lower,1,Exit Codes
 Colocate,lower,1,Capability Files Colocate Commands with Their Handlers
 Come,lower,1,Where Keys Come From
@@ -528,8 +527,6 @@ Other,lower,5,Relationship to Other Systems
 Out,lower,2,Trying It Out
 Outbox,lower,7,External Outbox Processors
 Outcomes,lower,1,Asserting Outcomes
-Outline,lower,1,Scenario Outline Steps
-Outlines,lower,1,Scenario Outlines for Data-Driven Tests
 Output,lower,2,Specifying an Output Directory
 Outside,lower,2,Chapter 14: Connecting to the Outside World with Subscribers
 Overlay,lower,1,Step 1: Add the `[memory]` Overlay to `domain.toml`
@@ -609,7 +606,7 @@ Pytest,lower,2,Protean's Pytest Plugin
 Qualified,lower,1,Fully Qualified Name (FQN)
 Quality,lower,4,Architecture & Quality
 Queries,lower,10,"Temporal Queries <span class=""pathway-tag pathway-tag-es"">ES</span>"
-Query,lower,8,Defining a Query Handler
+Query,lower,7,Defining a Query Handler
 Querying,lower,1,2. Carry Enough Context for Consumers to Act Without Querying Back
 Queue,lower,4,Dead Letter Queue Management
 Queues,lower,1,Dead Letter Queues
@@ -655,7 +652,6 @@ Reservation,lower,1,Example 2: Inventory Reservation (Cross-Aggregate Side Effec
 Reset,lower,3,Per-Test Global State Reset
 Resolution,lower,2,Priority Resolution Order
 Responsibilities,lower,1,The Three Responsibilities of an Aggregate Method
-Responsibility,lower,1,Command Query Responsibility Segregation (CQRS)
 Restructure,lower,1,Why Restructure Now?
 Retries,lower,1,Automatic Retries
 Retrieving,lower,1,Persisting and Retrieving
@@ -683,7 +679,6 @@ Schemas,lower,1,"Why Schemas, Not Classes"
 Scoped,lower,2,Domain-Scoped Categories
 Script,lower,2,A Complete Migration Script
 Scripts,lower,1,Activation Scripts
-Segregation,lower,1,Command Query Responsibility Segregation (CQRS)
 Selection,lower,1,Storage Selection Criteria
 Selective,lower,1,Using Tags for Selective Execution
 Selectively,lower,1,Running Tests Selectively

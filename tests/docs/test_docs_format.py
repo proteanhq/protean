@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 import sys
 
+import markdown
 import pytest
 
 from hooks.migration_guide import slug
@@ -24,6 +25,7 @@ from docs_format import (
     changed_titles,
     code_language,
     compare_ids,
+    compare_text,
     fix,
     heading_case,
     heading_levels,
@@ -45,15 +47,6 @@ from docs_format import (
 
 pytestmark = pytest.mark.no_test_domain
 
-RULES = (
-    untagged_fences,
-    shell_tags,
-    admonition_markers,
-    admonition_bodies,
-    quoted_notes,
-    pathway_classes,
-    heading_levels,
-)
 MARKS = {
     "Event": "lower",
     "Sourcing": "lower",
@@ -81,7 +74,7 @@ def _lines(faults: list[Fault]) -> list[int]:
 # --- The pilot pages ----------------------------------------------------------
 
 
-@pytest.mark.parametrize("rule", RULES, ids=lambda rule: rule.__name__)
+@pytest.mark.parametrize("rule", docs_format._RULES, ids=lambda rule: rule.__name__)
 def test_the_pilot_pages_follow_each_rule(rule):
     assert PAGES
     assert {page: rule(_page(page)) for page in PAGES} == {page: [] for page in PAGES}
@@ -128,6 +121,25 @@ def test_every_nav_label_is_read():
     assert read == _labels(load_mkdocs_config()["nav"])
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "```\na → b\n```\n",
+        "```bash\nls\n```\n",
+        "!!!note\n",
+        "!!! note\n   three\n",
+        "> **Note** text\n",
+        '<span class="pathway-cqrs">X</span>\n',
+        "# A\n### B\n",
+        "# The Page\n",
+    ],
+)
+def test_every_rule_runs_on_a_page(text):
+    found = [fault for rule in page_rules(MARKS) for fault in rule(text)]
+
+    assert len(found) == 1
+
+
 # --- Lines --------------------------------------------------------------------
 
 
@@ -151,6 +163,15 @@ def test_an_inline_span_of_three_backticks_opens_no_fence():
 def test_a_fence_that_never_closes_is_refused():
     with pytest.raises(ValueError, match="'```python' never closes"):
         page_lines("```python\nx = 1\n")
+
+
+def test_a_fence_after_a_list_marker_or_in_a_block_quote_is_read():
+    text = "- ```python\n  x = 1\n  ```\n> ```text\n> # a\n> ```\nend"
+
+    assert [line.kind for line in page_lines(text)] == [
+        *["open", "code", "close"] * 2,
+        "text",
+    ]
 
 
 # --- Code blocks --------------------------------------------------------------
@@ -191,6 +212,33 @@ def test_an_untagged_fence_that_holds_code_is_left_for_a_person():
     [fault] = untagged_fences(text)
     assert "looks like python" in fault.message
     assert fix(text, [untagged_fences]) == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "- ```python\n  x = 1\n  ```\n",
+        "1. ```\n   a → b\n   ```\n",
+        "> ```\n> a → b\n> ```\n",
+        '```title="x"\na → b\n```\n',
+        '```{ title="a .b" }\na → b\n```\n',
+    ],
+)
+def test_a_fence_the_script_cannot_fix_is_left_for_a_person(text):
+    [fault] = untagged_fences(text)
+    assert (fault.line, fault.fixed) == (1, None)
+
+
+@pytest.mark.parametrize(
+    "fence",
+    ['```text title="x"', "``` text", "```{.python #id}", "```{ #id .python }"],
+)
+def test_a_tag_beside_options_is_accepted(fence):
+    assert untagged_fences(f"{fence}\na → b\n```\n") == []
+
+
+def test_a_tagged_fence_in_a_block_quote_is_accepted():
+    assert untagged_fences("> ```text\n> a → b\n> ```\n") == []
 
 
 @pytest.mark.parametrize(
@@ -242,6 +290,9 @@ def test_a_marker_with_a_space_or_inside_a_fence_is_accepted():
         ("!!! note\n     five\n", 2),
         ("!!! note\nnone\n", 2),
         ("!!!note\n   three\n", 2),
+        ("??? note\n   three\n", 2),
+        ("???+ note\n   three\n", 2),
+        ("!!! note\n\t\ttwo tabs\n", 2),
         ("!!! note\n\n  two\n", 3),
         ("!!! note\n    four\n\n   three\n", 4),
         ("!!! note\n    four\nnone\n", 3),
@@ -257,6 +308,7 @@ def test_a_body_at_the_wrong_indent_is_reported(text, line):
     "text",
     [
         "!!! note\n    four\n\n    - item\n        nested\n\nAfter\n",
+        "!!! note\n\ttab\n",
         '!!! note "Title only"\n\nAfter\n',
         '!!! note "Title only"',
         '??? example "x"\n\n    ```python\n  x = 1\n    ```\n\nAfter\n',
@@ -278,6 +330,27 @@ def test_another_block_quote_is_accepted():
     text = "> **Notes on orders**\n> Note\n\n```text\n> **Note**\n```\n"
 
     assert quoted_notes(text) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "```\na → b\n```\n",
+        "```bash\nls -l  # all\n```\n",
+        "```sh\nls -l  # all\n```\n",
+        '!!!tip "Title"\n    Text\n',
+        "???note\n    Text\n",
+        "???+note\n    Text\n",
+    ],
+)
+def test_a_fence_or_marker_fix_keeps_the_html(text):
+    def render(source: str) -> str:
+        extensions = ["admonition", "pymdownx.details", "pymdownx.superfences"]
+        return markdown.markdown(source, extensions=extensions)
+
+    fixed = fix(text, [untagged_fences, shell_tags, admonition_markers])
+    assert fixed != text
+    assert render(fixed) == render(text)
 
 
 # --- Pathway tags -------------------------------------------------------------
@@ -328,11 +401,17 @@ def test_a_step_back_and_a_code_comment_are_accepted():
         ("The Unit Test", "The unit test"),
         ("The Message DB Page", "The Message DB page"),
         ("StreamSubscription Pages", "StreamSubscription pages"),
+        ("The StreamSubscription Page", "The StreamSubscription page"),
         ("Enable DLQ Pages", "Enable DLQ pages"),
         ("On Protean's Page", "On Protean's page"),
         ("The Tenant's Page", "The tenant's page"),
         ("The Observatory Page", "The Observatory page"),
         ("Take A Test", "Take a test"),
+        ("Page A: Test Pages", "Page A: Test pages"),
+        ("Test Page A", "Test page A"),
+        ("Test Page A {#a}", "Test page A {#a}"),
+        ("The Page: gRPC Pages", "The page: gRPC pages"),
+        ("The Page: npm Pages", "The page: npm pages"),
         ("[Test Pages](./Test.md)", "[Test pages](./Test.md)"),
         ("The [Test Page][Page]", "The [test page][Page]"),
         ("The Page {#Test-Page}", "The page {#Test-Page}"),
@@ -348,6 +427,33 @@ def test_a_title_in_sentence_case(title, expected):
     converted, unmarked = sentence_case(title, MARKS)
     assert (converted, unmarked) == (expected, [])
     assert sentence_case(converted, MARKS) == (expected, [])
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Claude Code",
+        "Command Query Responsibility Segregation",
+        "Docker",
+        "GitHub Actions",
+        "GitHub Code Scanning",
+        "Github Actions",
+        "JSON Schema",
+        "Kafka",
+        "Kubernetes",
+        "Message DB",
+        "Python",
+        "Redis Streams",
+        "SQL Server",
+        "Scenario Outlines",
+        "Unit of Work",
+        "VS Code",
+    ],
+)
+def test_a_name_keeps_its_capitals_under_the_committed_marks(name):
+    title = f"Use {name} here"
+
+    assert sentence_case(title, read_marks(WORDS)) == (title, [])
 
 
 def test_a_word_with_no_mark_is_reported_and_kept():
@@ -373,6 +479,14 @@ def test_only_the_nav_labels_of_the_given_pages_are_reported():
     assert (quoted.line, quoted.fixed) == (3, '  - "The test page": a.md')
     assert (plain.line, plain.fixed) == (4, "  - The test page: b.md")
     assert nav_case(config, MARKS, ["c.md"]) == []
+
+
+def test_a_section_label_is_reported_only_when_sections_are_in_scope():
+    config = "nav:\n  - The Test Pages:\n    - The Page: a.md\n"
+
+    assert nav_case(config, MARKS, []) == []
+    [fault] = nav_case(config, MARKS, [], sections=True)
+    assert (fault.line, fault.fixed) == (2, "  - The test pages:")
 
 
 def test_the_fixes_repair_a_page_and_a_second_run_changes_nothing():
@@ -422,6 +536,35 @@ def test_a_mark_other_than_keep_or_lower_is_refused(tmp_path):
         read_marks(path)
 
 
+@pytest.mark.parametrize(
+    ("rows", "message"),
+    [
+        ("Page,lower,1,The Page,\n", "words.csv:2: the row has 5 fields"),
+        ("Page,lower,1\n", "words.csv:2: the row has 3 fields"),
+        ("Page,lower,1,A\nPage,keep,1,A\n", "words.csv:3: 'Page' already has a row"),
+    ],
+)
+def test_words_refuses_a_malformed_row_and_keeps_the_file(
+    tmp_path, monkeypatch, rows, message
+):
+    path = tmp_path / "words.csv"
+    text = f"word,mark,count,example heading\n{rows}"
+    path.write_text(text)
+    monkeypatch.setattr(docs_format, "WORDS", path)
+
+    with pytest.raises(ValueError, match=message):
+        main(["words"])
+    assert path.read_text() == text
+
+
+def test_a_word_list_with_another_header_is_refused(tmp_path):
+    path = tmp_path / "words.csv"
+    path.write_text("word,mark,count\n")
+
+    with pytest.raises(ValueError, match="words.csv:1: the header is not word,mark"):
+        read_marks(path)
+
+
 def test_prose_uses_count_only_words_inside_a_sentence():
     text = (
         "# The Page\n\nPage one has a Page, a `Page`, a [Page](x.md) and a\n"
@@ -436,7 +579,9 @@ def test_prose_uses_count_only_words_inside_a_sentence():
 def test_words_adds_the_missing_rows_and_keeps_the_others(tmp_path, monkeypatch):
     docs = tmp_path / "docs"
     (docs / "adr").mkdir(parents=True)
-    (docs / "a.md").write_text("# The Page Tempo\n\nSee the page in Tempo.\n")
+    (docs / "a.md").write_text(
+        "# The Page Tempo\n\nSee the page in Tempo, a Page of the page kind.\n"
+    )
     (docs / "adr" / "0001.md").write_text("# The Decision\n")
     (docs / "changelog.md").write_text("# The Release\n")
     nav = tmp_path / "mkdocs.yml"
@@ -484,6 +629,24 @@ def test_apply_fixes_the_pages_in_scope_and_lists_the_faults_left(
     assert nav.read_text() == "nav:\n  - The page: a.md\n  - The Page: b.md\n"
 
 
+def test_apply_names_the_page_it_cannot_read_and_changes_no_file(tmp_path, monkeypatch):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "a.md").write_text("# The Page\n")
+    (docs / "b.md").write_text("```text\n")
+    path = tmp_path / "words.csv"
+    path.write_text("word,mark,count,example heading\nPage,lower,1,The Page\n")
+    monkeypatch.setattr(docs_format, "REPO", tmp_path)
+    monkeypatch.setattr(docs_format, "DOCS", docs)
+    monkeypatch.setattr(docs_format, "WORDS", path)
+    monkeypatch.setattr(docs_format, "PAGES", ("a.md", "b.md"))
+
+    for command in ("apply", "check"):
+        with pytest.raises(ValueError, match="^docs/b.md: the fence '```text' never"):
+            main([command])
+    assert (docs / "a.md").read_text() == "# The Page\n"
+
+
 # --- The compare commands -----------------------------------------------------
 
 
@@ -502,44 +665,70 @@ def test_a_title_changed_in_more_than_case_is_reported():
     ) == ["mkdocs.yml: 'A B' became 'A c'"]
 
 
-def test_compare_text_reads_the_changes_since_the_branch_point(
-    tmp_path, monkeypatch, capsys
-):
-    def git(*arguments: str) -> None:
-        identity = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+@pytest.fixture
+def git(tmp_path, monkeypatch):
+    """Run git in a new repository that `docs_format` reads, with one commit on `main`."""
+
+    def run(*arguments: str) -> None:
+        options = ["user.name=t", "user.email=t@example.com", "commit.gpgsign=false"]
+        settings = [part for option in options for part in ("-c", option)]
         subprocess.run(
-            [
-                "git",
-                "-C",
-                str(tmp_path),
-                *identity,
-                "-c",
-                "commit.gpgsign=false",
-                *arguments,
-            ],
+            ["git", "-C", str(tmp_path), *settings, *arguments],
             check=True,
             capture_output=True,
         )
 
-    page = tmp_path / "docs" / "a.md"
-    page.parent.mkdir()
-    page.write_text("# The Page\n")
-    git("init", "-b", "main")
-    git("add", "docs/a.md")
-    git("commit", "-m", "Add a page")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "a.md").write_text("# The Page\n")
+    (tmp_path / "docs" / "café.md").write_text("# The Café\n")
+    (tmp_path / "mkdocs.yml").write_text("nav:\n  - The Page: a.md\n")
+    run("init", "-b", "main")
+    run("add", "docs", "mkdocs.yml")
+    run("commit", "-m", "Add the pages")
     monkeypatch.setattr(docs_format, "REPO", tmp_path)
+    return run
 
-    page.write_text("# The page\n")
-    assert main(["compare-text", "main"]) == 0
 
-    page.write_text("# Another page\n")
-    capsys.readouterr()
+def test_compare_text_accepts_a_change_of_case(git, tmp_path):
+    (tmp_path / "docs" / "a.md").write_text("# The page\n")
+    (tmp_path / "mkdocs.yml").write_text("nav:\n  - The page: a.md\n")
+
+    assert compare_text("main") == []
+
+
+@pytest.mark.parametrize(
+    ("path", "text", "problem"),
+    [
+        ("docs/a.md", "# Another\n", "'The Page' became 'Another'"),
+        ("docs/café.md", "# Another\n", "'The Café' became 'Another'"),
+        ("mkdocs.yml", "nav:\n  - Other: a.md\n", "'The Page' became 'Other'"),
+        ("docs/new.md", "# New\n", "the page was added or removed"),
+    ],
+)
+def test_compare_text_reports_a_changed_file(
+    git, tmp_path, capsys, path, text, problem
+):
+    (tmp_path / path).write_text(text)
+
     assert main(["compare-text", "main"]) == 1
-    assert "docs/a.md: 'The Page' became 'Another page'" in capsys.readouterr().out
+    assert f"{path}: {problem}\n" in capsys.readouterr().out
 
-    page.unlink()
-    assert main(["compare-text", "main"]) == 1
-    assert "docs/a.md: the page was added or removed" in capsys.readouterr().out
+
+def test_compare_text_reports_a_removed_page(git, tmp_path):
+    (tmp_path / "docs" / "a.md").unlink()
+
+    assert compare_text("main") == ["docs/a.md: the page was added or removed"]
+
+
+def test_compare_text_leaves_out_what_the_base_changed_after_the_branch(git, tmp_path):
+    page = tmp_path / "docs" / "a.md"
+    git("branch", "feature")
+    page.write_text("# Another\n")
+    git("commit", "-am", "Change the page on main")
+    git("switch", "feature")
+
+    assert page.read_text() == "# The Page\n"
+    assert compare_text("main") == []
 
 
 def test_compare_ids_reports_a_changed_id_and_a_missing_page(tmp_path):
@@ -551,9 +740,11 @@ def test_compare_ids_reports_a_changed_id_and_a_missing_page(tmp_path):
 
     (after / "a.html").write_text('<h1 id="a">A</h1><h3 id="c">B</h3>')
     (after / "new.html").write_text('<h1 id="new">New</h1>')
+    (before / "old.html").write_text('<h1 id="old">Old</h1>')
     assert compare_ids(before, after) == [
         "a.html: ['a', 'b'] became ['a', 'c']",
         "new.html: None became ['new']",
+        "old.html: ['old'] became None",
     ]
 
 
