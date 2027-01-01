@@ -261,8 +261,8 @@ double-processing (#1089), the server now refuses to start, with an
 `domain.init()` naming `@read`, with no opt-out, since a stateless read must
 never run in a UnitOfWork.
 [ADR-0055](0055-filter-an-aggregate-by-its-childs-fields.md) applies the
-exception to writes through a child entity's repository. It also records why
-reads through that repository skip the deprecation period under Section 6.
+exception to writes through a child entity's repository. Reads through
+that repository skip the deprecation period under Section 6.
 
 
 ### Exception: Security Fixes
