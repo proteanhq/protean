@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 import re
 import weakref
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -27,15 +27,10 @@ if TYPE_CHECKING:
 type Function = ast.FunctionDef | ast.AsyncFunctionDef
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
+_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
 # The nodes whose bodies bind names in a scope of their own.
-_SCOPES = (
-    *FUNCTIONS,
-    ast.ClassDef,
-    ast.ListComp,
-    ast.SetComp,
-    ast.DictComp,
-    ast.GeneratorExp,
-)
+_SCOPES = (*FUNCTIONS, ast.ClassDef, *_COMPREHENSIONS)
 
 # The words of a dotted or snake-case name, so that ``test_domain`` holds ``domain``
 # and ``subdomain`` does not.
@@ -521,7 +516,7 @@ class Scope:
         )
         return [
             name
-            for name in _loaded_names(expr)
+            for name in (node.id for node, _ in outer_names(expr))
             if any(name in self._bound_in(f) for f in inner)
             or self._rebound(name, home, cls.lineno, at.lineno)
         ]
@@ -534,7 +529,13 @@ class Scope:
         body = self._scope_around(at)
         if not isinstance(body, ast.ClassDef):
             return []
-        return [n for n in _loaded_names(expr) if self._read_in_body(n, body, at)]
+        type_params = {p.name for p in body.type_params}  # type: ignore[attr-defined]
+        return [
+            node.id
+            for node, nested in outer_names(expr)
+            if node.id in type_params
+            or (not nested and self._read_in_body(node.id, body, at))
+        ]
 
     def _read_in_body(self, name: str, body: ast.ClassDef, at: ast.stmt) -> bool:
         """Return whether ``name`` at ``at`` can mean something else than it does around ``body``."""
@@ -557,7 +558,7 @@ class Scope:
             _start(statement) < end
             for statement in binders
             if not (isinstance(statement, ast.AnnAssign) and statement.value is None)
-        ) or _binds_inside(at, name)
+        ) or name in _bound_around(at)
 
     def _rebound(self, name: str, home: ast.AST, start: int, end: int) -> bool:
         """Return whether ``home`` binds ``name`` only from line ``start`` on, or again before ``end``."""
@@ -630,12 +631,64 @@ def _bound_names(node: ast.AST) -> set[str]:
     return set()
 
 
-def _loaded_names(expr: ast.expr) -> list[str]:
-    return [
+def outer_names(
+    node: ast.AST, bound: frozenset[str] = frozenset(), *, nested: bool = False
+) -> Iterator[tuple[ast.Name, bool]]:
+    """Yield each name read under ``node`` that no lambda or comprehension around it binds.
+
+    The flag with each name is true when a lambda or comprehension reads it in its
+    own scope, where Python skips the names of a class body around ``node``.
+    ``bound`` holds the names that the lambdas and comprehensions around ``node``
+    bind, and ``nested`` is true when there is one.
+    """
+    if isinstance(node, ast.Name):
+        if isinstance(node.ctx, ast.Load) and node.id not in bound:
+            yield node, nested
+        return
+    outside: list[ast.AST] = []
+    inside = list(ast.iter_child_nodes(node))
+    own: set[str] = set()
+    if isinstance(node, ast.Lambda):
+        # The defaults of a lambda run in the scope around it.
+        outside, inside = [node.args], [node.body]
+        own = {a.arg for a in ast.iter_child_nodes(node.args) if isinstance(a, ast.arg)}
+        own |= _stored(each.target for each in _walruses(node.body))
+    elif isinstance(node, _COMPREHENSIONS):
+        # The first iterable of a comprehension runs in the scope around it.
+        first = node.generators[0].iter
+        outside = [first]
+        inside = [
+            child
+            for part in (node, *node.generators)
+            for child in ast.iter_child_nodes(part)
+            if child is not first and not isinstance(child, ast.comprehension)
+        ]
+        own = _stored(each.target for each in node.generators)
+    for child in outside:
+        yield from outer_names(child, bound, nested=nested)
+    nested = nested or isinstance(node, (ast.Lambda, *_COMPREHENSIONS))
+    for child in inside:
+        yield from outer_names(child, bound | own, nested=nested)
+
+
+def _walruses(node: ast.AST) -> Iterator[ast.NamedExpr]:
+    """Yield each ``:=`` under ``node`` that binds its name in the scope of ``node``."""
+    if isinstance(node, ast.NamedExpr):
+        yield node
+    # Only the defaults of a nested lambda run in this scope.
+    inside = [node.args] if isinstance(node, ast.Lambda) else ast.iter_child_nodes(node)
+    for child in inside:
+        yield from _walruses(child)
+
+
+def _stored(targets: Iterable[ast.expr]) -> set[str]:
+    """Return the names that ``targets`` bind."""
+    return {
         node.id
-        for node in ast.walk(expr)
-        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
-    ]
+        for target in targets
+        for node in ast.walk(target)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+    }
 
 
 def _names_at_start(cls: ast.ClassDef) -> set[str]:
@@ -643,7 +696,7 @@ def _names_at_start(cls: ast.ClassDef) -> set[str]:
     names = {"__module__", "__qualname__", "__firstlineno__"}
     if ast.get_docstring(cls, clean=False) is not None:
         names.add("__doc__")
-    return names | {p.name for p in cls.type_params}  # type: ignore[attr-defined]
+    return names
 
 
 def _binds_inside(statement: ast.AST, name: str) -> bool:

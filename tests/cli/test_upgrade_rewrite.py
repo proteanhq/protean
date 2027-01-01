@@ -1348,6 +1348,53 @@ class TestUnsafeRewrites:
             ) in result.stdout
         assert path.read_bytes() == before
 
+    def test_option_whose_lambda_or_comprehension_skips_the_class_body_moves(
+        self, tmp_path
+    ):
+        path = self._module(tmp_path, "class_body_nested_scope_names")
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        for cls, option in (
+            ("Order", 'max(["module"], key=lambda stream: stream)'),
+            ("Payment", 'max(["m"], key=lambda _: stream)'),
+            ("Refund", '"".join(stream for stream in "module")'),
+            ("Invoice", '"".join(stream for _ in "m")'),
+        ):
+            assert f"class {cls}(Aggregate, stream_category={option}):" in text
+        assert "domain.aggregate(" not in text
+
+    def test_option_moves_when_a_lambda_binds_the_name_for_itself(self, tmp_path):
+        path = self._module(tmp_path, "class_body_lambda_binds_in_other_option")
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "stream_category=stream" in text
+        assert "domain.aggregate(" not in text
+
+    def test_option_whose_lambda_or_comprehension_reads_the_class_body_is_left(
+        self, tmp_path
+    ):
+        path = self._module(tmp_path, "class_body_read_around_nested_scope")
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        for name, cls in (
+            ("stream", "Order"),
+            ("stream", "Payment"),
+            ("Kind", "Refund"),
+        ):
+            assert (
+                f"the options name `{name}`, which the class statement of {cls} cannot"
+            ) in result.stdout
+        assert path.read_bytes() == before
+
     def test_option_that_reads_the_module_docstring_moves(self, tmp_path):
         path = self._module(tmp_path, "class_body_without_docstring")
 
