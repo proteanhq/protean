@@ -13,6 +13,7 @@ import decimal
 import json
 import uuid
 from collections.abc import Callable
+from enum import Enum
 from types import SimpleNamespace
 from typing import Any, Literal
 
@@ -30,6 +31,7 @@ from protean.ir.diff import (
     classify_changes,
     diff_ir,
 )
+from protean.ir.generators.schema_writer import write_schemas
 from tests.ir.support.type_namespace import field_namespace
 
 pytestmark = pytest.mark.no_test_domain
@@ -44,6 +46,20 @@ runner = CliRunner()
 # value object registered on the same domain. It returns the annotation of the field,
 # or an ``(annotation, value)`` pair.
 FieldFactory = Callable[[SimpleNamespace], Any]
+
+
+class Grade(Enum):
+    GOLD = "a"
+    UNGRADED = None
+
+
+class Level(Enum):
+    UNSET = None
+    FIRST = 1
+
+
+class PlainGrade(Enum):
+    GOLD = "a"
 
 
 def _build(published: bool = True, **fields: FieldFactory) -> dict[str, Any]:
@@ -586,8 +602,13 @@ class TestUnionValueTypes:
         assert _breaks(left, right, EVENT_FQN) == []
         assert _contract_breaks(left, right) == []
 
-    def test_none_in_a_literal_is_no_value_type(self):
-        listed = _build_union(tiers=list[Literal["a", None]])  # noqa: PYI061 - the form under test
+    @pytest.mark.parametrize(
+        "item",
+        [Literal["a", None], Literal[None, "a"]],  # noqa: PYI061 - the forms under test
+        ids=["none-last", "none-first"],
+    )
+    def test_none_in_a_literal_is_no_value_type(self, item):
+        listed = _build_union(tiers=list[item])
         joined = _build_union(tiers=list[Literal["a"] | None])
         refused = _build_union(tiers=list[Literal["a"]])
 
@@ -599,6 +620,77 @@ class TestUnionValueTypes:
         assert _breaks(refused, listed) == []
         assert _contract_breaks(refused, listed) == []
         assert [b[0] for b in _breaks(listed, refused)] == ["field_made_non_nullable"]
+
+    def test_a_falsy_literal_value_is_a_value_type(self):
+        ir = _build_union(tiers=list[Literal[0, "a"]])
+
+        for entry in _tiers_entries(ir):
+            assert entry["content_type"] == "Integer"
+            assert entry["content_types"] == ["Integer", "String"]
+            assert "content_nullable" not in entry
+
+    @pytest.mark.parametrize(
+        ("enum_cls", "content_type"), [(Grade, "String"), (Level, "Integer")]
+    )
+    def test_a_none_enum_value_is_no_value_type(self, enum_cls, content_type):
+        ir = _build_union(tiers=list[enum_cls])
+
+        for entry in _tiers_entries(ir):
+            assert entry["content_type"] == content_type
+            assert entry["content_nullable"] is True
+            assert "content_types" not in entry
+
+    def test_an_enum_with_a_none_value_compares_as_an_optional_enum(self):
+        listed = _build_union(tiers=list[Grade])
+        joined = _build_union(tiers=list[PlainGrade | None])
+        refused = _build_union(tiers=list[PlainGrade])
+
+        assert _tiers_entries(listed) != _tiers_entries(joined)
+        assert _breaks(listed, joined) == []
+        assert _breaks(listed, joined, EVENT_FQN) == []
+        assert _contract_breaks(listed, joined) == []
+        assert [b[0] for b in _breaks(listed, refused)] == ["field_made_non_nullable"]
+
+    @pytest.mark.parametrize(
+        ("accepts", "refuses", "ir_type"),
+        [
+            (Literal["a", None], Literal["a"], "String"),  # noqa: PYI061 - the form under test
+            (Grade, PlainGrade, "String"),
+            (Level, int, "Integer"),
+        ],
+        ids=["literal", "enum", "enum-none-first"],
+    )
+    def test_a_scalar_that_lists_none_is_nullable(self, accepts, refuses, ir_type):
+        left, right = _build_union(tiers=accepts), _build_union(tiers=refuses)
+
+        for old, new in zip(_tiers_entries(left), _tiers_entries(right), strict=True):
+            assert (old["type"], old["nullable"]) == (ir_type, True)
+            assert "nullable" not in new
+        # The Enum also loses a choice, which the check reports as its own break.
+        assert "field_made_non_nullable" in [b[0] for b in _breaks(left, right)]
+        assert "contract_field_made_non_nullable" in [
+            c["type"] for c in _contract_breaks(left, right)
+        ]
+
+    def test_a_dict_whose_values_are_all_none_is_not_nullable(self):
+        for entry in _tiers_entries(_build_union(tiers=dict[str, None])):
+            assert entry["type"] == "Dict"
+            assert "nullable" not in entry
+
+    @pytest.mark.parametrize(
+        "item",
+        [Literal["a", None], Grade],  # noqa: PYI061 - the form under test
+        ids=["literal", "enum"],
+    )
+    def test_protobuf_refuses_an_item_type_that_lists_none(self, item, tmp_path):
+        ir = _build_union(tiers=list[item])
+
+        with pytest.raises(ValueError) as exc:
+            write_schemas(ir, tmp_path, fmt="protobuf")
+        assert str(exc.value).endswith(
+            "accepts None as an item, and Protobuf cannot carry a None item. "
+            "Remove None from the item type."
+        )
 
     def test_a_value_type_written_as_a_number_is_a_break(self):
         left = _build_union(tiers=dict[str, int])

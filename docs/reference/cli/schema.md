@@ -93,7 +93,7 @@ file, for example two value objects with the same class name in one cluster, or
 two value objects with the same class name that belong to no cluster.
 
 `--format protobuf` and `--format all` also fail when [the item or value type of a
-field is a union with `None`](#optional-fields), as in `tags: list[str | None]`.
+field accepts `None`](#optional-fields), as in `tags: list[str | None]`.
 After this failure:
 
 - With `--format protobuf`, `schemas/` keeps the files of the last run.
@@ -650,7 +650,12 @@ When the item type of a list or set, or the value type of any `dict`, is a union
 
 Protobuf has no `None` element in a `repeated` field or a `map` value. Protobuf
 generation raises `ValueError` for such a field, and the message names the element and
-the field. Remove `| None` from the item type to generate Protobuf schemas.
+the field. Remove `None` from the item type to generate Protobuf schemas.
+
+An item or value type also accepts `None` when it is a `Literal` that lists `None`,
+such as `list[Literal["a", None]]`, or an Enum with a `None` value. A field gets such a
+type from a Pydantic model that the element inherits, or from the `content_type`
+option of `List`. JSON Schema, Avro and Protobuf treat it as a union with `None`.
 
 An IR older than schema v0.5.0 does not record which items and values accept `None`.
 From such an IR, `protean schema generate --ir` writes no `null` branch for them, and

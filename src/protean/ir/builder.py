@@ -1799,7 +1799,7 @@ class IRBuilder:
 
     @staticmethod
     def _accepts_none(python_type: Any) -> bool:
-        """Return whether ``python_type`` is a union with ``None`` or a ``Literal`` that lists it.
+        """Return whether ``python_type`` is a union with ``None``, a ``Literal`` that lists it or an Enum with a ``None`` value.
 
         The check looks through ``type`` statements and ``Annotated`` wrappers.
         """
@@ -1813,6 +1813,8 @@ class IRBuilder:
                 arg is type(None) or IRBuilder._accepts_none(arg)
                 for arg in typing.get_args(python_type)
             )
+        if isinstance(python_type, type) and issubclass(python_type, Enum):
+            return None in IRBuilder._enum_values(python_type)
         return origin is typing.Literal and None in typing.get_args(python_type)
 
     @staticmethod

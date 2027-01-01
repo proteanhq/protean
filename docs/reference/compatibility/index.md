@@ -348,8 +348,8 @@ applies these rules:
   the baseline to clear the entry.
 - Protean 0.18 recorded a union in a `List` or `Dict` field as `Union`. So an
   unchanged <code>dict[str, int &#124; str]</code> reports a breaking
-  `field_type_changed` from 'Union' to 'Integer | String'. On Python 3.13, 0.18
-  recorded only the form `Union[int, str]`, and the IR build failed for
+  `field_type_changed` from 'Union' to 'Integer | String'. Before Python
+  3.14, 0.18 recorded only the form `Union[int, str]`, and the IR build failed for
   <code>int &#124; str</code>. Regenerate the baseline to clear the entry.
 - Protean 0.18 recorded <code>set[int &#124; str]</code> as a `String` field. So the
   unchanged field reports a breaking `field_type_changed`. Regenerate the baseline
@@ -486,19 +486,22 @@ rows can fail to load, and adding one means the old code can reject new rows.
 | <code>dict[str, int &#124; str]</code> | `dict[str, int]` | **Breaking** (`field_type_changed`) |
 | <code>dict[str, int &#124; str]</code> | <code>dict[str, str &#124; int]</code> | **Breaking** (`field_type_changed`) |
 
-A reordered union breaks because the Avro and Protobuf schemas write only
-`content_type`, which names the first type in the annotation.
+A reordered union breaks because its `content_type` changes. `content_type` names
+the first type in the annotation. For a `Literal` or an Enum that mixes numbers, it
+names the widest type, so `list[Literal[1, 0.5]]` gives `Float`. The Avro and
+Protobuf schemas take the item or value type from `content_type` alone.
 
 The message names the value types on each side: "Field 'tier_prices' value type
-changed from 'Any' to 'TierPrice'". For a union, it names the first type in the
-annotation and then the others in sorted order: "Field 'tiers' value type changed
+changed from 'Any' to 'TierPrice'". For a union, it names `content_type` first
+and then the other types in sorted order: "Field 'tiers' value type changed
 from 'Integer | String' to 'Integer'". When a field renamed with `renamed_from`
 also changes its value type, the check reports `field_type_changed`. On a
 [saved element](#stored-names), the report also holds the entry for the rename. On
 any other element, `field_type_changed` replaces `field_renamed`.
 
 The check compares only the names of the value types. A change that keeps the same
-names and the same first type is not reported. These changes give no entry:
+names and the same `content_type` gives no `field_type_changed`. These changes give
+no entry:
 
 - A value object swapped for another value object with the same class name
   from a different module.
@@ -507,6 +510,12 @@ names and the same first type is not reported. These changes give no entry:
 - A change inside a nested collection, such as
   <code>dict[str, list[int &#124; str]]</code> to `dict[str, list[int]]`. The IR
   records the value type of both as `list`.
+- A change inside a union of whole collections, such as
+  <code>dict[str, int] &#124; dict[str, str]</code> to `dict[str, int]`. The IR
+  records the value type of the first collection only.
+- A change inside a `type` statement that names a whole collection, such as
+  <code>type Tags = list[int &#124; str]</code> to `type Tags = list[int]`. The IR
+  records no value type for a field annotated `Tags`.
 
 ### Published event contracts
 

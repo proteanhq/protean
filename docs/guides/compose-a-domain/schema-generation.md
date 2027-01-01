@@ -87,8 +87,10 @@ The item type of a list or set, and the value type of a dict, can be a union wit
 - JSON Schema accepts `null` for such an item or value.
 - Avro writes the item or value type as `["null", <type>]`.
 - Protobuf generation raises `ValueError`, because Protobuf cannot carry a `None`
-  item. The message names the element and the field. Remove `| None` from the item type
+  item. The message names the element and the field. Remove `None` from the item type
   to generate Protobuf schemas.
+
+A `Literal` that lists `None` and an Enum with a `None` value follow the same rules.
 
 The CLI reference shows [how each format writes these
 fields](../../reference/cli/schema.md#optional-fields) and which default the Avro
