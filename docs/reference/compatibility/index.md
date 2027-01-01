@@ -574,7 +574,11 @@ The checker understands three evolution mechanisms:
   entities those calls would have added are not rebuilt. Reading, comparing or
   reordering the list, as `len()`, iteration, indexing, `==` and `sort()` do,
   raises an `AttributeError` that names the field. `self.items is None` and
-  `isinstance(self.items, list)` return `False`. The safe rating
+  `isinstance(self.items, list)` return `False`. `pop` returns `None`. Replay
+  decides by the name alone, so it also drops a list call on a reserved name
+  that was a plain field. Outside replay, an assignment or a list call on a
+  reserved name raises, so an `@apply` handler that runs for a new event cannot
+  write a removed field. The safe rating
   assumes the retained handlers only write the removed name: a handler that reads the removed collection
   still breaks replay, and a handler that builds a child entity needs that
   entity class to stay in the domain. The checker rates only the aggregate's

@@ -346,6 +346,20 @@ it.
 
 Providers may register additional lookups beyond this required set.
 
+## Sort order of empty fields
+
+`order_by()` places a field that holds `None` by the direction of the sort:
+
+| Provider | Ascending | Descending |
+|----------|-----------|------------|
+| Memory, PostgreSQL, SQLite, MySQL, MariaDB, SQL Server | Last | First |
+| Elasticsearch | Last | Last |
+
+On SQLite, MySQL, MariaDB and SQL Server, Protean adds a key to each sort on an
+optional field, because these databases place NULL first in ascending order.
+[Sort indexes](../../domain-elements/indexes.md#sort-indexes) lets the database
+serve such a sort from an index.
+
 ## Operating guidance
 
 1. **Start with in-memory, switch later**: Develop and test with the memory

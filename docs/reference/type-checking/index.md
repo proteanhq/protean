@@ -245,6 +245,11 @@ Protean's own repository ships this configuration in its
   literal `abstract=True` or `auto_add_id_field=False` in the class statement.
   A name or an expression in its place still adds the `id`.
 
+- **Reserved names**: mypy and pyright do not know the names in an aggregate's
+  `reserved` option. A retained `@apply` method that uses one, such as
+  `self.items.append(...)`, needs `# type: ignore[attr-defined]` on that line
+  for mypy.
+
 - **Autocomplete for added members**: The plugin adds `id` for mypy only. IDE
   engines that do not run the plugin, such as Pylance, may not show it in
   suggestions.

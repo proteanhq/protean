@@ -333,6 +333,7 @@ Guide: [Aggregates](../../guides/domain-definition/aggregates.md) ·
 | `ConfigurationError` | The aggregate raises an event whose `part_of` names another aggregate. |
 | `IncorrectUsageError` | A field names another aggregate. Store the identity of that aggregate in a field instead. |
 | `IncorrectUsageError` | An event-sourced aggregate raises or replays an event with no matching `@apply` handler. |
+| `IncorrectUsageError` | `reserved` holds a value that is not a string, an empty name, a name that starts with `_`, a name that is not a valid Python identifier, or the name of a declared field. See [Evolution-aware classification](../compatibility/index.md#evolution-aware-classification). |
 | `IncorrectUsageError` | An event-sourced aggregate, or one of its entities, declares `unique=True` on a field other than the identifier. |
 | `IncorrectUsageError` | An event-sourced aggregate, or one of its entities, declares `Index(..., unique=True)`. `domain.init()` raises it. |
 | `IncorrectUsageError` | A concrete aggregate, or one of its entities, declares `unique=True` on a field that can hold a dict, a list or a set, or names one as a key in `Index(..., unique=True)`. `domain.init()` raises it. See [`unique`](../fields/arguments.md#unique). |

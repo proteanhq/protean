@@ -191,8 +191,9 @@ Set `event_sourced=True`. Change state with `raise_()` and `@apply` handlers, an
 never assign a field in a business method. The
 [Event Sourcing pathway](../pathways/event-sourcing.md) walks through a complete
 aggregate.
-[Removing a field from an event-sourced aggregate](../migration/v0-18.md#removing-a-field-from-an-event-sourced-aggregate-needs-reserved)
-shows how to use the `reserved` keyword.
+[Evolution-aware classification](../../reference/compatibility/index.md#evolution-aware-classification)
+states how to remove a field from an event-sourced aggregate with the `reserved`
+keyword.
 
 ## Compute a default from other fields {#defaults-from-other-fields}
 

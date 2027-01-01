@@ -165,6 +165,50 @@ See the per-adapter pages under
 
 ---
 
+## Sort indexes
+
+SQLite, MySQL, MariaDB and SQL Server sort NULL before other values, and Protean
+[places empty fields last](../adapters/database/index.md#sort-order-of-empty-fields)
+in ascending order. To do so, it sorts an optional column by an extra key first.
+A declared index does not hold that key, so the database cannot serve the sort
+from it.
+
+For each declared `Index` that covers an optional field, Protean builds a second
+index that does hold the key. The declared index stays, and filters read it.
+
+| Database | Sort index | Where the key is stored |
+|----------|------------|-------------------------|
+| SQLite, MySQL 8.0.13 and later | Yes | In the index |
+| MariaDB, SQL Server | Yes | In a generated column named `_nl_<column>` |
+| MySQL before 8.0.13, PostgreSQL | No | |
+
+- **Name**: The sort index takes the declared index's name with an `_nl` suffix,
+  such as `ix_order_placed_at_nl`. Protean shortens a name that is longer than
+  the database allows and ends it with a hash of the full name. MySQL and
+  MariaDB allow 64 characters.
+- **Columns**: The key of each optional column comes before the column.
+- **Uniqueness**: The sort index is not unique. The declared index enforces
+  `unique=True`.
+- **Generated columns**: Protean maps no field to them, so entities and
+  `to_dict()` leave them out. A raw `SELECT *` returns them.
+- **Key limits**: Protean builds no sort index that would pass 16 key parts or
+  3072 bytes on MySQL and MariaDB, or 32 key columns or 1700 bytes on SQL
+  Server.
+- **Outbox**: The outbox table follows the same rule for its `ix_outbox_active`,
+  `correlation_id` and `ix_outbox_hold_back` indexes.
+
+With no sort index, a sort returns the same order, and the database sorts the
+matching rows itself.
+
+Set `null_sort_indexes = false` in the
+[database's configuration](../configuration/index.md#databases) to build the
+declared indexes only, with no generated columns. On a database that already has
+sort indexes, the next generated migration drops them and their generated
+columns. On SQLite, a table that declares an `Index.from_sql` without a `name`
+keeps its sort indexes, and you drop them by hand.
+
+---
+
 ## Validation
 
 Registering an aggregate, entity or projection raises `IncorrectUsageError`
