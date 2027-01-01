@@ -34,7 +34,7 @@ protean ir show --domain=my_app.domain --canonical > .protean/ir.json
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `--domain`, `-d` | Path to the domain module (e.g. `my_app.domain`) | Required |
+| `--domain`, `-d` | Path to the domain module (e.g. `my_app.domain`). Uses the same [domain discovery](project/discovery.md) as other commands. | `.` |
 | `--format`, `-f` | Output format: `json` or `summary` | `json` |
 | `--canonical` | Omit the volatile `generated_at` timestamp (json format only) | `false` |
 
@@ -283,7 +283,7 @@ protean ir check --domain my_app.domain --format json
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `--domain`, `-d` | Path to the domain module | Required |
+| `--domain`, `-d` | Path to the domain module (e.g. `my_app.domain`). Uses the same [domain discovery](project/discovery.md) as other commands. | `.` |
 | `--dir` | Path to `.protean/` directory | `.protean` |
 | `--format`, `-f` | Output format: `text` or `json` | `text` |
 

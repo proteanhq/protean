@@ -34,8 +34,8 @@ def build_ir(root: Path | str) -> dict[str, Any]:
     root_path = Path(root)
     domain_arg = discover_domain_arg(root_path)
     if domain_arg is None:
-        # ``ir show`` needs a domain path even for a root ``domain.py``, which
-        # ``protean verify`` finds without one.
+        # ``discover_domain_arg`` returns None for a root ``domain.py`` too. This
+        # function always passes ``-d``, so it names that file here.
         if (root_path / "domain.py").is_file():
             domain_arg = "domain.py"
         else:

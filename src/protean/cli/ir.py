@@ -53,7 +53,7 @@ def show(
             "-d",
             help="Path to the domain module (e.g. 'my_app.domain')",
         ),
-    ],
+    ] = ".",
     format: Annotated[
         str,
         typer.Option(
@@ -724,7 +724,7 @@ def check(
             "-d",
             help="Path to the domain module (e.g. 'my_app.domain')",
         ),
-    ],
+    ] = ".",
     dir: Annotated[
         str,
         typer.Option(
