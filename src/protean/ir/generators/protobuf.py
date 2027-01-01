@@ -302,7 +302,7 @@ def generate_proto_schema(
             element's name. The message names both FQNs. It also raises when
             this file uses two value objects with one FQN and different fields,
             and a field entry carries the fields of one of them. It also raises
-            when the item or value type of a field in this file is a union with
+            when the item or value type of a field in this file accepts
             ``None``, because Protobuf cannot carry a ``None`` item. That message
             names the field and the element that declares it.
     """
