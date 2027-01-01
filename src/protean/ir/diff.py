@@ -100,22 +100,17 @@ class _VersionRules:
 
         Two IRs on the same side of ``STORED_FORM_VERSION`` compare as they
         are. Otherwise a nullability key takes the value *right* has, so it
-        compares equal, and so does ``content_types`` when both sides have the
-        same ``content_type``. An older *left* gets its ``type`` as
-        stored, its own ``nullable`` when its entry shows whether it accepts
-        ``None``. When the left domain's identity settings give UUID text, an
-        older ``Auto`` identifier with no length, ``increment`` or default also
-        gets the length of that text if *right* records it.
+        compares equal. An older *left* gets its ``type`` as stored, its own
+        ``nullable`` when its entry shows whether it accepts ``None``. When the
+        left domain's identity settings give UUID text, an older ``Auto``
+        identifier with no length, ``increment`` or default also gets the length
+        of that text if *right* records it.
         """
         if self.left_records_stored_form == self.right_records_stored_form:
             return left
         read = dict(left)
         _copy_key(right, read, "nullable")
         _copy_key(right, read, "content_nullable")
-        # Two different names break without the copy, and the message then shows
-        # the types each IR records.
-        if left.get("content_type") == right.get("content_type"):
-            _copy_key(right, read, "content_types")
         if self.left_records_stored_form:
             return read
         read["type"] = self._stored_form_type(left)

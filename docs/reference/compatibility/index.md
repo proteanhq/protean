@@ -342,9 +342,10 @@ applies these rules:
   `field_type_changed`. Examples are a `uuid.UUID` field that the older IR records as
   `String`, a `list[datetime.time]` field whose value type it records as `time`, and a
   field that holds a value object and that it records as `String`.
-- The older IR records no `content_types`. When both IRs have the same
-  `content_type`, the check reports no change to the other types of a union. So
-  `dict[str, int]` widened to <code>dict[str, int &#124; str]</code> gives no entry.
+- The older IR records no `content_types`, and the check compares the value types
+  that each IR records. So a field whose newer entry has `content_types` reports a
+  breaking `field_type_changed`, even when its annotation did not change. Regenerate
+  the baseline to clear the entry.
 - Protean 0.18 recorded a union in a `List` or `Dict` field as `Union`. So an
   unchanged <code>dict[str, int &#124; str]</code> reports a breaking
   `field_type_changed` from 'Union' to 'Integer | String'. On Python 3.13, 0.18
@@ -419,9 +420,10 @@ applies these rules:
   its name, and does not report a changed one.
 
 When only the right IR is older than v0.5.0, the check compares no stored names,
-no table names, no `None` changes and no validators. For a union in a collection,
-it compares only `content_type`. An unchanged union that the older IR records as
-`Union` reports a breaking `field_type_changed` from 'Integer | String' to 'Union'.
+no table names, no `None` changes and no validators. It compares the value types
+that each IR records, and the older IR records no `content_types`. An unchanged
+union that the older IR records as `Union` reports a breaking `field_type_changed`
+from 'Integer | String' to 'Union'.
 The check compares each type as recorded, so an unchanged field that the older IR
 records as `Auto`, `Text`, `Status` or `Identifier` reports a breaking
 `field_type_changed`. The Avro verdict still counts each field whose `null`

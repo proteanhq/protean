@@ -132,11 +132,16 @@ def _tiers_entries(ir: dict[str, Any], name: str = "tiers") -> list[dict[str, An
     ]
 
 
-def _without_content_types(ir: dict[str, Any], name: str = "tiers") -> dict[str, Any]:
-    """Return a copy of *ir* with no ``content_types`` on field *name*."""
-    ir = copy.deepcopy(ir)
+def _as_older_ir(
+    ir: dict[str, Any], content_type: str | None, name: str = "tiers"
+) -> dict[str, Any]:
+    """Return a copy of *ir* as an IR older than v0.5.0, with *content_type* on field *name*."""
+    ir = {**copy.deepcopy(ir), "ir_version": "0.3.0"}
     for entry in _tiers_entries(ir, name):
-        del entry["content_types"]
+        entry.pop("content_types", None)
+        entry.pop("content_type")
+        if content_type is not None:
+            entry["content_type"] = content_type
     return ir
 
 
@@ -628,12 +633,45 @@ class TestUnionValueTypes:
 
 
 class TestUnionValueTypesAgainstAnOlderIR:
-    """An IR older than v0.5.0 has no ``content_types``."""
+    """An IR older than v0.5.0 has no ``content_types``, and each IR compares as recorded."""
 
     @pytest.mark.parametrize("older_side", ["left", "right"])
-    def test_an_unchanged_union_gives_no_entry(self, older_side):
+    @pytest.mark.parametrize(
+        ("content_type", "shown"),
+        [
+            ("Integer", "Integer"),
+            ("String", "String"),
+            ("Union", "Union"),
+            (None, "unset"),
+        ],
+    )
+    def test_a_union_breaks_and_the_message_names_the_types_each_ir_records(
+        self, older_side, content_type, shown
+    ):
         newer = _build_union(tiers=dict[str, int | str])
-        older = {**_without_content_types(newer), "ir_version": "0.3.0"}
+        older = _as_older_ir(newer, content_type)
+        if older_side == "left":
+            left, right, names = older, newer, (shown, "Integer | String")
+        else:
+            left, right, names = newer, older, ("Integer | String", shown)
+
+        assert _breaks(left, right) == [
+            ("field_type_changed", "tiers", _message(*names))
+        ]
+        assert _breaks(left, right, EVENT_FQN) == [
+            ("field_type_changed", "tiers", _message(*names, "EVENT"))
+        ]
+        assert [c["message"] for c in _contract_breaks(left, right)] == [
+            (
+                f"Field 'tiers' value type changed from '{names[0]}' to "
+                f"'{names[1]}' in published event '{EVENT_TYPE}'"
+            )
+        ]
+
+    @pytest.mark.parametrize("older_side", ["left", "right"])
+    def test_an_unchanged_single_value_type_gives_no_entry(self, older_side):
+        newer = _build_union(tiers=(dict[str, int], Field(description="Tiers")))
+        older = _as_older_ir(_build_union(tiers=dict[str, int]), "Integer")
         left, right = (older, newer) if older_side == "left" else (newer, older)
 
         assert _tiers_entries(left) != _tiers_entries(right)
@@ -642,83 +680,29 @@ class TestUnionValueTypesAgainstAnOlderIR:
         assert _contract_breaks(left, right) == []
 
     @pytest.mark.parametrize("older_side", ["left", "right"])
-    def test_a_renamed_unchanged_union_gives_no_break(self, older_side):
-        old_name = _build_union(tiers=dict[str, int | str])
-        new_name = _build_union(
+    def test_a_renamed_union_breaks(self, older_side):
+        left = _build_union(tiers=dict[str, int | str])
+        right = _build_union(
             tier_prices=(
                 dict[str, int | str],
                 Field(json_schema_extra={"_renamed_from": ["tiers"]}),
             )
         )
         if older_side == "left":
-            left = {**_without_content_types(old_name), "ir_version": "0.3.0"}
-            right = new_name
+            left = _as_older_ir(left, "Integer")
+            change = "from 'Integer' to 'Integer | String'"
         else:
-            left = old_name
-            right = {
-                **_without_content_types(new_name, "tier_prices"),
-                "ir_version": "0.3.0",
-            }
+            right = _as_older_ir(right, "Integer", "tier_prices")
+            change = "from 'Integer | String' to 'Integer'"
 
-        changes = diff_ir(left, right)
-        report = classify_changes(changes, left, right)
-        renamed = [
-            c.element_fqn
-            for c in report.safe_changes
-            if c.change_type == "field_renamed"
-        ]
-        assert EVENT_FQN in renamed
-        assert _breaks(left, right, EVENT_FQN) == []
-        assert _contract_breaks(left, right) == []
-
-    @pytest.mark.parametrize(
-        ("older_side", "left_name", "right_name"),
-        [
-            ("left", "String", "Integer | String"),
-            ("right", "Integer | String", "String"),
-        ],
-    )
-    def test_the_message_names_the_types_each_ir_records(
-        self, older_side, left_name, right_name
-    ):
-        older = {**_build_union(tiers=dict[str, str]), "ir_version": "0.3.0"}
-        newer = _build_union(tiers=dict[str, int | str])
-        left, right = (older, newer) if older_side == "left" else (newer, older)
-
-        assert _breaks(left, right) == [
-            ("field_type_changed", "tiers", _message(left_name, right_name))
+        detail = (
+            f"Field 'tiers' renamed to 'tier_prices' with a value type change {change}"
+        )
+        assert _breaks(left, right, EVENT_FQN) == [
+            ("field_type_changed", "tiers", f"{detail} in EVENT '{EVENT_FQN}'")
         ]
         assert [c["message"] for c in _contract_breaks(left, right)] == [
-            (
-                f"Field 'tiers' value type changed from '{left_name}' to "
-                f"'{right_name}' in published event '{EVENT_TYPE}'"
-            )
-        ]
-
-    def test_the_same_missing_key_at_the_current_version_breaks(self):
-        right = _build_union(tiers=dict[str, int | str])
-        left = _without_content_types(right)
-
-        assert _breaks(left, right) == [
-            ("field_type_changed", "tiers", _message("Integer", "Integer | String"))
-        ]
-        assert len(_breaks(left, right, EVENT_FQN)) == 1
-        assert len(_contract_breaks(left, right)) == 1
-
-    def test_an_older_field_with_no_value_type_reads_unset(self):
-        right = _build_union(tiers=dict[str, int | str])
-        left = {**_without_content_types(right), "ir_version": "0.3.0"}
-        for entry in _tiers_entries(left):
-            del entry["content_type"]
-
-        assert _breaks(left, right) == [
-            ("field_type_changed", "tiers", _message("unset", "Integer | String"))
-        ]
-        assert [c["message"] for c in _contract_breaks(left, right)] == [
-            (
-                "Field 'tiers' value type changed from 'unset' to 'Integer | String' "
-                f"in published event '{EVENT_TYPE}'"
-            )
+            f"{detail} in published event '{EVENT_TYPE}'"
         ]
 
 
