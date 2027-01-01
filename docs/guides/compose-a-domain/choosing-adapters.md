@@ -179,17 +179,18 @@ what each cache supports.
 3. Set `PROTEAN_ENV` to the name of the overlay, here `production`.
 4. In development and tests, run
    [`protean db setup`](../../reference/cli/data/database.md#protean-db-setup). It
-   creates the tables of each SQL database and of the `sql` event store, and the
-   Elasticsearch indexes.
-5. In production, apply [schema migrations](./schema-migrations.md) to every SQL
-   database.
+   creates the missing tables of each managed SQL database and of the `sql` event
+   store. It also creates the missing indexes of each managed Elasticsearch database.
+   Every database is managed unless its configuration sets `managed = false`.
+5. In production, apply [schema migrations](./schema-migrations.md) to every
+   managed SQL database.
 6. In production, when the `sql` event store has its own `database_uri`, create its
    tables as
    [Event Store Setup](../change-state/event-store-setup.md#sql-sqlite-or-postgresql)
    shows.
-7. In production, when you use Elasticsearch, run `protean db setup` last to create its
-   indexes. The command also creates every missing SQL table, so the migrations must
-   run first.
+7. In production, when you use Elasticsearch, run `protean db setup` last to create the
+   indexes of each managed Elasticsearch database. The command also creates every
+   missing table in a managed SQL database, so the migrations must run first.
 
 ## Fix a switch that needs code changes
 
