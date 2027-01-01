@@ -1763,17 +1763,17 @@ it was:
   that holds the call.
 - A call directly in a class body, when an option reads a name that the class body binds
   above the call, or that a `:=` in any argument of the call binds. A binding below the
-  call counts in two cases: a loop in the class body holds both, or a function around the
-  class also binds the name. The command also leaves the call when an option reads
-  `__module__`, `__qualname__`, `__firstlineno__`, the `__doc__` of a class that has a
-  docstring, the `__type_params__` of a generic class, or the `__annotations__` of a
-  class whose body has an annotation.
+  call counts in two cases: a loop in the class body holds both, or a function or a type
+  parameter around the class body also has the name. The command also leaves the call when
+  an option reads `__module__`, `__qualname__`, `__firstlineno__`, the `__doc__` of a
+  class that has a docstring, the `__type_params__` of a generic class, or the
+  `__annotations__` of a class whose body has an annotation.
 - A call whose options read a type parameter of any class or function around the call,
   when the class statement is outside that class or function. The command also leaves the
   call when the class statement has a type parameter with the name that an option reads.
 - A call whose options read a name that a `global` statement points at the module, when a
-  function around the class statement binds the name or has a type parameter with that
-  name. The `global` statement is in the class body directly around the call, or in a
+  function around the class statement binds the name, or a function or class around it has
+  a type parameter with that name. The `global` statement is in the class body directly around the call, or in a
   function that holds the call and not the class statement. A lambda or comprehension
   skips the `global` of a class body, so its names do not count for that body.
 - A call whose options read a name that any function or class body in the module binds
