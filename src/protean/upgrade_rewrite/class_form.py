@@ -465,11 +465,11 @@ class _Rewriter:
             return None
         assert isinstance(at, ast.stmt)
         values = [keyword.value for keyword in form.options]
-        in_body = [n for v in values for n in self.scope.class_body_names(v, at)]
+        shadowed = [n for v in values for n in self.scope.shadowed_names(v, cls, at)]
         late = [n for v in values for n in self.scope.late_names(v, cls, at)]
-        if not in_body and not late:
+        if not shadowed and not late:
             return None
-        return left_late(form.class_name, late, in_body)
+        return left_late(form.class_name, late, shadowed)
 
     @staticmethod
     def _conflicts(class_node: ast.ClassDef, form: Form) -> bool:
