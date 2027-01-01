@@ -188,8 +188,8 @@ def compare_stored_names(left: StoredElement, right: StoredElement) -> StoredNam
     """
     diff = StoredNameDiff()
     models = _pair_models(left, right)
-    old_fields = {name: _stored_field(name, left, right) for name in left.fields}
-    new_fields = {name: _stored_field(name, right, left) for name in right.fields}
+    old_fields = {name: _stored_field(name, left) for name in left.fields}
+    new_fields = {name: _stored_field(name, right) for name in right.fields}
 
     renames = _pair_renames(
         {n: f for n, f in old_fields.items() if n not in new_fields},
@@ -234,13 +234,10 @@ def _pair_models(left: StoredElement, right: StoredElement) -> list[_ModelPair]:
     ]
 
 
-def _stored_field(
-    name: str, element: StoredElement, other: StoredElement
-) -> _StoredField:
+def _stored_field(name: str, element: StoredElement) -> _StoredField:
     """Return the columns of a field, each with the key to look up in a model's ``stored_names``.
 
-    A reference gets one column for each link. *other* is the same element in the
-    other IR, which ``_links`` reads when *element* does not record its links.
+    A reference gets one column for each link.
 
     The default names ignore a database model's renames, which the IR records in
     its ``stored_names``.
@@ -255,7 +252,7 @@ def _stored_field(
                 key, f"{name}_{attribute}", key, attribute_entry
             )
     elif kind == "reference":
-        for key, link in _links(name, entry, other.fields.get(name, {})).items():
+        for key, link in _links(name, entry).items():
             columns[link] = _Column(
                 key,
                 key,
@@ -273,22 +270,16 @@ def _default_link(name: str, entry: Mapping[str, Any]) -> str:
     return f"{name}_{entry.get('linked_attribute') or 'id'}"
 
 
-def _links(
-    name: str, entry: Mapping[str, Any], other: Mapping[str, Any]
-) -> Mapping[str, str]:
+def _links(name: str, entry: Mapping[str, Any]) -> Mapping[str, str]:
     """Return the attribute that holds each link of a reference, keyed by domain name.
 
     A reference with no recorded ``links`` gets one link, ``<field>_<linked
-    attribute>``. When *other*, its entry in the other IR, records several links, a
-    generated reference also gets those, because nothing shows that they are new.
+    attribute>``.
     """
     links: Mapping[str, str] | None = entry.get("links")
     if links:
         return links
     default = _default_link(name, entry)
-    known: Mapping[str, str] = other.get("links") or {}
-    if entry.get("auto_generated") and len(known) > 1:
-        return {**known, default: default}
     return {default: default}
 
 
