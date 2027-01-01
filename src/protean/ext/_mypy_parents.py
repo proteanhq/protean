@@ -4,7 +4,7 @@ mypy reads one file at a time, and a child's file says nothing about its parent.
 The plugin needs the parent's module first, to type the child's link.
 
 A wrong parent costs mypy one extra module to read, and a missed parent loses a link.
-So each function here keeps a class that it cannot rule out.
+So the search prefers a wrong parent to a missed one.
 """
 
 import ast
@@ -152,8 +152,9 @@ class ParentModules:
     def _can_be_element(self, ancestry: list[_ClassName]) -> bool:
         """Tell whether a class with these project classes behind it can be an aggregate or an entity.
 
-        A class from a package outside the project can be one, except a class of
-        the standard library or Pydantic.
+        A base class from a package outside the project makes it one, except a base
+        class of the standard library or Pydantic. From Protean, only a base class
+        named ``Aggregate`` or ``Entity`` does.
         """
         return any(
             _is_element_base(resolved)
@@ -355,7 +356,7 @@ def _add_import(parsed: _Module, node: ast.Import | ast.ImportFrom) -> None:
 
 
 def _add_alias(parsed: _Module, node: ast.stmt) -> None:
-    """Record ``X = Y``, ``X: TypeAlias = Y`` or ``type X = Y``."""
+    """Record ``X = Y``, ``type X = Y``, or ``X: T = Y`` with any annotation ``T``."""
     if isinstance(node, ast.Assign):
         targets, value = node.targets, node.value
     elif isinstance(node, ast.AnnAssign) and node.value is not None:
@@ -383,6 +384,7 @@ def _dotted_name(node: ast.expr) -> str | None:
 def _held_types(annotation: ast.expr) -> list[str]:
     """Return each name in *annotation*, outside or inside brackets, as written.
 
+    Leaves out a name inside a call or a list, such as the parameters of a ``Callable``.
     Any name before a bracket can stand for ``list``, so each one counts as a container.
     """
     held = []

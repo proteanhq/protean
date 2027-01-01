@@ -175,7 +175,7 @@ def _redeclares(info: TypeInfo, name: str) -> bool:
 
 
 def _child_class(annotation: Type) -> TypeInfo | None:
-    """Return the entity in ``list[Child]``, ``Child`` or ``Child | None``."""
+    """Return the entity in ``list[Child]`` or ``Child``, each with or without ``| None``."""
     items = [
         item
         for item in union_items(plain_type(annotation))

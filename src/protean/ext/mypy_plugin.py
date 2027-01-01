@@ -299,7 +299,7 @@ class ProteanPlugin(Plugin):
     def _maybe_add_id(self, ctx: ClassDefContext) -> None:
         """Declare ``id`` on a class that declares neither ``id`` nor an identifier.
 
-        ``maybe_inject_auto_id()`` adds the field at runtime.
+        ``inject_id_when_undeclared()`` adds the field at runtime.
         """
         info = ctx.cls.info
         # The class body is not analysed yet when this runs, so read its statements.
@@ -464,7 +464,7 @@ def _report_on_class(ctx: ClassDefContext, message: str) -> bool:
 def _class_form_skips_auto_id(ctx: ClassDefContext) -> bool:
     """Tell whether the class header turns off the automatic ``id``.
 
-    ``maybe_inject_auto_id()`` adds no ``id`` at runtime for ``abstract=True``
+    ``inject_id_when_undeclared()`` adds no ``id`` at runtime for ``abstract=True``
     or ``auto_add_id_field=False``.
     """
     return (

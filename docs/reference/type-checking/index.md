@@ -288,7 +288,8 @@ def count(line: Line) -> None:
 The plugin leaves these `type` statements as mypy reads them:
 
 - a union, a `dict`, a tuple, a callable or a generic type
-- a statement that names an enum, a protocol, `object` or `bool`
+- a statement that names an enum, a protocol, a `TypedDict` class, a `NamedTuple` class,
+  `object` or `bool`
 - a statement that names another shared type, such as `type BuyerId = CustomerId`, which
   mypy reads as `CustomerId`
 - a statement inside a class or a function

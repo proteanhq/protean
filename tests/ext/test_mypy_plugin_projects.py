@@ -898,7 +898,7 @@ class TestParentModules:
     def test_name_with_a_meaning_in_each_branch(
         self, shop: Project, first: str, second: str, child_first: bool
     ) -> None:
-        shop.write("old.py", "class Part: ...\n")
+        shop.copy(_FIXTURES / "old_part.py", "old.py")
         if child_first:
             first, second = second, first
         shop.edit_file(

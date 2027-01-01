@@ -16,7 +16,7 @@ _IDENTITY_TYPES = frozenset(member.value for member in IdentityType)
 # The ``[tool.protean]`` header, or the header of a table in it, as TOML lets it be spaced.
 _SECTION_HEADER = re.compile(rb"""tool["']?\s*\.\s*["']?protean""")
 
-# Stands for the identity type of a config file the loader refuses.
+# Stands for the identity type of a config file that gives the plugin no usable type.
 _UNREADABLE = "unreadable"
 
 
@@ -93,8 +93,10 @@ def _config_file(folder: Path, filenames: list[str]) -> Path | None:
 def _configures_protean(path: Path) -> bool:
     """Tell whether *path* is a Protean config file.
 
-    A ``pyproject.toml`` is one when it has a ``[tool.protean]`` section, when it
-    does not parse and names that section, or when it cannot be opened.
+    A ``pyproject.toml`` is one when it has a ``[tool.protean]`` section. A file that
+    may hold that section also counts: one that cannot be opened, one that does not
+    parse and names the section, and one that holds the text ``protean`` and a
+    ``tool`` value that is not a table.
     """
     if path.name != "pyproject.toml":
         return True
