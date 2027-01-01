@@ -372,6 +372,31 @@ MariaDB and SQL Server store a list or set as JSON text, and the lookups raise
 - a list that holds a list, a tuple, a set or a dict
 - a list that holds `None`. Filter missing values with `isnull`.
 
+`exact` and `in` compare the whole collection. `exact` takes one collection, and `in`
+takes a list of collections:
+
+- **List**: The order of the items and repeated items count. `tags=["a", "b"]` does not
+  match `["b", "a"]`.
+- **Set**: Neither counts. The filter takes a set, a list or a tuple.
+- **Empty collection**: It matches an empty collection and never `None`.
+- **Single item**: `tags="a"` and `tags__in=["a", "b"]` raise `IncorrectUsageError`.
+
+On SQLite, MySQL, MariaDB and SQL Server, `exact` and `in` find no row for some values
+that Python calls equal:
+
+- SQLite, MariaDB and SQL Server compare the JSON text. A dict does not match a stored
+  dict with the same keys in another order, in a dict field or inside a list. `[1, 2]`
+  does not match a stored `[1.0, 2.0]`.
+- On all four, `Decimal("10.5")` does not match a stored `Decimal("10.50")`.
+
+Two databases refuse some of these filters with `NotImplementedError`:
+
+- PostgreSQL refuses `in`, and `exact` with a value other than `None`, on a field it
+  stores as `JSON`. Examples are a dict, a list of dicts, a list of value objects and a
+  list with no item type. A single item on a list field raises `IncorrectUsageError`.
+- Elasticsearch refuses [both lookups](elasticsearch.md#limitations) on a list or set
+  field.
+
 ## Sort order of empty fields
 
 `order_by()` places a field that holds `None` by the direction of the sort:

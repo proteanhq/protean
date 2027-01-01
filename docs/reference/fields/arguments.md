@@ -80,6 +80,9 @@ picks how Protean generates the value, and
 [`identity_type`](../configuration/index.md#identity_type) picks its type.
 With the default settings, the value is a UUID string.
 
+A SQL database stores the identifier in a `NOT NULL` column. On SQLite, a table created
+before 0.19 keeps its nullable column, and schema autogenerate does not report it.
+
 An identifier cannot change once it is set. Assigning another value raises
 `InvalidOperationError`:
 

@@ -11,11 +11,9 @@ partition key. The outbox processor used to claim and publish each row on its
 own. If a key's first row failed, its second row could still publish, and the
 consumer saw the two events out of commit order.
 
-The claim now groups partitioned rows by target broker, stream category,
-partition key and priority lane. A row is claimed only when every earlier row
-of its group has been published or discarded, or is claimed in the same call. An earlier
-row holds the later ones while it is `pending`, `processing`, `failed` or
-`abandoned`. Rows without a partition key are claimed as before.
+The claim now [holds a row until the earlier rows of its key](../../reference/server/sequential-by.md#how-the-outbox-keeps-a-key-in-order) in the same target
+broker, stream category and priority lane have been published or discarded, or are
+claimed in the same call. Rows without a partition key are claimed as before.
 
 ### Add the `stream_category` column
 
@@ -101,34 +99,27 @@ WHERE status = 'abandoned' AND partition_key IS NOT NULL;
 
 ### A partition key can halt
 
-A key whose earliest row is `abandoned` stops: none of its later rows publish
-until you retry or skip that row. A key whose earliest row is `failed` waits
-until the row's retry is due. When the row runs out of retries it becomes
-`abandoned` and the key stops. Other keys, rows without a key, and the other
-priority lane keep publishing.
+An [`abandoned` row now stops its key](../../reference/server/sequential-by.md#how-the-outbox-keeps-a-key-in-order): none of the key's later rows publish until you
+retry or skip that row.
 
 The cleanup job no longer deletes abandoned rows that have a partition key,
 since deleting one would let the key's later rows publish out of order.
 
 To restart a halted key, either retry the abandoned row or skip it.
-`protean outbox halted` lists the halted keys with the id of each one's abandoned
-row. Retrying sends the row again with a fresh retry budget:
+[`protean outbox halted`](../../reference/cli/data/outbox.md#protean-outbox-halted) lists the halted keys
+with the id of each one's abandoned row.
+[Retrying](../../reference/cli/data/outbox.md#protean-outbox-retry) sends the row again:
 
 ```bash
 protean outbox retry <row id> --domain=my_domain
 ```
 
-Skipping the row marks it `discarded` without sending it. The skipped row's
-event is dropped for the row's target broker. The processor can then claim the
-key's next row. The row stays in the table, with your reason in `last_error`,
-until cleanup deletes it after `abandoned_retention_hours`:
+[Skipping](../../reference/cli/data/outbox.md#protean-outbox-discard) the row marks it `discarded` without
+sending it:
 
 ```bash
 protean outbox discard <row id> --reason "payload rejected by the broker" --domain=my_domain
 ```
-
-Both commands refuse a row that is not `failed` or `abandoned`. See the
-[`protean outbox` reference](../../reference/cli/data/outbox.md).
 
 Two outbox methods changed with these commands:
 
@@ -141,7 +132,6 @@ Two outbox methods changed with these commands:
   older than `abandoned_retention_hours`, and its result has a `discarded`
   count. `total` includes that count.
 
-Do not delete an abandoned row to restart its key. Outbox reconciliation runs
-when the server starts and can rebuild a deleted row of a recent event-sourced
-aggregate's event as `pending`. The rebuilt row would then publish after the
-key's later rows.
+Do not delete an abandoned row to restart its key.
+[Outbox reconciliation](../../reference/cli/data/outbox.md#protean-outbox-reconcile) can rebuild the row, and
+the rebuilt row then publishes after the key's later rows.

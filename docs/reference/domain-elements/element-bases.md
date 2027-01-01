@@ -302,6 +302,10 @@ Options: [`Aggregate`][protean.Aggregate].
 Boolean element options are bare predicates (`event_sourced`, `fact_events`,
 `abstract`). None of them takes an `is_` prefix.
 
+Protean adds the domain's name as a prefix to each aggregate's `stream_category`, also
+when the value contains `::`. In a domain named `ecommerce`, an aggregate with
+`stream_category="billing::invoice"` writes to `ecommerce::billing::invoice`.
+
 !!! note "Removed: `is_event_sourced`"
     0.19.0 removed the `is_event_sourced` alias. Passing `is_event_sourced`
     raises `ConfigurationError`, so use `event_sourced`. See
@@ -527,6 +531,11 @@ both synchronous and asynchronous processing. A handler class has at most one
 `$any` method, inherited methods included. A second one makes `domain.init()`
 raise `IncorrectUsageError`.
 
+A `stream_category` or `source_stream` with no `::` gets the domain's name as a prefix.
+In a domain named `ecommerce`, `stream_category="all_orders"` registers as
+`ecommerce::all_orders`. `$all` and a value that contains `::`, such as
+`billing::invoice`, stay as written.
+
 Options: [`EventHandler`][protean.EventHandler].
 
 Guide: [Event Handlers](../../guides/consume-state/event-handlers.md) ·
@@ -591,6 +600,8 @@ Guide: [Projections](../../guides/consume-state/projections.md) ·
 Maintains projections by reacting to domain events. Uses
 `@handle(EventClass)` to process events. Unlike event handlers, projectors
 explicitly target a projection and can listen to multiple stream categories.
+Each value in `stream_categories` gets the domain's prefix by the rule of an
+[event handler](#event-handler).
 
 Options: [`Projector`][protean.Projector].
 
@@ -666,8 +677,15 @@ attribute. The form depends on the adapter:
 | SQLAlchemy (PostgreSQL, SQLite, SQL Server, MySQL) | `name = sa.Column("full_name")` or `name = orm.mapped_column("full_name")` |
 | Memory, Elasticsearch | `name = "full_name"` |
 
-A query, a sort and an index keep the domain name. `stored_names()` returns the
-stored name of each attribute.
+A query, a sort and an index keep the domain name. A query raises `KeyError` for a
+stored name, an unknown name, a whole value object, a parent object or a child entity
+field. A `raw()` query names the stored columns. `stored_names()` returns the stored
+name of each attribute.
+
+`Domain.init()` raises `IncorrectUsageError` for an element with two attributes under
+one query name, such as a field `ship__city` beside a value object field `ship` with the
+attribute `city`. A stored name that starts with `-` also raises `IncorrectUsageError`,
+because a leading `-` in a sort key means descending order.
 
 A renamed SQLAlchemy column takes its type, `nullable` and `unique` from the field
 when the declaration leaves them out. A trait that the column states wins.

@@ -179,6 +179,16 @@ by its per-stream `position`, and a category or `$all` read pages by
 - **Memory append survives a rollback**: The memory store writes each
   append at once, outside the Unit of Work, as MessageDB does. A Unit of Work
   that rolls back leaves its appended events in the store.
+- **Failure after the append**: The memory store, MessageDB and a `sql` store with its
+  own `database_uri` commit each append on their own connection. When a before-commit
+  hook, the outbox save or the database commit then fails for an event-sourced
+  aggregate's events, the commit does not raise. Protean logs `uow.commit_failed`,
+  rolls back the database sessions and finishes the commit. The
+  [outbox sweep](cli/data/outbox.md#automatic-startup-sweep) rebuilds the lost outbox
+  rows.
+- **No other database write beside the events**: On such a store, a commit of an
+  event-sourced aggregate's events raises `IncorrectUsageError` when another database
+  write ran in the same Unit of Work. Protean raises it before it appends the events.
 
 !!! warning "Interim: not yet a stable contract"
     The event-store append is written first, and the relational and outbox
@@ -385,13 +395,36 @@ up.
 Rows are claimed by priority first, so a later message with a higher priority
 can overtake an earlier one. Within a priority, rows are claimed by
 `created_at` (when the Unit of Work built the row, just before the commit) and
-then by the event's position in its commit. One aggregate's events are
-therefore published in commit order.
+then by `sequence_number`, the event's position in its commit. One aggregate's
+events are therefore published in commit order. `id` breaks a tie between rows
+that match on the other three.
 
-The outbox can still publish events out of that order in four cases: a retried
-row, a second worker, host clocks that disagree or step back, and the
-`DATETIME` rounding (about 3 ms) of a SQL Server outbox table created before
-0.19 and [not converted](../guides/migration/v0-19.md#sql-server-stores-datetime-as-datetime2).
+The Unit of Work sets `sequence_number`:
+
+- The first event of a commit gets 0, and each later event gets the next number.
+  Each database provider has its own count.
+- The Unit of Work numbers the events of one aggregate, in the order raised,
+  before the events of the next.
+- All rows written for one event, the internal row and one row per external
+  broker, have the same number.
+- The startup sweep numbers the rows it rebuilds in event store order.
+
+Rows of different aggregates are claimed in the order the rows were built. That
+order can differ from the order their commits finished.
+
+The outbox can still publish one aggregate's events out of commit order in these
+cases:
+
+- **A retried row or a second worker**: A category partitioned with
+  `sequential_by` is the exception.
+- **Host clocks**: The clock of the host that wrote the row sets `created_at`. When
+  two hosts' clocks disagree, or a clock steps back, a later commit can get an
+  earlier `created_at`.
+- **`DATETIME` rounding**: A SQL Server outbox table created before 0.19 and
+  [not converted](../guides/migration/v0-19.md#sql-server-stores-datetime-as-datetime2)
+  rounds `created_at` to about 3 ms. Two commits in the same step share a
+  `created_at`, and each numbers its events from 0, so their rows can interleave.
+
 End-to-end FIFO through the outbox is therefore not promised.
 
 A category partitioned with

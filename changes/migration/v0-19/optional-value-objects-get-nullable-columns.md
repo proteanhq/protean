@@ -29,13 +29,9 @@ On SQLite, the error read:
 sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) NOT NULL constraint failed: order.discount_amount
 ```
 
-A column is now NOT NULL only when the value object field and the inner
-field are both required, and the value object field's annotation does not accept
-`None`. The rule holds for aggregates, entities and projections. A value object
-nested in another value object is stored in one column, and that column is
-nullable when any value object field above it is
-optional. The value object's own validation still rejects a `Money` with no
-`amount`.
+A column is now [NOT NULL only when both fields are required](../../reference/fields/container-fields.md#annotation-form):
+the value object field and the inner field. The value object's own validation still
+rejects a `Money` with no `amount`.
 
 - **New deployments**: Nothing to do. Tables Protean creates on 0.19 get
   nullable columns for the fields of an optional value object.

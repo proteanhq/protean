@@ -7,11 +7,7 @@ checklist: migrate-data
 
 SQLite stored a `Decimal` in a `NUMERIC` column, which holds a fraction as a
 float. A float keeps about 15 digits, so a saved `123456789012345.1234` loaded
-with other last digits. A new table now stores the exact value as text, and the
-column sorts and compares by number. A
-[custom model](../../reference/adapters/database/sqlite.md#sqlalchemy-model) that declares the
-column's type keeps that type. See
-[Decimals on SQLite](../../reference/adapters/database/sqlite.md#decimals).
+with other last digits. A new table now [stores the exact value as text](../../reference/adapters/database/sqlite.md#decimals).
 
 ### Who is affected
 
@@ -26,20 +22,18 @@ column's type keeps that type. See
   Format the value with a fixed number of places, such as
   `f"{invoice.total:.2f}"`.
 - **Code that filters by `iexact`, `contains`, `icontains`, `startswith` or
-  `endswith`**: These lookups search the stored text. A `NUMERIC` column holds a
+  `endswith`**: These lookups [search the stored text](../../reference/adapters/database/sqlite.md#decimals). A `NUMERIC` column holds a
   saved `10.50` as `10.5`, and a text column holds `10.50`. When you save `10.50`
   to a text column, `total__iexact="10.5"` and `total__endswith=".5"` do not find
   the row. A converted row holds `10.5`, and both find it. To find a number, use
   `total=Decimal("10.5")`.
 - **Raw SQL that reads a `Decimal` column**: On a text column, a query returns
-  text such as `"10.50"`. `total < 100` compares numbers. A function result such
-  as `coalesce(total, 0)` is text, and SQLite sorts text after every number, so
-  `coalesce(total, 0) < 100` finds no row that has a total. Name the collation to
-  compare the result as a number:
+  text such as `"10.50"`. `total < 100` compares numbers, and a function result such as
+  `coalesce(total, 0)` [does not](../../reference/adapters/database/sqlite.md#decimals). Name the collation to compare the result as a
+  number:
   `coalesce(total, '0') COLLATE protean_decimal < '100'`.
-- **Tools outside Protean that open the database**: They can read the column.
-  Sorting by it or comparing it with a value raises an error, and so do
-  [some writes](../../reference/adapters/database/sqlite.md#other-tools).
+- **Tools outside Protean that open the database**: They can read the column, and
+  [some other statements fail](../../reference/adapters/database/sqlite.md#other-tools).
 - **Aggregates with many rows that sort by a `Decimal`**: A sort without an index
   takes longer. Declare an [`Index`](../../reference/domain-elements/indexes.md) on the field.
 

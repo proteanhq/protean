@@ -60,6 +60,10 @@ value object is stored whole in one column. For an `address` field that holds an
 | `address` | `zip_code` | `address_zip_code` |
 | `address` | `location` | `address_location` (the whole `GeoLocation`) |
 
+A column is `NOT NULL` when the value object field and the inner field are both required
+and the annotation of the value object field does not accept `None`. The column of a
+nested value object is nullable when any value object field above it is optional.
+
 To store a value object field under another column name, name `address_street` in a
 [database model](../../guides/change-state/database-models.md#renaming-a-stored-column).
 
@@ -244,6 +248,10 @@ does not parse, and text of a value outside the choices, raises
 A list of Enum items with `int` values reads text only when the Enum subclasses
 `int`. When `Priority` is a plain `Enum` with the values 1 and 2, `list[Priority]`
 accepts `1` and refuses `"1"`. When `Priority` is an `IntEnum`, it accepts both.
+
+On PostgreSQL, a list or set whose item type has `choices` of one value type takes the
+column of the same item type without `choices`, such as `INTEGER[]` for `int` choices. A
+`list[X | None]` field takes the column of `list[X]`.
 
 ### List of Value Objects
 

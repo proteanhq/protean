@@ -602,6 +602,7 @@ field of the value object instead.
 | `price.replace(total=...)` on a value object | Raises `ValidationError` keyed on the field name. |
 | `order.total = ...` | Raises `InvalidOperationError`. |
 | `to_dict()` and a message payload | Include the value. |
+| Pydantic's `model_dump()` and `model_dump_json()` | Leave out the value. |
 | `from_dict()` | Refuses the key. In [rebuild mode](../domain-elements/object-model.md#rebuild-mode), ignores it. |
 | Save | Writes the value to a nullable column of the return type. A value object return type gets one column for each of its fields. |
 | Load | Ignores the stored value. |
