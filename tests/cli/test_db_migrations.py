@@ -574,30 +574,58 @@ class TestUpgradeSqlWithATableCopy:
         shutil.rmtree(migration.parent / "__pycache__", ignore_errors=True)
 
     @pytest.mark.parametrize(
-        "options",
+        "column",
         [
-            "nullable=True, server_default=sa.text('0')",
-            "sa.Computed('1 + 1', persisted=True), nullable=True",
-            "sa.ForeignKey('category.id', name='fk_price'), nullable=True",
-            "nullable=True, unique=True",
+            "sa.Integer(), nullable=True, server_default=sa.text('0')",
+            "sa.Integer(), sa.Computed('1 + 1', persisted=True), nullable=True",
+            "sa.Integer(), sa.ForeignKey('category.id', name='fk_price'), nullable=True",
+            "sa.Integer(), nullable=True, unique=True",
+            "sa.Boolean(create_constraint=True), nullable=True",
         ],
         ids=[
             "sql-expression-default",
             "stored-generated-column",
             "foreign-key",
             "unique",
+            "check-from-the-type",
         ],
     )
     def test_a_new_nullable_column_that_copies_the_table_needs_copy_from(
-        self, project, options
+        self, project, column
     ):
         current, latest = self.add_migration(project, PRODUCT, PRODUCT_WITH_PRICE)
         self.replace_the_change(
             latest,
-            f"batch_op.add_column(sa.Column('price', sa.Integer(), {options}))",
+            f"batch_op.add_column(sa.Column('price', {column}))",
         )
 
         self.assert_refused(project.run("upgrade", f"{current}:head", "--sql"))
+
+    @pytest.mark.parametrize(
+        ("column", "definition"),
+        [
+            (
+                "sa.Integer(), nullable=False, server_default='0'",
+                "INTEGER DEFAULT '0' NOT NULL",
+            ),
+            (
+                "sa.Integer(), sa.CheckConstraint('price > 0'), nullable=True",
+                "INTEGER CHECK (price > 0)",
+            ),
+        ],
+        ids=["string-default", "explicit-check"],
+    )
+    def test_a_new_plain_column_needs_no_copy_from(self, project, column, definition):
+        current, latest = self.add_migration(project, PRODUCT, PRODUCT_WITH_PRICE)
+        self.replace_the_change(
+            latest,
+            f"batch_op.add_column(sa.Column('price', {column}))",
+        )
+
+        printed = project.run_ok("upgrade", f"{current}:head", "--sql")
+
+        assert f"ALTER TABLE product ADD COLUMN price {definition};" in printed.stdout
+        assert "_alembic_tmp_product" not in printed.stdout
 
     @pytest.mark.parametrize(
         "change",
@@ -647,8 +675,15 @@ class TestUpgradeSqlWithATableCopy:
                 ),
                 "ix_price_desc",
             ),
+            (
+                PRODUCT_WITH_PRICE.replace(
+                    "(Aggregate)",
+                    "(Aggregate, indexes=[Index('price', name='ix_price')])",
+                ),
+                "ix_price_nl",
+            ),
         ],
-        ids=["named-raw-index", "desc-index"],
+        ids=["named-raw-index", "desc-index", "sort-index"],
     )
     def test_a_connected_upgrade_rebuilds_an_index_copy_from_leaves_out(
         self, project, database, model, index

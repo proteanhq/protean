@@ -235,9 +235,10 @@ migration drops no index. Drop an index you remove from such a table by hand.
 
 The table copy on SQLite loses an expression index and the DESC order of an
 index column. The migration rebuilds these indexes after each copy. In the
-upgrade, it drops and creates again each named `Index.from_sql` index and each
-index with a `desc=` column. It does the same for each partial index whose
-condition reads a `Decimal` column that the upgrade
+upgrade, it drops and creates again each named `Index.from_sql` index, each
+index with a `desc=` column and each
+[sort index](../../domain-elements/indexes.md#sort-indexes). It does the same for
+each partial index whose condition reads a `Decimal` column that the upgrade
 [converts to text](../../../guides/migration/v0-19.md#convert-the-column). The column's
 type can come from the field or from a custom model. The upgrade cannot rebuild
 an unnamed `Index.from_sql` index, so a table copy can lose it. Give each one on
@@ -283,10 +284,9 @@ so it works while the database is unreachable. A range such as `base:head`
 names where the SQL starts and ends.
 
 On SQLite, a batch block that copies the table needs `copy_from=` to print its
-SQL. Alembic copies the table for every change except an added column and a
-created or dropped index. It also copies the table for an added column whose
-server default is a SQL expression, for an added stored generated column, and for
-an added column with a foreign key or a unique constraint. See
+SQL. A block that only creates or drops indexes, or adds plain columns, makes no
+copy. Most other changes copy the table. The guide says which added columns are
+plain. See
 [Print the SQL and run it by hand](../../../guides/compose-a-domain/schema-migrations.md#print-the-sql-and-run-it-by-hand).
 
 **Options**
