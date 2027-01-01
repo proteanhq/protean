@@ -10,7 +10,7 @@ value object. To learn what an invariant is and when Protean runs it, see
 
 Decorate a method with `@invariant.post` to check the state after the aggregate is
 built and after each change, except
-[a `del` of a field](../../concepts/foundations/invariants.md#writes-that-run-no-invariant).
+[two kinds of write](../../concepts/foundations/invariants.md#writes-that-run-no-invariant).
 Raise `ValidationError` when the rule does not hold:
 
 ```python hl_lines="24-25 29-30 43-44"

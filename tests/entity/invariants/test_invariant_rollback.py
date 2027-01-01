@@ -500,6 +500,17 @@ class TestWritesThatRunNoInvariant:
         assert "label" not in machine.__dict__
         assert ran == []
 
+    def test_assigning_the_default_link_of_a_child_runs_no_invariant(self, machine):
+        unit = machine.units[0]
+        ran = []
+        pending.append(ran.append)
+        pending_after.append(ran.append)
+
+        unit.machine_id = "other"
+
+        assert unit.machine_id == "other"
+        assert ran == []
+
 
 class TestValueObjectSetToNoneRollsBack:
     def test_value_object_set_to_none_keeps_old_values(self):

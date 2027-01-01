@@ -24,8 +24,8 @@ Invariants operate at different levels of granularity:
 
 An aggregate cluster can never exist in an invalid state, because Protean checks
 its rules on every field assignment, as
-[How it works](../philosophy/always-valid.md#how-it-works) describes. A `del` of
-a field [runs no invariant](#writes-that-run-no-invariant). To change
+[How it works](../philosophy/always-valid.md#how-it-works) describes. Two kinds of
+write [run no invariant](#writes-that-run-no-invariant). To change
 several fields that are valid only together, use
 [`atomic_change`](../../guides/domain-behavior/invariants.md#atomic-changes).
 
@@ -38,9 +38,9 @@ whole aggregate. You write such a rule as a method marked `@invariant.pre` or
 
 - A **`post` invariant** checks the result. Protean runs it after an aggregate is
   built and after every change, except
-  [a `del` of a field](#writes-that-run-no-invariant).
+  [two kinds of write](#writes-that-run-no-invariant).
 - A **`pre` invariant** checks whether a change is allowed in the current state.
-  Protean runs it before a change, except a `del` of a field and
+  Protean runs it before a change, except those two kinds of write and
   [the writes that skip only `pre` invariants](#writes-that-skip-only-pre-invariants).
   It does not run while an aggregate is built, because no earlier state exists.
 
@@ -54,8 +54,16 @@ holds. A rule on the aggregate therefore holds however deep the change is.
 
 ### Writes that run no invariant
 
-A `del` of a field, such as `del invoice.note`, runs neither `pre` nor `post`
-invariants. It can break a rule without an error. The next change that runs the
+Two kinds of write run neither `pre` nor `post` invariants:
+
+- An assignment to the link that Protean adds to a child entity, such as
+  `line.order_id = "o-1"`. This applies when the child names its parent by class
+  (`part_of=Order`), the parent's identifier is named `id`, and no `via` names
+  the link. An assignment to any other link of a child in an aggregate runs them,
+  and so does an assignment to the parent object, such as `line.order = order`.
+- A `del` of a field, such as `del invoice.note`.
+
+Such a write can break a rule without an error. The next change that runs the
 invariants then raises the error.
 
 ### Writes that skip only `pre` invariants
