@@ -248,7 +248,7 @@ class TestIRShowBadLintConfig:
         ), result.stderr
 
 
-_SRC_LAYOUT_MODULES = {"irbare", "irbare_a", "irbare_b", "explicit_ir"}
+_SRC_LAYOUT_MODULES = {"irbare", "irbare_a", "irbare_b", "explicit_ir", "irempty"}
 
 
 @pytest.mark.no_test_domain
@@ -356,3 +356,21 @@ class TestIRCommandsWithoutDomainOption:
             f"Found more than one domain under 'src': {listed}."
             " Pass --domain to choose one."
         ) in " ".join(result.output.split())
+
+    @pytest.mark.parametrize(("command", "exit_code"), [("show", 1), ("check", 2)])
+    def test_a_folder_without_a_domain_is_an_error(
+        self, project_dir, monkeypatch, command, exit_code
+    ):
+        self._write_package(project_dir, "irbare")
+        empty_dir = project_dir / "irempty"
+        empty_dir.mkdir()
+        # Without a stored IR, `ir check` exits before it looks for the domain.
+        self._write_baseline(empty_dir, "-d", "src/irbare/domain.py")
+        monkeypatch.chdir(empty_dir)
+
+        result = runner.invoke(app, ["ir", command])
+
+        assert result.exit_code == exit_code, result.output
+        assert "Failed to find Protean domain in module 'irempty'" in " ".join(
+            result.output.split()
+        )

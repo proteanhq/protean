@@ -1,3 +1,3 @@
 from protean import Domain
 
-domain = Domain(name="SrcLayoutIR")
+src_layout_ir = Domain(name="SrcLayoutIR")
