@@ -426,9 +426,9 @@ A save deletes a child that you remove from a list, and a single child that you 
 
 Until the save, a child entity field that you leave out of the new object shows the entities of the stored child. The save deletes them.
 
-For a new object in one of the last two rows of the table, the save discards your edits to these entities. Before it writes a row, it checks the invariants without them, and raises `ValidationError` when one fails. To keep the entities and your edits, call `clear()` on the child list of the new object and then `extend()` with the entities, or assign them to its single child fields.
+For a new object in one of the last two rows of the table, and for each new entity enclosed in it, the save discards your edits to these entities. Before it writes a row, it checks the invariants without them, and raises `ValidationError` when one fails. To keep the entities and your edits, call `clear()` on the child list of the new object and then `extend()` with the entities, or assign them to its single child fields.
 
-The save does not check the invariants without these entities when a list field gets a new object with the identity of a child removed from another field or another parent object. When an invariant fails without them, the save can still succeed, and the next `get()` raises `ValidationError`.
+The save does not make this check when a list field of a stored object gets a new object with the identity of a child removed from another field or another parent object. When an invariant fails without these entities, the save can still succeed, and the next `get()` raises `ValidationError`.
 
 The [aggregates page](../../concepts/building-blocks/aggregates.md#aggregates-save-their-entities-with-them) covers copies, and the [relationships guide](../../guides/domain-definition/relationships.md#entities-saved-under-another-parent) covers children saved under another parent.
 

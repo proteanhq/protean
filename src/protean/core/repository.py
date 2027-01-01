@@ -240,7 +240,8 @@ class Repository(Element, OptionsMixin):
             ValidationError: A new object in a single child field has the identity of
                 the stored child, or one in a child list has the identity of a child
                 removed from that list of the same entity, and an invariant fails
-                without the stored entities that the save deletes. No row is written.
+                without the stored entities that the save deletes. The same check
+                covers each new entity under such an object. No row is written.
             TransactionError: The active Unit of Work started in another
                 domain, or no Unit of Work is active and another domain's
                 context is. No row is written.

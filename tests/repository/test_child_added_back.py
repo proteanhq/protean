@@ -928,6 +928,31 @@ class TestReplacementInAListIsCheckedAndReportedAsStored:
             repo.get(crate.id)
         assert error.value.messages == {"boxes": ["needs a note"]}
 
+    def test_identity_removed_from_another_box_is_checked_under_a_replacement(self):
+        repo = current_domain.repository_for(Crate)
+        boxes = [
+            Box(text=text, marks=[Mark(name=f"m-{text}", notes=[Note(name=text)])])
+            for text in ("b1", "other")
+        ]
+        crate = Crate(needs_note=True, boxes=boxes)
+        repo.add(crate)
+        crate = repo.get(crate.id)
+        [source] = [box for box in crate.boxes if box.text == "other"]
+        [moved] = source.marks
+        source.marks.remove(moved)
+        new_mark = Mark(id=moved.id, name="m2")
+        self._replace_box(crate, marks=[new_mark])
+        assert [note.name for note in new_mark.notes] == ["other"]
+
+        with pytest.raises(ValidationError) as error:
+            repo.add(crate)
+
+        assert error.value.messages == {"boxes": ["needs a note"]}
+        assert _marks_by_box(repo.get(crate.id)) == {
+            "b1": ["m-b1"],
+            "other": ["m-other"],
+        }
+
     def test_a_replacement_in_a_list_of_a_stored_child_drops_the_loaded_entities(self):
         line = Line(name="a", parts=[Part(name="x", stamps=[Stamp(name="s")])])
         order = Order(lines=[line])

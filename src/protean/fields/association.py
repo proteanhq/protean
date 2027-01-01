@@ -1310,8 +1310,9 @@ def _record_added(
 
 
 def _record_loaded(cache: HasManyChanges, items: Iterable[Any]) -> None:
-    # The record tells the save that the caller gave these children. When a ``_HasOne``
-    # holds the new parent, the save drops a loaded child that has no record.
+    # The record tells the save that the caller gave these children. When a new parent
+    # can replace a stored child, or is under one that can, the save drops a loaded
+    # child that has no record.
     for item in items:
         if has_row(item) and child_key(item) not in cache.added:
             cache.updated[child_key(item)] = item
@@ -1398,8 +1399,9 @@ def _record_has_one_change(
         and _identity_or_none(stored_old) == value_id
         and has_row(value)
     ):
-        # The stored child is assigned back, so it stays stored. When a ``_HasOne``
-        # holds the new parent, the save drops a loaded child that has no record.
+        # The stored child is assigned back, so it stays stored. When a new parent can
+        # replace a stored child, or is under one that can, the save drops a loaded
+        # child that has no record.
         recorded = value.state_.is_changed or instance.state_.is_new
         cache.change = "UPDATED" if recorded else None
         cache.old_value = None
