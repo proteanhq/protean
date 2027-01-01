@@ -396,12 +396,25 @@ Work holds.
   row. The Unit of Work then tracks it, so a later load returns the same
   instance.
 - A claim outside a Unit of Work stays one statement and tracks nothing.
-- A custom adapter's native claim takes part when its DAO supplies a savepoint
-  for the claim. Without one, the claim returns new instances and does not
+- A provider with transactions that declares `NATIVE_CLAIM` must supply a
+  savepoint for the claim, through `claim_savepoint()` on its DAO class. A
+  provider with transactions declares `TRANSACTIONS` or
+  `SIMULATED_TRANSACTIONS`, because a rollback undoes its writes. The `DAO`
+  service raises `ConfigurationError` when it is built for a DAO class that
+  does not override the method.
+- A database with transactions and no savepoints cannot declare `NATIVE_CLAIM`.
+  Its claims run the portable claim, inside a Unit of Work and outside one.
+- A provider with neither transaction flag can declare `NATIVE_CLAIM` without a
+  savepoint. Its claim inside a Unit of Work returns new instances and does not
   compare the versions of held aggregates.
 
-**Alternative considered:**
+**Alternatives considered:**
 
 - **The portable claim inside a Unit of Work:** rejected. A refused native
   claim claims no row. The portable claim keeps the rows it claimed before the
-  refusal.
+  refusal. For a custom adapter with no savepoint, the author would also get no
+  sign that the savepoint is missing.
+- **Recording only the version from before the claim, for an adapter with no
+  savepoint:** rejected. A rollback would restore the version, but the claim
+  would still return a second instance of a held aggregate. ADR-0046 forbids
+  that.
