@@ -357,6 +357,23 @@ def test_a_new_invariant_stops_a_stored_aggregate_from_loading(
 
 
 @pytest.mark.usefixtures("event_sourced_order")
+def test_a_new_invariant_stops_an_aggregate_with_a_snapshot_from_loading(
+    test_domain, monkeypatch
+):
+    repository = test_domain.repository_for(Order)
+    order = Order.place(amount=500)
+    repository.add(order)
+    assert test_domain.create_snapshot(Order, order.order_id) is True
+    assert repository.get(order.order_id).amount == 500
+
+    monkeypatch.setitem(AMOUNT_LIMIT, "value", 100)
+
+    with pytest.raises(ValidationError) as exc:
+        repository.get(order.order_id)
+    assert exc.value.messages == {"amount": ["is above the limit"]}
+
+
+@pytest.mark.usefixtures("event_sourced_order")
 def test_a_new_pre_invariant_does_not_run_on_load(test_domain, monkeypatch):
     repository = test_domain.repository_for(Order)
     order = Order.place(amount=500)
@@ -546,6 +563,10 @@ class CachedSales(Projection, cache="default"):
     sales_id: str = field(identifier=True, max_length=50)
 
 
+class UnmanagedSales(Projection, database="unmanaged"):
+    sales_id: str = field(identifier=True, max_length=50)
+
+
 class SalesProjector(
     Projector, projector_for=Sales, aggregates=[Ticket], idempotent=True
 ):
@@ -566,6 +587,16 @@ class CachedSalesProjector(
         self.runs.append(event.ticket_id)
 
 
+class UnmanagedSalesProjector(
+    Projector, projector_for=UnmanagedSales, aggregates=[Ticket], idempotent=True
+):
+    runs: list[str] = []
+
+    @on(TicketSold)
+    def count_sale(self, event: TicketSold) -> None:
+        self.runs.append(event.ticket_id)
+
+
 class PaymentSubscriber(Subscriber, stream="payments", idempotent=True):
     payments: list[int] = []
 
@@ -573,19 +604,26 @@ class PaymentSubscriber(Subscriber, stream="payments", idempotent=True):
         self.payments.append(payload["amount"])
 
 
+UNMANAGED = {"provider": "memory", "managed": False}
+
+
 @pytest.fixture
 def idempotent_consumers(test_domain, monkeypatch):
     monkeypatch.setattr(PaymentSubscriber, "payments", [])
     monkeypatch.setattr(SalesProjector, "runs", [])
     monkeypatch.setattr(CachedSalesProjector, "runs", [])
+    monkeypatch.setattr(UnmanagedSalesProjector, "runs", [])
     test_domain.config["databases"]["default"] = {"provider": "memory"}
+    test_domain.config["databases"]["unmanaged"] = UNMANAGED
     for element in (
         Ticket,
         TicketSold,
         Sales,
         CachedSales,
+        UnmanagedSales,
         SalesProjector,
         CachedSalesProjector,
+        UnmanagedSalesProjector,
         PaymentSubscriber,
     ):
         test_domain.register(element)
@@ -614,10 +652,10 @@ def test_an_idempotent_subscriber_refuses_a_payload_without_an_id(test_domain):
 @pytest.mark.usefixtures("idempotent_consumers")
 @pytest.mark.parametrize(
     "projector, runs",
-    [(SalesProjector, 1), (CachedSalesProjector, 2)],
-    ids=["database", "cache"],
+    [(SalesProjector, 1), (CachedSalesProjector, 2), (UnmanagedSalesProjector, 2)],
+    ids=["managed-database", "cache", "unmanaged-database"],
 )
-def test_an_idempotent_projector_skips_a_second_delivery_only_on_a_database(
+def test_an_idempotent_projector_skips_a_second_delivery_only_on_a_managed_database(
     projector, runs
 ):
     ticket = Ticket()
@@ -628,6 +666,25 @@ def test_an_idempotent_projector_skips_a_second_delivery_only_on_a_database(
     projector._handle(message)
 
     assert projector.runs == [ticket.id] * runs
+
+
+@pytest.mark.usefixtures("idempotent_consumers")
+def test_an_idempotent_projector_runs_on_every_delivery_of_an_event_without_an_id():
+    event = TicketSold(ticket_id="ticket-1")
+    assert event._metadata.headers.id is None
+
+    SalesProjector().count_sale(event)
+    SalesProjector().count_sale(event)
+
+    assert SalesProjector.runs == ["ticket-1", "ticket-1"]
+
+
+def test_an_idempotent_subscriber_needs_a_managed_database(test_domain):
+    test_domain.config["databases"]["default"] = UNMANAGED
+    test_domain.register(PaymentSubscriber)
+
+    with pytest.raises(ConfigurationError, match="managed"):
+        test_domain.init(traverse=False)
 
 
 class OpenLedger(Command, part_of="Ledger"):
