@@ -762,6 +762,22 @@ class TestImportSpacing:
                 f"from protean import Aggregate\n\n\n{NEW_NAMED}\n\nx = 1 \\\n\n",
                 id="an empty line that ends a continued statement",
             ),
+            pytest.param(
+                "import attrs  # Windows root: C:\\\n\n"
+                "from protean.fields import String\n\n\n"
+                "from protean import Aggregate\n\n\n"
+                "class Order(Aggregate):\n    name = String()\n",
+                "import attrs  # Windows root: C:\\\n\n\n"
+                f"from protean import Aggregate\n\n\n{NEW_NAMED}",
+                id="a comment that ends with a backslash",
+            ),
+            pytest.param(
+                "from protean import Aggregate\n\n\n"
+                "class Order(Aggregate):\n    name = String()\n\n\n"
+                "x = '#' \\\n\nfrom protean.fields import String\n",
+                f"from protean import Aggregate\n\n\n{NEW_NAMED}\n\nx = '#' \\\n\n",
+                id="a continued statement that holds a hash sign",
+            ),
         ],
     )
     def test_blank_lines_around_the_imports(self, app, old, new):

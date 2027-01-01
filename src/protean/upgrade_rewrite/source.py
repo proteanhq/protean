@@ -216,10 +216,19 @@ class SourceFile:
         first = lineno
         while first > 1 and not self.line(first - 1).strip():
             # An empty line after a backslash ends the statement above it.
-            if self.line(first - 2).rstrip("\r\n").endswith("\\"):
+            if self._continues(first - 2):
                 break
             first -= 1
         return first
+
+    def _continues(self, lineno: int) -> bool:
+        """Return whether a backslash joins line ``lineno`` to the next one."""
+        if not self.line(lineno).rstrip("\r\n").endswith("\\"):
+            return False
+        # A backslash that ends a comment is part of the comment.
+        return not self.holds_comment(
+            self.line_start(lineno), self.line_start(lineno + 1)
+        )
 
     def rewrite(self, edits: list[Edit]) -> str:
         """Return the text with ``edits`` applied and the blank lines around them settled.
