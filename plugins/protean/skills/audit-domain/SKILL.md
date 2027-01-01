@@ -207,6 +207,13 @@ logic without raising events.
 **Severity**: HIGH
 **Fix**: [refactor-introduce-events](../refactor-introduce-events/SKILL.md)
 
+### 12. Undeclared business rule
+
+**Detect**: A business rule that the code keeps, or that a comment states, and that no invariant, field option, validator or handler option declares. Follow [Undeclared business rules](references/undeclared-rules.md).
+
+**Severity**: HIGH when a request, a message, a scheduled job or a process that stops halfway can break the rule. MEDIUM when only code can break it, when two texts disagree, or when the rule holds today and a declaration can hold it. LOW when the rule holds today and only a test can name it
+**Fix**: [add-validation](../add-validation/SKILL.md)
+
 ## Process
 
 ### Step 1: Run `protean check`
@@ -227,11 +234,13 @@ src/**/
 └── **/test_*.py
 ```
 
+For category 12, also read the helper functions and texts that [Undeclared business rules](references/undeclared-rules.md#find-the-rules) lists.
+
 ### Step 3: Scan each file
 
-For every domain file, check all 11 detection categories. Skip a finding `check` already reported in Step 1. Record each finding with:
+For every domain file, check all 12 detection categories. Skip a finding `check` already reported in Step 1. Record each finding with:
 - **File and line number**
-- **Category** (1-11 from above), and the `check` code if there is one
+- **Category** (1-12 from above), and the `check` code if there is one
 - **Severity** (CRITICAL / HIGH / MEDIUM / LOW)
 - **Description**: What was found
 - **Suggestion**: One-sentence fix
@@ -347,6 +356,7 @@ LOW: AGGREGATE_NO_INVARIANTS on Order and Inventory (from check)
 ## Detailed references
 
 - [Detection heuristics](references/detection-heuristics.md): Detailed patterns for each category
+- [Undeclared business rules](references/undeclared-rules.md): How to find, classify and report the rules of category 12
 - [Report template](references/report-template.md): Full report template with examples
 - [Anti-patterns catalog](references/anti-patterns.md): Comprehensive catalog of Protean anti-patterns
 

@@ -1,6 +1,6 @@
 # Audit Report Template
 
-Use this template when presenting audit findings to the user.
+Use this template when presenting audit findings to the user. For a category 12 finding, add the **Kept by** and **Declare as** lines from [Report each rule](undeclared-rules.md#report-each-rule).
 
 ## Template
 
