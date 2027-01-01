@@ -282,10 +282,11 @@ With `--sql`, the command prints the SQL and does not connect to the database,
 so it works while the database is unreachable. A range such as `base:head`
 names where the SQL starts and ends.
 
-On SQLite, a migration needs `copy_from=` in its batch block to print its SQL
-when it alters or drops a column, or adds or drops a unique constraint. So does
-one that adds a column whose server default is a SQL expression, or a stored
-generated column. See
+On SQLite, a batch block that copies the table needs `copy_from=` to print its
+SQL. Alembic copies the table for every change except an added column and a
+created or dropped index. It also copies the table for an added column whose
+server default is a SQL expression, for an added stored generated column, and for
+an added column with a foreign key or a unique constraint. See
 [Print the SQL and run it by hand](../../../guides/compose-a-domain/schema-migrations.md#print-the-sql-and-run-it-by-hand).
 
 **Options**

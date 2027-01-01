@@ -2,6 +2,7 @@
 
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -561,27 +562,107 @@ class TestUpgradeSqlWithATableCopy:
             "UNIQUE (id)",
         ]
 
+    @staticmethod
+    def replace_the_change(migration: Path, change: str) -> None:
+        """Replace the added ``price`` column in ``upgrade()`` with ``change``."""
+        generated = migration.read_text(encoding="utf-8")
+        added = "batch_op.add_column(sa.Column('price', sa.Integer(), nullable=True))"
+        assert generated.count(added) == 1
+        migration.write_text(generated.replace(added, change), encoding="utf-8")
+        # A rewrite of the same size within the same second matches the cached
+        # bytecode, so Alembic would load the old migration.
+        shutil.rmtree(migration.parent / "__pycache__", ignore_errors=True)
+
     @pytest.mark.parametrize(
         "options",
         [
             "nullable=True, server_default=sa.text('0')",
             "sa.Computed('1 + 1', persisted=True), nullable=True",
+            "sa.ForeignKey('category.id', name='fk_price'), nullable=True",
+            "nullable=True, unique=True",
         ],
-        ids=["sql-expression-default", "stored-generated-column"],
+        ids=[
+            "sql-expression-default",
+            "stored-generated-column",
+            "foreign-key",
+            "unique",
+        ],
     )
     def test_a_new_nullable_column_that_copies_the_table_needs_copy_from(
         self, project, options
     ):
         current, latest = self.add_migration(project, PRODUCT, PRODUCT_WITH_PRICE)
-        generated = latest.read_text(encoding="utf-8")
-        column = "sa.Column('price', sa.Integer(), nullable=True)"
-        assert generated.count(column) == 1
-        latest.write_text(
-            generated.replace(column, f"sa.Column('price', sa.Integer(), {options})"),
-            encoding="utf-8",
+        self.replace_the_change(
+            latest,
+            f"batch_op.add_column(sa.Column('price', sa.Integer(), {options}))",
         )
 
         self.assert_refused(project.run("upgrade", f"{current}:head", "--sql"))
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            "batch_op.create_foreign_key('fk_name', 'category', ['name'], ['id'])",
+            "batch_op.create_check_constraint('ck_name', sa.text('length(name) > 1'))",
+            "batch_op.create_primary_key('pk_product', ['id'])",
+            "batch_op.drop_constraint('ck_name', type_='check')",
+        ],
+        ids=["add-foreign-key", "add-check", "add-primary-key", "drop-check"],
+    )
+    def test_a_constraint_change_written_by_hand_needs_copy_from(self, project, change):
+        current, latest = self.add_migration(project, PRODUCT, PRODUCT_WITH_PRICE)
+        self.replace_the_change(latest, change)
+
+        self.assert_refused(project.run("upgrade", f"{current}:head", "--sql"))
+
+    @pytest.mark.parametrize(
+        ("change", "statement"),
+        [
+            (
+                "batch_op.create_index('ix_name', ['name'])",
+                "CREATE INDEX ix_name ON product (name);",
+            ),
+            ("batch_op.drop_index('ix_name')", "DROP INDEX ix_name;"),
+        ],
+        ids=["create-index", "drop-index"],
+    )
+    def test_an_index_change_needs_no_copy_from(self, project, change, statement):
+        current, latest = self.add_migration(project, PRODUCT, PRODUCT_WITH_PRICE)
+        self.replace_the_change(latest, change)
+
+        printed = project.run_ok("upgrade", f"{current}:head", "--sql")
+
+        assert statement in printed.stdout
+        assert "_alembic_tmp_product" not in printed.stdout
+
+    @pytest.mark.parametrize(
+        ("model", "index"),
+        [
+            (raw_index_model("sqlite"), "ix_product_raw"),
+            (
+                PRODUCT_WITH_PRICE.replace(
+                    "(Aggregate)",
+                    "(Aggregate, indexes="
+                    "[Index('price', desc=['price'], name='ix_price_desc')])",
+                ),
+                "ix_price_desc",
+            ),
+        ],
+        ids=["named-raw-index", "desc-index"],
+    )
+    def test_a_connected_upgrade_rebuilds_an_index_copy_from_leaves_out(
+        self, project, database, model, index
+    ):
+        _, latest = self.add_migration(
+            project, model, model.replace("max_length=50", "max_length=100")
+        )
+        before = index_sql(database)[index]
+        pass_copy_from(latest, PRODUCT_TABLE_WITH_PRICE)
+
+        project.run_ok("upgrade")
+
+        assert "VARCHAR(100)" in table_sql(database, "product")
+        assert index_sql(database)[index] == before
 
     def test_a_connected_upgrade_drops_what_copy_from_leaves_out(
         self, project, database, recwarn, caplog

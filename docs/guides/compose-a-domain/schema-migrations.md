@@ -197,19 +197,20 @@ sqlite3 -bail shop.db BEGIN ".read upgrade.sql" COMMIT
 script, and the database is unchanged.
 
 On SQLite, autogenerate writes a change to a column or a unique constraint
-inside `op.batch_alter_table(...)`. Alembic copies the table when the block makes
-one of these changes:
+inside `op.batch_alter_table(...)`. Alembic copies the table for every change in
+the block except these:
 
-- It alters or drops a column.
-- It adds or drops a unique constraint.
-- It adds a column whose server default is a SQL expression, or a stored
-  generated column.
+- It creates or drops an index.
+- It adds a column. Alembic still copies the table when the column's server
+  default is a SQL expression, when the column is a stored generated column, or
+  when the column has a foreign key or a unique constraint.
 
-With `--sql`, Alembic cannot read the table from the database. The command
-exits 1 with an error that starts `This operation cannot proceed in --sql mode`
-and names the `copy_from` argument. The database is unchanged. `upgrade.sql` is
-incomplete and ends with the error, so delete the file. A block that only adds
-other nullable columns prints its SQL.
+A block that makes only the excepted changes prints its SQL. For any other
+block, Alembic has to read the table from the database, and with `--sql` it
+cannot. The command exits 1 with an error that starts
+`This operation cannot proceed in --sql mode` and names the `copy_from`
+argument. The database is unchanged. `upgrade.sql` is incomplete and ends with
+the error, so delete the file.
 
 Take one of two ways forward:
 
@@ -241,7 +242,10 @@ the upgrade.
 
 A connected `protean db upgrade` also reads the table from `copy_from=` and not
 from the database. Without a warning, the upgrade deletes each column you leave
-out, with its data. It also drops each index and constraint you leave out.
+out, with its data. It also drops each constraint you leave out. An index you
+leave out is lost too, unless the migration creates it again after the block.
+`protean db migrate` writes that step for a named raw index and for an index with
+a `desc=` column.
 
 ### Run `protean db upgrade` from the deploy job
 
