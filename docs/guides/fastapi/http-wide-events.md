@@ -190,10 +190,11 @@ can keep an HTTP wide event whatever the `default_rate`:
 - **Slow rule**: with `always_keep_slow` on, it keeps every event with
   `status = "slow"`. Protean sets that value when a request takes longer than
   [`slow_handler_threshold_ms`](../../reference/logging.md#logging-config-section)
-  to start a response with a status below 500.
+  to start a response with a status below 500. A threshold of `0` turns this off.
 - **Critical-stream rule**: it matches only when your app binds a `message_type`.
-  Bind it with `bind_event_context()` in the endpoint, or with `add_context()` in
-  an outer middleware. Protean sets no `message_type` on an HTTP wide event.
+  On a path that maps to a domain, bind it with `bind_event_context()` in the
+  endpoint. On any path, you can bind it with `add_context()` in an outer
+  middleware. Protean sets no `message_type` on an HTTP wide event.
 
 `default_rate` samples the rest.
 

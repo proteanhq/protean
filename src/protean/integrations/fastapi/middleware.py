@@ -103,7 +103,7 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
 
     A request that takes longer than ``[logging].slow_handler_threshold_ms`` to
     start a response below 500 gets ``status="slow"`` on its wide event. That value
-    replaces a ``status`` the application bound.
+    replaces a ``status`` the application bound. A threshold of ``0`` turns this off.
 
     Args:
         app: The ASGI application, which Starlette passes in.

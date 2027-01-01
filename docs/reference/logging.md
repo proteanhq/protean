@@ -37,11 +37,13 @@ page.
     stdout, so server log collection is unaffected.
 
 The three slow-handler and slow-query keys come from the domain of the active
-domain context. When no domain context is active, a query handler that
-`domain.dispatch()` runs uses the keys of the domain it is called on. The wide
-event of an HTTP request that matches no domain uses the slow-handler threshold
-of the domain with the longest prefix in the middleware's `route_domain_map`. Any
-other code there uses the defaults.
+domain context. When no domain context is active, the source depends on the code
+that reads the key:
+
+- **Query handler that `domain.dispatch()` runs**: the domain it is called on.
+- **Wide event of an HTTP request that matches no domain**: the domain with the
+  longest prefix in the middleware's `route_domain_map`.
+- **Any other code**: the defaults.
 
 ### `[logging.sampling]`
 
