@@ -93,6 +93,7 @@ them. This service loads an order at a version or at a time, and `compare()` ret
 the fields that differ between two versions:
 
 ```python
+# fragment
 --8<-- "guides/change-state/temporal-queries/002/domain.py:service"
 ```
 
@@ -102,6 +103,7 @@ Add an endpoint for each query. `DomainContextMiddleware` opens the domain conte
 the service needs:
 
 ```python
+# fragment
 --8<-- "guides/change-state/temporal-queries/002/domain.py:api"
 ```
 

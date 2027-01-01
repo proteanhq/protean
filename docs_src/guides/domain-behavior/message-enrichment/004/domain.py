@@ -1,3 +1,4 @@
+# --8<-- [start:setup]
 import datetime
 from typing import Any
 
@@ -43,6 +44,9 @@ class Order(Aggregate):
 class OrderPlaced(Event, part_of=Order):
     order_id: OrderId
     items: list[dict[str, Any]]
+
+
+# --8<-- [end:setup]
 
 
 # --8<-- [start:handler]

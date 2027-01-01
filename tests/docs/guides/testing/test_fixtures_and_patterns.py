@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -233,18 +234,7 @@ def test_the_memory_overlay_handles_a_command_before_process_returns(memory_doma
     assert_process_runs_the_handler(memory_domain)
 
 
-# Records the environment and the tests of each pytest run.
-RECORDER = """
-import json
-import os
-from pathlib import Path
-
-
-def pytest_collection_finish(session):
-    Path("run.json").write_text(
-        json.dumps([os.environ["PROTEAN_ENV"], [i.nodeid for i in session.items]])
-    )
-"""
+PROJECT_CHECKS = Path(__file__).parent / "project_checks"
 BOOK = "tests/unit/test_book.py::test_publish_changes_status"
 ORDER = "tests/unit/test_book.py::test_order_is_placed"
 BDD = "tests/bdd/test_register.py::test_register"
@@ -255,16 +245,15 @@ EVERYWHERE = [APPLICATION, BDD, INTEGRATION, ORDER, BOOK]
 
 @pytest.fixture
 def project(tmp_path) -> Path:
-    (tmp_path / "conftest.py").write_text(RECORDER)
+    shutil.copy(PROJECT_CHECKS / "records_run.py", tmp_path / "conftest.py")
+    shutil.copytree(
+        PROJECT_CHECKS / "tests",
+        tmp_path / "tests",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
     (tmp_path / "pytest.ini").write_text(
         "[pytest]\nasyncio_default_fixture_loop_scope = function\n"
     )
-    for test in EVERYWHERE:
-        path, name = test.split("::")
-        file = tmp_path / path
-        file.parent.mkdir(parents=True, exist_ok=True)
-        with file.open("a") as f:
-            f.write(f"def {name}():\n    pass\n\n\n")
     return tmp_path
 
 
@@ -288,7 +277,16 @@ def _run_recorded(command: str, project: Path) -> tuple[str, list[str]]:
     }
     env |= dict(setting.split("=", 1) for setting in settings)
     result = subprocess.run(
-        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", *args],
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-p",
+            "no:randomly",
+            "-p",
+            "no:cacheprovider",
+            *args,
+        ],
         cwd=project,
         check=False,
         env=env,
@@ -355,9 +353,7 @@ def test_the_warning_filter_turns_a_user_warning_into_a_failure(project):
         "[pytest]\nasyncio_default_fixture_loop_scope = function\nfilterwarnings =\n"
         + "".join(f"    {f}\n" for f in filters)
     )
-    (project / "tests/test_warns.py").write_text(
-        "import warnings\n\n\ndef test_warns():\n    warnings.warn('down')\n"
-    )
+    shutil.copy(PROJECT_CHECKS / "warns.py", project / "tests/test_warns.py")
 
     with pytest.raises(AssertionError, match="UserWarning: down"):
         _run_recorded("pytest tests/test_warns.py", project)

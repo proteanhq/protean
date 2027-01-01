@@ -67,8 +67,11 @@ values:
 ### Use the metadata in a handler
 
 A handler reads the values from `g.message_in_context`, the message it is handling.
-The next two examples run in a domain whose event enrichers add `tenant_id`,
-`user_id` and `request_id`.
+In this domain, two event enrichers add `tenant_id`, `user_id` and `request_id`:
+
+```python
+--8<-- "guides/domain-behavior/message-enrichment/004/domain.py:setup"
+```
 
 This handler belongs to `Inventory` and handles an `Order` event, so it sets
 `stream_category` to the order stream:

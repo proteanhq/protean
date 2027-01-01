@@ -1,5 +1,7 @@
 import logging
+import shutil
 import sqlite3
+from pathlib import Path
 
 import pytest
 
@@ -217,20 +219,13 @@ def test_two_external_brokers_get_one_processor_each(tmp_path):
 
 
 COMMANDS = "guides/server/external-event-dispatch/commands.sh"
+PROJECT_CHECKS = Path(__file__).parent / "project_checks"
 
 
 @pytest.fixture
 def project(tmp_path):
     """Write a ``my_domain`` module that stores its outbox in a SQLite file."""
-    (tmp_path / "my_domain.py").write_text(
-        "from protean import Aggregate, Domain, Event\n"
-        'my_domain = Domain(name="MyApp")\n'
-        "class Order(Aggregate):\n"
-        "    status: str\n"
-        "class OrderShipped(Event, part_of=Order, published=True):\n"
-        "    order_id: str\n",
-        encoding="utf-8",
-    )
+    shutil.copy(PROJECT_CHECKS / "my_domain.py", tmp_path)
     (tmp_path / "domain.toml").write_text(
         "[databases.default]\n"
         'provider = "sqlite"\n'
