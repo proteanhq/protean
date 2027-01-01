@@ -218,7 +218,9 @@ these cases:
 
 | Element | `part_of` |
 |---|---|
-| `ValueObject`, `ApplicationService`, `Repository`, `EventSourcedRepository`, `CommandHandler`, `EventHandler` | An aggregate |
+| `ValueObject`, `ApplicationService`, `CommandHandler`, `EventHandler` | An aggregate |
+| `Repository` | An aggregate that is not event-sourced |
+| `EventSourcedRepository` | An event-sourced aggregate |
 | `Command`, `Event` | An aggregate or a process manager |
 | `Entity` | An aggregate or an entity |
 | `DatabaseModel` | An aggregate, an entity or a projection |
@@ -354,6 +356,7 @@ and then applies the events:
 | Identifier | `None`, even with a constant default |
 | Field with a constant default | That default |
 | Field with `default_factory=list`, `set` or `dict` | An empty collection |
+| [`timestamp()`](../fields/simple-fields.md#timestamp) field | No value, so reading it raises `IncorrectUsageError`. The first event sets it to the time of the event |
 | Any other field | `None`. Protean does not call its factory |
 
 After the last event, Protean runs every field check and every `post` invariant once,

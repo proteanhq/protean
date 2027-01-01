@@ -97,8 +97,9 @@ evaluated against in-memory records:
 The query string is parsed as JSON and interpreted as filter criteria using the
 same lookup syntax as the QuerySet API.
 
-`raw()` reads each single quote in the query as a double quote. On an empty store it
-returns no records, even when the query is not valid JSON.
+`raw()` reads each single quote in the query as a double quote. A query that is not
+valid JSON raises `DatabaseError`. On a store that has never held a record, `raw()`
+returns no records for any query.
 
 The JSON query has no placeholders, so `raw(query, data)` raises
 `NotSupportedError` when `data` is not empty. `None` and an empty mapping run

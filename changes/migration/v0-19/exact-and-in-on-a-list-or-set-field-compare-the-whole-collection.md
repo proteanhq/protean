@@ -32,7 +32,8 @@ Two databases cannot compare every collection, and now raise `NotImplementedErro
 
 - Elasticsearch raises for
   [`exact` and `in` on a list or set field](../../reference/adapters/database/elasticsearch.md#limitations).
-- PostgreSQL raises for [`exact` and `in` on a field it stores as `JSON`](../../reference/adapters/database/index.md#lookups-on-list-set-and-dict-fields). A filter
+- PostgreSQL raises for `in`, and for `exact` with any value except `None`, on
+  [a field it stores as `JSON`](../../reference/adapters/database/index.md#lookups-on-list-set-and-dict-fields). A filter
   by a collection or a dict raised a database error before.
 
 ### Who is affected

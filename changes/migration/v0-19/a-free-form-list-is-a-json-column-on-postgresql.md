@@ -25,9 +25,10 @@ On PostgreSQL, a filter, a sort or an `Index` on a free-form list
 [fails on the `JSON` column](../../reference/adapters/database/postgresql.md#lists-with-no-item-type).
 On every database, [a list field cannot be unique](#a-list-or-set-field-cannot-be-unique).
 
-A free-form list field with a default, set to `None`, is now saved as
-[SQL `NULL`](../../reference/fields/container-fields.md#none-in-a-json-list). On SQLite, MySQL and
-MariaDB, a row saved earlier holds the JSON value `null` instead, and `isnull=True` does
+A list field with a default, set to `None`, is now saved as
+[SQL `NULL`](../../reference/fields/container-fields.md#none-in-a-json-list) in a JSON column. SQLite,
+MySQL and MariaDB keep each list field in a JSON column, `list[str] | None = None`
+included. On these three databases, a row saved earlier holds the JSON value `null` instead, and `isnull=True` does
 not find it.
 
 ### Who is affected
@@ -70,5 +71,5 @@ When a filter uses `any`, `overlap` or `contains` on the field, or the field
 needs an `Index`, declare the item type the list holds, such as `list[str]`. The
 field then keeps its `ARRAY` column on PostgreSQL, and needs no conversion.
 
-On SQLite, MySQL and MariaDB, set the column to SQL `NULL` in each row that
-holds the JSON value `null`, so that `isnull=True` finds the row.
+On SQLite, MySQL and MariaDB, set the column of each list field that has a
+default to SQL `NULL` in each row that holds the JSON value `null`, so that `isnull=True` finds the row.

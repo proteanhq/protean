@@ -23,7 +23,8 @@ therefore no longer sees the dict.
 
 The event store builds an aggregate from its snapshot in the same way. It
 [discards a snapshot that breaks a check](../../reference/compatibility/index.md#field-checks-validators-and-invariants),
-and replays the aggregate from its events.
+and replays the aggregate from its events. It also discards a snapshot with no value for a
+[`timestamp()` field](../../reference/fields/simple-fields.md#timestamp).
 
 ### Correct the stored data
 

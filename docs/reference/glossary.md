@@ -610,6 +610,6 @@ The practice of testing domain logic in isolation from infrastructure, using pla
 
 ### Test Mode
 
-A configuration setting for the Protean engine that enables deterministic, synchronous message processing suitable for automated tests. In test mode, exceptions are propagated rather than handled by retry logic, making test failures immediately visible and debuggable.
+A setting of the Protean engine for automated tests. In test mode, the engine processes the waiting messages and stops when it has no work left. It retries a failing handler by the same rules as in a normal run.
 
 [Learn more →](../guides/testing/index.md) | **See also**: [Engine](#engine), [Domain Model Testing](#domain-model-testing)

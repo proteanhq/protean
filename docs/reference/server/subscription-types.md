@@ -263,10 +263,11 @@ f"position-{subscriber_name}-{stream_category}"
 #### Renamed handlers {#renamed-handler}
 
 The position stream and the Redis consumer group take their names from the fully
-qualified name of the event handler, projector, process manager or subscriber. A handler
-that you rename or move into another class starts again from the first message in the
-stream and repeats its side effects. To keep the position, set
-`__qualname__` in the class body to the old name:
+qualified name of the event handler, projector, process manager or subscriber. The
+name includes the module. A handler that you rename, or move to another class or module,
+starts again from the first message in the stream and repeats its side effects. To keep
+the position after a rename or a move within the module, set `__qualname__` in the class
+body to the old name:
 
 ```python
 # fragment

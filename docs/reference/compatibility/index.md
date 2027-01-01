@@ -690,7 +690,8 @@ ordering = "ordering.domain"
 The `protean-check-compat` pre-commit hook compares the live domain with the `ir.json`
 committed at `--base`, which defaults to `HEAD`. It does not read the staged `ir.json`.
 On a breaking change, the hook exits 1 under `"strict"`, and prints the change and exits
-0 under `"warn"`. Under `"off"` it skips the comparison.
+0 under `"warn"`. Under both settings, it exits 1 when a domain does not load, or when the
+baseline cannot be loaded or compared. Under `"off"` it skips the comparison.
 
 ### `[staleness]`
 
@@ -704,6 +705,7 @@ The `protean-check-staleness` pre-commit hook reads the same key, and exits 0 wh
 - `ir.json` is stale or missing.
 - `ir.json` has another schema version.
 - The domain or the config file does not load.
+- No `--domain` is given and the config file lists no domain.
 
 With `--fix`, the hook regenerates a stale or missing `ir.json` and stages it with git.
 

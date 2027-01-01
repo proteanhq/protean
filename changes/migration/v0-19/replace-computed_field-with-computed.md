@@ -54,7 +54,8 @@ replace each one by hand:
    the rows saved earlier, so a query on it misses them
    [until a save writes the row](../../reference/fields/defining-fields.md#computed-fields). To fill the column, compute the value in SQL in the migration, or
    load each aggregate, assign a field to itself and save the aggregate. For the
-   column of a child entity, assign a field of each child to itself. Pick a plain
+   column of a child entity, assign a field of each child to itself, because a save
+   [writes only the children that changed](../../reference/fields/association-fields.md#saving-child-entities). Pick a plain
    `str` or number field that has neither `frozen=True` nor `transitions`.
 5. Replace each `model_dump()` or `model_dump_json()` call that reads the value.
    In 0.18, both included a `@computed_field`. In 0.19, both

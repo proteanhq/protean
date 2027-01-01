@@ -11,7 +11,10 @@ object on every SQL database. Two saves that run at the same time can no longer 
 the same value. The database refuses the second, and the save raises
 `TransactionError`. A [custom database model](../change-state/database-models.md) that
 declares the one column of a value object without renaming it must set `unique=True` on
-it.
+it. A value object whose fields are all `@computed` gets no constraint, and only the
+repository checks it.
+
+On SQL Server, only one row can hold `None` in an optional unique value object field.
 
 `domain.init()` now raises `IncorrectUsageError` when a field of the unique value object
 breaks [the rule of `unique`](../../reference/fields/arguments.md#unique). To pass the check,

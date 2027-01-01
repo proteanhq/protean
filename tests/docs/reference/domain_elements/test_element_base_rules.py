@@ -1,5 +1,6 @@
 """The element bases page: stored names, stream prefixes, failed writes and links."""
 
+import re
 from decimal import Decimal
 
 import pytest
@@ -18,6 +19,7 @@ from protean import (
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import field
 from protean.utils import PART_OF_KINDS
+from tests.docs.support import DOCS
 
 
 class Price(ValueObject):
@@ -141,20 +143,25 @@ def test_a_failed_raise_undoes_the_apply_method_and_keeps_no_event(test_domain):
     assert [event.amount for event in account._events] == [60]
 
 
-def test_part_of_takes_the_kinds_the_table_lists():
-    listed = {
-        "VALUE_OBJECT APPLICATION_SERVICE REPOSITORY EVENT_SOURCED_REPOSITORY "
-        "COMMAND_HANDLER EVENT_HANDLER": {"AGGREGATE"},
-        "COMMAND EVENT": {"AGGREGATE", "PROCESS_MANAGER"},
-        "ENTITY": {"AGGREGATE", "ENTITY"},
-        "DATABASE_MODEL": {"AGGREGATE", "ENTITY", "PROJECTION"},
-        "QUERY QUERY_HANDLER": {"PROJECTION"},
-    }
-    expected = {
-        name: kinds for names, kinds in listed.items() for name in names.split()
-    }
+def _listed_part_of_kinds():
+    """Return the kinds that the ``part_of`` table of the page lists, by element."""
+    page = (DOCS / "reference/domain-elements/element-bases.md").read_text()
+    table = page.split("`part_of` accepts these kinds:\n\n")[1].split("\n\n")[0]
+    listed = {}
+    for row in table.splitlines()[2:]:
+        elements, kinds = row.strip("|").split("|")
+        for element in re.findall(r"`(\w+)`", elements):
+            listed[re.sub(r"(?<!^)(?=[A-Z])", "_", element).upper()] = {
+                kind.replace(" ", "_").upper()
+                for kind in re.findall(
+                    r"\b(?:aggregate|entity|process manager|projection)\b", kinds
+                )
+            }
+    return listed
 
-    assert {
+
+def test_part_of_takes_the_kinds_the_table_lists():
+    assert _listed_part_of_kinds() == {
         element.name: {kind.name for kind in kinds}
         for element, kinds in PART_OF_KINDS.items()
-    } == expected
+    }

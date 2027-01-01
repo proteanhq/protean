@@ -31,7 +31,9 @@ null_sort_indexes = false
 
 To build only the declared indexes, set `null_sort_indexes = false` on the database.
 Sorts return the same order either way. On a database that already has sort indexes, the
-next generated migration [drops them](../../reference/domain-elements/indexes.md#sort-indexes).
+next generated migration [drops them](../../reference/domain-elements/indexes.md#sort-indexes). A table
+that declares an `Index.from_sql` without a `name` keeps its sort indexes, and you drop
+them by hand.
 
 ### Who is affected
 

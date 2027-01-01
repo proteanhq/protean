@@ -366,7 +366,8 @@ its item type, such as `tags: list[str]`:
 The memory, PostgreSQL and Elasticsearch adapters run these lookups. SQLite, MySQL,
 MariaDB and SQL Server store a list or set as JSON text, and the lookups raise
 `NotImplementedError` there. On a list with no item type, such as `list[Any]`, they raise
-`NotImplementedError` on every adapter.
+`NotImplementedError` on every adapter. On PostgreSQL, they raise a database error on a
+list of value objects, because its column is `JSON`.
 
 `contains` on a list or set field raises `IncorrectUsageError` for these values:
 
@@ -447,7 +448,7 @@ cannot support them:
 | Feature | PostgreSQL | SQLite | SQL Server | Memory | Elasticsearch |
 |---------|:----------:|:------:|:----------:|:------:|:-------------:|
 | `unique` | ✅ | ✅ | ✅ | ✅ | — |
-| Composite / `desc` | ✅ | ✅ | ✅ | advisory | — |
+| Composite / `desc` | ✅ | ✅ | ✅ | advisory, enforced when `unique` | — |
 | Partial (`where=`) | ✅ | ✅ | ⚠️ | advisory | — |
 | Covering (`include=`) | ✅ | ⚠️ | ✅ | advisory | — |
 

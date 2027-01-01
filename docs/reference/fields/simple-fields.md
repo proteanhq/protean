@@ -231,7 +231,9 @@ both, return a UTC-aware `datetime`.
 `update_all()` and `claim()` convert each `datetime` in a list, set or dict field that
 follows the rule to UTC before they store it. A filter on the field converts each
 `datetime` in its value the same way. Both parse text inside the collection, such as
-`["2026-01-01T09:00:00"]`, as the field does.
+`["2026-01-01T09:00:00"]`, as the field does. `update_all()` stores text that does not
+parse in a `list[datetime]` field as given on the memory and SQLite adapters. The field
+itself refuses that text.
 
 Compare a field that follows the rule with an aware value, such as
 `datetime.now(UTC)`: Python raises `TypeError` when `<` compares a naive

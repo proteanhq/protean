@@ -393,8 +393,9 @@ handlers differ:
 ```
 
 Adds or removes business-specific fields on the **current wide event**.
-Uses `structlog.contextvars`, which is async-safe and thread-local. Each
-coroutine or thread sees its own bindings.
+Uses `structlog.contextvars`, which uses Python's `contextvars`. Each thread
+has its own bindings, and a new asyncio task starts with a copy of the bindings of the code
+that creates it.
 
 The `access_log_handler` context manager snapshots outer bindings at
 handler entry, clears them for a clean handler scope, and restores them

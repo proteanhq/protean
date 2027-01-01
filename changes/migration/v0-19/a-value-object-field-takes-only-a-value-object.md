@@ -45,7 +45,10 @@ To find a child by its value object, compare the whole value, as in
 These cases now raise `IncorrectUsageError`:
 
 - Two fields [store a column with the same name](../../reference/fields/container-fields.md#annotation-form).
-  Rename one of the fields, or give each its own stored name in the
+  Rename one of the fields.
+- A database model
+  [stores two inner fields of one value object under one name](../../reference/domain-elements/element-bases.md#renamed-columns).
+  Give each its own stored name in the
   [database model](../change-state/database-models.md#renaming-a-stored-column).
 - An `Index` [names the value object field](../../reference/domain-elements/indexes.md#validation). The
   message lists the paths to name instead.

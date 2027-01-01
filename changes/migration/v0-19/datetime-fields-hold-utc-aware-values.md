@@ -17,7 +17,8 @@ A `datetime` field now holds every value as a UTC-aware `datetime`. The field
 reads a naive value as UTC and converts an aware value to UTC. A naive string,
 such as `"2026-01-01T09:00:00"` in a stored event payload, is read as UTC too.
 [`datetime`](../../reference/fields/simple-fields.md#datetime) lists the fields and the collections that
-the rule covers, and the fields that it skips.
+the rule covers, and the fields that it skips. [`list`](../../reference/fields/container-fields.md#list)
+covers a collection of `datetime | None`.
 
 A plain value over a field inherited from another Protean element, such as
 `at = datetime(2026, 1, 1)` on a plain mixin,

@@ -50,7 +50,7 @@ aggregate's methods contain the business logic (the `deposit()` and
 `withdraw()` methods we wrote in Chapter 2).
 
 !!! tip "current_domain"
-    `current_domain` is a thread-local reference to the active domain.
+    `current_domain` refers to the active domain of the current context.
     Inside handlers, it gives you access to repositories and other
     domain services without passing the domain around explicitly.
 

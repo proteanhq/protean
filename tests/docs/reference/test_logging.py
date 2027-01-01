@@ -652,3 +652,27 @@ def test_which_dict_config_formatters_write_a_filter_s_field(
 
     assert "order_placed" in line
     assert ("trace-1" in line) is has_trace_id
+
+
+def test_the_correlation_filter_overwrites_ids_passed_in_extra():
+    def filtered():
+        record = logging.getLogger("shop").makeRecord(
+            "shop",
+            logging.INFO,
+            __file__,
+            1,
+            "placed",
+            (),
+            None,
+            extra={"correlation_id": "from-extra", "causation_id": "from-extra"},
+        )
+        assert ProteanCorrelationFilter().filter(record) is True
+        return record.correlation_id, record.causation_id
+
+    with Domain(name="Logging").domain_context():
+        g.correlation_id = "corr-1"
+        g.causation_id = "cause-1"
+        inside = filtered()
+
+    assert inside == ("corr-1", "cause-1")
+    assert filtered() == ("", "")

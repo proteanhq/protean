@@ -81,7 +81,8 @@ re-checks each aggregate's version against the live store under the provider
 lock, so aggregate-level concurrency tests can run against it.
 
 Each committed transaction that saves a state-based aggregate raises its `_version` by
-one, however many times the code adds the aggregate. The same instance can be saved again
+one, however many times the code adds the aggregate. Saving an aggregate that has no
+change and no new event leaves `_version` as it is. The same instance can be saved again
 without a reload. A rollback puts the version and the changed flags of the instance back.
 On a provider that keeps its writes, such as Elasticsearch, a rollback leaves them.
 
@@ -248,7 +249,7 @@ does not roll back that write. The caller gets a
 [`TransactionError`](exceptions.md#transactionerror) for a failure of any type,
 `ExpectedVersionError` included. Its `__cause__` is the handler's exception.
 
-The other handlers of the event still run. When several handlers fail, the
+The other handler classes of the event still run. When several handlers fail, the
 `__cause__` is an `ExceptionGroup` that holds their exceptions.
 
 A command handler does not rerun when a synchronous handler fails, because
@@ -330,8 +331,10 @@ You can opt in at three places:
 - **Commands**: A command with an `idempotency_key` is deduplicated against
   the idempotency store, and only when that store is active. Accepted and
   successful entries expire after `ttl`, and failed ones after `error_ttl`. See
-  [`idempotency`](configuration/index.md#idempotency) for both keys. Protean
-  records the key after the outer transaction commits. When JSON cannot encode
+  [`idempotency`](configuration/index.md#idempotency) for both keys. For a
+  command handled synchronously, Protean records the key after the outer transaction
+  commits. For an asynchronous command, it records the key at once when the event
+  store already has the position of the command. When JSON cannot encode
   the handler's result, Protean logs the failure and does not record the key,
   so a repeat of the command runs it again.
 

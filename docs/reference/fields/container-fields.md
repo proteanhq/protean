@@ -72,12 +72,14 @@ To store a value object field under another column name, name `address_street` i
 
 `Domain.init()` raises `IncorrectUsageError` when a column of the value object has the
 same name as the column of another declared field, of an internal field such as
-`_version`, or of another value object field. Rename one of the fields, or give one of
-the columns another name in the database model.
+`_version`, or of another value object field. Rename one of the fields.
 
 A filter, a sort and `only()` name an inner field by its path, as in
 `filter(shipping_address__city="Pune")`. They raise `KeyError` for the field name
 `shipping_address`.
+
+These two rules cover an element that stores the value object in columns. An
+event-sourced aggregate stores it in its events.
 
 An `Address | None` field loads as `None` when every one of its columns is empty. So a
 saved `Address()` with every field `None` loads as `None`. An `Address` field loads as
@@ -206,15 +208,19 @@ In [3]: user2 = User(email="jane.doe@gmail.com", roles=[1, 2])
 ValidationError: {'roles': ['item 0: Input should be a valid string', 'item 1: Input should be a valid string']}
 ```
 
-### `None` in a list kept as JSON {#none-in-a-json-list}
+### `None` in a list or dict kept as JSON {#none-in-a-json-list}
 
-PostgreSQL, SQLite, MySQL and MariaDB keep a list with no item type, such as
-`list[Any] | None`, in a JSON column. The default of the field decides what `None` stores:
+SQLite, MySQL and MariaDB keep a list field in a JSON column. PostgreSQL does so for a
+list with no item type, such as `list[Any] | None`, and for a list of value objects. The
+default of the field decides what `None` stores:
 
 | Declaration | Stored for `None` | `isnull=True` |
 |---|---|---|
 | With a default, as in <code>list[Any] &#124; None = None</code> | SQL `NULL` | Finds the row |
 | With no default, as in <code>list[Any] &#124; None = field()</code> | The JSON value `null`, because the column is `NOT NULL` | Does not find the row |
+
+On these databases, a dict field such as `dict[str, Any] | None` stores `None` as the JSON
+value `null`, with or without a default. `isnull=True` does not find the row.
 
 ### Items of a list with no item type {#items-with-no-type}
 

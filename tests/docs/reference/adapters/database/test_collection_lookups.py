@@ -22,6 +22,7 @@ def repo(test_domain):
     repo = test_domain.repository_for(Ticket)
     repo.add(Ticket(title="Refund", tags=["paid", "urgent"], watchers={"asha", "ravi"}))
     repo.add(Ticket(title="Return", tags=["urgent", "paid"]))
+    repo.add(Ticket(title="Reminder", tags=["urgent"]))
     repo.add(Ticket(title="Question"))
     return repo
 

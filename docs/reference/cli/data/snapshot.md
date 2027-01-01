@@ -7,7 +7,7 @@ the aggregate from the latest snapshot and replays only the events that follow
 it.
 
 A snapshot stores the value of each link to another aggregate, such as
-`customer_id`. It leaves out a child entity's link to its parent, and
+`customer_id`. It leaves out a child entity's optional link to its parent, and
 Protean sets that link when it loads the aggregate.
 
 Protean auto-creates snapshots when the event count reaches the

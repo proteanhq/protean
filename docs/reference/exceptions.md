@@ -156,8 +156,8 @@ Work of a second domain raises it in these cases:
   another domain. Event-sourced and projection repositories raise too.
 - `add()` runs with no Unit of Work open, on a repository of a domain other than
   the active one. `add()` starts its Unit of Work in the active domain.
-- An aggregate that is not event-sourced reads its stored child entities inside an
-  open Unit of Work of another domain. The aggregate reads them when it is built or
+- An aggregate that is not event-sourced reads its stored child entities while its
+  own domain is active and the open Unit of Work belongs to another domain. The aggregate reads them when it is built or
   loaded, also when a DAO from `outside_uow()` loads it. A `list[OrderItem]` field
   reads nothing when the constructor receives its children. An `OrderItem | None`
   field reads nothing when the constructor receives its child or `None`.

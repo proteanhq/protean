@@ -148,8 +148,9 @@ calls fail on it:
 | `any`, `overlap`, `contains` | [`NotImplementedError` on every adapter](./memory.md#list-lookups) |
 | The field in the `fields` of an `Index` | `setup_database()` fails |
 
-Declare the item type, as in `list[str]`, to get an `ARRAY` column, which takes these
-lookups and an `Index`.
+Declare the item type, as in `list[str]`, to get an `ARRAY` column. The column takes
+`exact`, `in`, `gt`, `gte`, `lt`, `lte`, `order_by`, `any`, `overlap`, `contains` and an
+`Index`.
 
 ## Claims in a Unit of Work {#claims-in-a-unit-of-work}
 

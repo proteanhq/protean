@@ -204,7 +204,7 @@ Set `null_sort_indexes = false` in the
 [database's configuration](../configuration/index.md#databases) to build the
 declared indexes only, with no generated columns. On a database that already has
 sort indexes, the next generated migration drops them and their generated
-columns. On SQLite, a table that declares an `Index.from_sql` without a `name`
+columns. A table that declares an `Index.from_sql` without a `name`
 keeps its sort indexes, and you drop them by hand.
 
 ---

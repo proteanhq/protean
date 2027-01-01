@@ -155,8 +155,9 @@ context, the added `id` keeps the type of the value it is given.
 | `field(identifier=True)` | None generated: the constructor raises `ValidationError` |
 | `field(identifier=True, default_factory=...)` | The return value of the factory |
 
-`_create_new()` calls the `default_factory` of the identifier. It calls no other
-`default_factory` that returns a single value, and leaves that field `None`.
+`_create_new()` calls the `default_factory` of the identifier. Of the other
+factories, it calls `list`, `set` and `dict` alone. A field with any other factory, such as
+`default_factory=lambda: []`, stays `None`.
 
 ## Errors
 

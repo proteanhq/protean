@@ -167,8 +167,9 @@ Default: `string`
     Otherwise `Domain.init()` raises `ConfigurationError`, naming the
     aggregate, entity or projection and its provider. An element whose
     custom database model declares the identity column is not checked,
-    because the model sets that column's type. The integer column is `INTEGER`,
-    which holds values up to 2147483647. The memory provider
+    because the model sets that column's type. The integer column is `INTEGER`.
+    It holds values up to 2147483647, except on SQLite, which stores larger
+    values. The memory provider
     holds the 128-bit value. Elasticsearch stores it as a string, so it
     loads back as a string. The rule does not apply to either provider.
 
@@ -483,8 +484,8 @@ retry on for that handler, and `0` turns it off.
 | `exceptions` | list[str] | `["builtins.ConnectionError", "builtins.TimeoutError", "protean.exceptions.SendError"]` | Exceptions that count as transient, as dotted paths or bare builtin names. |
 
 When `[server.transient_retry]` is not a table, or holds a value that is not a number,
-Protean uses the defaults and logs a warning. An exception path that Protean cannot
-import raises `ConfigurationError`. A handler called inside an active Unit of Work
+Protean uses the defaults and logs a warning. When the retry is active for a handler,
+an exception path that Protean cannot import raises `ConfigurationError`. A handler called inside an active Unit of Work
 [runs once](#version-retry).
 
 See [Transient retry](../../guides/server/error-handling.md#transient-retry).
@@ -598,7 +599,8 @@ that stores no aggregate. [`protean db setup`](../cli/data/database.md) creates
 the table.
 
 The server runs outbox processors only for a managed provider that a concrete aggregate
-names in its `database` option. An event-sourced aggregate counts too.
+names in its `database` option. An aggregate with no `database` option counts for the
+`default` provider. An event-sourced aggregate counts too.
 
 ```toml
 --8<-- "reference/configuration/index/outbox.toml"

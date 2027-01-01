@@ -35,8 +35,8 @@ describes.
 Rows already in the outbox have a NULL `sequence_number`. Among rows with the same
 `created_at`, they sort after the rows that have a number.
 
-Every repository query that orders by a nullable field now
-[places NULLs by one rule](../../reference/adapters/database/index.md#sort-order-of-empty-fields). PostgreSQL
+On the SQL databases and the in-memory adapter, a repository query that orders by a
+nullable field now [places NULLs by one rule](../../reference/adapters/database/index.md#sort-order-of-empty-fields). PostgreSQL
 and the in-memory adapter already followed it. If a query relied on NULLs coming first in an ascending
 sort on SQLite, MySQL, MariaDB or SQL Server, the query now gets them last.
 

@@ -123,6 +123,8 @@ Protean checks neither limit:
 - When a stored key is over 1700 bytes, the save raises `TransactionError`. The
   same happens for a plain unique field.
 
+The key of an index that is not unique has the same 1700-byte limit.
+
 The default collation of SQL Server ignores letter case, and Protean sets no
 collation. A unique constraint then counts `"abc"` and `"ABC"` as equal, but the
 repository's check reads them as different. Saving the second value raises
