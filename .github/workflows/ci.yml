@@ -1,15 +1,19 @@
 name: CI
 
-# Protean's CI lanes (a PR, a push to main, nightly):
+# Protean's CI lanes (a PR, `main` every two hours, nightly):
 #
 # - A PR runs lint, mypy, the DX pack, CORE on every stable Python, and the
 #   `Adapters` job: Postgres and Redis on every PR, plus each adapter the PR
 #   touches (tests/adapters.toml). The `Coverage` job combines the CORE 3.15 leg
 #   and the adapter legs into one Codecov upload, which `codecov/patch` gates.
-# - A push to main or a release branch runs CORE the same way, and every
-#   adapter's service tests on 3.15 (`Python 3.15 Full`). The `Coverage` job
-#   combines the two 3.15 legs, uploads the result and enforces the project
-#   floor. A red run on main opens or updates its `ci-failure` issue.
+# - `main` every two hours, and each push to a release branch, runs CORE the
+#   same way, and every adapter's service tests on 3.15 (`Python 3.15 Full`).
+#   The `Coverage` job combines the two 3.15 legs, uploads the result and
+#   enforces the project floor. A red run on main opens or updates its
+#   `ci-failure` issue.
+# - A scheduled run tests nothing when `main` has no commit since the last
+#   finished run (scripts/plan_main_run.py). Start one by hand to test `main`
+#   at once, for example before a release.
 # - Every job that does not test a named older Python takes its version from
 #   .python-version.
 # - nightly.yml runs the full suite on every Python.
@@ -20,20 +24,24 @@ name: CI
 #   docs build, the tests that read the docs or the source text, and the test
 #   files the PR changes. It runs the adapter legs only when it changes a test
 #   that needs them. scripts/classify_change.py says which changes are
-#   docs-only. The required checks still report, and the push to main runs the
-#   full suite.
+#   docs-only. The required checks still report, and the next run on main runs
+#   the full suite.
 #
 # Every required check runs on the PR itself. A `workflow_dispatch` run never
 # counts toward a PR's checks, even when it runs on the PR's head commit.
 on:
   push:
-    branches: [main, "release/**"]
+    branches: ["release/**"]
   pull_request:
     branches: [main, "release/**"]
+  schedule:
+    # GitHub delays or drops scheduled runs most often at the start of an hour.
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
 
 # A PR's runs share one group, so a new push cancels the run on the old head.
-# Each push to main or a release branch gets its own group, so its run always
-# finishes and never waits on another. The CI badge reports the newest finished
+# Every other run gets its own group, so it always finishes and never waits on
+# another. The CI badge reports the newest finished
 # run on main, and a cancelled run shows as failing.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
@@ -43,12 +51,19 @@ permissions:
   contents: read
 
 jobs:
-  # Decides whether a PR changes only docs. A push always runs in full.
+  # Decides whether a PR changes only docs, and whether a run on main has a new
+  # commit to test. A push always runs in full.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     name: Detect a docs-only change
+    permissions:
+      contents: read
+      actions: read  # List the earlier runs on main
     outputs:
+      run: ${{ steps.plan.outputs.run || 'true' }}
+      previous: ${{ steps.plan.outputs.previous }}
+      passing-sha: ${{ steps.plan.outputs.passing-sha }}
       docs-only: ${{ steps.detect.outputs.docs-only }}
       tests: ${{ steps.detect.outputs.tests }}
       adapters: ${{ steps.detect.outputs.adapters }}
@@ -74,6 +89,35 @@ jobs:
           cat "$RUNNER_TEMP/change.txt"
           cat "$RUNNER_TEMP/change.txt" >> "$GITHUB_OUTPUT"
 
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Look for a new commit on main
+        id: plan
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=100" > "$RUNNER_TEMP/runs.json"
+          python3 scripts/plan_main_run.py --sha "$GITHUB_SHA" --event "$EVENT" < "$RUNNER_TEMP/runs.json" | tee -a "$GITHUB_OUTPUT"
+
+  # An idle scheduled run ends with the result of the last finished run.
+  # Otherwise it would pass on a commit that failed, and the CI badge and the
+  # next run's search for a passing commit would both read it as good.
+  repeat-result:
+    needs: changes
+    if: needs.changes.outputs.run == 'false' && needs.changes.outputs.previous == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    name: Repeat the last result
+    steps:
+      - run: |
+          echo "No new commit on main, and the last run on this commit failed."
+          exit 1
+
   # Builds the docs in strict mode on every run. A change to code can break the
   # build too, because mkdocstrings renders docstrings from src/. The
   # `Python X Tests` legs fail when this job fails, so a broken page blocks the
@@ -84,6 +128,7 @@ jobs:
   # needs a service is skipped here and runs in the adapter legs.
   docs-lane:
     needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     name: Docs lane
@@ -144,7 +189,7 @@ jobs:
     needs: [changes, docs-lane]
     # The legs run when the docs lane failed too, so a code PR with a broken
     # page still gets its test results.
-    if: ${{ !cancelled() && needs.changes.result == 'success' }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     # GitHub reports a job that runs out of time as cancelled, which does not
     # count as a failure, so this leaves room for a slow runner.
@@ -159,7 +204,7 @@ jobs:
         # wheel (ADR-0020). The .python-version leg runs CORE under coverage
         # (`-c PR --no-adapters`) and saves the data for the `Coverage` job.
         #
-        # A push to main or a release branch adds `Python 3.15 Full` on the
+        # A run on main or a release branch adds `Python 3.15 Full` on the
         # .python-version Python: every test that needs a service
         # (`-c FULL --no-core`, with Postgres, Redis, Elasticsearch, MSSQL,
         # MySQL, MariaDB and MessageDB), also under coverage. The CORE legs of
@@ -288,12 +333,12 @@ jobs:
           [ "$SELECT" = "success" ] && [ "$LEGS" = "success" ]
 
   # Combines the CORE 3.15 leg's coverage with that of every adapter leg on a PR,
-  # or of `Python 3.15 Full` on a push, and uploads it once. One upload means
+  # or of `Python 3.15 Full` on main or a release branch, and uploads it once. One upload means
   # Codecov never computes `codecov/patch` on a partial report. Runs when a leg
   # failed too, so partial coverage is visible.
   coverage:
     needs: [changes, test, adapters]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.changes.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     name: Coverage
@@ -350,19 +395,19 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: true
 
-      # Only a push sees every adapter. A failed leg leaves partial coverage,
+      # Only a run on main or a release branch sees every adapter. A failed leg leaves partial coverage,
       # which would miss the floor for the wrong reason.
       - name: Enforce the project coverage floor
-        if: github.event_name == 'push' && needs.test.result == 'success'
+        if: github.event_name != 'pull_request' && needs.test.result == 'success'
         run: uv run --only-group test coverage report --fail-under=94
 
-  # A red push to main opens or updates the `ci-failure` issue for this
+  # A red run on main opens or updates the `ci-failure` issue for this
   # workflow. A job that hits its timeout ends as `cancelled`, not `failure`, so
   # that counts as red too. `cancelled()` is true only when the whole run was
   # cancelled by hand, and that is not reported.
   report-main-failure:
     needs: [changes, test, coverage, mypy, lint, dx-pack]
-    if: ${{ !cancelled() && (failure() || contains(needs.*.result, 'cancelled')) && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && (failure() || contains(needs.*.result, 'cancelled')) && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     name: Report main failure
@@ -377,14 +422,15 @@ jobs:
       - uses: ./.github/actions/report-ci-failure
         with:
           run-name: CI on main
+          passing-sha: ${{ needs.changes.outputs.passing-sha }}
           details: >-
-            A job in the push-to-main run failed or ran out of time. It is the only per-commit run
-            of the full adapter suite and the project coverage floor, so a
+            A job in the two-hourly run on main failed or ran out of time. Only this run has every
+            merge tested together, the full adapter suite and the project coverage floor, so a
             failure here was not caught on the PR.
 
   mypy:
     needs: changes
-    if: needs.changes.outputs.docs-only != 'true'
+    if: needs.changes.outputs.docs-only != 'true' && needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     name: Mypy (src/protean)
@@ -413,6 +459,8 @@ jobs:
         run: uv run mypy src/protean
 
   lint:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     name: Lint (ruff)
@@ -467,11 +515,12 @@ jobs:
 
       # complexipy and the diff check pass a snapshot entry added at the
       # function's current complexity, so this step compares the snapshot with
-      # the one on the base commit: the PR's base, or the commit before a push.
+      # the one on the base commit: the PR's base, the last commit that passed on
+      # main, or the commit before a push to a release branch.
       # A push that creates a branch has no commit before it.
       - name: Snapshot adds no function
         env:
-          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || needs.changes.outputs.passing-sha || github.event.before }}
         run: |
           if [ -z "$BASE_SHA" ] || [ -z "${BASE_SHA//0/}" ]; then
             echo "No base commit to compare the snapshot with."
@@ -492,7 +541,7 @@ jobs:
 
   dx-pack:
     needs: changes
-    if: needs.changes.outputs.docs-only != 'true'
+    if: needs.changes.outputs.docs-only != 'true' && needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     name: DX pack (clean install)

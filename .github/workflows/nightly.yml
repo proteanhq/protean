@@ -1,9 +1,9 @@
 name: Nightly
 
 # The full `-c FULL` adapter suite across every supported Python. Per-PR CI runs
-# only Postgres, Redis and the adapters a PR touches, and a push to main runs
-# the full suite on the .python-version Python only (ci.yml). This nightly run
-# catches a version-specific adapter regression on 3.12, 3.13 or 3.14, and a
+# only Postgres, Redis and the adapters a PR touches, and the two-hourly run
+# on main runs the full suite on the .python-version Python only (ci.yml). This
+# nightly run catches a version-specific adapter regression on 3.12, 3.13 or 3.14, and a
 # floor that only breaks against a real service. On failure the
 # `notify` job opens or updates the nightly run's own `ci-failure` issue.
 on:
