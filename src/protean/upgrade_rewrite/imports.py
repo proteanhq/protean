@@ -237,7 +237,7 @@ def _outside_project(module: str) -> bool:
 def import_edits(
     source: SourceFile, changes: ImportChanges, uses: Mapping[str, int] | None = None
 ) -> list[Edit]:
-    """Return one edit for each changed import, plus any new import block.
+    """Return the edits that change or delete imports and add new ones.
 
     ``uses`` holds where the rewritten module first reads a name. An import from
     ``protean`` or the standard library then runs before that place.
@@ -247,6 +247,7 @@ def import_edits(
     edits: list[Edit] = []
     new = _new_module_imports(source, changes, uses, end)
     project: list[str] = []
+    deleted: list[ast.Import | ast.ImportFrom] = []
     modules = {*changes.add, *changes.remove}
     for module in sorted(modules):
         statements = [
@@ -275,16 +276,17 @@ def import_edits(
             new.extend((text, _first_use(late, places, end)) for text in texts)
         if writable:
             early = [alias for alias in added if alias not in late]
-            edits.extend(_merge_from(source, module, writable, early, changes, places))
+            edits.extend(
+                _merge_from(source, module, writable, early, changes, places, deleted)
+            )
+    for statement, unused in changes.dropped.items():
+        edits.extend(_drop_modules(source, statement, unused, deleted))
+    edits.extend(_delete_run(source, run) for run in _runs_on_a_line(source, deleted))
     # ``_merge_from`` drops the unused names of the statements that it writes.
     edits.extend(
         _drop_unused(source, statement, names)
         for statement, names in changes.unused.items()
         if _module_of(statement) not in modules
-    )
-    edits.extend(
-        _drop_modules(source, statement, unused)
-        for statement, unused in changes.dropped.items()
     )
     standard = [each for each in new if _standard_text(each[0])]
     other = [each for each in new if not _standard_text(each[0])]
@@ -392,8 +394,12 @@ def _merge_from(
     added_names: list[Alias],
     changes: ImportChanges,
     places: Mapping[str, int],
+    deleted: list[ast.Import | ast.ImportFrom],
 ) -> Iterable[Edit]:
-    """Yield the edits that drop names from ``statements`` and add ``added_names`` to one that runs before their first use."""
+    """Yield the edits that drop names from ``statements`` and add ``added_names`` to one that runs before their first use.
+
+    A statement with no kept or added name to write gets no edit, and joins ``deleted``.
+    """
     removed = changes.remove.get(module, set())
     place = _first_use(added_names, places, len(source.text) + 1)
     early = [each for each in statements if source.start(each) < place]
@@ -422,7 +428,7 @@ def _merge_from(
                 source.newline.join(parts),
             )
         else:
-            yield _delete_import(source, statement)
+            deleted.append(statement)
 
 
 def _aliases(statement: ast.ImportFrom) -> list[Alias]:
@@ -464,35 +470,62 @@ def _separate_alias(alias: Alias, removed: set[str]) -> bool:
 
 
 def _drop_modules(
-    source: SourceFile, statement: ast.Import, unused: set[Alias]
-) -> Edit:
-    """Return the edit that removes each of ``unused`` from ``statement``."""
+    source: SourceFile,
+    statement: ast.Import,
+    unused: set[Alias],
+    deleted: list[ast.Import | ast.ImportFrom],
+) -> Iterable[Edit]:
+    """Yield the edit that removes each of ``unused`` from ``statement``.
+
+    A statement that keeps no module gets no edit, and joins ``deleted``.
+    """
     aliases = [(alias.name, alias.asname) for alias in statement.names]
     kept = [alias for alias in aliases if alias not in unused]
-    if not kept:
-        return _delete_import(source, statement)
-    names = ", ".join(map(alias_text, kept))
-    return Edit(source.start(statement), source.end(statement), f"import {names}")
+    if kept:
+        names = ", ".join(map(alias_text, kept))
+        yield Edit(source.start(statement), source.end(statement), f"import {names}")
+    else:
+        deleted.append(statement)
 
 
-def _delete_import(source: SourceFile, statement: ast.Import | ast.ImportFrom) -> Edit:
-    start, end = source.statement_lines(statement)
-    # Another statement on the same line stays: drop the import and one `;`.
-    before = source.text[start : source.start(statement)]
-    after = source.text[source.end(statement) : end]
+def _runs_on_a_line(
+    source: SourceFile, statements: list[ast.Import | ast.ImportFrom]
+) -> list[list[ast.Import | ast.ImportFrom]]:
+    """Group the module-level ``statements`` that follow one another on a shared line."""
+    runs: list[list[ast.Import | ast.ImportFrom]] = []
+    above: ast.stmt | None = None
+    for statement in source.tree.body:
+        if (
+            isinstance(statement, (ast.Import, ast.ImportFrom))
+            and statement in statements
+        ):
+            previous = runs[-1][-1] if runs else None
+            if (
+                previous is not None
+                and previous is above
+                and previous.end_lineno == statement.lineno
+            ):
+                runs[-1].append(statement)
+            else:
+                runs.append([statement])
+        above = statement
+    return runs
+
+
+def _delete_run(source: SourceFile, run: list[ast.Import | ast.ImportFrom]) -> Edit:
+    """Return the edit that deletes the imports of ``run``, which share their lines."""
+    first, last = run[0], run[-1]
+    start, end = source.start(first), source.end(last)
+    last_line = last.end_lineno or last.lineno
+    # Another statement on the same line stays: drop the imports and one `;`.
+    before = source.text[source.line_start(first.lineno) : start]
+    after = source.text[end : source.line_start(last_line + 1)]
     rest = after.lstrip(" \t")[1:].lstrip(" \t")
     if after.lstrip(" \t").startswith(";") and rest.strip() and rest[0] != "#":
-        cut = len(after) - len(rest)
-        return Edit(source.start(statement), source.end(statement) + cut, "")
+        return Edit(start, end + len(after) - len(rest), "")
     if before.strip():
-        return Edit(start + len(before.rstrip(" \t;")), source.end(statement), "")
-    # Removing the only import before a class must not leave a blank first line.
-    if start == 0:
-        lineno = (statement.end_lineno or statement.lineno) + 1
-        while not source.line(lineno).strip() and source.line(lineno):
-            end = source.line_start(lineno + 1)
-            lineno += 1
-    return Edit(start, end, "")
+        return Edit(start - len(before) + len(before.rstrip(" \t;")), end, "")
+    return source.delete_lines(first.lineno, last_line)
 
 
 def _standard_import_edits(
@@ -542,7 +575,8 @@ def _standard_import_edits(
         Edit(
             offset,
             offset,
-            source.newline.join(texts) + source.newline * (2 if boundary else 1),
+            source.newline.join(texts) + source.newline,
+            opens_group=boundary,
         )
         for (offset, boundary), texts in placements.items()
     ]

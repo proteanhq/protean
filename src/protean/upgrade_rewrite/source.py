@@ -6,10 +6,11 @@ import ast
 import io
 import re
 import tokenize
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 _LINE_RE = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$")
+_LEADING_BLANKS_RE = re.compile(r"\A(?:[ \t\f]*(?:\r\n|\r|\n))+")
 
 # The statements whose first line is a header that ends with a colon.
 COMPOUND = (
@@ -37,6 +38,8 @@ class Edit:
     start: int
     end: int
     text: str
+    # The text is a new import group, which a blank line separates from the code below.
+    opens_group: bool = False
 
 
 class SourceFile:
@@ -205,35 +208,155 @@ class SourceFile:
         """
         first = lineno
         if not self.line(end_lineno + 1).strip():
-            while first > 1 and not self.line(first - 1).strip():
-                first -= 1
+            first = self._first_blank_above(lineno)
         return Edit(self.line_start(first), self.line_start(end_lineno + 1), "")
 
-    def keep_lines_before_insertions(self, edits: list[Edit]) -> list[Edit]:
-        """Return ``edits`` with each deletion cut back to start at an insertion inside it.
+    def _first_blank_above(self, lineno: int) -> int:
+        """Return the first of the blank lines directly above ``lineno``, or ``lineno``."""
+        first = lineno
+        while first > 1 and not self.line(first - 1).strip():
+            # An empty line after a backslash ends the statement above it.
+            if self._continues(first - 2):
+                break
+            first -= 1
+        return first
 
-        Only an insertion of text at the start of a line counts, and only a
-        deletion with blank text alone before that insertion is cut back. A
-        deletion that holds several insertions is cut back to the first one. The
-        blank lines before the insertion then stay.
+    def _continues(self, lineno: int) -> bool:
+        """Return whether a backslash joins line ``lineno`` to the next one."""
+        if not self.line(lineno).rstrip("\r\n").endswith("\\"):
+            return False
+        # A backslash that ends a comment is part of the comment.
+        return not self.holds_comment(
+            self.line_start(lineno), self.line_start(lineno + 1)
+        )
+
+    def rewrite(self, edits: list[Edit]) -> str:
+        """Return the text with ``edits`` applied and the blank lines around them settled.
+
+        The text does not open with a blank line unless the old text did.
+
+        Raises:
+            ValueError: When edits overlap.
         """
-        inserts = [
-            edit.start
-            for edit in edits
-            if edit.start == edit.end
-            and edit.text
-            and self.line_start(self.lineno_of(edit.start)) == edit.start
-        ]
+        edits = self._join_deletions(edits)
+        edits = self.keep_lines_before_insertions(edits)
+        text = self.apply(self._set_groups_apart(edits))
+        return text if _opens_blank(self.text) else _LEADING_BLANKS_RE.sub("", text)
+
+    def keep_lines_before_insertions(self, edits: list[Edit]) -> list[Edit]:
+        """Return ``edits`` with the blank lines above each insertion settled.
+
+        Only an insertion of text at the start of a line counts.
+
+        - A deletion with blank text alone before an insertion inside it starts at
+          that insertion, or at the first one when it holds several.
+        - A deletion of code that ends where an insertion starts begins at its
+          first line of code. When the inserted text opens with a blank line, a
+          deletion of whole lines takes the blank lines above it instead.
+        """
+        inserted = self._inserted_lines(edits)
         kept: list[Edit] = []
         for edit in edits:
             if not edit.text:
+                edit = self._make_room(inserted, edit)
                 first = min(
-                    (i for i in inserts if edit.start < i < edit.end), default=None
+                    (i for i in inserted if edit.start < i < edit.end), default=None
                 )
+                if first is None and self._takes_the_place(inserted, edit.end):
+                    first = self._first_code_line(edit)
                 if first is not None and not self.text[edit.start : first].strip():
                     edit = Edit(first, edit.end, "")
             kept.append(edit)
         return kept
+
+    def _inserted_lines(self, edits: list[Edit]) -> dict[int, str]:
+        """Return the first text that ``edits`` insert at the start of each line, by offset."""
+        inserted: dict[int, str] = {}
+        for edit in edits:
+            if edit.start == edit.end and edit.text and self._starts_line(edit.start):
+                inserted.setdefault(edit.start, edit.text)
+        return inserted
+
+    def _takes_the_place(self, inserted: dict[int, str], end: int) -> bool:
+        """Return whether text inserted at ``end`` stands where a deletion up to ``end`` stood."""
+        return end in inserted and not _opens_blank(inserted[end])
+
+    def _first_code_line(self, edit: Edit) -> int | None:
+        """Return where the first line with code inside ``edit`` starts, or ``None``."""
+        offset = edit.start
+        for line in _LINE_RE.findall(self.text[edit.start : edit.end]):
+            if line.strip():
+                return offset
+            offset += len(line)
+        return None
+
+    def _make_room(self, inserted: dict[int, str], edit: Edit) -> Edit:
+        """Return deletion ``edit`` with the blank lines above it when the text that follows brings its own."""
+        code = self._deleted_code(edit)
+        if code is None or not _opens_blank(inserted.get(edit.end, "")):
+            return edit
+        first = self._first_blank_above(self.lineno_of(code))
+        return Edit(self.line_start(first), edit.end, "")
+
+    def _join_deletions(self, edits: list[Edit]) -> list[Edit]:
+        """Return ``edits`` with whole-line deletions that touch joined into one.
+
+        Two deletions stay apart when an insertion starts between the code that
+        each of them deletes.
+
+        :meth:`delete_lines` reads the line after one statement, and that line can
+        be a statement that another edit deletes.
+        """
+        inserted = self._inserted_lines(edits)
+        joined: list[Edit] = []
+        run: list[Edit] = []
+        for edit in sorted(edits, key=lambda e: (e.start, e.end)):
+            code = self._deleted_code(edit)
+            if code is None:
+                joined.append(edit)
+                continue
+            if run and (
+                run[-1].end != edit.start
+                or any(edit.start <= offset <= code for offset in inserted)
+            ):
+                joined.append(self._one_deletion(run))
+                run = []
+            run.append(edit)
+        if run:
+            joined.append(self._one_deletion(run))
+        return joined
+
+    def _one_deletion(self, run: list[Edit]) -> Edit:
+        """Return the edit that deletes the lines of every deletion in ``run``."""
+        if len(run) == 1:
+            return run[0]
+        code = self._first_code_line(run[0])
+        assert code is not None
+        return self.delete_lines(self.lineno_of(code), self.lineno_of(run[-1].end - 1))
+
+    def _deleted_code(self, edit: Edit) -> int | None:
+        """Return where the code starts that ``edit`` deletes as whole lines, or ``None``."""
+        if edit.text or not (
+            self._starts_line(edit.start) and self._starts_line(edit.end)
+        ):
+            return None
+        return self._first_code_line(edit)
+
+    def _starts_line(self, offset: int) -> bool:
+        """Return whether a line starts at ``offset``, or the text ends there."""
+        return self.line_start(self.lineno_of(offset)) == offset
+
+    def _set_groups_apart(self, edits: list[Edit]) -> list[Edit]:
+        """Return ``edits`` with a blank line after each new import group that needs one."""
+        apart: list[Edit] = []
+        for edit in edits:
+            if edit.opens_group:
+                others = [e for e in edits if e is not edit]
+                below = self.apply(others, start=edit.start)
+                if not _opens_blank(below):
+                    edit = replace(edit, text=edit.text + self.newline)
+            apart.append(edit)
+        return apart
 
     def statement_lines(self, node: ast.stmt) -> tuple[int, int]:
         """Return the offsets of the whole lines that statement ``node`` spans."""
@@ -262,6 +385,11 @@ class SourceFile:
             cursor = edit.end
         parts.append(self.text[cursor:end])
         return "".join(parts)
+
+
+def _opens_blank(text: str) -> bool:
+    """Return whether the first line of ``text`` is blank. Empty text has no line."""
+    return _LEADING_BLANKS_RE.match(text) is not None
 
 
 def _first_newline(lines: list[str]) -> str:
