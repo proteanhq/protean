@@ -784,8 +784,8 @@ class TestClassifyRemoval:
         )
 
     def test_versions_that_cannot_be_ordered_are_premature(self) -> None:
-        # ``"1.x"`` parses to ``(1, "x")``. Comparing ``0`` with ``"x"`` raises
-        # ``TypeError``, so the removal cannot be confirmed as past due.
+        # ``"1.x"`` parses to ``(1, "x")``. ``0`` and ``"x"`` are not both
+        # numbers, so the removal cannot be confirmed as past due.
         result = _classify_removal(
             {"since": "0.15", "removal": "1.x"},
             current_version="1.0",
@@ -801,6 +801,10 @@ class TestClassifyRemoval:
             ("2.3.1", "2.3", "premature_removal"),
             ("2.3", "v2.3", "premature_removal"),
             ("2.3", "2.3rc1", "premature_removal"),
+            ("2.3", "2.3.rc1", "premature_removal"),
+            ("2.3.rc1", "2.3", "premature_removal"),
+            ("2.3", "2.3.post1", "premature_removal"),
+            ("2.3", "2.4.post1", "expected_removal"),
         ],
     )
     def test_a_missing_segment_counts_as_zero(
@@ -808,6 +812,33 @@ class TestClassifyRemoval:
     ) -> None:
         deprecated = {"since": "2.0", "removal": removal}
         assert _classify_removal(deprecated, current_version) == expected
+
+    @pytest.mark.parametrize(
+        ("removal", "current_version", "expected"),
+        [
+            ("v10.0", "v9.9", "premature_removal"),
+            ("v9.9", "v10.0", "premature_removal"),
+            ("2.10rc1", "2.9rc1", "premature_removal"),
+            ("not-a-version", "also-bad", "premature_removal"),
+            ("also-bad", "not-a-version", "premature_removal"),
+            ("v2.3", "v2.3", "expected_removal"),
+            ("v2.3", "v2.4", "expected_removal"),
+            ("2.3rc1", "2.3rc1", "expected_removal"),
+        ],
+    )
+    def test_text_segments_that_differ_cannot_be_ordered(
+        self, removal: str, current_version: str, expected: str
+    ) -> None:
+        deprecated = {"since": "2.0", "removal": removal}
+        assert _classify_removal(deprecated, current_version) == expected
+
+    @pytest.mark.parametrize("removal", ["", " "])
+    @pytest.mark.parametrize("current_version", [None, "", " ", "9.0"])
+    def test_a_blank_removal_version_counts_as_absent(
+        self, removal: str, current_version: str | None
+    ) -> None:
+        deprecated = {"since": "2.0", "removal": removal}
+        assert _classify_removal(deprecated, current_version) == "premature_removal"
 
 
 def _element(element_type: str, fqn: str, **extra: object) -> dict:
@@ -1234,7 +1265,27 @@ class TestBreakingRemovalMessage:
                 " (deprecated since v2.0, no removal version set)",
                 id="no_removal_version",
             ),
+            pytest.param(
+                {"since": "2.0"},
+                "9.0",
+                " (deprecated since v2.0, no removal version set)",
+                id="no_removal_version_at_a_later_version",
+            ),
+            pytest.param(
+                {"since": "2.0", "removal": " "},
+                "9.0",
+                " (deprecated since v2.0, no removal version set)",
+                id="blank_removal_version",
+            ),
+            pytest.param(
+                _DUE,
+                "v2.3",
+                f"{_FACTS}. The current version 'v2.3' cannot be compared with "
+                "'2.3', because the first segments that differ are not both numbers",
+                id="version_with_a_prefix",
+            ),
             pytest.param(None, None, "", id="not_deprecated"),
+            pytest.param(None, "9.0", "", id="not_deprecated_at_a_later_version"),
         ],
     )
     def test_names_the_option_only_when_it_can_change_the_rating(
@@ -1270,18 +1321,6 @@ class TestParseVersionTuple:
 
     def test_comparison_three_segment_vs_two(self) -> None:
         assert parse_version_tuple("0.18") < parse_version_tuple("0.18.1")
-
-    def test_classify_removal_compares_non_numeric_versions_as_strings(self) -> None:
-        before = _classify_removal(
-            {"since": "0.15", "removal": "not-a-version"},
-            current_version="also-bad",
-        )
-        after = _classify_removal(
-            {"since": "0.15", "removal": "also-bad"},
-            current_version="not-a-version",
-        )
-
-        assert (before, after) == ("premature_removal", "expected_removal")
 
 
 class MoneyOfOrder(ValueObject, part_of=Order, deprecated="0.15"):

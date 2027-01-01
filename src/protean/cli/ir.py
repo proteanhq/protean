@@ -155,7 +155,9 @@ def diff(
             help=(
                 "The version you are releasing (e.g. 2.3). Removing a deprecated "
                 "element or field is safe once this version reaches its "
-                "'removal' version. Without it, that removal is breaking."
+                "'removal' version, unless the removal causes another breaking "
+                "change. Without it, that removal is breaking. Only numeric "
+                "segments are compared, so leave out a 'v' prefix."
             ),
         ),
     ] = "",
@@ -186,7 +188,7 @@ def diff(
         print("[dim]Compatibility checking is disabled (strictness=off).[/dim]")
         raise typer.Exit(code=EXIT_OK)
 
-    result, report = _compare(baseline_ir, current_ir, current_version or None)
+    result, report = _compare(baseline_ir, current_ir, current_version.strip() or None)
     _drop_excluded(report, config)
     _echo_diff(format, result, report, baseline_ir, current_ir)
     _exit_for_diff(result, report, config)

@@ -243,7 +243,8 @@ are releasing. To remove it:
       always_run: true
     ```
 
-    When the project has a `[domains]` table, the version applies to every domain.
+    When the project has a `[domains]` table, leave `--domain` out of the `entry`.
+    The hook then checks every domain in the table with this version.
 
 3. Add the same option to the CI step. A safe removal exits 3, so the step has to
    accept that code:
@@ -265,6 +266,31 @@ protean ir diff --domain myapp.domain --base HEAD --current-version 2.3
 
 The reference describes
 [how the two versions are compared](../reference/compatibility/index.md#evolution-aware-classification).
+
+### Removals that stay breaking
+
+These changes are breaking after the version is reached:
+
+- **An event field that moves a Protobuf number**: The check reports
+  `field_number_changed` when a field that sorts after the removed one gets another
+  number. Bump the event's `__version__` and register an upcaster.
+- **A field that holds a value object you keep**: When no other field places the
+  value object in the cluster, it moves to another section of the IR. The check
+  reports `element_removed` for the value object.
+- **A deprecated element that you move**: The check reports `element_removed` when
+  the element moves to another aggregate or projection.
+- **A child with no `deprecated` of its own**: The check reports `element_removed`
+  for each one you delete with its aggregate or projection.
+
+To ship one of them, see
+[Landing a deliberate breaking change](#landing-a-deliberate-breaking-change).
+
+### Stored events of a removed event class
+
+The check rates the removal of a deprecated event as safe without looking at the
+event store. An event-sourced aggregate whose stream holds an event of the deleted
+class no longer loads, and Protean raises `DeserializationError`. Keep the class and
+its `@apply` handler while any stream holds such an event.
 
 ---
 

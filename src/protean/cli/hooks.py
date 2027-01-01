@@ -299,7 +299,9 @@ def _build_compat_parser() -> argparse.ArgumentParser:
         help=(
             "The version you are releasing (e.g. 2.3). Removing a deprecated "
             "element or field passes once this version reaches its 'removal' "
-            "version. Without it, that removal is breaking."
+            "version, unless the removal causes another breaking change. "
+            "Without it, that removal is breaking. Only numeric segments are "
+            "compared, so leave out a 'v' prefix."
         ),
     )
     return parser
@@ -426,7 +428,7 @@ def check_compat_hook() -> None:
             protean_dir,
             base=args.base,
             config=config,
-            current_version=args.current_version or None,
+            current_version=(args.current_version or "").strip() or None,
         )
         if not ok:
             all_ok = False

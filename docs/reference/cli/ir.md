@@ -179,7 +179,7 @@ message shows on each field that does not set a message for the same key.
 | `--base`, `-b` | Git commit/branch/tag for baseline | |
 | `--dir` | Path to `.protean/` directory | `.protean` |
 | `--format`, `-f` | Output format: `text`, `json`, or `event-model` | `text` |
-| `--current-version` | The version you are releasing, such as `2.3`. The removal of a deprecated element or field is safe when this version has reached its `removal` version. Without the option, that removal is breaking. See [Deprecation grace](../compatibility/index.md#evolution-aware-classification). | |
+| `--current-version` | The version you are releasing, such as `2.3`. The removal of a deprecated element or field is safe when this version has reached its `removal` version, except for [the removals that stay breaking](../../guides/compatibility-checking.md#removals-that-stay-breaking). Without the option, that removal is breaking. See [Deprecation grace](../compatibility/index.md#evolution-aware-classification). | |
 
 **Exit codes (CI-friendly)**
 

@@ -10,12 +10,12 @@ Public API::
 
 from __future__ import annotations
 
-import contextlib
 import json
 import re
 from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from functools import partial
+from itertools import zip_longest
 from typing import Any, Literal, Self
 
 from protean.exceptions import ConfigurationError
@@ -736,41 +736,38 @@ def _classify_removal(
     if deprecated is None:
         return "unexpected_removal"
 
-    removal = deprecated.get("removal")
-    if removal is None:
-        # Consumers may not have migrated off an element deprecated with no
-        # removal version. Removing it is still breaking.
+    removal = _removal_version(deprecated)
+    # Consumers may not have migrated off an entry deprecated with no removal
+    # version. Without a current version, nothing confirms that the removal is due.
+    if removal is None or current_version is None:
         return "premature_removal"
-
-    if current_version is not None:
-        # Versions with mixed numeric and text segments (``"1.0"`` and ``"1.x"``)
-        # cannot be ordered. The comparison raises ``TypeError``, and the removal
-        # counts as premature.
-        with contextlib.suppress(TypeError):
-            if _has_reached(current_version, removal):
-                return "expected_removal"
-
-    # Without a current version, the removal cannot be confirmed as past its
-    # removal version, so it counts as premature.
+    if _has_reached(current_version, removal):
+        return "expected_removal"
     return "premature_removal"
 
 
-def _has_reached(current_version: str, removal: str) -> bool:
+def _removal_version(deprecated: Mapping[str, str]) -> str | None:
+    """Return the ``removal`` version, or ``None`` when it is absent or blank."""
+    return (deprecated.get("removal") or "").strip() or None
+
+
+def _has_reached(current_version: str, removal: str) -> bool | None:
     """Return whether *current_version* is at or past *removal*.
 
-    A missing segment counts as zero, so ``2.3`` equals ``2.3.0``.
-
-    Raises:
-        TypeError: The first segments that differ are a number and a text.
+    A missing segment counts as zero, so ``2.3`` equals ``2.3.0``. Returns
+    ``None`` when the first segments that differ are not both numbers, as in
+    ``v9`` and ``v10``, because text does not sort in release order.
     """
-    current = parse_version_tuple(current_version)
-    target = parse_version_tuple(removal)
-    length = max(len(current), len(target))
-    return _padded(current, length) >= _padded(target, length)
-
-
-def _padded(version: tuple[int | str, ...], length: int) -> tuple[int | str, ...]:
-    return version + (0,) * (length - len(version))
+    pairs = zip_longest(
+        parse_version_tuple(current_version), parse_version_tuple(removal), fillvalue=0
+    )
+    for current, target in pairs:
+        if current == target:
+            continue
+        if isinstance(current, int) and isinstance(target, int):
+            return current > target
+        return None
+    return True
 
 
 def _deprecation_note(
@@ -779,19 +776,26 @@ def _deprecation_note(
     """Return the deprecation facts that end a breaking removal's message.
 
     Without a *current_version*, a removal that has a ``removal`` version also
-    gets the option that supplies one. An entry that was never deprecated gives
-    an empty string.
+    gets the option that supplies one. With one that cannot be compared with the
+    ``removal`` version, it says so. An entry that was never deprecated gives an
+    empty string.
     """
     if not deprecated:
         return ""
-    since, removal = deprecated["since"], deprecated.get("removal")
-    if not removal:
+    since, removal = deprecated["since"], _removal_version(deprecated)
+    if removal is None:
         return f" (deprecated since v{since}, no removal version set)"
     note = f" (deprecated since v{since}, scheduled for removal in v{removal})"
     if current_version is None:
         note += (
             ". Pass the version you are releasing with --current-version to "
             "check it against the removal version"
+        )
+    elif _has_reached(current_version, removal) is None:
+        note += (
+            f". The current version '{current_version}' cannot be compared with "
+            f"'{removal}', because the first segments that differ are not both "
+            "numbers"
         )
     return note
 
@@ -1585,7 +1589,8 @@ def classify_changes(
 
     Raises:
         ConfigurationError: A ``deprecated`` block in either IR is malformed,
-            or *current_version* is not a string, as in :func:`diff_ir`.
+            or *current_version* is not a string, as in :func:`diff_ir`. Also
+            raised when the entry of a removed element is not an object.
         ValueError: The shared types of either IR cannot be resolved, as in
             :func:`~protean.ir.shared_types.resolve_shared_types`.
     """
@@ -2362,11 +2367,13 @@ def _apply_handler_hazards(
     """Return one change per dropped ``@apply`` handler, in the old IR's order."""
     right_apply_handlers = right_aggregate.get("apply_handlers", {})
     # The list skips a handler whose event this diff deleted. The
-    # `element_removed` entry on that event already reports the deletion of the
-    # class and its `@apply` method as one change. A second entry would report
-    # it twice. The list reports every other dropped handler. That includes a
-    # handler for an event that neither snapshot registers. No other check
-    # reports that case.
+    # `element_removed` entry on that event covers the deletion of the class and
+    # its `@apply` method as one change, and a second entry would report it
+    # twice. That entry is safe when the event's removal is expected, although
+    # stored events of that type still stop the rebuild. The compatibility
+    # reference states that limit. The list reports every other dropped handler.
+    # That includes a handler for an event that neither snapshot registers. No
+    # other check reports that case.
     return [
         CompatibilityChange(
             severity="breaking",
@@ -2426,6 +2433,8 @@ class _Comparison:
     # The elements as the schema generators read them.
     left_elements: ElementScope
     right_elements: ElementScope
+    # The FQN of every persisted element in the right IR.
+    right_fqns: frozenset[str]
 
     @classmethod
     def of(
@@ -2448,6 +2457,7 @@ class _Comparison:
             right_value_objects=_value_objects_by_fqn(right_ir),
             left_elements=ElementScope(_build_schema_elements(left_ir)),
             right_elements=ElementScope(_build_schema_elements(right_ir)),
+            right_fqns=_persisted_fqns(right_ir),
         )
 
     def left_absence_is_readable(self, field: Mapping[str, Any]) -> bool:
@@ -2481,6 +2491,17 @@ class _Comparison:
                 right, self.right_models.get(fqn, {}), self.right_value_objects
             ),
         )
+
+
+def _persisted_fqns(ir: dict[str, Any]) -> frozenset[str]:
+    fqns = {*ir.get("clusters", {}), *ir.get("projections", {})}
+    fqns.update(ir.get("value_objects", {}))
+    for cluster in ir.get("clusters", {}).values():
+        for section in _PERSISTED_CLUSTER_SUBSECTIONS:
+            fqns.update(cluster.get(section, {}))
+    for group in ir.get("projections", {}).values():
+        fqns.update(group.get("database_models", {}))
+    return frozenset(fqns)
 
 
 def _models_by_element(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -2534,7 +2555,8 @@ def _classify_clusters(
     for fqn in sorted(comparison.left_clusters.keys() & comparison.right_clusters):
         delta = changed.get(fqn, {})
         left = _with_fact_event_deprecations(
-            comparison.rules.left_cluster(comparison.left_clusters[fqn])
+            comparison.rules.left_cluster(comparison.left_clusters[fqn]),
+            comparison.left_elements,
         )
         right = comparison.right_clusters[fqn]
         # An event-sourced aggregate saves events, so no stored name applies.
@@ -2557,22 +2579,22 @@ def _classify_clusters(
             )
 
 
-def _with_fact_event_deprecations(cluster: dict[str, Any]) -> dict[str, Any]:
-    """Return *cluster* with the aggregate's field deprecations on its generated fact event.
+def _with_fact_event_deprecations(
+    cluster: dict[str, Any], elements: Mapping[str, dict[str, Any]]
+) -> dict[str, Any]:
+    """Return *cluster* with field deprecations on its generated fact event.
 
-    The IR records ``deprecated`` on the aggregate's field and leaves it off the
-    generated fact event's copy. Nobody can declare it on that copy.
+    The IR records ``deprecated`` on the field of the aggregate, entity or value
+    object, and leaves it off the generated fact event's copy. Nobody can declare
+    it on that copy. *elements* holds the left IR's elements by FQN.
     """
-    deprecations = {
-        name: entry["deprecated"]
-        for name, entry in cluster.get("aggregate", {}).get("fields", {}).items()
-        if entry.get("deprecated")
-    }
-    if not deprecations:
-        return cluster
+    declared = cluster.get("aggregate", {}).get("fields", {})
     events = {
-        fqn: _with_deprecations(event, deprecations)
-        if event.get("is_fact_event") and event.get("auto_generated")
+        fqn: {
+            **event,
+            "fields": _with_deprecations(event.get("fields", {}), declared, elements),
+        }
+        if _as_mapping(event).get("is_fact_event") and event.get("auto_generated")
         else event
         for fqn, event in cluster.get("events", {}).items()
     }
@@ -2580,15 +2602,26 @@ def _with_fact_event_deprecations(cluster: dict[str, Any]) -> dict[str, Any]:
 
 
 def _with_deprecations(
-    event: dict[str, Any], deprecations: Mapping[str, Any]
-) -> dict[str, Any]:
-    fields = {
-        name: {**entry, "deprecated": deprecations[name]}
-        if name in deprecations
-        else entry
-        for name, entry in event.get("fields", {}).items()
-    }
-    return {**event, "fields": fields}
+    copied: Mapping[str, dict[str, Any]],
+    declared: Mapping[str, dict[str, Any]],
+    elements: Mapping[str, dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """Return the *copied* fields with the ``deprecated`` of each *declared* field.
+
+    A copied field that carries the fields of a child entity or a value object
+    gets the deprecations that class declares, at every depth.
+    """
+    fields = {}
+    for name, entry in copied.items():
+        source = declared.get(name, {})
+        if source.get("deprecated"):
+            entry = {**entry, "deprecated": source["deprecated"]}
+        carried = carried_fields(entry)
+        if carried is not None:
+            held = elements.get(source.get("target", ""), {}).get("fields", {})
+            entry = {**entry, "fields": _with_deprecations(carried, held, elements)}
+        fields[name] = entry
+    return fields
 
 
 def _classify_section(
@@ -2648,7 +2681,7 @@ def _classify_added_and_removed(
     expected = []
     for fqn in section_diff.get("removed", {}):
         change = _element_removal_change(
-            fqn, left_entries.get(fqn, {}), element_type, comparison.current_version
+            fqn, left_entries.get(fqn, {}), element_type, comparison
         )
         _record_change(report, change)
         if change.severity == "safe":
@@ -2667,12 +2700,9 @@ def _classify_removed_children(
     A generated event gets no entry, because nobody can deprecate it.
     """
     for fqn, entry in sorted(children.items()):
-        if not entry.get("auto_generated"):
+        if not _as_mapping(entry).get("auto_generated"):
             _record_change(
-                report,
-                _element_removal_change(
-                    fqn, entry, element_type, comparison.current_version
-                ),
+                report, _element_removal_change(fqn, entry, element_type, comparison)
             )
 
 
@@ -2680,16 +2710,34 @@ def _element_removal_change(
     fqn: str,
     entry: Mapping[str, Any],
     element_type: str,
-    current_version: str | None,
+    comparison: _Comparison,
 ) -> CompatibilityChange:
-    """Rate a removed element by its deprecation status."""
+    """Rate an element that left its section by its deprecation status.
+
+    An element that the right IR still holds in another section is breaking at
+    every version, because it was moved and ``deprecated`` covers only a removal.
+
+    Raises:
+        ConfigurationError: *entry* is not an object.
+    """
+    if not isinstance(entry, Mapping):
+        raise ConfigurationError(
+            f"The entry of {element_type} '{fqn}' in the left IR is {entry!r}, "
+            "which is not an object."
+        )
     deprecated: Any = entry.get("deprecated")
-    expected = _classify_removal(deprecated, current_version) == "expected_removal"
-    note = (
-        f" (expected removal, deprecated since v{deprecated['since']})"
-        if expected
-        else _deprecation_note(deprecated, current_version)
+    current_version = comparison.current_version
+    moved = fqn in comparison.right_fqns
+    expected = (
+        not moved
+        and _classify_removal(deprecated, current_version) == "expected_removal"
     )
+    if moved:
+        note = " from its place in the IR, and the new IR holds it in another place"
+    elif expected:
+        note = f" (expected removal, deprecated since v{deprecated['since']})"
+    else:
+        note = _deprecation_note(deprecated, current_version)
     return CompatibilityChange(
         severity="safe" if expected else "breaking",
         element_fqn=fqn,

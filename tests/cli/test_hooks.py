@@ -1284,9 +1284,25 @@ class TestCheckCompatHookMultiDomain:
 
 _DUE = {"since": "2.0", "removal": "2.3"}
 
+# Each file names the release that the removal is due in.
+_VERSION_SOURCES = {
+    "pyproject.toml": '[project]\nname = "shop"\nversion = "2.3"\n',
+    ".protean/config.toml": (
+        'current_version = "2.3"\ncurrent-version = "2.3"\n'
+        '[compatibility]\ncurrent_version = "2.3"\ncurrent-version = "2.3"\n'
+    ),
+}
+
+_CHILD_SECTIONS = {
+    "entity": "entities",
+    "value object": "value_objects",
+    "command": "commands",
+    "database model": "database_models",
+}
+
 
 def _add_deprecated(ir: dict, kind: str) -> dict:
-    """Return a copy of *ir* that also holds one deprecated field or event."""
+    """Return a copy of *ir* that also holds one deprecated field or element."""
     baseline = json.loads(json.dumps(ir))
     assert len(baseline["clusters"]) > 0
     cluster = next(iter(baseline["clusters"].values()))
@@ -1296,6 +1312,16 @@ def _add_deprecated(ir: dict, kind: str) -> dict:
             "type": "String",
             "deprecated": _DUE,
         }
+        return baseline
+    entry = {"element_type": "ELEMENT", "fields": {}, "deprecated": _DUE}
+    if kind in _CHILD_SECTIONS:
+        cluster[_CHILD_SECTIONS[kind]]["app.Legacy"] = entry
+        return baseline
+    if kind == "aggregate":
+        baseline["clusters"]["app.Legacy"] = {"aggregate": entry}
+        return baseline
+    if kind == "projection":
+        baseline["projections"]["app.Legacy"] = {"projection": entry}
         return baseline
     cluster["events"]["app.Legacy"] = {
         "__type__": "Test.Legacy.v1",
@@ -1329,13 +1355,20 @@ class TestCheckCompatHookCurrentVersion:
                 check_compat_hook()
         return exc_info.value.code
 
-    @pytest.mark.parametrize("kind", ["field", "event", "published event"])
+    @pytest.mark.parametrize(
+        "kind",
+        [
+            *("field", "event", "published event"),
+            *("aggregate", "projection", *_CHILD_SECTIONS),
+        ],
+    )
     @pytest.mark.parametrize(
         ("options", "exit_code"),
         [
             (("--current-version", "2.3"), 0),
             (("--current-version", "2.2"), 1),
             (("--current-version", ""), 1),
+            (("--current-version", " "), 1),
             ((), 1),
         ],
     )
@@ -1367,6 +1400,35 @@ class TestCheckCompatHookCurrentVersion:
         err = capsys.readouterr().err
         for module in ("first.domain", "second.domain"):
             assert (f"detected for {module}" in err) == (exit_code == 1)
+
+    @pytest.mark.parametrize("source", list(_VERSION_SOURCES))
+    def test_a_version_in_a_file_is_ignored(
+        self, live_ir, tmp_path, monkeypatch, source
+    ):
+        monkeypatch.chdir(tmp_path)
+        path = tmp_path / source
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(_VERSION_SOURCES[source], encoding="utf-8")
+        baseline = _add_deprecated(live_ir, "field")
+        with (
+            patch("protean.ir.git.load_ir_from_commit", return_value=baseline),
+            patch("protean.cli.hooks._load_live_ir", return_value=live_ir),
+        ):
+            assert self._exit_code("-d", "shop.domain") == 1
+            due = self._exit_code("-d", "shop.domain", "--current-version", "2.3")
+        assert due == 0
+
+    def test_a_removed_entry_that_is_not_an_object_fails_the_check(
+        self, live_ir, capsys
+    ):
+        baseline = _add_deprecated(live_ir, "command")
+        cluster = next(iter(baseline["clusters"].values()))
+        cluster["commands"]["app.Legacy"] = "x"
+        with patch("protean.ir.git.load_ir_from_commit", return_value=baseline):
+            assert self._exit_code("-d", "publishing7.py") == 1
+        assert "The entry of COMMAND 'app.Legacy' in the left IR" in (
+            capsys.readouterr().err
+        )
 
     def test_warn_prints_the_removal_and_passes(self, live_ir, tmp_path, capsys):
         _write_config(tmp_path, '[compatibility]\nstrictness = "warn"\n')

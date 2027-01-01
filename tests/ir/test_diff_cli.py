@@ -905,6 +905,22 @@ class TestDiffRefusesRemovalVersionWrittenAsANumber:
 
 _DUE = {"since": "2.0", "removal": "2.3"}
 
+# Each file names the release that the removal is due in.
+_VERSION_SOURCES = {
+    "pyproject.toml": '[project]\nname = "shop"\nversion = "2.3"\n',
+    ".protean/config.toml": (
+        'current_version = "2.3"\ncurrent-version = "2.3"\n'
+        '[compatibility]\ncurrent_version = "2.3"\ncurrent-version = "2.3"\n'
+    ),
+}
+
+_CHILD_SECTIONS = {
+    "entity": "entities",
+    "value object": "value_objects",
+    "command": "commands",
+    "database model": "database_models",
+}
+
 
 def _deprecated_removal(kind):
     """Return an IR with one deprecated entry, and the same IR without it."""
@@ -927,6 +943,20 @@ def _deprecated_removal(kind):
 
     if kind == "field":
         return ir(legacy), ir()
+    if kind in _CHILD_SECTIONS:
+        entry = {"element_type": "ELEMENT", "fields": {}, "deprecated": _DUE}
+        left = ir()
+        left["clusters"]["app.Order"][_CHILD_SECTIONS[kind]] = {"app.Old": entry}
+        return left, ir()
+    if kind == "aggregate":
+        left = ir()
+        left["clusters"]["app.Order"]["aggregate"]["deprecated"] = _DUE
+        return left, _minimal_ir()
+    if kind == "projection":
+        view = {"element_type": "PROJECTION", "fields": {}, "deprecated": _DUE}
+        left = ir()
+        left["projections"] = {"app.View": {"projection": view}}
+        return left, ir()
     deprecated = {"app.OrderPlaced": {**event, "deprecated": _DUE}}
     if kind == "event":
         return ir(events=deprecated), ir()
@@ -944,7 +974,11 @@ def _deprecated_removal(kind):
 
 @pytest.mark.no_test_domain
 @pytest.mark.parametrize(
-    "kind", ["field", "event", "published event", "published event field"]
+    "kind",
+    [
+        *("field", "event", "published event", "published event field"),
+        *("aggregate", "projection", *_CHILD_SECTIONS),
+    ],
 )
 class TestDiffCurrentVersion:
     @staticmethod
@@ -973,7 +1007,9 @@ class TestDiffCurrentVersion:
         assert "scheduled for removal in v2.3" in result.output
         assert "--current-version" not in result.output
 
-    @pytest.mark.parametrize("options", [(), ("--current-version", "")])
+    @pytest.mark.parametrize(
+        "options", [(), ("--current-version", ""), ("--current-version", " ")]
+    )
     def test_no_version_is_breaking_and_names_the_option(self, tmp_path, kind, options):
         result = self._diff(tmp_path, kind, *options)
         assert result.exit_code == 1
@@ -988,6 +1024,43 @@ class TestDiffCurrentVersion:
         assert len(parsed["compatibility"]["safe_changes"]) == 1
         expected = parsed["contracts"].get("expected_removals", [])
         assert len(expected) == (1 if kind.startswith("published") else 0)
+
+
+@pytest.mark.no_test_domain
+class TestDiffReadsTheVersionFromTheOptionOnly:
+    @pytest.mark.parametrize("source", list(_VERSION_SOURCES))
+    def test_a_version_in_a_file_is_ignored(self, tmp_path, monkeypatch, source):
+        monkeypatch.chdir(tmp_path)
+        path = tmp_path / source
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(_VERSION_SOURCES[source], encoding="utf-8")
+        left, right = _deprecated_removal("field")
+        args = [
+            *("ir", "diff"),
+            *("-l", _write_ir(tmp_path, "left.json", left)),
+            *("-r", _write_ir(tmp_path, "right.json", right)),
+        ]
+        assert runner.invoke(app, args).exit_code == 1
+        assert runner.invoke(app, [*args, "--current-version", "2.3"]).exit_code == 3
+
+
+@pytest.mark.no_test_domain
+@pytest.mark.parametrize("entry", ["x", []])
+def test_a_removed_entry_that_is_not_an_object_exits_2(tmp_path, entry):
+    left, right = _deprecated_removal("field")
+    left["clusters"]["app.Order"]["commands"] = {"app.Old": entry}
+    result = runner.invoke(
+        app,
+        [
+            *("ir", "diff"),
+            *("-l", _write_ir(tmp_path, "left.json", left)),
+            *("-r", _write_ir(tmp_path, "right.json", right)),
+        ],
+    )
+    assert result.exit_code == 2
+    assert "The entry of COMMAND 'app.Old' in the left IR" in (
+        " ".join(result.stderr.split())
+    )
 
 
 @pytest.mark.no_test_domain
