@@ -14,7 +14,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast, override
+from typing import TYPE_CHECKING, Any, cast, overload, override
 from uuid import UUID
 
 from protean._deprecation import warn_from_registry
@@ -86,6 +86,14 @@ def _flatten_messages(
     return list(messages)
 
 
+@overload
+def given(
+    cls_or_event: type[ProcessManager], *events: Event
+) -> ProcessManagerResult: ...
+@overload
+def given(cls_or_event: type[Aggregate], *events: Event) -> AggregateResult: ...
+@overload
+def given(cls_or_event: Event, *events: Event) -> EventSequence: ...
 def given(
     cls_or_event: type | Event, *events: Event
 ) -> AggregateResult | ProcessManagerResult | EventSequence:
