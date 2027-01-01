@@ -546,6 +546,7 @@ _LINK_LINES = [
 # Each form has a child and a parent module in ``parent_forms``.
 _PARENT_FORMS = (
     "aliased",
+    "contained",
     "guarded",
     "inherited",
     "nested",
@@ -777,6 +778,20 @@ class TestRecheckAfterAnEdit:
         )
         assert second == shop.check(*_SHOP_FILES)
 
+    def test_cached_parent_with_two_links_to_one_child(self, shop: Project) -> None:
+        shop.edit_file(
+            "orders.py",
+            "default_factory=list)",
+            "default_factory=list)\n"
+            '    spares: list["OrderItem"] = field(default_factory=list, via="spare_of")',
+        )
+        fresh = shop.check(*_SHOP_FILES, cache=True)
+        assert set(_LINK_LINES) <= set(fresh)
+        shop.edit_file("items.py", "self.order_id", "self.spare_of")
+        edited = shop.check(*_SHOP_FILES, cache=True)
+        assert 'items.py:10: note: Revealed type is "ids.OrderId"' in edited
+        assert edited == shop.check(*_SHOP_FILES)
+
     def test_shared_type_whose_module_was_cached_on_its_own(
         self, shop: Project
     ) -> None:
@@ -846,6 +861,19 @@ class TestParentModules:
         shop.edit_file(
             "orders.py", "class Order(Aggregate):", "class Order(Aggregate[str]):"
         )
+        assert self._parents(shop, "items") == ["orders"]
+
+    @pytest.mark.parametrize(
+        "statement",
+        ["Lines = list", "type Lines[T] = list[T]", "from lib import Lines"],
+    )
+    def test_container_with_another_name(self, shop: Project, statement: str) -> None:
+        shop.edit_file(
+            "orders.py",
+            "class Order(Aggregate):",
+            f"{statement}\nclass Order(Aggregate):",
+        )
+        shop.edit_file("orders.py", 'list["OrderItem"]', 'Lines["OrderItem"]')
         assert self._parents(shop, "items") == ["orders"]
 
     def test_two_statements_on_one_line(self, shop: Project) -> None:

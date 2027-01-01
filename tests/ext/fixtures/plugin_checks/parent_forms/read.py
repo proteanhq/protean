@@ -1,6 +1,7 @@
 """Fixture: a module that reads the parent of each child and imports no parent."""
 
 from .aliased_child import AliasedChild
+from .contained_child import ContainedChild
 from .guarded_child import GuardedChild
 from .inherited_child import InheritedChild
 from .nested_child import NestedChild
@@ -13,6 +14,7 @@ from .wrapped_child import WrappedChild
 
 def read(
     aliased: AliasedChild,
+    contained: ContainedChild,
     guarded: GuardedChild,
     inherited: InheritedChild,
     nested: NestedChild,
@@ -23,6 +25,7 @@ def read(
     wrapped: WrappedChild,
 ) -> None:
     reveal_type(aliased.aliased_parent)
+    reveal_type(contained.contained_parent)
     reveal_type(guarded.guarded_parent)
     reveal_type(inherited.inherited_parent)
     reveal_type(nested.nested_parent)

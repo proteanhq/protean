@@ -4,7 +4,7 @@ A parent holds its children in a field such as ``items: list[OrderItem]``. Each
 ``OrderItem`` then has an ``order_id`` and an ``order`` at runtime.
 """
 
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable
 
 from inflection import underscore
 from mypy.nodes import (
@@ -72,7 +72,7 @@ def record_children(
     for declared in fields:
         child = _child_class(declared.annotation)
         if child is not None:
-            facts.append([child.fullname, _via(declared)])
+            facts.append([declared.name, child.fullname, _via(declared)])
             children[child.fullname] = child
     _publish_link_facts(info)
     return children
@@ -81,7 +81,7 @@ def record_children(
 def _publish_link_facts(info: TypeInfo) -> None:
     if not is_child_kind(info) and not info.has_base(_AGGREGATE):
         return
-    facts = repr([identifier_name(info), is_abstract(info), list(_children(info))])
+    facts = repr([identifier_name(info), is_abstract(info), _children(info)])
     _put_attribute(info, _LINK_FACTS, LiteralType(facts, _object_type(info)))
 
 
@@ -116,18 +116,18 @@ def link_children(
     find_class: Callable[[str], TypeInfo | None],
     parent_modules: Callable[[str], list[str]],
 ) -> None:
-    """Add the link to each child of *parent*.
+    """Add to each child of *parent* its links.
 
     ``parent_modules`` returns the modules that mypy reads before it finishes a
     child's module. A child gets no link to a parent outside them, because a run
     that finds the child in mypy's cache would give another result.
     """
-    for child_name, via in _children(parent):
+    for child_name, vias in _children(parent).items():
         child = find_class(child_name)
         if child is not None and parent.module_name in parent_modules(
             child.module_name
         ):
-            _add_link(api, parent, child, via)
+            _add_links(api, parent, child, vias)
 
 
 def link_to_parents(
@@ -135,7 +135,7 @@ def link_to_parents(
     child: TypeInfo,
     parent_modules: Iterable[MypyFile],
 ) -> None:
-    """Add to *child* the link to each parent that *parent_modules* declare.
+    """Add to *child* the links to each parent that *parent_modules* declare.
 
     The daemon can read a child again and leave the parent's module as it is.
     """
@@ -144,21 +144,34 @@ def link_to_parents(
             parent = symbol.node
             if not isinstance(parent, TypeInfo) or parent.module_name != tree.fullname:
                 continue
-            for child_name, via in _children(parent):
-                if child_name == child.fullname:
-                    _add_link(api, parent, child, via)
+            vias = _children(parent).get(child.fullname)
+            if vias:
+                _add_links(api, parent, child, vias)
 
 
 def is_child_kind(info: TypeInfo) -> bool:
     return info.has_base(_ENTITY) and not info.has_base(_AGGREGATE)
 
 
-def _children(parent: TypeInfo) -> Iterator[tuple[str, str | None]]:
-    """Yield each child class of a concrete parent, including those of its base classes."""
+def _children(parent: TypeInfo) -> dict[str, list[str | None]]:
+    """Return the ``via`` of each field that holds a child, by the child's full name.
+
+    Includes the fields that a concrete parent inherits. An abstract class has none.
+    """
+    children: dict[str, list[str | None]] = {}
     if is_abstract(parent):
-        return
-    for entry in parent.mro:
-        yield from metadata(entry).get(_CHILDREN_KEY, [])
+        return children
+    for position, entry in enumerate(parent.mro):
+        for name, child_name, via in metadata(entry).get(_CHILDREN_KEY, []):
+            if not any(_redeclares(nearer, name) for nearer in parent.mro[:position]):
+                children.setdefault(child_name, []).append(via)
+    return children
+
+
+def _redeclares(info: TypeInfo, name: str) -> bool:
+    # ``names`` lacks a field whose annotation mypy has not resolved yet, and a class
+    # from mypy's cache has no body.
+    return name in info.names or _body_declares(info, name)
 
 
 def _child_class(annotation: Type) -> TypeInfo | None:
@@ -198,11 +211,11 @@ def _via(declared: DeclaredField) -> str | None:
     return _UNKNOWN_VIA
 
 
-def _add_link(
+def _add_links(
     api: SemanticAnalyzerPluginInterface,
     parent: TypeInfo,
     child: TypeInfo,
-    via: str | None,
+    vias: Iterable[str | None],
 ) -> None:
     parent_name = underscore(parent.name.partition("@")[0])
     any_type = AnyType(TypeOfAny.special_form)
@@ -210,8 +223,9 @@ def _add_link(
     links = metadata(child).setdefault(_LINKS_KEY, {})
     _drop(child, links.get(parent.fullname, []))
     link_types: dict[str, Type] = {parent_name: parent_type}
-    if via != _UNKNOWN_VIA:
-        link_types[via or f"{parent_name}_id"] = _identifier_type(parent)
+    for via in vias:
+        if via != _UNKNOWN_VIA:
+            link_types[via or f"{parent_name}_id"] = _identifier_type(parent)
     links[parent.fullname] = [
         name for name, typ in link_types.items() if _add_attribute(child, name, typ)
     ]

@@ -93,6 +93,49 @@ def use_via(lot: Lot, bid: Bid) -> None:
     reveal_type(bid.sale)  # R: Sale  # N: attr-defined
 
 
+# Two fields that hold one child class give it both links.
+class Worker(Entity):
+    name: str = ""
+
+
+class Firm(Aggregate):
+    employees: list[Worker] = field(default_factory=list, via="employer_id")
+    contractors: list[Worker] = field(default_factory=list, via="client_id")
+
+
+def use_two_links(worker: Worker) -> None:
+    reveal_type(worker.employer_id)  # R: str  # N: attr-defined
+    reveal_type(worker.client_id)  # R: str  # N: attr-defined
+    reveal_type(worker.firm)  # R: Firm  # N: attr-defined
+    worker.firm_id  # E: attr-defined
+
+
+# A field that a subclass declares again replaces the inherited one.
+class Part(Entity):
+    size: int = 0
+
+
+class Tag(Entity):
+    text: str = ""
+
+
+class Machine(Aggregate, abstract=True):
+    parts: list[Part] = field(default_factory=list, via="old_ref")
+    tags: list[Tag] = field(default_factory=list)
+
+
+class Engine(Machine):
+    parts: list[Part] = field(default_factory=list, via="new_ref")
+    tags: list[str] = field(default_factory=list)  # type: ignore[assignment]
+
+
+def use_replaced(part: Part, tag: Tag) -> None:
+    reveal_type(part.new_ref)  # R: str  # N: attr-defined
+    part.old_ref  # E: attr-defined
+    tag.engine  # E: attr-defined
+    tag.engine_id  # E: attr-defined
+
+
 # An aggregate is no child, so it gets no link.
 class Invoice(Aggregate):
     report: Report | None = None

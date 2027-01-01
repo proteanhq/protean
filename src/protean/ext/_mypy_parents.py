@@ -28,9 +28,6 @@ _CLASS_KEYWORD = re.compile(rb"\bclass\b")
 _PLAIN_PACKAGES = sys.stdlib_module_names | {"pydantic", "pydantic_core"}
 _PARENT_BASES = frozenset({"Aggregate", "Entity"})
 
-# The forms of an annotation that can hold a child in their brackets.
-_CONTAINERS = frozenset({"list", "List", "Optional", "Union", "Annotated"})
-
 # A class, as its file and its name.
 type _ClassName = tuple[Path, str]
 
@@ -384,7 +381,10 @@ def _dotted_name(node: ast.expr) -> str | None:
 
 
 def _held_types(annotation: ast.expr) -> list[str]:
-    """Return each class that *annotation* names outside or inside its containers, as written."""
+    """Return each name in *annotation*, outside or inside brackets, as written.
+
+    Any name before a bracket can stand for ``list``, so each one counts as a container.
+    """
     held = []
     nodes = [annotation]
     for node in nodes:
@@ -398,9 +398,7 @@ def _held_types(annotation: ast.expr) -> list[str]:
         elif isinstance(node, ast.Tuple):
             nodes += node.elts
         elif isinstance(node, ast.Subscript):
-            container = _dotted_name(node.value) or ""
-            if container.rsplit(".", 1)[-1] in _CONTAINERS:
-                nodes.append(node.slice)
+            nodes += [node.value, node.slice]
         elif name := _dotted_name(node):
             held.append(name)
     return held
