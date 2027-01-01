@@ -6,6 +6,9 @@ filtering, excluding, ordering, pagination, and lookup operations.
 See [Retrieve Aggregates guide](../../guides/change-state/retrieve-aggregates.md)
 for practical usage.
 
+Each call to `QuerySet.update()` or `DAO.update()` emits a `RemovedInProtean020Warning`.
+Protean 0.20.0 removes both methods.
+
 ::: protean.core.queryset.QuerySet
     options:
       show_root_heading: false
@@ -156,6 +159,10 @@ they can be combined into boolean expressions and passed to `filter()` and
 `exclude()`. Combine `Q` objects with `&` (AND), `|` (OR), and `~` (NOT) to
 express conditions that keyword arguments alone cannot, for example `filter(Q(status="active") | Q(status="pending"))`. `Q` is
 a top-level export: `from protean import Q`.
+
+`~Q(a=1, b=2)` leaves out only the records that meet both conditions.
+`exclude(a=1, b=2)` leaves out the records that meet either condition, because
+`exclude()` negates each positional `Q` and each keyword on its own.
 
 ::: protean.utils.query.Q
     options:

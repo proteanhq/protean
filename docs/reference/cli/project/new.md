@@ -9,6 +9,9 @@ The `protean new` command initializes a new project with a given name.
 protean new [OPTIONS] PROJECT_NAME
 ```
 
+The command needs the `scaffold` extra: `pip install "protean[scaffold]"`. Without
+it, the command prints the install command and exits with a non-zero code.
+
 ## Arguments
 
 | Argument       | Description             | Default | Required |

@@ -300,6 +300,11 @@ that passes `sanitize=True` or `sanitize=False` always wins over the domain
 default, so a domain default of `true` still lets a single field opt out with
 `sanitize=False`.
 
+A field with no `sanitize=` reads the setting each time it validates a value, also when
+Protean loads the value from a database or replays an event. After a domain sets
+`sanitize = true`, Protean sanitizes stored text on its next load. Sanitizing can make
+text longer. A value that grows past the field's `max_length` fails to load.
+
 The value is checked when the domain loads its config. `sanitize` must be a
 boolean, or one of the strings `true`/`1`/`yes`/`on`/`false`/`0`/`no`/`off`, or
 the empty string, which reads as false. The string spellings are there because
@@ -450,6 +455,13 @@ fails with `ExpectedVersionError`.
 | `base_delay_seconds` | float | `0.05` | Wait before the first retry. Each further retry doubles it. |
 | `max_delay_seconds` | float | `1.0` | Longest wait before a retry. |
 
+When `[server.version_retry]` is not a table, or holds a value that is not a number,
+Protean uses the defaults. It logs one warning for each distinct `[server]` table.
+
+Only the outermost handler reruns. A handler called inside an active Unit of Work runs
+once. It uses neither `[server.version_retry]` nor `[server.transient_retry]`, and
+Protean ignores its own `retries` and `retry_exceptions`.
+
 See [Version conflict
 auto-retry](../../guides/server/error-handling.md#version-conflict-auto-retry).
 
@@ -469,6 +481,11 @@ retry on for that handler, and `0` turns it off.
 | `base_delay_seconds` | float | `0.1` | Wait before the first retry. |
 | `max_delay_seconds` | float | `5.0` | Longest wait before a retry. |
 | `exceptions` | list[str] | `["builtins.ConnectionError", "builtins.TimeoutError", "protean.exceptions.SendError"]` | Exceptions that count as transient, as dotted paths or bare builtin names. |
+
+When `[server.transient_retry]` is not a table, or holds a value that is not a number,
+Protean uses the defaults and logs a warning. An exception path that Protean cannot
+import raises `ConfigurationError`. A handler called inside an active Unit of Work
+[runs once](#version-retry).
 
 See [Transient retry](../../guides/server/error-handling.md#transient-retry).
 
@@ -579,6 +596,9 @@ With the outbox on, the server raises `ConfigurationError` at startup when a
 managed database provider has no outbox table. The check includes a provider
 that stores no aggregate. [`protean db setup`](../cli/data/database.md) creates
 the table.
+
+The server runs outbox processors only for a managed provider that a concrete aggregate
+names in its `database` option. An event-sourced aggregate counts too.
 
 ```toml
 --8<-- "reference/configuration/index/outbox.toml"

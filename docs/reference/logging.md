@@ -707,8 +707,14 @@ set to DEBUG. The other events are visible when the root logger is at INFO.
 | `engine.creating_outbox_processor` | DEBUG | `processor` |
 | `engine.creating_external_outbox_processor` | DEBUG | `processor` |
 | `engine.dlq_maintenance_init_skipped` | ERROR (exc) | |
+| `engine.outbox_rows_without_processor` | WARNING | `provider`, `unpublished` |
+| `engine.outbox_leftover_probe_failed` | WARNING | `provider` |
 | `engine.error_handler_failed` | ERROR (exc) | |
 | `engine.cleanup_failed` | ERROR (exc) | |
+
+`engine.outbox_rows_without_processor` names a provider that has unpublished outbox rows
+and no outbox processor. `engine.outbox_leftover_probe_failed` names a provider for which
+that check failed.
 
 ---
 
@@ -777,11 +783,16 @@ failures use `logger.exception(...)` so stack traces are preserved.
 | `uow.rollback_successful` | DEBUG | |
 | `uow.rollback_failed` | ERROR (exc) | |
 | `uow.queued_commands_lost` | ERROR (exc) | `command_ids` |
+| `uow.after_commit_callback_failed` | ERROR (exc) | |
+| `uow.after_publish_callback_failed` | ERROR (exc) | |
 
 `uow.queued_commands_lost` names the asynchronous commands whose outbox rows
 could not be saved after the transaction committed. The server does not run
 these commands. Submit them again. The `protean.domain.command_processor`
 logger writes the same event when the Unit of Work belongs to another domain.
+
+Protean writes `uow.after_commit_callback_failed` or `uow.after_publish_callback_failed`
+when a callback that runs after the commit raises. The commit still returns normally.
 
 ---
 
@@ -897,6 +908,10 @@ Always present on every record when auto-configuration is active:
 |-------|------|-------|
 | `correlation_id` | `str` | From `g.message_in_context.metadata.domain.correlation_id`, falling back to `g.correlation_id`. `""` outside any domain context. |
 | `causation_id` | `str` | Same extraction path, falling back to `g.causation_id`. |
+
+Protean overwrites a `correlation_id` or `causation_id` that a call passes through
+`extra=`. Outside a domain context it sets both to `""`. To supply your own values, set
+`g.correlation_id` and `g.causation_id`.
 
 See [Correlation and Causation IDs](../guides/observability/correlation-and-causation.md)
 for how IDs propagate across HTTP headers, OTel spans, events, and CLI

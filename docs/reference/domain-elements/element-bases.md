@@ -214,6 +214,16 @@ these cases:
   reference as unresolved and lists no accepted kinds.
 - A chain of entities loops back on itself. A chain must end at an aggregate.
 
+`part_of` accepts these kinds:
+
+| Element | `part_of` |
+|---|---|
+| `ValueObject`, `ApplicationService`, `Repository`, `EventSourcedRepository`, `CommandHandler`, `EventHandler` | An aggregate |
+| `Command`, `Event` | An aggregate or a process manager |
+| `Entity` | An aggregate or an entity |
+| `DatabaseModel` | An aggregate, an entity or a projection |
+| `Query`, `QueryHandler` | A projection |
+
 mypy and pyright report an unknown class keyword, and a keyword value of the
 wrong type, on handlers, services, repositories, database models, subscribers
 and upcasters. On aggregates, entities, value objects, commands, events,
@@ -277,6 +287,18 @@ its child entities. It undoes the change itself and these changes:
 Protean also discards the events raised on the aggregate during the failed write.
 The events stay when a `post` invariant saved the aggregate in that write and the
 save was not rolled back before the write failed.
+
+Two other writes are undone the same way:
+
+- **An `atomic_change` block**: When a check at the end of the block fails, Protean undoes
+  the changes made in the block, those to child entities included. It discards the events
+  raised in the block.
+- **`raise_()` on an event-sourced aggregate**: When an invariant fails after the `@apply`
+  handler, Protean undoes the handler's field changes and leaves the event out of
+  `_events`.
+
+Protean also undoes the changes when an invariant raises an error other than
+`ValidationError`.
 
 Protean does not restore a change that an invariant made in one of these ways:
 
@@ -389,7 +411,10 @@ Guide: [Entities](../../guides/domain-definition/entities.md) ·
 ### `ValueObject` { #value-object }
 
 An immutable object defined entirely by its attributes, with no identity.
-Two instances with the same attributes are equal.
+Two instances of one class are equal when their field values are equal, so a value object
+that holds `Decimal("9.99")` equals one that holds `Decimal("9.9900")`. Equal instances
+have the same hash. Instances of different classes are not equal, and a subclass counts
+as a different class.
 
 Options: [`ValueObject`][protean.ValueObject].
 
@@ -633,6 +658,10 @@ A stored value object dict can stop building, such as after the value object gai
 a required attribute. The process manager still loads. The field holds the plain
 dict, and the next handled event stores that dict again. Assign a new value object
 to the field in a handler to replace the dict.
+
+Protean stores the state as JSON in each transition event. On a reload, a date, a datetime
+or a decimal gets its field's type back. A stored value that no longer validates stays as
+it was stored.
 
 Options: [`ProcessManager`][protean.ProcessManager].
 

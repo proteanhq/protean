@@ -395,6 +395,10 @@ names the field and the first such choice. The check refuses these declarations:
 | <code>size: str &#124; None = field(choices=["S", None])</code> | `None` |
 | `day: date = field(choices=[datetime(2026, 1, 1)])` | the `datetime` value |
 
+On a SQL database, a field with `choices` gets the column of its annotated type. `int`
+choices give an integer column, and `str` choices with `max_length=20` give
+`VARCHAR(20)`.
+
 On an element that keeps the
 [default model configuration](../domain-elements/object-model.md#pydantic-validators-and-settings),
 a field with `choices` reads the same text as the field without them. The field

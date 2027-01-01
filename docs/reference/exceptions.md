@@ -171,6 +171,12 @@ domain. Protean stores a synchronous command in its domain's event store before 
 Unit of Work of its handler starts. When that Unit of Work raises `TransactionError`,
 the stored command stays there, and no handler runs it later.
 
+For a failed commit, `extra_info` on the exception holds `original_exception`,
+`original_message`, `sessions`, `events_count` and `messages_count`.
+
+[Version retry](configuration/index.md#version-retry) reruns a handler for
+`ExpectedVersionError`. It does not rerun one for `TransactionError`.
+
 **What to do:** For a failed commit, read `__cause__` for the original error.
 Check what is stored before you retry, because a retry can apply the changes
 twice. When publishing, a synchronous event handler or a deferred command

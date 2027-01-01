@@ -291,6 +291,9 @@ installed and no PostgreSQL driver is, the `postgresql` provider registers,
 and `domain.init()` raises `ConfigurationError` that names the extra to
 install.
 
+Protean skips a plugin that fails to load. It logs an `ImportError` at DEBUG. For any other
+error it logs a WARNING that names the plugin.
+
 ### Third-Party Providers
 
 External packages can register their own providers by adding an entry point in

@@ -64,6 +64,10 @@ validation inside the Unit of Work. A rollback discards the Unit of Work's
 uncommitted writes. Across Units of Work, the relational adapters show only
 committed state.
 
+Within a Unit of Work, `get()` or a query for an aggregate already loaded or saved returns
+the same instance, with its unsaved changes. A QuerySet runs its query again when code
+reads it in a different transaction.
+
 ### No lost update
 
 Two concurrent updates to one aggregate cannot both succeed. On the relational
@@ -75,6 +79,11 @@ COMMITTED is unsupported. SQLite has no READ COMMITTED level: it serializes
 writers, and a contended write raises `SQLITE_BUSY`. On Memory, commit
 re-checks each aggregate's version against the live store under the provider
 lock, so aggregate-level concurrency tests can run against it.
+
+Each committed transaction that saves a state-based aggregate raises its `_version` by
+one, however many times the code adds the aggregate. The same instance can be saved again
+without a reload. A rollback puts the version and the changed flags of the instance back.
+On a provider that keeps its writes, such as Elasticsearch, a rollback leaves them.
 
 ### No save inside an open change {#no-save-inside-an-open-change}
 
@@ -115,7 +124,9 @@ guarantee but blocks where PostgreSQL skips.
   cross-process coordination.
 - **Nested Units of Work**: A Unit of Work started inside another of the same
   domain joins the outer transaction. There are no savepoints, so a nested rollback rolls back
-  the whole transaction. This holds on every adapter.
+  the whole transaction. This holds on every adapter. When a nested Unit
+  of Work fails and the code catches the error, the outermost commit rolls back
+  and raises the same exception object.
 - **Ordering**: Without sort keys, SQLAlchemy appends `ORDER BY <pk> ASC` and
   Memory keeps insertion order. Neither is part of the contract. Pass
   `order_by`. A projection query with no `order_by()` call sorts by the
@@ -319,7 +330,10 @@ You can opt in at three places:
 - **Commands**: A command with an `idempotency_key` is deduplicated against
   the idempotency store, and only when that store is active. Accepted and
   successful entries expire after `ttl`, and failed ones after `error_ttl`. See
-  [`idempotency`](configuration/index.md#idempotency) for both keys.
+  [`idempotency`](configuration/index.md#idempotency) for both keys. Protean
+  records the key after the outer transaction commits. When JSON cannot encode
+  the handler's result, Protean logs the failure and does not record the key,
+  so a repeat of the command runs it again.
 
 An idempotent projector or subscriber stores each broker message it publishes
 on its marker, in the same transaction, and sends the message after the

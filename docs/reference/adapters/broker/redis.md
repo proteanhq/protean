@@ -84,7 +84,11 @@ The Redis Stream broker provides the following capabilities:
 - ✅ **STREAM_RETENTION** - Trims a stream to what every consumer group has
   acknowledged (see [Stream retention](../../server/subscription-types.md#stream-retention))
 
-This includes:
+A blocking read with `timeout_ms=0` returns at once. With a positive value it waits at
+most 1000 milliseconds. With a negative value the broker logs a failed read and returns
+no messages.
+
+The capabilities include:
 
 - **Publish/subscribe** messaging
 - **Consumer groups** for distributed processing

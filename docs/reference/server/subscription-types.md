@@ -112,6 +112,9 @@ debugging. It holds these fields:
 | `failed_at` | Time of the last failure |
 | `retry_count` | Attempts made. A message that cannot be deserialized records `max_retries` |
 
+With priority lanes on, Protean counts retries per stream and entry ID. A primary entry and
+a backfill entry with the same ID have separate counts.
+
 ##### Managing DLQ Messages
 
 Protean provides built-in tools to inspect and act on DLQ messages without
