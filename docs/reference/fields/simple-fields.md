@@ -153,6 +153,9 @@ through a binary float and never lose precision.
 - **`max_value`**: The maximum numeric value of the field.
 - **`min_value`**: The minimum numeric value of the field.
 
+Protean checks `precision` and `scale` again when it loads a stored event. An event
+that holds more digits than its field allows raises `DeserializationError`.
+
 Each bound must be a finite number. The field raises `ValidationError` when you
 declare it with a NaN or infinite bound, or an `int` bound with more digits
 than Python writes as text (4300 by default).

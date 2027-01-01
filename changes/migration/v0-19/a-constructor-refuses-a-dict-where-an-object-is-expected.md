@@ -15,30 +15,12 @@ Order(shipping_address={"city": "Pune"})
 # ValidationError: {'shipping_address': ['Expected an Address object and got a dict. Build it with Address.from_dict(...).']}
 ```
 
-The refusal covers these fields on every element that declares them:
-
-- A value object, such as `Address` or `Address | None`
-- A list, a set or a dict of value objects
-- A child entity, such as `OrderItem | None`, and a list of child entities, such as
-  `list[OrderItem]`
-
-These calls refuse a dict in the same way:
-
-- `append()`, `extend()` and `+=` on a `list[OrderItem]` field of an aggregate or an
-  entity
-- `append()`, `extend()` and `+=` on a `list[Address]` field of an aggregate, an
-  entity or a projection
-- `replace()` on a value object
-
-A list field of a value object, an event, a command or a query refuses every
-in-place change with
-[`IncorrectUsageError`](#list-dict-and-set-values-of-value-objects-and-messages-refuse-in-place-changes).
-
-An in-place change to a list or a dict of value objects on a process manager runs
-no check, so a call such as `append()` accepts a dict. `+=` on the list raises the error, but the list keeps the added dict.
-
-A field that holds free-form JSON, such as `dict[str, Any]` or `list[Any]`, still
-takes a dict.
+The refusal covers
+[each field that holds a value object or a child entity](../../reference/domain-elements/object-model.md#nested-dicts),
+also inside a list, a set or a dict. That section lists the calls that refuse a dict.
+A [process manager field](../../reference/fields/container-fields.md#in-place-changes) runs
+fewer checks. A field that holds free-form JSON, such as `dict[str, Any]` or
+`list[Any]`, still takes a dict.
 
 ### Who is affected { #who-passes-a-dict }
 
@@ -85,20 +67,15 @@ takes a dict.
 
 ### Stored messages { #stored-messages-build-in-rebuild-mode }
 
-Protean builds an event or a command from its stored message in
-[rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode). A `from_dict`
-that the class defines does not run on this load. A stored nested dict needs no
-change. A stored message raises `DeserializationError` when it has no value for
-one of these fields:
-
-- A `timestamp()` field
-- A required `auto()` field
-- A field declared with `identifier=True`
+Protean now builds an event or a command from its stored message in
+[rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode). A stored nested dict
+needs no change. A stored message raises `DeserializationError` when it has no value for a
+[field that rebuild mode requires](../../reference/domain-elements/object-model.md#rebuild-mode),
+such as a `timestamp()` field or an identifier.
 
 When you added such a field after the messages were stored, write an
 [upcaster](../consume-state/event-upcasting.md) that adds the value.
 
-A process manager loads when a stored value object dict no longer builds, for
-example after the value object gained a required attribute. The field then holds
-the plain dict, and the next handled event stores that dict again. Assign a new
-value object to the field in a handler to replace the dict.
+A stored process manager can hold the
+[dict of a value object that no longer builds](../../reference/domain-elements/element-bases.md#process-manager).
+Assign a new value object to the field in a handler to replace the dict.

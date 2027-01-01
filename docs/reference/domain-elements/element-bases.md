@@ -320,6 +320,27 @@ method that sets a field and then raises an event raises at the assignment.
 [`ES_STATE_CHANGED_OUTSIDE_APPLY`](../fitness-functions.md#es-state-changed-outside-apply)
 lists the writes that `protean check` reports.
 
+A rebuild of an event-sourced aggregate starts each field with one of these values,
+and then applies the events:
+
+| Field | Starting value |
+|---|---|
+| Identifier | `None`, even with a constant default |
+| Field with a constant default | That default |
+| Field with `default_factory=list`, `set` or `dict` | An empty collection |
+| Any other field | `None`. Protean does not call its factory |
+
+After the last event, Protean runs every field check and every `post` invariant once,
+on the aggregate and its child entities. A field that refuses `None` and still holds
+`None` raises `ValidationError` keyed by the field.
+
+`raise_()` makes the same checks at the first event of a new aggregate, on the state
+that the event gives a blank aggregate. When a check fails, `raise_()` raises
+its error and Protean saves no event. In the `@apply` method of the first
+event, the identifier reads as `None` until the method assigns it. When the
+aggregate already holds other values, such as an identifier passed to its
+constructor, Protean runs that method twice, first on a blank aggregate.
+
 Guide: [Aggregates](../../guides/domain-definition/aggregates.md) ·
 [Declaring Indexes](../../guides/domain-definition/indexes.md)
 
@@ -333,6 +354,7 @@ Guide: [Aggregates](../../guides/domain-definition/aggregates.md) ·
 | `ConfigurationError` | The aggregate raises an event whose `part_of` names another aggregate. |
 | `IncorrectUsageError` | A field names another aggregate. Store the identity of that aggregate in a field instead. |
 | `IncorrectUsageError` | An event-sourced aggregate raises or replays an event with no matching `@apply` handler. |
+| `ValidationError` | The first event of an event-sourced aggregate leaves a field that refuses `None` unset, or its state breaks a field check or a `post` invariant. `raise_()` raises it. |
 | `IncorrectUsageError` | `reserved` holds a value that is not a string, an empty name, a name that starts with `_`, a name that is not a valid Python identifier, or the name of a declared field. See [Evolution-aware classification](../compatibility/index.md#evolution-aware-classification). |
 | `IncorrectUsageError` | An event-sourced aggregate, or one of its entities, declares `unique=True` on a field other than the identifier. |
 | `IncorrectUsageError` | An event-sourced aggregate, or one of its entities, declares `Index(..., unique=True)`. `domain.init()` raises it. |
@@ -582,6 +604,11 @@ maintaining its own state to orchestrate multi-step workflows. It has no added
 `id`, and takes no `auto_add_id_field`. Two instances are equal when they have the
 same class and the same correlation value. An instance with no correlation value
 equals only itself.
+
+A stored value object dict can stop building, such as after the value object gains
+a required attribute. The process manager still loads. The field holds the plain
+dict, and the next handled event stores that dict again. Assign a new value object
+to the field in a handler to replace the dict.
 
 Options: [`ProcessManager`][protean.ProcessManager].
 

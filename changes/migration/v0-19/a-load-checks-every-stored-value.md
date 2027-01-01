@@ -5,12 +5,10 @@ checklist: migrate-data
 ---
 ## A load checks every stored value
 
-A database load and a projection cache read build each element in the
-[rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode) of `from_dict`.
-The build generates no identity and fills no time field from the clock. It
-raises `ValidationError` for an identifier, a `timestamp()` field or a required
-`auto()` field that has no stored value. This load reads a row whose `placed_at`
-column is empty:
+A database load and a projection cache read now build each element in the
+[rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode) of `from_dict`. An
+identifier, a `timestamp()` field or a required `auto()` field with no stored value now
+raises `ValidationError`. This load reads a row whose `placed_at` column is empty:
 
 ```python
 # fragment
@@ -18,18 +16,14 @@ domain.repository_for(Order).get(order_id)
 # ValidationError: {'placed_at': ['Input should be a valid datetime']}
 ```
 
-As in 0.18, a stored value that breaks a field check or a `post` invariant also
-raises `ValidationError` on a load. The 36-character limit on a UUID identifier
-does not apply to a load.
-
-The build turns each nested dict into its value object before the `before`
-validators of the outer field run. A `before` validator on a
-`list[LineTag]` field that renames a key of a stored dict therefore no longer
-sees the dict.
+The build now turns each nested dict into its value object
+[before the `before` validators of the outer field run](../../reference/domain-elements/object-model.md#rebuild-mode).
+A `before` validator on a `list[LineTag]` field that renames a key of a stored dict
+therefore no longer sees the dict.
 
 The event store builds an aggregate from its snapshot in the same way. It
-discards a snapshot that breaks a check or holds no value for a `timestamp()`
-field, and replays the aggregate from its events.
+[discards a snapshot that breaks a check](../../reference/compatibility/index.md#field-checks-validators-and-invariants),
+and replays the aggregate from its events.
 
 ### Correct the stored data
 
@@ -47,8 +41,9 @@ field, and replays the aggregate from its events.
 
 ### Rebuild an object from `to_dict()`
 
-`type(obj)(**obj.to_dict())` raises `TypeError` when the class has an
-`init=False` field. Pass the dict to `from_dict` with `rebuild=True`:
+`type(obj)(**obj.to_dict())`
+[raises `TypeError`](../../reference/domain-elements/object-model.md#refused-input) when the class has
+an `init=False` field. Pass the dict to `from_dict` with `rebuild=True`:
 
 ```python
 # fragment
@@ -58,6 +53,3 @@ copy = Order(**order.to_dict())
 # After
 copy = Order.from_dict(order.to_dict(), rebuild=True)
 ```
-
-See [rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode) for the keys
-it takes.

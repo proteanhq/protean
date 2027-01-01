@@ -134,6 +134,23 @@ during `protean db setup`:
 - Storage-specific indexes (GIN, GiST, BRIN, expression) via
   `Index.from_sql("postgresql", ddl)` in the `indexes` of a database model.
 
+## Lists with no item type {#lists-with-no-item-type}
+
+PostgreSQL has no equality or ordering operator for a `JSON` column. The column of a
+list that declares no item type, such as `list[Any]`, is a `JSON` column, so these
+calls fail on it:
+
+| Call | Result |
+|---|---|
+| `exact` with a collection, `in` with a list of collections | `NotImplementedError` |
+| `gt`, `gte`, `lt`, `lte`, `order_by` | A database error |
+| A text lookup other than `contains` | A database error |
+| `any`, `overlap`, `contains` | [`NotImplementedError` on every adapter](./memory.md#list-lookups) |
+| The field in the `fields` of an `Index` | `setup_database()` fails |
+
+Declare the item type, as in `list[str]`, to get an `ARRAY` column, which takes these
+lookups and an `Index`.
+
 ## Claims in a Unit of Work {#claims-in-a-unit-of-work}
 
 `DAO.claim()` commits before it returns when no Unit of Work is active. Inside a

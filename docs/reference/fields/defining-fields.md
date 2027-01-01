@@ -10,9 +10,11 @@ generates, and `auto(identifier=True)` makes that value the identifier.
 records.
 
 The field name `element_type` is reserved, because Protean stores the element's
-kind in the class attribute of that name. A domain element that declares a field
-named `element_type` raises `IncorrectUsageError` when Python creates the class.
-So does `class Memo(LabelMixin, Aggregate)` when `LabelMixin` declares the field.
+kind in the class attribute of that name. An aggregate, entity, value object,
+command, event, query, projection or process manager that declares a field named
+`element_type` raises `IncorrectUsageError` when Python creates the class. So does
+`class Memo(LabelMixin, Aggregate)` when `LabelMixin` declares the field. The message
+names the field and the class.
 
 ## Annotations and `field()` {#plain-type-style}
 
@@ -61,7 +63,8 @@ The rule covers fields declared with a `str` annotation, with or without
 `field()` or `auto()`, and a `str` field with `choices`. The rule skips abstract elements, commands and events. The
 identifier of a cache-backed projection needs no `max_length` unless it sets
 `unique=True` or an `Index` lists it in `fields`. An `auto()` identifier annotated `str` on the `uuid`
-strategy needs no `max_length`. `Domain.init()` checks each field again, after
+strategy needs no `max_length`. A column in the `include` of an `Index` needs none
+either. `Domain.init()` checks each field again, after
 every alias and setting is in place.
 
 Protean stores a UUID it generates as text in a `VARCHAR(36)` column, so a

@@ -14,7 +14,6 @@ declarations:
 | Declaration | Where it raises |
 |---|---|
 | A `Decimal` with only `precision` or only `scale` | When Python creates the class, or at `domain.init()` when the annotation holds a name that Python cannot resolve while it creates the class. The rule covers every element and every database. |
-| A union of `Decimal` and another type, such as <code>Decimal &#124; int</code> | The same as the row above |
 | `precision` or `scale` on a collection of `Decimal`, such as `list[Decimal]` with `field(precision=19)` | The same as the row above |
 | A `Decimal` with neither, in a column of its own | When Protean builds the table's model on MySQL, MariaDB or SQL Server, unless a [custom database model](../change-state/database-models.md) declares the column's type |
 
@@ -43,10 +42,9 @@ class Product(Aggregate):
 `protean upgrade` leaves a `Decimal` call with only one of the two unchanged and
 reports it. Add the missing number, then run the command again.
 
-Remove both numbers from a union of several types. When the union has a column of
-its own, MySQL, MariaDB and SQL Server then refuse it if `Decimal` is its first
-type or if the column would be `INTEGER`. For such a union, declare the column's
-type in a custom database model.
+A union of `Decimal` and another type, such as `Decimal | int`, raises with or without
+the two numbers. Annotate the field with one of the
+[legal field types](../../reference/fields/defining-fields.md#legal-field-types).
 
 Remove both numbers from a collection. To limit each item, use a
 [shared type](../../reference/fields/defining-fields.md#shared-field-types) that declares both
@@ -74,17 +72,15 @@ class Product(Aggregate):
   entities have no table, so their fields raise no error. PostgreSQL stores a
   value with neither number exactly, and the declaration still works there.
 
-The field of a command or an event, and a collection item, need neither.
+[`Decimal`](../../reference/fields/simple-fields.md#decimal) lists the fields that need neither number.
 
 ### Choose the two numbers
 
 `NUMERIC(19, 0)` holds 19 digits before the point, and `NUMERIC(19, 4)` holds 15.
 Choose a `precision` that leaves room for the longest whole part you store.
 
-Protean also checks both numbers when it loads a stored event. An event whose
-value has more digits than the declaration allows fails to load with
-`DeserializationError`. On an event, choose numbers that cover the events already
-stored.
+Protean [checks both numbers](../../reference/fields/simple-fields.md#decimal) when it loads a stored
+event. On an event, choose numbers that cover the events already stored.
 
 ### Convert the column
 

@@ -6,27 +6,24 @@ checklist: migrate-data
 ## An event-sourced rebuild checks the state after the last event
 
 In 0.18, every field of an event-sourced aggregate started a rebuild with `None`.
-Now each field starts with one of these values:
+Now a field with a constant default starts with that default, and a field with a `list`,
+`set` or `dict` factory starts with an empty collection.
+[`Aggregate`](../../reference/domain-elements/element-bases.md#aggregate) lists the starting value of
+each field. A `ValueObjectList` field starts with `None`.
 
-- **Identifier:** `None`, even when it has a constant default.
-- **Field with a constant default:** That default. A `ValueObjectList` field starts
-  with `None`, as in the constructor.
-- **Field with `default_factory=list`, `set` or `dict`:** An empty collection.
-- **Any other field:** `None`. Protean does not call its factory.
-
-After the last event, Protean runs every field check and every `post` invariant
-once, on the aggregate and its child entities. A field that refuses `None` and
-still holds `None` raises `ValidationError`:
+After the last event, Protean now
+[checks the aggregate](../../reference/domain-elements/element-bases.md#aggregate) and its child
+entities once. A field that refuses `None` and still holds `None` raises
+`ValidationError`:
 
 ```
 {'placed_on': ['holds `None` after the last event, and the field does not accept `None`. The creation event must carry it, and its `@apply` method must set it']}
 ```
 
-`raise_()` refuses the same field at the first event of a new aggregate, with
-"after the first event" in the message. It then runs every field check and every `post`
-invariant on the state that the event gives a blank aggregate. When a check fails,
-Protean saves no event. Protean sets a `timestamp()` field from the event's time, so no
-event needs to carry it.
+`raise_()` now makes
+[the same checks at the first event](../../reference/domain-elements/element-bases.md#aggregate) of a
+new aggregate, and the message says "after the first event". Protean sets a `timestamp()`
+field from the event's time, so no event needs to carry it.
 
 ### Who is affected
 
@@ -136,12 +133,12 @@ that adds the field to the older version. When a stored event carries the value
 and the `@apply` method leaves it out, change only the `@apply` method.
 
 `protean snapshot create --aggregate=Order` replays every stored order. It logs a
-warning for each stream that fails the check, with the identifier and the fields.
+[warning for each stream that fails the check](../../reference/cli/data/snapshot.md#all-instances-of-one-aggregate).
 
 ### Rebuild the snapshots written by 0.18
 
-A snapshot now stores each link to another aggregate, such as `customer_id`. It
-leaves out a child entity's optional link to its parent. A snapshot written by 0.18
+A snapshot now [stores each link to another aggregate](../../reference/cli/data/snapshot.md), such as
+`customer_id`. A snapshot written by 0.18
 holds no link that the 0.18 code declared as a `Reference`. A load from it gives
 `None` in an optional link, unless a later event sets it. Protean discards such a
 snapshot when the link is required, and replays the stream.

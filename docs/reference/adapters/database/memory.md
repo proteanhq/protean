@@ -16,7 +16,8 @@ The Memory provider is designed for:
 The Memory provider stores data using Python dictionaries protected by
 threading locks:
 
-- Records are kept in `defaultdict(dict)` keyed by entity class name
+- Records are kept in `defaultdict(dict)` keyed by the `schema_name` of the
+  database model, or by the schema name of the element when the model sets none
 - Thread-safe access via `Lock` for concurrent operations
 - All data is lost when the process terminates
 

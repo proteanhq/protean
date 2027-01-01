@@ -182,6 +182,22 @@ In [3]: user2 = User(email="jane.doe@gmail.com", roles=[1, 2])
 ValidationError: {'roles': ['item 0: Input should be a valid string', 'item 1: Input should be a valid string']}
 ```
 
+### `None` in a list kept as JSON {#none-in-a-json-list}
+
+PostgreSQL, SQLite, MySQL and MariaDB keep a list with no item type, such as
+`list[Any] | None`, in a JSON column. The default of the field decides what `None` stores:
+
+| Declaration | Stored for `None` | `isnull=True` |
+|---|---|---|
+| With a default, as in <code>list[Any] &#124; None = None</code> | SQL `NULL` | Finds the row |
+| With no default, as in <code>list[Any] &#124; None = field()</code> | The JSON value `null`, because the column is `NOT NULL` | Does not find the row |
+
+### Items of a list with no item type {#items-with-no-type}
+
+A `list[Any]` field takes items that JSON holds: a string, a number, a boolean,
+`None`, a list or a dict. A `Decimal`, `date`, `datetime`, `UUID` or NaN item raises
+`ValidationError`. Each item loads with its own type.
+
 ### Items with `choices`
 
 On an element that keeps the
@@ -290,7 +306,10 @@ A change to a list, dict or set nested inside the field's value counts the same
 way.
 
 The outer list, dict or set of a process manager field is a plain one. A change
-to it, such as `append()` on the list, runs no check. The exception is a stored
+to it, such as `append()` on the list, runs no check, so `append()` on a list of
+value objects accepts a dict. `+=` changes the list and then assigns it to the
+field. The assignment raises `ValidationError` for a dict, and the list keeps the
+added dict. The exception is a stored
 value that breaks a rule of its field, such as a list longer than `max_length`.
 After a load, that value is read-only, and a change to it raises
 `IncorrectUsageError`. To change it, assign a new value. A list, dict or set

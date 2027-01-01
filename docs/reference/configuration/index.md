@@ -167,7 +167,8 @@ Default: `string`
     Otherwise `Domain.init()` raises `ConfigurationError`, naming the
     aggregate, entity or projection and its provider. An element whose
     custom database model declares the identity column is not checked,
-    because the model sets that column's type. The memory provider
+    because the model sets that column's type. The integer column is `INTEGER`,
+    which holds values up to 2147483647. The memory provider
     holds the 128-bit value. Elasticsearch stores it as a string, so it
     loads back as a string. The rule does not apply to either provider.
 

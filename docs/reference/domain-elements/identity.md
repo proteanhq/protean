@@ -79,13 +79,25 @@ it has no `max_length`:
 When the caller passes such an identifier a value over 36 characters, the
 constructor and `_create_new()` raise `ValidationError`. Declare a `max_length`
 to accept longer values. The settings of the domain that holds the class decide
-the limit. The limit also covers a cache-backed projection, which has no column.
+the limit. The limit also covers a cache-backed projection, which has no column, and an
+element whose custom database model declares a wider column. An integer counts by
+the characters of its text, a minus sign included. `model_json_schema()` on the
+class lists no `maxLength` for the limit.
+
+A projector runs the check when it builds a projection. When a stored event gives
+the projection a longer identifier, a rebuild logs the error, counts the event as
+skipped and continues.
 
 The limit does not apply to these values:
 
 - a value that Protean loads from a database, a cache or a snapshot
 - a value that an `@apply` handler gives to its own aggregate or to a child of
   that aggregate
+
+On a SQL provider, the column of a link, such as a child's `order_id`, takes the
+type of the identifier it points to. On MySQL and MariaDB, the link to a string
+identifier also takes its length. On the other databases, the link to a string
+identifier has no length.
 
 ### Automatic identity field
 
@@ -121,6 +133,8 @@ or on the link to that `id` that a child entity holds:
 
 Every other lookup passes the text to the provider unchanged. A SQL provider
 raises an error for `any` and `overlap` on these fields.
+
+Saving an object whose link holds digit text stores the `int`.
 
 Under `uuid`, compare the identity with a `uuid.UUID`, or compare `str(obj.id)`
 with text. Under `integer`, compare it with an `int`.

@@ -6,6 +6,10 @@ hydration faster. Instead of replaying the entire event history, Protean loads
 the aggregate from the latest snapshot and replays only the events that follow
 it.
 
+A snapshot stores the value of each link to another aggregate, such as
+`customer_id`. It leaves out a child entity's link to its parent, and
+Protean sets that link when it loads the aggregate.
+
 Protean auto-creates snapshots when the event count reaches the
 `snapshot_threshold` (default 10). You can also create snapshots by hand for:
 
@@ -59,7 +63,7 @@ protean snapshot create --domain=my_domain --aggregate=User
 Discovers all instances of the specified aggregate and creates a snapshot
 for each. The command skips each pruned stream and each aggregate that fails its
 checks. It keeps the existing snapshot, logs a warning and leaves the aggregate out
-of the count.
+of the count. The warning for a failed check names the identifier and the fields.
 
 ### All event-sourced aggregates
 
