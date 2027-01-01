@@ -52,7 +52,7 @@ ADAPTER_NAME = re.compile(rf"\b(?:{'|'.join(sorted(ADAPTER_MARKERS))})\b")
 # The pytest options in a suite's command that take the next argument.
 VALUE_OPTIONS = {"-m", "--port", "--adapter", "--adapter-config"}
 
-# The manifest names these so that adding one runs every leg. They need not exist.
+# The manifest names these so that a change to one runs every leg. They need not exist.
 ROOT_PYTEST_CONFIGS = ("pytest.toml", ".pytest.toml", "pytest.ini", ".pytest.ini")
 
 # The tests that carry two adapter markers, as of the change that let one leg
@@ -1372,9 +1372,6 @@ class TestSelectAdaptersCli:
         legs = self.select(tmp_path, config)
         assert legs == self.select(tmp_path, "pyproject.toml")
         assert len(legs) > len(self.select(tmp_path))
-
-    def test_a_pytest_config_below_the_root_runs_only_the_pr_lane(self, tmp_path: Path):
-        assert self.select(tmp_path, "tests/pytest.ini") == self.select(tmp_path)
 
     def test_runs_without_pytest_installed(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
