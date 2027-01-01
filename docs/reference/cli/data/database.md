@@ -211,7 +211,8 @@ On SQLite, a `unique=True` constraint made inside the table definition has no
 name in the database. The migration finds the one you removed by its columns.
 The upgrade copies the table without that constraint and keeps the rows. The
 copy names every other unnamed unique constraint of the table
-`<table>_<columns>_key`. The downgrade adds the removed constraint again under a
+`<table>_<columns>_key`, unless you pass the table to the batch block as
+`copy_from=`. The downgrade adds the removed constraint again under a
 name of that form.
 
 On SQLite, `protean db migrate` stops with an error when it adds or removes a
@@ -281,8 +282,10 @@ With `--sql`, the command prints the SQL and does not connect to the database,
 so it works while the database is unreachable. A range such as `base:head`
 names where the SQL starts and ends.
 
-On SQLite, a migration that alters or drops a column, or adds or drops a unique
-constraint, needs `copy_from=` in its batch block to print its SQL. See
+On SQLite, a migration needs `copy_from=` in its batch block to print its SQL
+when it alters or drops a column, or adds or drops a unique constraint. So does
+one that adds a column whose server default is a SQL expression, or a stored
+generated column. See
 [Print the SQL and run it by hand](../../../guides/compose-a-domain/schema-migrations.md#print-the-sql-and-run-it-by-hand).
 
 **Options**
@@ -311,6 +314,12 @@ With `--sql`, the revision must be a range such as `head:base`, because the
 command does not read the database to learn where it is. Without a range, the
 command stops with Alembic's message:
 `downgrade with --sql requires <fromrev>:<torev>`.
+
+On SQLite, the downgrade of a migration that added a column drops that column.
+Its batch block in `downgrade()` then needs `copy_from=` to print its SQL, even
+when the upgrade needs none. The other changes that need `copy_from=` are the
+same as for an upgrade. See
+[Print the SQL and run it by hand](../../../guides/compose-a-domain/schema-migrations.md#print-the-sql-and-run-it-by-hand).
 
 Without a revision, the command takes the first word it does not know as the
 revision. This lets `-1` through. The command also takes a mistyped option,
