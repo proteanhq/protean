@@ -169,6 +169,17 @@ class TestCheckReachable:
 
         assert exc.value.filename == str(outside.resolve())
 
+    @pytest.mark.parametrize("mode", [0o000, 0o444], ids=oct)
+    def test_a_missing_path_in_a_folder_that_cannot_be_searched_raises(
+        self, shop, lock, mode
+    ):
+        locked = lock(shop / "locked", mode)
+
+        with pytest.raises(PermissionError) as exc:
+            folders.check_reachable(locked / "missing")
+
+        assert exc.value.filename == str(locked.resolve())
+
     def test_a_reachable_or_missing_path_raises_nothing(self, shop):
         folders.check_reachable(shop)
         folders.check_reachable(shop / "missing")

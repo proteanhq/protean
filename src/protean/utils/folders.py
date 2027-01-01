@@ -119,7 +119,8 @@ def holds_config(path: Path) -> bool:
 def check_reachable(path: Path) -> None:
     """Raise when missing search permission on a folder hides root path *path*.
 
-    A path that does not exist raises nothing.
+    A missing path raises nothing when the process can search the folders above
+    it that exist.
 
     Raises:
         PermissionError: The error names the folder that the process cannot
