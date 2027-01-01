@@ -103,6 +103,10 @@ Categories 5 (manual UoW), 6 (direct handler calls), 10 (missing versioning) and
 
 **Mock overuse (9)**: Grep for `Mock`, `MagicMock`, `@patch` in test files. Count the ratio of mocked vs. real domain tests.
 
+## 12. Undeclared Business Rule
+
+Follow [Undeclared business rules](undeclared-rules.md). Do not grep for this category. Read each aggregate and the code that changes it, and compare the rules you find with the declarations that `protean ir show --domain=<module>` lists.
+
 ## Severity Calibration
 
 When the same code triggers multiple categories, report all of them but group them in the recommendation. For example, a handler that validates, calculates, and modifies two aggregates should be reported as three findings but recommended as one refactoring unit.
