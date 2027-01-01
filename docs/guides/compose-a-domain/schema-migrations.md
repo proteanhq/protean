@@ -230,15 +230,16 @@ takes the table as it is before the change:
 
 List every column, constraint and index the table has. Give each column its
 exact type, its nullability and its server default. Take them from the
-`op.create_table(...)` call, from the `create_index(...)` calls in the same file
-and from every later migration of that table. When several blocks change one
-table, pass each block the table as the block before it leaves it. When a block
-drops a unique constraint, give that constraint in the table the `name=` that
-`batch_op.drop_constraint(...)` uses.
+`op.create_table(...)` call, from the `create_index(...)` calls in the same file,
+from the `op.execute(...)` calls there that create an index, and from every later
+migration of that table. An `Index.from_sql` index is in an `op.execute(...)` call.
+When several blocks change one table, pass each block the table as the block
+before it leaves it. When a block drops a unique constraint, give that constraint
+in the table the `name=` that `batch_op.drop_constraint(...)` uses.
 
-The block in `downgrade()` needs its own `copy_from=` before
-`protean db downgrade --sql` can print its SQL. Pass it the table as it is after
-the upgrade.
+When the block in `downgrade()` copies the table, it needs its own `copy_from=`
+before `protean db downgrade --sql` can print its SQL. Pass it the table as it is
+after the upgrade.
 
 A connected `protean db upgrade` also reads the table from `copy_from=` and not
 from the database. Without a warning, the upgrade deletes each column you leave

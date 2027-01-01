@@ -504,6 +504,14 @@ class TestUpgradeSqlWithATableCopy:
             "UNIQUE (id)",
         ]
 
+    def test_the_downgrade_of_a_dropped_plain_column_needs_no_copy_from(self, project):
+        current, _ = self.add_migration(project, PRODUCT_WITH_PRICE, PRODUCT)
+
+        printed = project.run_ok("downgrade", f"head:{current}", "--sql")
+
+        assert "ALTER TABLE product ADD COLUMN price INTEGER;" in printed.stdout
+        assert "_alembic_tmp_product" not in printed.stdout
+
     def test_a_new_unique_constraint_needs_copy_from(self, project):
         current, _ = self.add_migration(
             project, PRODUCT_WITH_SKU, PRODUCT_WITH_UNIQUE_SKU
@@ -750,6 +758,34 @@ class TestUpgradeSqlWithATableCopy:
 
         assert "ix_name" in index_sql(database)
         assert_check_is_clean(project)
+
+    @pytest.mark.parametrize(
+        ("items", "kept"),
+        [
+            ((), False),
+            (("sa.Index('ix_product_raw', sa.text('lower(name)'))",), True),
+        ],
+        ids=["left-out", "listed"],
+    )
+    def test_a_connected_upgrade_keeps_an_unnamed_raw_index_only_when_listed(
+        self, project, database, items, kept
+    ):
+        named = raw_index_model("sqlite")
+        model = named.replace(', name="ix_product_raw"', "")
+        assert model != named
+        _, latest = self.add_migration(
+            project, model, model.replace("max_length=50", "max_length=100")
+        )
+        (initial,) = set(project.versions()) - {latest}
+        source = initial.read_text(encoding="utf-8")
+        assert re.search(r"op\.execute\(.*CREATE INDEX ix_product_raw", source)
+        assert "ix_product_raw" in index_sql(database)
+        pass_copy_from(latest, PRODUCT_TABLE_WITH_PRICE, *items)
+
+        project.run_ok("upgrade")
+
+        assert "VARCHAR(100)" in table_sql(database, "product")
+        assert ("ix_product_raw" in index_sql(database)) is kept
 
 
 class TestTheCommandsCheckTheProvider:
