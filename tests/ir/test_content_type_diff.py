@@ -715,11 +715,19 @@ class TestUnionValueTypes:
         ]
         assert len(_contract_breaks(left, right)) == 1
 
-    def test_a_rename_that_narrows_the_union_is_breaking(self):
-        left = _build_union(tiers=dict[str, int | str])
+    @pytest.mark.parametrize(
+        ("union", "narrowed"),
+        [
+            pytest.param(dict[str, int | str], dict[str, int], id="dict"),
+            pytest.param(list[int | str], list[int], id="list"),
+            pytest.param(set[int | str], set[int], id="set"),
+        ],
+    )
+    def test_a_rename_that_narrows_the_union_is_breaking(self, union, narrowed):
+        left = _build_union(tiers=union)
         right = _build_union(
             tier_prices=(
-                dict[str, int],
+                narrowed,
                 Field(json_schema_extra={"_renamed_from": ["tiers"]}),
             )
         )

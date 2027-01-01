@@ -150,8 +150,9 @@ changing the type (say `str` to `int`) is still breaking, because an
 old payload's value cannot satisfy the new type. The checker reports that as a
 `field_type_changed` change. Write an upcaster to convert the old value to the
 new type. A `Decimal` field renamed with a lower or newly added `precision`, or
-a different `scale`, is breaking the same way. So is a `dict` or `list` field
-renamed with a value type that was added, changed or removed.
+a different `scale`, is breaking the same way. So is a `list`, `set` or `dict`
+field renamed with a value type that was added, changed or removed. In a union,
+adding or removing one type counts as a change to the value type.
 
 When the renamed field keeps its type and gets a stricter check, such as a lower
 `max_length`, the checker reports a breaking `field_check_tightened`. An added or
