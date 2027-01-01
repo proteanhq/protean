@@ -1639,7 +1639,9 @@ Bases: `Protocol`
 
 A DAO that claims rows in one statement.
 
-A DAO class subclasses this port when it implements :meth:`claim`. :meth:`protean.infra.dao.DAO.claim` calls it when the provider declares `DatabaseCapabilities.NATIVE_CLAIM`, and calls the portable claim otherwise. A DAO class that also overrides `_claim_savepoint` lets a claim inside a Unit of Work return the aggregates the Unit of Work holds.
+A DAO class subclasses this port when it implements :meth:`claim`. :meth:`protean.infra.dao.DAO.claim` calls it when the provider declares `DatabaseCapabilities.NATIVE_CLAIM`, and calls the portable claim otherwise.
+
+A provider with transactions declares `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`. To declare `NATIVE_CLAIM` as well, its DAO class must override :meth:`claim_savepoint`. The `DAO` service raises `ConfigurationError` for a class that does not. With a savepoint, a claim inside a Unit of Work returns the aggregates the Unit of Work holds.
 
 ## claim
 
@@ -1651,9 +1653,9 @@ Claim rows as :meth:`protean.infra.dao.DAO.claim` promises.
 
 Returns the claimed entities. `limit` is at least 1.
 
-| RAISES            | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValidationError` | A row's entity refuses claim_fields. Every row is unchanged, also when a caller inside a Unit of Work catches the error and commits. Outside a Unit of Work, the DAO service rolls back the session to undo the claim. Inside one, it rolls back the savepoint from \_claim_savepoint. When that method returns None, this method undoes the claim itself. |
+| RAISES            | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ValidationError` | A row's entity refuses claim_fields. Every row is unchanged, also when a caller inside a Unit of Work catches the error and commits. Outside a Unit of Work, the DAO service rolls back the session to undo the claim. Inside one, it rolls back the savepoint from :meth:claim_savepoint. On a provider that declares neither TRANSACTIONS nor SIMULATED_TRANSACTIONS, a rollback may undo nothing. This method then undoes its own writes before it raises, inside and outside a Unit of Work. |
 
 Source code in `src/protean/port/dao.py`
 
@@ -1677,10 +1679,45 @@ def claim(
             is unchanged, also when a caller inside a Unit of Work catches
             the error and commits. Outside a Unit of Work, the ``DAO``
             service rolls back the session to undo the claim. Inside one,
-            it rolls back the savepoint from ``_claim_savepoint``. When
-            that method returns ``None``, this method undoes the claim
-            itself.
+            it rolls back the savepoint from :meth:`claim_savepoint`. On a
+            provider that declares neither ``TRANSACTIONS`` nor
+            ``SIMULATED_TRANSACTIONS``, a rollback may undo nothing. This
+            method then undoes its own writes before it raises, inside and
+            outside a Unit of Work.
     """
+```
+
+## claim_savepoint
+
+```
+claim_savepoint(session: SessionProtocol) -> AbstractContextManager[object] | None
+```
+
+Return a savepoint for a claim inside a Unit of Work.
+
+The savepoint opens when the block starts. It rolls back when the block raises.
+
+A provider that declares `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` must override this method to declare `NATIVE_CLAIM`, and the override must return a savepoint and never `None`. On any other provider, `None`, the default, means the adapter offers no savepoint. The service then returns the entities from :meth:`claim` as they are.
+
+Source code in `src/protean/port/dao.py`
+
+```
+def claim_savepoint(
+    self, session: SessionProtocol
+) -> AbstractContextManager[object] | None:
+    """Return a savepoint for a claim inside a Unit of Work.
+
+    The savepoint opens when the block starts. It rolls back when the
+    block raises.
+
+    A provider that declares ``TRANSACTIONS`` or
+    ``SIMULATED_TRANSACTIONS`` must override this method to declare
+    ``NATIVE_CLAIM``, and the override must return a savepoint and never
+    ``None``. On any other provider, ``None``, the default, means the
+    adapter offers no savepoint. The service then returns the entities
+    from :meth:`claim` as they are.
+    """
+    return None
 ```
 
 ## ClaimCandidatesPort
@@ -1792,9 +1829,9 @@ Each lifecycle method converts between entities and models, checks versions, tra
 | `provider` | The database provider the adapter belongs to. It supplies standalone sessions and ends them. **TYPE:** `Database` |
 | `adapter`  | The adapter's DAO for the entity class. **TYPE:** `DAOPort`                                                       |
 
-| RAISES               | DESCRIPTION                                                                                    |
-| -------------------- | ---------------------------------------------------------------------------------------------- |
-| `ConfigurationError` | provider declares a flag in DatabaseCapabilities whose port adapter's class does not subclass. |
+| RAISES               | DESCRIPTION                                                                                                                                                                                                                                    |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ConfigurationError` | provider declares a flag in DatabaseCapabilities whose port adapter's class does not subclass. Or provider declares NATIVE_CLAIM with TRANSACTIONS or SIMULATED_TRANSACTIONS, and the class does not override NativeClaimPort.claim_savepoint. |
 
 Source code in `src/protean/infra/dao.py`
 
@@ -2212,7 +2249,11 @@ Claim up to `limit` rows that match `criteria` and return them.
 
 Each claimed row gets `claim_fields` written to it, and the returned entities show that post-claim state. The claim is committed before the method returns, so call it **outside** an active Unit of Work. Inside one, the write waits for the Unit of Work to commit, and other workers do not see the claim until then.
 
-Inside a Unit of Work, a claim returns the instance the Unit of Work holds for an aggregate, and the Unit of Work tracks an aggregate the claim loads first. A held aggregate's row is not claimed when its stored `_version` differs from the held one. A claim on a DAO from :meth:`outside_uow` returns new instances and skips that check, and so does a custom adapter's native claim that has no `_claim_savepoint`. The PostgreSQL claim binds parameters for each aggregate of the class that the Unit of Work holds, and PostgreSQL refuses a statement with more than 65,535 parameters.
+Inside a Unit of Work, a claim returns the instance the Unit of Work holds for an aggregate, and the Unit of Work tracks an aggregate the claim loads first. A held aggregate's row is not claimed when its stored `_version` differs from the held one. Two kinds of claim differ: a claim on a DAO from :meth:`outside_uow`, and a native claim with no savepoint. A claim on a DAO from :meth:`outside_uow` returns new instances and skips the version check.
+
+A provider that declares `NATIVE_CLAIM` with `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` must supply `claim_savepoint()` on its DAO class. On a provider with neither transaction flag, a native claim with no savepoint returns the adapter's entities as they are. Inside a Unit of Work, that claim can take a held aggregate's row at any version, and the Unit of Work does not track the returned entities.
+
+The PostgreSQL claim binds parameters for each aggregate of the class that the Unit of Work holds, and PostgreSQL refuses a statement with more than 65,535 parameters.
 
 Every implementation keeps these promises:
 
@@ -2261,12 +2302,21 @@ def claim(
     Inside a Unit of Work, a claim returns the instance the Unit of Work
     holds for an aggregate, and the Unit of Work tracks an aggregate the
     claim loads first. A held aggregate's row is not claimed when its stored
-    ``_version`` differs from the held one. A claim on a DAO from
-    :meth:`outside_uow` returns new instances and skips that check, and so
-    does a custom adapter's native claim that has no ``_claim_savepoint``. The
-    PostgreSQL claim binds parameters for each aggregate of the class that
-    the Unit of Work holds, and PostgreSQL refuses a statement with more
-    than 65,535 parameters.
+    ``_version`` differs from the held one. Two kinds of claim differ: a
+    claim on a DAO from :meth:`outside_uow`, and a native claim with no
+    savepoint. A claim on a DAO from :meth:`outside_uow` returns new
+    instances and skips the version check.
+
+    A provider that declares ``NATIVE_CLAIM`` with ``TRANSACTIONS`` or
+    ``SIMULATED_TRANSACTIONS`` must supply ``claim_savepoint()`` on its DAO
+    class. On a provider with neither transaction flag, a native claim with
+    no savepoint returns the adapter's entities as they are. Inside a Unit
+    of Work, that claim can take a held aggregate's row at any version, and
+    the Unit of Work does not track the returned entities.
+
+    The PostgreSQL claim binds parameters for each aggregate of the class
+    that the Unit of Work holds, and PostgreSQL refuses a statement with
+    more than 65,535 parameters.
 
     Every implementation keeps these promises:
 
@@ -2334,7 +2384,7 @@ def claim(
                 )
 
             savepoint = (
-                None if self.is_standalone else adapter._claim_savepoint(session)
+                None if self.is_standalone else adapter.claim_savepoint(session)
             )
             if savepoint is None:
                 return run_claim(stored_criteria)

@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 
-> Amended December 2026, see the amendment to decision 12.
+> Amended December 2026, see the amendments to decisions 4 and 12.
 
 **Date:** November 2026
 
@@ -60,6 +60,7 @@ A runtime `isinstance` check against a Protocol compares method names and ignore
 - A flag without a sub-protocol declares a guarantee, such as durability, or gates members or arguments of the core Port, such as the schema operations behind `SCHEMA_MANAGEMENT`.
 - An adapter that declares a flag subclasses the flag's sub-protocol. The service checks this when it is built, because `capabilities` is a property of the adapter instance. It looks for the sub-protocol in the adapter class's `__mro__` and raises `ConfigurationError` naming the flag and the class. Python refuses to build a subclass that is missing an abstract member, so an adapter that passes the check has every member of the sub-protocol.
 - A table that maps flags to sub-protocols types its values `type[object]`. Strict mypy rejects a Protocol with abstract members where `type[<Port>]` is expected, and the check reads only `__mro__`.
+- *Amended (December 2026, #3241): a sub-protocol can have a member with a default that some flag combinations do not allow. A provider that declares `NATIVE_CLAIM` with `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` needs a DAO class that overrides `claim_savepoint()`. The `DAO` service compares the class's method with the default when it is built, and raises `ConfigurationError` when they are the same. [ADR-0013](https://docs.proteanhq.com/dev/adr/0013-optimistic-concurrency-and-claim-contract/index.md) gives the reason.*
 - The check runs one way. A class may implement a sub-protocol without declaring its flag, because one class can serve several databases with different capabilities.
 - A service method that needs a feature checks the flag first. Without the flag, it falls back to core Port operations, returns the empty value, or raises `NotSupportedError`, as its docstring states. A blocking read, for example, falls back to an ordinary read that returns the messages available.
 

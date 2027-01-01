@@ -5180,7 +5180,7 @@ subclasses the sub-protocol, or its DAO class does, as this table shows:</p>
 <td><code>NATIVE_CLAIM</code></td>
 <td><code>NativeClaimPort</code></td>
 <td>DAO</td>
-<td><code>claim</code></td>
+<td><code>claim</code>. A provider that declares <code>TRANSACTIONS</code> or <code>SIMULATED_TRANSACTIONS</code> must also supply <code>claim_savepoint</code>.</td>
 </tr>
 <tr>
 <td><code>FILTERED_CLAIM_CANDIDATES</code></td>
@@ -5206,7 +5206,12 @@ subclasses the sub-protocol, or its DAO class does, as this table shows:</p>
 <code>RAW_QUERIES</code> or <code>SCHEMA_MIGRATIONS</code> and does not subclass the provider's
 sub-protocol. The <code>DAO</code> service raises <code>ConfigurationError</code> when it is built
 for an entity whose DAO class does not subclass the DAO sub-protocol of a
-declared flag. For <code>NATIVE_CLAIM</code>, <code>FILTERED_CLAIM_CANDIDATES</code>,
+declared flag. It raises the same error when a provider declares
+<code>NATIVE_CLAIM</code> with <code>TRANSACTIONS</code> or <code>SIMULATED_TRANSACTIONS</code>, and the DAO
+class does not override <code>claim_savepoint</code>. The override returns a context
+manager that opens a savepoint and rolls it back when the block raises. A
+database with transactions and no savepoints leaves <code>NATIVE_CLAIM</code> undeclared.</p>
+<p>For <code>NATIVE_CLAIM</code>, <code>FILTERED_CLAIM_CANDIDATES</code>,
 <code>BOUNDED_DELETE</code> and <code>INSERT_IF_ABSENT</code>, the <code>DAO</code> service calls the DAO's
 member only when the provider declares the flag. Without the flag, the
 service runs a portable claim, delete or check-then-write on any database.

@@ -233,6 +233,10 @@
          <lastmod>2027-01-01</lastmod>
     </url>
     <url>
+         <loc>https://docs.proteanhq.com/dev/adr/0055-filter-an-aggregate-by-its-childs-fields/</loc>
+         <lastmod>2027-01-01</lastmod>
+    </url>
+    <url>
          <loc>https://docs.proteanhq.com/dev/concepts/</loc>
          <lastmod>2027-01-01</lastmod>
     </url>

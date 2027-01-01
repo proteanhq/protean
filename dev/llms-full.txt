@@ -44559,7 +44559,7 @@ These changes affect a custom database provider, DAO, event store, broker or cac
 | **A custom cache adapter must define `capabilities`** | `Domain.init()` raises `ConfigurationError` for a cache adapter class that does not define the `capabilities` property. | Add a `capabilities` property that returns `CacheCapabilities.LOCAL` for an in-process cache or `CacheCapabilities.DISTRIBUTED` for a shared one. See [`BaseCache` is replaced by three cache protocols](#basecache-is-replaced-by-three-cache-protocols). |
 | **An event store written outside Protean must define `capabilities`** | An event store that subclasses `EventStorePort` and does not define `capabilities` raises `ConfigurationError` naming `capabilities` at `domain.init()`. Creating an instance directly raises `TypeError`. | Define a `capabilities` property that returns the `EventStoreCapabilities` flags the store guarantees. See [What each event store guarantees](https://docs.proteanhq.com/dev/reference/adapters/eventstore/#what-each-event-store-guarantees). |
 | **Adapter registries moved to `protean.infra`** | Importing `registry` from `protean.port.provider`, `protean.port.broker`, `protean.adapters.repository` or `protean.adapters.broker` raises `ImportError`. `EVENT_STORE_PROVIDERS` and `CACHE_PROVIDERS` are removed. An unknown name in `[event_store]` or `[caches.<name>]` raises `ConfigurationError` from `Domain.init()`. The unknown-name message reads the same on every port, such as `Unknown database provider 'x'. Available: memory, sqlite.` A database provider class that fails to import gives a message that begins `Failed to load database provider 'x'`. An adapter class with an unimplemented abstract member raises `ConfigurationError` from `Domain.init()` in place of `TypeError`. | Call `register()` on `databases` or `brokers` from `protean.infra`. Register an event store or cache through an entry point in the `protean.event_stores` or `protean.caches` group, as [Write an Event-Store Adapter](https://docs.proteanhq.com/dev/guides/write-an-adapter/event-store/index.md) shows. Update code that matches the old texts `Available providers:`, `Broker 'x' is not registered` or `Failed to load provider 'x'`. |
-| **Capability flags choose the claim and bounded-delete paths** | The `DAO` service ignores a custom DAO's `_claim`, `_claim_candidates` and `_delete_top` and picks the path from the provider's flags. A flag declared for a DAO class that does not subclass its port raises `ConfigurationError` on the first repository use. | Rename each override to `claim`, `claim_candidates` or `delete_top`, add the `session` first argument, subclass its port and declare its flag, as [Declare capabilities](https://docs.proteanhq.com/dev/guides/write-an-adapter/database/#declare-capabilities) shows. A provider that subclasses `SADatabase` directly adds the flags its dialect provider declares. |
+| **Capability flags choose the claim and bounded-delete paths** | The `DAO` service ignores a custom DAO's `_claim`, `_claim_candidates` and `_delete_top` and picks the path from the provider's flags. A flag declared for a DAO class that does not subclass its port raises `ConfigurationError`. The error comes at table registration for a SQL provider, and at the first use of a repository otherwise. | Rename each override to `claim`, `claim_candidates` or `delete_top`, add the `session` first argument, subclass its port and declare its flag, as [Declare capabilities](https://docs.proteanhq.com/dev/guides/write-an-adapter/database/#declare-capabilities) shows. A provider that declares `NATIVE_CLAIM` with `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` also overrides `claim_savepoint()` on its DAO class. A provider that subclasses `SADatabase` directly adds the flags its dialect provider declares. |
 | **A claim advances the row's version** | With a custom provider that declares `NATIVE_CLAIM` and a `claim` that leaves `_version` unchanged, a stale outbox worker can release or fail a row another worker holds, and the row can be published twice. | Make the DAO's `claim` add one to `_version` on each claimed row and return the rows with the new value. |
 | **`BaseDAO` is split into `DAOPort` and the `DAO` service** | Importing `BaseDAO` from `protean.port.dao` raises `ImportError`. A repository's DAO is the `DAO` service from `protean.infra.dao`, which drops the underscore from `_update_all`, `_delete_all`, `_claim`, `_delete_top`, `_apply_pre_persist_hooks` and `_flush`. | Call the public names and pass `update_all` its values as a dict. Reach the adapter DAO as `dao._adapter`. An adapter author implements `DAOPort` with a `session` first argument and adds `new_session()`, `commit()` and `rollback()` to the provider. |
 | **The Unit of Work flushes and commits through the provider** | The Unit of Work calls the provider's `flush(session)`, `commit(session)` and `rollback(session)` and never calls `begin()` on a session. An error other than `ExpectedVersionError` or `ConfigurationError` becomes `TransactionError`. | Define `flush(session)` on the provider when sessions write before commit. Return a session with its transaction open from `get_session()`. Raise `ExpectedVersionError` from `flush` or `commit` for a version conflict. |
@@ -44594,7 +44594,8 @@ These changes affect a custom database provider, DAO, event store, broker or cac
 | **`BaseBroker` is removed, and broker adapters implement `BrokerPort`** | Importing `BaseBroker` or `OperationState` from `protean.port.broker` raises `ImportError`. `has_capability()`, `has_all_capabilities()` and `has_any_capability()` on a broker raise `AttributeError`. | Test `flag in broker.capabilities` for one flag or all flags of a set, and `broker.capabilities & flags` for any of them. A custom broker subclasses `BrokerPort` and sets `name`, `domain` and `config` in its own `__init__`. |
 | **A custom database adapter receives a set as a sorted list** | A custom database adapter receives the value of a `set[T]` field as a sorted `list` on save, in `update_all()` and as a filter value. An item `-0.0` arrives as `0.0`. | Accept a `list` where the adapter accepted a `set`. Return stored items as a `list` or a `set`. Save again each record the adapter stored as an ordered list. |
 | **The broker conformance suite drops its capability markers** | The `basic_pubsub`, `simple_queuing`, `reliable_messaging`, `ordered_messaging` and `enterprise_streaming` pytest markers are gone. The suite lives in `tests/conformance/broker/`, and each test names the `BrokerCapabilities` flag it needs. | Remove these markers from a custom broker's own tests, and select tests by capability flag. |
-| **The database conformance suite drops its capability markers** | The suite no longer uses the `atomic_transactions`, `raw_queries`, `schema_management`, `native_json` and `native_array` markers. It lives in `tests/conformance/database/`, and a test that needs capability flags names them with `requires` or `requires_any`. | A custom suite that `protean test test-adapter --test-dir` runs keeps its markers, because that path selects tests by marker until its removal in 0.21.0. When you move the suite off `--test-dir`, replace the markers with `requires` or `requires_any` and the capability flags. |```
+| **The database conformance suite drops its capability markers** | The suite no longer uses the `atomic_transactions`, `raw_queries`, `schema_management`, `native_json` and `native_array` markers. It lives in `tests/conformance/database/`, and a test that needs capability flags names them with `requires` or `requires_any`. | A custom suite that `protean test test-adapter --test-dir` runs keeps its markers, because that path selects tests by marker until its removal in 0.21.0. When you move the suite off `--test-dir`, replace the markers with `requires` or `requires_any` and the capability flags. |
+| **`NATIVE_CLAIM` with transactions needs a savepoint** | A custom provider that declares `NATIVE_CLAIM` with `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` raises `ConfigurationError` when its DAO class does not override `claim_savepoint()`. The error comes at table registration for a SQL provider, and at the first use of a repository otherwise. | Override `claim_savepoint(session)` on the DAO class to return a context manager that opens a savepoint and rolls it back when the block raises. When the database has no savepoints, stop declaring `NATIVE_CLAIM`, and the `DAO` service runs the portable claim. [Declare capabilities](https://docs.proteanhq.com/dev/guides/write-an-adapter/database/#declare-capabilities) describes the rule. |```
 ````
 
 # Correlation and causation IDs
@@ -52494,17 +52495,19 @@ The `capabilities` property returns a `DatabaseCapabilities` flag. Each flag is 
 
 Some flags need a sub-protocol. A provider that declares one of these flags subclasses the sub-protocol, or its DAO class does, as this table shows:
 
-| Flag                        | Sub-protocol                  | Subclassed by | Members                                  |
-| --------------------------- | ----------------------------- | ------------- | ---------------------------------------- |
-| `RAW_QUERIES`               | `RawQueryDatabasePort`        | Provider      | `raw(query, data=None)`                  |
-| `RAW_QUERIES`               | `RawQueryDAOPort`             | DAO           | `raw(session, query, data=None)`         |
-| `SCHEMA_MIGRATIONS`         | `SchemaMigrationDatabasePort` | Provider      | `metadata`, `schema_migrator(directory)` |
-| `NATIVE_CLAIM`              | `NativeClaimPort`             | DAO           | `claim`                                  |
-| `FILTERED_CLAIM_CANDIDATES` | `ClaimCandidatesPort`         | DAO           | `claim_candidates`                       |
-| `BOUNDED_DELETE`            | `BoundedDeletePort`           | DAO           | `delete_top`                             |
-| `INSERT_IF_ABSENT`          | `InsertIfAbsentPort`          | DAO           | `insert_if_absent`, `update_if_absent`   |
+| Flag                        | Sub-protocol                  | Subclassed by | Members                                                                                                          |
+| --------------------------- | ----------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `RAW_QUERIES`               | `RawQueryDatabasePort`        | Provider      | `raw(query, data=None)`                                                                                          |
+| `RAW_QUERIES`               | `RawQueryDAOPort`             | DAO           | `raw(session, query, data=None)`                                                                                 |
+| `SCHEMA_MIGRATIONS`         | `SchemaMigrationDatabasePort` | Provider      | `metadata`, `schema_migrator(directory)`                                                                         |
+| `NATIVE_CLAIM`              | `NativeClaimPort`             | DAO           | `claim`. A provider that declares `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` must also supply `claim_savepoint`. |
+| `FILTERED_CLAIM_CANDIDATES` | `ClaimCandidatesPort`         | DAO           | `claim_candidates`                                                                                               |
+| `BOUNDED_DELETE`            | `BoundedDeletePort`           | DAO           | `delete_top`                                                                                                     |
+| `INSERT_IF_ABSENT`          | `InsertIfAbsentPort`          | DAO           | `insert_if_absent`, `update_if_absent`                                                                           |
 
-`Domain.init()` raises `ConfigurationError` when a provider declares `RAW_QUERIES` or `SCHEMA_MIGRATIONS` and does not subclass the provider's sub-protocol. The `DAO` service raises `ConfigurationError` when it is built for an entity whose DAO class does not subclass the DAO sub-protocol of a declared flag. For `NATIVE_CLAIM`, `FILTERED_CLAIM_CANDIDATES`, `BOUNDED_DELETE` and `INSERT_IF_ABSENT`, the `DAO` service calls the DAO's member only when the provider declares the flag. Without the flag, the service runs a portable claim, delete or check-then-write on any database. In the check-then-write, two writers can both pass the check. A store with a unique index on the key rejects the second write with its own error. A store with no such index, such as Elasticsearch, keeps both rows.
+`Domain.init()` raises `ConfigurationError` when a provider declares `RAW_QUERIES` or `SCHEMA_MIGRATIONS` and does not subclass the provider's sub-protocol. The `DAO` service raises `ConfigurationError` when it is built for an entity whose DAO class does not subclass the DAO sub-protocol of a declared flag. It raises the same error when a provider declares `NATIVE_CLAIM` with `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`, and the DAO class does not override `claim_savepoint`. The override returns a context manager that opens a savepoint and rolls it back when the block raises. A database with transactions and no savepoints leaves `NATIVE_CLAIM` undeclared.
+
+For `NATIVE_CLAIM`, `FILTERED_CLAIM_CANDIDATES`, `BOUNDED_DELETE` and `INSERT_IF_ABSENT`, the `DAO` service calls the DAO's member only when the provider declares the flag. Without the flag, the service runs a portable claim, delete or check-then-write on any database. In the check-then-write, two writers can both pass the check. A store with a unique index on the key rejects the second write with its own error. A store with no such index, such as Elasticsearch, keeps both rows.
 
 Declare only the flags the database supports. The conformance suite runs the tests a flag gates only when the adapter declares that flag, so a flag the database does not support fails those tests.
 
@@ -59353,7 +59356,7 @@ Because memory adapters and real adapters implement the same Port, you can run t
 ## Database
 
 - **Port:** `protean.port.database.DatabasePort`, with the sub-protocols `RawQueryDatabasePort` for raw queries and `SchemaMigrationDatabasePort` for schema migrations
-- **DAO feature protocols:** `RawQueryDAOPort`, `NativeClaimPort`, `ClaimCandidatesPort`, `BoundedDeletePort` and `InsertIfAbsentPort` in `protean.port.dao`. Each one subclasses `Protocol` directly. A DAO class subclasses the protocol of each of these flags that its database adapter declares: `RAW_QUERIES`, `NATIVE_CLAIM`, `FILTERED_CLAIM_CANDIDATES`, `BOUNDED_DELETE` and `INSERT_IF_ABSENT`. The `DAO` service raises `ConfigurationError` when it is built for a DAO class that does not.
+- **DAO feature protocols:** `RawQueryDAOPort`, `NativeClaimPort`, `ClaimCandidatesPort`, `BoundedDeletePort` and `InsertIfAbsentPort` in `protean.port.dao`. Each one subclasses `Protocol` directly. A DAO class subclasses the protocol of each of these flags that its database adapter declares: `RAW_QUERIES`, `NATIVE_CLAIM`, `FILTERED_CLAIM_CANDIDATES`, `BOUNDED_DELETE` and `INSERT_IF_ABSENT`. The `DAO` service raises `ConfigurationError` when it is built for a DAO class that does not. It also raises when an adapter declares `NATIVE_CLAIM` with `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`, and the DAO class does not override `claim_savepoint()`.
 - **Services:** `Database`, which `domain.databases[name]` returns, and `DAO`, which runs entity operations on one entity class
 - **Built-in adapters:** `memory`, `postgresql`, `sqlite`, `mssql`, `mysql` and `elasticsearch`
 
@@ -100701,7 +100704,9 @@ Bases: `Protocol`
 
 A DAO that claims rows in one statement.
 
-A DAO class subclasses this port when it implements :meth:`claim`. :meth:`protean.infra.dao.DAO.claim` calls it when the provider declares `DatabaseCapabilities.NATIVE_CLAIM`, and calls the portable claim otherwise. A DAO class that also overrides `_claim_savepoint` lets a claim inside a Unit of Work return the aggregates the Unit of Work holds.
+A DAO class subclasses this port when it implements :meth:`claim`. :meth:`protean.infra.dao.DAO.claim` calls it when the provider declares `DatabaseCapabilities.NATIVE_CLAIM`, and calls the portable claim otherwise.
+
+A provider with transactions declares `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`. To declare `NATIVE_CLAIM` as well, its DAO class must override :meth:`claim_savepoint`. The `DAO` service raises `ConfigurationError` for a class that does not. With a savepoint, a claim inside a Unit of Work returns the aggregates the Unit of Work holds.
 
 ## claim
 
@@ -100713,9 +100718,9 @@ Claim rows as :meth:`protean.infra.dao.DAO.claim` promises.
 
 Returns the claimed entities. `limit` is at least 1.
 
-| RAISES            | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValidationError` | A row's entity refuses claim_fields. Every row is unchanged, also when a caller inside a Unit of Work catches the error and commits. Outside a Unit of Work, the DAO service rolls back the session to undo the claim. Inside one, it rolls back the savepoint from \_claim_savepoint. When that method returns None, this method undoes the claim itself. |
+| RAISES            | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ValidationError` | A row's entity refuses claim_fields. Every row is unchanged, also when a caller inside a Unit of Work catches the error and commits. Outside a Unit of Work, the DAO service rolls back the session to undo the claim. Inside one, it rolls back the savepoint from :meth:claim_savepoint. On a provider that declares neither TRANSACTIONS nor SIMULATED_TRANSACTIONS, a rollback may undo nothing. This method then undoes its own writes before it raises, inside and outside a Unit of Work. |
 
 Source code in `src/protean/port/dao.py`
 
@@ -100739,10 +100744,45 @@ def claim(
             is unchanged, also when a caller inside a Unit of Work catches
             the error and commits. Outside a Unit of Work, the ``DAO``
             service rolls back the session to undo the claim. Inside one,
-            it rolls back the savepoint from ``_claim_savepoint``. When
-            that method returns ``None``, this method undoes the claim
-            itself.
+            it rolls back the savepoint from :meth:`claim_savepoint`. On a
+            provider that declares neither ``TRANSACTIONS`` nor
+            ``SIMULATED_TRANSACTIONS``, a rollback may undo nothing. This
+            method then undoes its own writes before it raises, inside and
+            outside a Unit of Work.
     """
+```
+
+## claim_savepoint
+
+```
+claim_savepoint(session: SessionProtocol) -> AbstractContextManager[object] | None
+```
+
+Return a savepoint for a claim inside a Unit of Work.
+
+The savepoint opens when the block starts. It rolls back when the block raises.
+
+A provider that declares `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` must override this method to declare `NATIVE_CLAIM`, and the override must return a savepoint and never `None`. On any other provider, `None`, the default, means the adapter offers no savepoint. The service then returns the entities from :meth:`claim` as they are.
+
+Source code in `src/protean/port/dao.py`
+
+```
+def claim_savepoint(
+    self, session: SessionProtocol
+) -> AbstractContextManager[object] | None:
+    """Return a savepoint for a claim inside a Unit of Work.
+
+    The savepoint opens when the block starts. It rolls back when the
+    block raises.
+
+    A provider that declares ``TRANSACTIONS`` or
+    ``SIMULATED_TRANSACTIONS`` must override this method to declare
+    ``NATIVE_CLAIM``, and the override must return a savepoint and never
+    ``None``. On any other provider, ``None``, the default, means the
+    adapter offers no savepoint. The service then returns the entities
+    from :meth:`claim` as they are.
+    """
+    return None
 ```
 
 ## ClaimCandidatesPort
@@ -100854,9 +100894,9 @@ Each lifecycle method converts between entities and models, checks versions, tra
 | `provider` | The database provider the adapter belongs to. It supplies standalone sessions and ends them. **TYPE:** `Database` |
 | `adapter`  | The adapter's DAO for the entity class. **TYPE:** `DAOPort`                                                       |
 
-| RAISES               | DESCRIPTION                                                                                    |
-| -------------------- | ---------------------------------------------------------------------------------------------- |
-| `ConfigurationError` | provider declares a flag in DatabaseCapabilities whose port adapter's class does not subclass. |
+| RAISES               | DESCRIPTION                                                                                                                                                                                                                                    |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ConfigurationError` | provider declares a flag in DatabaseCapabilities whose port adapter's class does not subclass. Or provider declares NATIVE_CLAIM with TRANSACTIONS or SIMULATED_TRANSACTIONS, and the class does not override NativeClaimPort.claim_savepoint. |
 
 Source code in `src/protean/infra/dao.py`
 
@@ -101274,7 +101314,11 @@ Claim up to `limit` rows that match `criteria` and return them.
 
 Each claimed row gets `claim_fields` written to it, and the returned entities show that post-claim state. The claim is committed before the method returns, so call it **outside** an active Unit of Work. Inside one, the write waits for the Unit of Work to commit, and other workers do not see the claim until then.
 
-Inside a Unit of Work, a claim returns the instance the Unit of Work holds for an aggregate, and the Unit of Work tracks an aggregate the claim loads first. A held aggregate's row is not claimed when its stored `_version` differs from the held one. A claim on a DAO from :meth:`outside_uow` returns new instances and skips that check, and so does a custom adapter's native claim that has no `_claim_savepoint`. The PostgreSQL claim binds parameters for each aggregate of the class that the Unit of Work holds, and PostgreSQL refuses a statement with more than 65,535 parameters.
+Inside a Unit of Work, a claim returns the instance the Unit of Work holds for an aggregate, and the Unit of Work tracks an aggregate the claim loads first. A held aggregate's row is not claimed when its stored `_version` differs from the held one. Two kinds of claim differ: a claim on a DAO from :meth:`outside_uow`, and a native claim with no savepoint. A claim on a DAO from :meth:`outside_uow` returns new instances and skips the version check.
+
+A provider that declares `NATIVE_CLAIM` with `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` must supply `claim_savepoint()` on its DAO class. On a provider with neither transaction flag, a native claim with no savepoint returns the adapter's entities as they are. Inside a Unit of Work, that claim can take a held aggregate's row at any version, and the Unit of Work does not track the returned entities.
+
+The PostgreSQL claim binds parameters for each aggregate of the class that the Unit of Work holds, and PostgreSQL refuses a statement with more than 65,535 parameters.
 
 Every implementation keeps these promises:
 
@@ -101323,12 +101367,21 @@ def claim(
     Inside a Unit of Work, a claim returns the instance the Unit of Work
     holds for an aggregate, and the Unit of Work tracks an aggregate the
     claim loads first. A held aggregate's row is not claimed when its stored
-    ``_version`` differs from the held one. A claim on a DAO from
-    :meth:`outside_uow` returns new instances and skips that check, and so
-    does a custom adapter's native claim that has no ``_claim_savepoint``. The
-    PostgreSQL claim binds parameters for each aggregate of the class that
-    the Unit of Work holds, and PostgreSQL refuses a statement with more
-    than 65,535 parameters.
+    ``_version`` differs from the held one. Two kinds of claim differ: a
+    claim on a DAO from :meth:`outside_uow`, and a native claim with no
+    savepoint. A claim on a DAO from :meth:`outside_uow` returns new
+    instances and skips the version check.
+
+    A provider that declares ``NATIVE_CLAIM`` with ``TRANSACTIONS`` or
+    ``SIMULATED_TRANSACTIONS`` must supply ``claim_savepoint()`` on its DAO
+    class. On a provider with neither transaction flag, a native claim with
+    no savepoint returns the adapter's entities as they are. Inside a Unit
+    of Work, that claim can take a held aggregate's row at any version, and
+    the Unit of Work does not track the returned entities.
+
+    The PostgreSQL claim binds parameters for each aggregate of the class
+    that the Unit of Work holds, and PostgreSQL refuses a statement with
+    more than 65,535 parameters.
 
     Every implementation keeps these promises:
 
@@ -101396,7 +101449,7 @@ def claim(
                 )
 
             savepoint = (
-                None if self.is_standalone else adapter._claim_savepoint(session)
+                None if self.is_standalone else adapter.claim_savepoint(session)
             )
             if savepoint is None:
                 return run_claim(stored_criteria)
@@ -121810,6 +121863,7 @@ See `TEMPLATE.md` in the `adr/` directory for the ADR template.
 | [0052](https://docs.proteanhq.com/dev/adr/0052-track-in-place-changes-to-list-and-dict-fields/index.md)                 | Track in-place changes to list, dict and set fields                                  | Accepted                                                                                                                     |
 | [0053](https://docs.proteanhq.com/dev/adr/0053-run-each-sync-event-handler-under-its-event/index.md)                    | Run each synchronous handler with its event as the current message                   | Accepted                                                                                                                     |
 | [0054](https://docs.proteanhq.com/dev/adr/0054-refuse-field-changes-outside-apply-on-event-sourced-aggregates/index.md) | Refuse a field change outside `@apply` on an event-sourced aggregate                 | Accepted                                                                                                                     |
+| [0055](https://docs.proteanhq.com/dev/adr/0055-filter-an-aggregate-by-its-childs-fields/index.md)                       | Filter an aggregate by its child's fields                                            | Accepted                                                                                                                     |
 
 # ADR-0000: Guiding Principles
 
@@ -122191,7 +122245,7 @@ Behaviour that stores or accepts invalid state always falls under this exception
 
 *Amended (December 2026, #2993): before 1.0, a silent correctness fix may also ship in a patch release. Its upgrade step then goes in the migration guide for that minor, under the patch version, as Section 6 states.*
 
-This exception has been applied to two changes. For multi-worker event-store double-processing (#1089), the server now refuses to start, with an `--allow-event-store-multiworker` opt-out for the rare legitimate case. `@handle` on a Query Handler method (#1104) now raises `IncorrectUsageError` at `domain.init()` naming `@read`, with no opt-out, since a stateless read must never run in a UnitOfWork.
+Several changes have used this exception. For multi-worker event-store double-processing (#1089), the server now refuses to start, with an `--allow-event-store-multiworker` opt-out for the rare legitimate case. `@handle` on a Query Handler method (#1104) now raises `IncorrectUsageError` at `domain.init()` naming `@read`, with no opt-out, since a stateless read must never run in a UnitOfWork. [ADR-0055](https://docs.proteanhq.com/dev/adr/0055-filter-an-aggregate-by-its-childs-fields/index.md) applies the exception to writes through a child entity's repository. Reads through that repository skip the deprecation period under Section 6.
 
 ### Exception: Security Fixes
 
@@ -123372,7 +123426,7 @@ Held rows must not fill the batch, or a halted group with more rows than `limit`
 - A provider that declares `NATIVE_CLAIM` claims through its DAO's own `claim` operation. PostgreSQL declares it and keeps the single statement this ADR describes. Every other provider takes the portable claim.
 - A provider that declares `FILTERED_CLAIM_CANDIDATES` supplies the candidate pages of a portable claim with `hold_back`, through its DAO's `claim_candidates` operation. SQLite, MySQL, MariaDB and SQL Server declare it, so a halted group's backlog never enters a page there.
 - A provider that declares `BOUNDED_DELETE` deletes through its DAO's own `delete_top` operation. Every other provider takes the portable delete, which reads the ids and then deletes by id.
-- A DAO class marks each operation it implements by subclassing the matching port. When a provider declares a flag and its DAO class lacks the port, the claim or delete raises `ConfigurationError`.
+- A DAO class marks each operation it implements by subclassing the matching port. When a provider declares a flag and its DAO class lacks the port, the `DAO` service raises `ConfigurationError` when it is built.
 - The memory adapter's lock moves into a DAO method that the portable claim and delete run under. Its default locks nothing, and the memory adapter returns its provider's reentrant lock, so the in-process guarantee above still holds.
 - Elasticsearch keeps the portable claim. When two claims race for one row, the row is claimed at most once, and the losing claim returns no rows or raises `DatabaseError` on a version conflict.
 
@@ -123408,11 +123462,14 @@ Before this decision, the PostgreSQL claim returned a new instance of an aggrega
 - The post-invariants run before the savepoint closes, once the Unit of Work holds every claimed instance. A refusal rolls back the savepoint, restores every held instance that the claim changed, and stops tracking each aggregate of the same database loaded during the claim. Writes that an invariant made to another database stay, and so do their events.
 - The claim builds an aggregate that the Unit of Work does not hold from its row. The Unit of Work then tracks it, so a later load returns the same instance.
 - A claim outside a Unit of Work stays one statement and tracks nothing.
-- A custom adapter's native claim takes part when its DAO supplies a savepoint for the claim. Without one, the claim returns new instances and does not compare the versions of held aggregates.
+- A provider with transactions that declares `NATIVE_CLAIM` must supply a savepoint for the claim, through `claim_savepoint()` on its DAO class. A provider with transactions declares `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`, because a rollback undoes its writes. The `DAO` service raises `ConfigurationError` when it is built for a DAO class that does not override the method.
+- A database with transactions and no savepoints cannot declare `NATIVE_CLAIM`. Its claims run the portable claim, inside a Unit of Work and outside one.
+- A provider with neither transaction flag can declare `NATIVE_CLAIM` without a savepoint. Its claim inside a Unit of Work returns new instances and does not compare the versions of held aggregates. This case is an exception to the rule in ADR-0046 that a Unit of Work holds one instance of each aggregate.
 
-**Alternative considered:**
+**Alternatives considered:**
 
-- **The portable claim inside a Unit of Work:** rejected. A refused native claim claims no row. The portable claim keeps the rows it claimed before the refusal.
+- **The portable claim inside a Unit of Work:** rejected. A refused native claim claims no row. The portable claim keeps the rows it claimed before the refusal. For a custom adapter with no savepoint, the author would also get no sign that the savepoint is missing.
+- **Recording only the version from before the claim, for an adapter with no savepoint:** rejected. A rollback would restore the version, but the claim would still return a second instance of a held aggregate. ADR-0046 forbids that.
 
 # ADR-0014: Aggregate metadata via decorator parameters, not a `Meta` class
 
@@ -126014,7 +126071,7 @@ Decision 9 depends on the database provider's public `metadata` property.
 
 **Status:** Accepted
 
-> Amended December 2026, see the amendment to decision 12.
+> Amended December 2026, see the amendments to decisions 4 and 12.
 
 **Date:** November 2026
 
@@ -126072,6 +126129,7 @@ A runtime `isinstance` check against a Protocol compares method names and ignore
 - A flag without a sub-protocol declares a guarantee, such as durability, or gates members or arguments of the core Port, such as the schema operations behind `SCHEMA_MANAGEMENT`.
 - An adapter that declares a flag subclasses the flag's sub-protocol. The service checks this when it is built, because `capabilities` is a property of the adapter instance. It looks for the sub-protocol in the adapter class's `__mro__` and raises `ConfigurationError` naming the flag and the class. Python refuses to build a subclass that is missing an abstract member, so an adapter that passes the check has every member of the sub-protocol.
 - A table that maps flags to sub-protocols types its values `type[object]`. Strict mypy rejects a Protocol with abstract members where `type[<Port>]` is expected, and the check reads only `__mro__`.
+- *Amended (December 2026, #3241): a sub-protocol can have a member with a default that some flag combinations do not allow. A provider that declares `NATIVE_CLAIM` with `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` needs a DAO class that overrides `claim_savepoint()`. The `DAO` service compares the class's method with the default when it is built, and raises `ConfigurationError` when they are the same. [ADR-0013](https://docs.proteanhq.com/dev/adr/0013-optimistic-concurrency-and-claim-contract/index.md) gives the reason.*
 - The check runs one way. A class may implement a sub-protocol without declaring its flag, because one class can serve several databases with different capabilities.
 - A service method that needs a feature checks the flag first. Without the flag, it falls back to core Port operations, returns the empty value, or raises `NotSupportedError`, as its docstring states. A blocking read, for example, falls back to an ordinary read that returns the messages available.
 
@@ -127022,3 +127080,131 @@ The same code on a state-stored aggregate saves the new balance, so one domain m
 
 - **Compare the aggregate's state with a replay of its events at `repository.add()`.** Rejected: change tracking cannot see the lost change. Every save would then read and replay the stream. A replay runs each `@apply` handler a second time, with any side effects. The comparison also flags child identifiers that the replay generates anew, which are not errors.
 - **Warn for two minor releases, then raise.** Rejected: the writes stay lost during those releases, and a warning does not stop the loss.
+
+# ADR-0055: Filter an aggregate by its child's fields
+
+**Status:** Accepted
+
+**Date:** January 2027
+
+## Context
+
+An aggregate is the only entry point to the entities inside it. `Person` and `Order` are two aggregates with child entities:
+
+```
+class Lead(Entity, part_of="Person"):
+    name: str | None = None
+
+
+class Worker(Entity, part_of="Person"):
+    name: str | None = None
+    role: str
+
+
+class Person(Aggregate):
+    name: str
+    lead: Lead | None = None
+    crew: list[Worker] = field(default_factory=list)
+
+
+class Part(Entity, part_of="OrderItem"):
+    code: str
+
+
+class OrderItem(Entity, part_of="Order"):
+    sku: str
+    parts: list[Part] = field(default_factory=list)
+
+
+class Order(Aggregate):
+    number: str
+    items: list[OrderItem] = field(default_factory=list)
+```
+
+Before this decision, a query on an aggregate could not name a field of a child. `filter(crew__name="Bob")` and `filter(lead__name="Ann")` raised `KeyError`, and the message told the author to "Query the associated entity by its link".
+
+An author who followed that message called `domain.repository_for(Worker)`, which returned a repository for the child. Its `query` read workers outside their aggregate. Its `add()` saved a worker that belonged to no person, and no invariant of `Person` ran.
+
+Refusing that repository removes a way to read children by their fields. Child filters replace those reads, so the two decisions depend on each other.
+
+An entity takes its aggregate's provider. A parent and its children are therefore always in one database.
+
+## Decision
+
+1. A query reaches a child's field through the aggregate. The path starts at the aggregate's field name for the child, as in `filter(crew__name="Bob")`. It has no depth limit, so `filter(items__parts__code="X1")` finds orders by a child of a child. The aggregate is the entry point to its children at every level.
+
+1. One child meets all the conditions on a child list that AND joins, apart from the negated ones. The rule holds within one call, across chained calls and across `&`. `filter(crew__name="Bob", crew__role="lead")` finds a person with one worker who is both Bob and a lead. Over several levels, the conditions follow one chain of children. Chained calls mean AND everywhere in Protean, so `filter(a).filter(b)` and `filter(a, b)` have one meaning.
+
+1. An OR inside an AND distributes. `a & (b | c)` equals `(a & b) | (a & c)`, and one child meets each AND group. Both forms state the same condition, so they return the same aggregates.
+
+1. Protean tests a negated condition on its own. `Q(crew__role="lead") & ~Q(crew__name="Bob")` finds a person who has a lead in the crew and no worker named Bob. Two conditions that are negated separately never merge into one group. A negation says that no child in the list matches, so it cannot describe the one child that meets the other conditions. Negating a group twice gives back the group.
+
+1. Conditions group inside a `Q` before its negation applies.
+
+   - `exclude(Q(crew__name="Bob", crew__role="lead"))` leaves out a person only when one worker is both Bob and a lead.
+   - `exclude(crew__name="Bob", crew__role="lead")` negates each keyword on its own. It leaves out a person who has any worker named Bob or any lead.
+   - `~(a & b)` and `~a | ~b` differ on a child list. On an ordinary field they are equal. Take `a` as `Q(crew__name="Bob")` and `b` as `Q(crew__role="lead")`, and a person with two workers: Bob, whose role is `dev`, and Cy, whose role is `lead`. `~(a & b)` matches the person, because no one worker is both Bob and a lead. `~a | ~b` does not match, because the crew has a Bob and has a lead.
+
+   The difference follows from decisions 2 and 4. `exclude` keeps one rule for its keywords on every kind of field.
+
+1. `exclude` on a child list keeps every aggregate with no matching child. `exclude(crew__name="Bob")` returns a person with no workers. A person with no workers has no worker named Bob.
+
+1. `exclude` with a comparison to a value keeps an aggregate that does not have the single child, on every database. `exclude(lead__name="Ann")` returns a person with no `lead`. A comparison between an absent field and a value is false, so its negation is true. `None` is not a value here, and decision 8 covers `isnull`.
+
+1. `isnull=True` on a child list needs a child. `crew__name__isnull=True` finds a person with a worker whose name is unset, and it does not return a person with no workers. On a single child, `lead__name__isnull=True` also returns a person with no `lead`, so `exclude(lead__name__isnull=True)` leaves that person out. A condition on a list asks about some child in the list. An absent single child has no name.
+
+1. Protean runs extra queries for a child path on a database whose adapter does not answer it in one query. Each group of conditions needs at least one extra query per level of the path.
+
+   - Each extra query collects the identifiers of the matching parents, and the main query filters on them.
+   - An absent child has no row to match. For `lead__name__isnull=True`, the extra query therefore collects the parents to leave out.
+   - The layer that every adapter shares runs these queries, so an adapter with no support for child paths still answers them.
+   - An adapter that can answer in one query declares a capability, and receives the child condition as one leaf of the criteria.
+   - `claim` refuses a child path on a database that needs the extra queries. A claim promises that a row still meets the criteria when it is taken, and a separate earlier query cannot keep that promise.
+
+   A child filter then works on every database, apart from the cases that this decision and decisions 10 and 11 refuse.
+
+1. A filter that exceeds a database's limit raises an error that names the limit. The limit is the number of parent identifiers the database accepts in one filter. A partial result would look like a complete one.
+
+1. An `F` comparison between a child's field and its parent's field needs a database that answers in one query, which SQL and memory do. On a database that needs the extra queries it raises `NotSupportedError`, because separate queries read the two values.
+
+   - The child's field can be on either side. With the parent's field as the key, as in `filter(name=F("crew__name"))`, Protean turns the comparison around and tests it on the child's row. Only equality and the ordering lookups can be turned around. Any other lookup, such as `name__in=F("crew__name")`, raises `NotSupportedError` on SQL and memory too.
+   - A comparison between two different children raises on every adapter. Protean tests a child condition on the row of one child and the rows above it, and the row of another child is not among them.
+
+1. Sorting and `only` take the aggregate's own fields. A child path in `order_by` or `only` raises. A child list gives many values for one row. A single child gives one value, but the extra queries of decision 9 return only parent identifiers, so the main query has no child value to sort by or return.
+
+1. `repository_for()` on a child entity raises `IncorrectUsageError`, with no deprecation period. A release that refuses the call also has child filters, so a reader of child rows has a replacement. Writes and reads skip the deprecation period for separate reasons:
+
+   - **Writes:** ADR-0004 allows this under ["Exception: Silent Correctness Bug"](https://docs.proteanhq.com/dev/adr/0004-release-workflow-and-breaking-change-policy/#exception-silent-correctness-bug) in Section 2. The exception covers behavior that stores invalid state, and a write through a child's repository stores state that the aggregate never validated. The change meets the exception's four conditions:
+
+     1. The [0.18 migration guide](https://docs.proteanhq.com/dev/guides/migration/v0-18/#single-aggregate) says that a child entity has no repository of its own. The [page on entities](https://docs.proteanhq.com/dev/concepts/building-blocks/entities/index.md) tells authors not to update an entity directly, because that skips the aggregate's invariant checks. No correct program should have depended on such a write.
+     1. The call raises at once, and the message names the fix.
+     1. The fix is one known edit: load the aggregate, change the child through it, and `add()` the aggregate.
+     1. A transition window would keep storing state that no invariant checked.
+
+   - **Reads:** ADR-0004 allows this under Section 6, ["Pre-1.0 vs. Post-1.0"](https://docs.proteanhq.com/dev/adr/0004-release-workflow-and-breaking-change-policy/#6-pre-10-vs-post-10). A minor release before 1.0 may change a Stable name with no deprecation period, and Protean deprecates first where a shim is practical. A warning on reads is practical. Protean skips it for two reasons. The 0.18 migration guide says that a child entity has no repository of its own. A call that reads but refuses to write would also keep teaching the wrong entry point.
+
+## Consequences
+
+**Positive:**
+
+- The aggregate's repository is the one repository that reads and writes a child, so the aggregate's invariants run on every write made through a repository.
+- A child filter that an adapter accepts has the same meaning on every adapter, with one exception. Whether `filter(lead__name=None)` returns a person with no `lead` depends on how the adapter treats an unset value object.
+- An adapter with no support for child paths still answers them.
+
+**Negative:**
+
+- `~(a & b)` and `~a | ~b` differ on a child list, and an author has to learn the difference.
+- A reader used to Django gets a different result from chained calls.
+- A database that needs the extra queries pays at least one per level for each group of conditions, and Protean reads the parent identifiers into Python.
+- On such a database, a child condition that matches too many parents raises, even when the filter as a whole matches few aggregates.
+- On such a database, a child can change between an extra query and the main query. A read or a bulk write can then act on an aggregate that no longer matches.
+- `claim` with a child path, and `F` between a child and its parent, do not work on such a database.
+- Code that calls `repository_for()` on a child entity breaks with no release that warns first.
+- Distributing each OR over an AND makes the query grow with every OR on one child list.
+
+## Alternatives Considered
+
+- **Let chained calls match different children, as Django does.** Rejected: `filter(a).filter(b)` and `filter(a, b)` would have two meanings.
+- **Limit the depth of a path.** Rejected: code reaches an aggregate's children only through the aggregate, so no query could filter by the children below the limit.
+- **Have the shared layer refuse child paths on a database that needs the extra queries.** Rejected: every child filter would work on one database and fail on another. `repository_for()` could not refuse a child entity on a database that had no replacement for its reads.
+- **Warn for a period before `repository_for()` refuses a child entity.** Rejected: a write that skips the aggregate's invariants would stay possible for that period. A warning on reads alone would keep teaching the wrong entry point.

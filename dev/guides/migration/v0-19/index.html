@@ -16147,8 +16147,8 @@ each tool that reads <code>auto_now</code> or <code>auto_now_add</code> from the
 </tr>
 <tr>
 <td><strong id="capability-flags-choose-the-claim-and-bounded-delete-paths">Capability flags choose the claim and bounded-delete paths</strong></td>
-<td>The <code>DAO</code> service ignores a custom DAO's <code>_claim</code>, <code>_claim_candidates</code> and <code>_delete_top</code> and picks the path from the provider's flags. A flag declared for a DAO class that does not subclass its port raises <code>ConfigurationError</code> on the first repository use.</td>
-<td>Rename each override to <code>claim</code>, <code>claim_candidates</code> or <code>delete_top</code>, add the <code>session</code> first argument, subclass its port and declare its flag, as <a href="../../write-an-adapter/database/#declare-capabilities">Declare capabilities</a> shows. A provider that subclasses <code>SADatabase</code> directly adds the flags its dialect provider declares.</td>
+<td>The <code>DAO</code> service ignores a custom DAO's <code>_claim</code>, <code>_claim_candidates</code> and <code>_delete_top</code> and picks the path from the provider's flags. A flag declared for a DAO class that does not subclass its port raises <code>ConfigurationError</code>. The error comes at table registration for a SQL provider, and at the first use of a repository otherwise.</td>
+<td>Rename each override to <code>claim</code>, <code>claim_candidates</code> or <code>delete_top</code>, add the <code>session</code> first argument, subclass its port and declare its flag, as <a href="../../write-an-adapter/database/#declare-capabilities">Declare capabilities</a> shows. A provider that declares <code>NATIVE_CLAIM</code> with <code>TRANSACTIONS</code> or <code>SIMULATED_TRANSACTIONS</code> also overrides <code>claim_savepoint()</code> on its DAO class. A provider that subclasses <code>SADatabase</code> directly adds the flags its dialect provider declares.</td>
 </tr>
 <tr>
 <td><strong id="a-claim-advances-the-rows-version">A claim advances the row's version</strong></td>
@@ -16324,6 +16324,11 @@ each tool that reads <code>auto_now</code> or <code>auto_now_add</code> from the
 <td><strong id="the-database-conformance-suite-drops-its-capability-markers">The database conformance suite drops its capability markers</strong></td>
 <td>The suite no longer uses the <code>atomic_transactions</code>, <code>raw_queries</code>, <code>schema_management</code>, <code>native_json</code> and <code>native_array</code> markers. It lives in <code>tests/conformance/database/</code>, and a test that needs capability flags names them with <code>requires</code> or <code>requires_any</code>.</td>
 <td>A custom suite that <code>protean test test-adapter --test-dir</code> runs keeps its markers, because that path selects tests by marker until its removal in 0.21.0. When you move the suite off <code>--test-dir</code>, replace the markers with <code>requires</code> or <code>requires_any</code> and the capability flags.</td>
+</tr>
+<tr>
+<td><strong id="native_claim-with-transactions-needs-a-savepoint"><code>NATIVE_CLAIM</code> with transactions needs a savepoint</strong></td>
+<td>A custom provider that declares <code>NATIVE_CLAIM</code> with <code>TRANSACTIONS</code> or <code>SIMULATED_TRANSACTIONS</code> raises <code>ConfigurationError</code> when its DAO class does not override <code>claim_savepoint()</code>. The error comes at table registration for a SQL provider, and at the first use of a repository otherwise.</td>
+<td>Override <code>claim_savepoint(session)</code> on the DAO class to return a context manager that opens a savepoint and rolls it back when the block raises. When the database has no savepoints, stop declaring <code>NATIVE_CLAIM</code>, and the <code>DAO</code> service runs the portable claim. <a href="../../write-an-adapter/database/#declare-capabilities">Declare capabilities</a> describes the rule.</td>
 </tr>
 </tbody>
 </table>

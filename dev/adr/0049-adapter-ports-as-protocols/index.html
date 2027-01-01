@@ -1451,6 +1451,8 @@
       
         
       
+        
+      
     
     
     
@@ -3312,6 +3314,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0055-filter-an-aggregate-by-its-childs-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0055 · Filter an aggregate by its child's fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -3640,7 +3670,7 @@
 <h1 id="adr-0049-an-adapter-port-is-a-protocol-of-adapter-operations-wrapped-by-a-framework-service">ADR-0049: An adapter port is a Protocol of adapter operations, wrapped by a framework service</h1>
 <p><strong>Status:</strong> Accepted</p>
 <blockquote>
-<p>Amended December 2026, see the amendment to decision 12.</p>
+<p>Amended December 2026, see the amendments to decisions 4 and 12.</p>
 </blockquote>
 <p><strong>Date:</strong> November 2026</p>
 <h2 id="context">Context</h2>
@@ -3745,6 +3775,14 @@ members and mypy's check of signatures.</p>
 <li>A table that maps flags to sub-protocols types its values <code>type[object]</code>.
   Strict mypy rejects a Protocol with abstract members where <code>type[&lt;Port&gt;]</code> is
   expected, and the check reads only <code>__mro__</code>.</li>
+<li><em>Amended (December 2026, #3241): a sub-protocol can have a member with a
+  default that some flag combinations do not allow. A provider that declares
+  <code>NATIVE_CLAIM</code> with <code>TRANSACTIONS</code> or <code>SIMULATED_TRANSACTIONS</code> needs a DAO
+  class that overrides <code>claim_savepoint()</code>. The <code>DAO</code> service compares the
+  class's method with the default when it is built, and raises
+  <code>ConfigurationError</code> when they are the same.
+  <a href="../0013-optimistic-concurrency-and-claim-contract/">ADR-0013</a> gives the
+  reason.</em></li>
 <li>The check runs one way. A class may implement a sub-protocol without
   declaring its flag, because one class can serve several databases with
   different capabilities.</li>

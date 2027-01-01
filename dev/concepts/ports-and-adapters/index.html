@@ -3231,7 +3231,10 @@ flag: <code>pytest --protean-env memory</code>. See
   subclasses the protocol of each of these flags that its database adapter
   declares: <code>RAW_QUERIES</code>, <code>NATIVE_CLAIM</code>, <code>FILTERED_CLAIM_CANDIDATES</code>,
   <code>BOUNDED_DELETE</code> and <code>INSERT_IF_ABSENT</code>. The <code>DAO</code> service raises
-  <code>ConfigurationError</code> when it is built for a DAO class that does not.</li>
+  <code>ConfigurationError</code> when it is built for a DAO class that does not. It also
+  raises when an adapter declares <code>NATIVE_CLAIM</code> with <code>TRANSACTIONS</code> or
+  <code>SIMULATED_TRANSACTIONS</code>, and the DAO class does not override
+  <code>claim_savepoint()</code>.</li>
 <li><strong>Services:</strong> <code>Database</code>, which <code>domain.databases[name]</code> returns, and <code>DAO</code>,
   which runs entity operations on one entity class</li>
 <li><strong>Built-in adapters:</strong> <code>memory</code>, <code>postgresql</code>, <code>sqlite</code>, <code>mssql</code>, <code>mysql</code>

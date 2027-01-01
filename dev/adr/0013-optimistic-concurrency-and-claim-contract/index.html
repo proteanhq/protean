@@ -1451,6 +1451,8 @@
       
         
       
+        
+      
     
     
     
@@ -3185,6 +3187,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0055-filter-an-aggregate-by-its-childs-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0055 · Filter an aggregate by its child's fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -3661,7 +3691,7 @@ removed.</p>
   which reads the ids and then deletes by id.</li>
 <li>A DAO class marks each operation it implements by subclassing the matching
   port. When a provider declares a flag and its DAO class lacks the port, the
-  claim or delete raises <code>ConfigurationError</code>.</li>
+  <code>DAO</code> service raises <code>ConfigurationError</code> when it is built.</li>
 <li>The memory adapter's lock moves into a DAO method that the portable claim
   and delete run under. Its default locks nothing, and the memory adapter
   returns its provider's reentrant lock, so the in-process guarantee above
@@ -3747,15 +3777,29 @@ Work holds.</p>
   row. The Unit of Work then tracks it, so a later load returns the same
   instance.</li>
 <li>A claim outside a Unit of Work stays one statement and tracks nothing.</li>
-<li>A custom adapter's native claim takes part when its DAO supplies a savepoint
-  for the claim. Without one, the claim returns new instances and does not
-  compare the versions of held aggregates.</li>
+<li>A provider with transactions that declares <code>NATIVE_CLAIM</code> must supply a
+  savepoint for the claim, through <code>claim_savepoint()</code> on its DAO class. A
+  provider with transactions declares <code>TRANSACTIONS</code> or
+  <code>SIMULATED_TRANSACTIONS</code>, because a rollback undoes its writes. The <code>DAO</code>
+  service raises <code>ConfigurationError</code> when it is built for a DAO class that
+  does not override the method.</li>
+<li>A database with transactions and no savepoints cannot declare <code>NATIVE_CLAIM</code>.
+  Its claims run the portable claim, inside a Unit of Work and outside one.</li>
+<li>A provider with neither transaction flag can declare <code>NATIVE_CLAIM</code> without a
+  savepoint. Its claim inside a Unit of Work returns new instances and does not
+  compare the versions of held aggregates. This case is an exception to the
+  rule in ADR-0046 that a Unit of Work holds one instance of each aggregate.</li>
 </ul>
-<p><strong>Alternative considered:</strong></p>
+<p><strong>Alternatives considered:</strong></p>
 <ul>
 <li><strong>The portable claim inside a Unit of Work:</strong> rejected. A refused native
   claim claims no row. The portable claim keeps the rows it claimed before the
-  refusal.</li>
+  refusal. For a custom adapter with no savepoint, the author would also get no
+  sign that the savepoint is missing.</li>
+<li><strong>Recording only the version from before the claim, for an adapter with no
+  savepoint:</strong> rejected. A rollback would restore the version, but the claim
+  would still return a second instance of a held aggregate. ADR-0046 forbids
+  that.</li>
 </ul>
 
 

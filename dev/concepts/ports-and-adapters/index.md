@@ -40,7 +40,7 @@ Because memory adapters and real adapters implement the same Port, you can run t
 ## Database
 
 - **Port:** `protean.port.database.DatabasePort`, with the sub-protocols `RawQueryDatabasePort` for raw queries and `SchemaMigrationDatabasePort` for schema migrations
-- **DAO feature protocols:** `RawQueryDAOPort`, `NativeClaimPort`, `ClaimCandidatesPort`, `BoundedDeletePort` and `InsertIfAbsentPort` in `protean.port.dao`. Each one subclasses `Protocol` directly. A DAO class subclasses the protocol of each of these flags that its database adapter declares: `RAW_QUERIES`, `NATIVE_CLAIM`, `FILTERED_CLAIM_CANDIDATES`, `BOUNDED_DELETE` and `INSERT_IF_ABSENT`. The `DAO` service raises `ConfigurationError` when it is built for a DAO class that does not.
+- **DAO feature protocols:** `RawQueryDAOPort`, `NativeClaimPort`, `ClaimCandidatesPort`, `BoundedDeletePort` and `InsertIfAbsentPort` in `protean.port.dao`. Each one subclasses `Protocol` directly. A DAO class subclasses the protocol of each of these flags that its database adapter declares: `RAW_QUERIES`, `NATIVE_CLAIM`, `FILTERED_CLAIM_CANDIDATES`, `BOUNDED_DELETE` and `INSERT_IF_ABSENT`. The `DAO` service raises `ConfigurationError` when it is built for a DAO class that does not. It also raises when an adapter declares `NATIVE_CLAIM` with `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`, and the DAO class does not override `claim_savepoint()`.
 - **Services:** `Database`, which `domain.databases[name]` returns, and `DAO`, which runs entity operations on one entity class
 - **Built-in adapters:** `memory`, `postgresql`, `sqlite`, `mssql`, `mysql` and `elasticsearch`
 
