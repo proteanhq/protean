@@ -9,7 +9,8 @@ mypy also reports an `auto()` field whose annotation does not match the `identit
 It reports a value of one shared type, such as `OrderId` from `type OrderId = str`, given to a field of another.
 It reports a plain `str` given to a variable, a return value or a function argument that is annotated with a shared type.
 A variable with no annotation takes the shared type of the field it is read from, so mypy also reports a plain value given to it later.
-It reports a value that is not in a `choices` list written inside `field()`, and a `str` variable given to that field.
+When a field's own `field()` call holds a `choices` list, mypy reports a value outside the list and a `str` variable given to the field.
+It does not report them for a `choices` list inside a shared type.
 
 ---fix---
 

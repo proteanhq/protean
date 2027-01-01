@@ -1,12 +1,14 @@
 """Fixture: a ``choices`` list written in ``field()`` gives the field a ``Literal`` type."""
 
-from typing import Any
+from typing import Annotated, Any
 
 from protean import Aggregate
 from protean.fields import field
 
 SIZES = ["S", "M", "L"]
 SIZE_M = "M"
+
+type Size = Annotated[str, field(choices=["S", "M", "L"])]
 
 
 class Shirt(Aggregate):
@@ -52,6 +54,10 @@ class Ratio(Aggregate):
 
 class NoValues(Aggregate):
     size: str = field(choices=[], default="M")
+
+
+class Jacket(Aggregate):
+    size: Size
 
 
 # The constructor argument follows the other arguments of ``field()``.
@@ -112,6 +118,11 @@ def keep_the_annotation(named_list: NamedList, named_item: NamedItem) -> None:
 def keep_the_annotation_of_other_lists(ratio: Ratio, no_values: NoValues) -> None:
     reveal_type(ratio.value)  # R: float
     reveal_type(no_values.size)  # R: str
+
+
+def list_in_a_shared_type(jacket: Jacket) -> None:
+    Jacket(size="XL")
+    jacket.size = "XL"
 
 
 def keep_any_and_a_union(untyped: Untyped, two_types: TwoTypes) -> None:

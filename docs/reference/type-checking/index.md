@@ -138,8 +138,12 @@ domains that set different identity types.
 Protean can refuse a file, for example when it names an environment variable
 that is not set. The type is then `Any` as well. In a file below mypy's own folder, an
 unset variable in a top-level setting that Protean does not know, such as `database_uri`,
-has the same effect. mypy reports one error when the refused
-file is the one that the plugin reads for mypy's own folder:
+has the same effect.
+
+mypy reports one error when both of these hold:
+
+- the refused file is the one that the plugin reads for mypy's own folder
+- a class that mypy checks gets the added `id` or has an `auto()` field
 
 ```text
 shop.py:5: error: Cannot read the domain's identity_type from domain.toml: Environment variable UNSET_VAR is not set  [misc]
@@ -242,9 +246,9 @@ def reassign(order: Order, customer: Customer) -> None:
     Order(customer_id=order.order_id)     # error: OrderId is not CustomerId
 ```
 
-A constructor call and a field assignment accept a plain value of the base type. mypy
-reports a plain value in every other place that is annotated with a shared type: a local
-variable, a return value and an argument of a function.
+A constructor call, a field assignment and a field's default accept a plain value of the
+base type. mypy reports a plain value given to a variable, a return value or a function
+argument that is annotated with a shared type.
 
 ```python
 # fragment
@@ -285,8 +289,9 @@ The plugin leaves these `type` statements as mypy reads them:
 
 ### `choices` lists
 
-A `choices` list written inside `field()` gives the field a `Literal` type. mypy then
-reports another value in a constructor call or an assignment:
+A `choices` list gives a field a `Literal` type when the list is written in the `field()`
+call assigned to that field. mypy then reports another value in a constructor call or an
+assignment:
 
 ```python
 # fragment
@@ -305,6 +310,21 @@ mypy also reports a variable of type `str`. Annotate the variable with
 union of two types, such as `int | str`, keeps it too. So does a field whose annotation
 is another type than its items, such as `float` with `choices=[1, 2]`. An
 [Enum](../fields/simple-fields.md) gives the report in every checker.
+
+A `choices` list inside a [shared type](#shared-types) gives no `Literal` type. mypy
+accepts a value outside the list, and Protean raises `ValidationError` at run time:
+
+```python
+# fragment
+type Size = Annotated[str, field(choices=["S", "M", "L"])]
+
+
+class Jacket(Aggregate):
+    size: Size
+
+
+Jacket(size="XL")         # no mypy error, ValidationError at run time
+```
 
 ### Child links
 
