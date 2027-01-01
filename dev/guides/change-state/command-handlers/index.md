@@ -2,13 +2,11 @@
 
 CQRS ES
 
-Commands carry intent, but someone needs to act on them. Command handlers carry out the work a command asks for. They receive a command, load the right aggregate, call the appropriate domain method, and persist the result. They keep your aggregates free of infrastructure concerns and your API layer free of domain logic.
+Here is how to write the class that receives a [command](https://docs.proteanhq.com/dev/guides/change-state/commands/index.md), changes an aggregate and saves it. To learn what a command handler is responsible for, see [Command Handlers](https://docs.proteanhq.com/dev/concepts/building-blocks/command-handlers/index.md).
 
-For background on how command handlers fit the CQRS architecture, see [Command Handlers concept](https://docs.proteanhq.com/dev/concepts/building-blocks/command-handlers/index.md).
+## Define a command handler
 
-## Defining a Command Handler
-
-A Command Handler is a class that subclasses `CommandHandler`:
+Subclass `CommandHandler`, and name the aggregate in `part_of`. Write one method for each command, and decorate it with `@handle`. In the method, load the aggregate, call its method, and save it with `add()`:
 
 ```
 from datetime import UTC, datetime
@@ -62,67 +60,19 @@ class ArticleCommandHandler(CommandHandler, part_of=Article):
         current_domain.repository_for(Article).add(article)
 ```
 
-### Class keywords
+Give each command one handler method in the whole domain. A second method for the same command in the same class raises `NotSupportedError`. A method for it in another handler class raises `IncorrectUsageError`.
 
-The [`CommandHandler`](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#command-handler) reference lists each class keyword it accepts. [Deadlines and Timeouts](https://docs.proteanhq.com/dev/guides/change-state/commands/#deadlines-and-timeouts) covers `timeout`, [Retrying transient failures](#retrying-transient-failures) covers `retries`, `backoff` and `retry_exceptions`, and [Sequential processing](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md) covers `sequential_by`.
+Protean finds the method from the command's type, so you register no route.
 
-### The `@handle` decorator
+The CommandHandler reference lists every class keyword.
 
-Each method that processes a command is decorated with `@handle`, imported from `protean`:
+## Return a value to the caller
+
+Return the value from the handler method:
 
 ```
 from protean import Aggregate, Command, CommandHandler, handle
-```
 
-`@handle(CommandClass)` registers the method as the handler for that command type. It also wraps the method body in a [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/index.md), providing automatic transaction management. A single command can only be handled by one handler method across the entire domain. Protean enforces one-handler-per-command.
-
-### How routing works
-
-When you call `domain.process(command)`, Protean uses the command's `part_of` aggregate to find the registered command handler for that aggregate. It then looks up the `@handle`-decorated method that matches the command's type and invokes it. You never need to wire this routing manually. It is all derived from the `part_of` associations on the command and command handler.
-
-### Stream Category
-
-Command handlers automatically subscribe to commands in their associated aggregate's [stream category](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md). When a command is processed, it is routed to the appropriate handler based on the command's target aggregate and its stream category.
-
-For example, if an `Order` aggregate has a stream category of `order`, its command handler will listen for commands on the `order:command` stream category. Commands are stored in streams following the pattern `<domain>::<stream_category>-<aggregate_id>`.
-
-Unlike event handlers, command handlers **cannot** override their stream category. The stream category is always derived from the `part_of` aggregate. As a result, Protean always routes commands to the single handler responsible for the target aggregate.
-
-Learn more about stream categories and message routing in the [Stream Categories](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md) guide.
-
-Internal workflow
-
-1. **Application Submits Command**: The application calls `domain.process(command)`, which enriches the command with metadata and writes it to the event store.
-1. **Command is Stored**: Protean persists the command to the event store before any processing occurs, so an audit trail exists even if the handler fails.
-1. **Domain Dispatches to Handler**: The domain identifies the correct command handler based on the command's `part_of` aggregate and dispatches it.
-1. **Command Handler Loads Aggregate**: The command handler loads the target aggregate from the repository using `current_domain.repository_for()`.
-1. **Aggregate Mutates**: The handler invokes the appropriate method on the aggregate, which applies business rules, validates invariants, and changes its internal state.
-1. **Command Handler Persists Aggregate**: The handler persists the modified aggregate back to the repository, committing changes within the Unit of Work.
-
-## Return Values from Command Handlers
-
-Command handlers can optionally return values to the caller when processed synchronously. This behavior is determined by how the command is processed by the domain.
-
-### Synchronous Processing
-
-When commands are processed synchronously, the command handler's return value is passed back to the caller. This is useful for:
-
-- Returning newly created resource identifiers
-- Providing validation or processing results
-- Returning calculated values or status information
-
-To process a command synchronously and receive its return value:
-
-```
-def register_account(command):
-    # Process command synchronously and get the return value
-    result = domain.process(command, asynchronous=False)
-    return result
-```
-
-Example of a command handler that returns a value:
-
-```
 class Account(Aggregate):
     email: str
     name: str
@@ -143,9 +93,16 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
         return account.id
 ```
 
-### Asynchronous Processing
+Process the command with `asynchronous=False` to get the value back:
 
-When commands are processed asynchronously, the command handler's return value is not passed back to the caller. Instead, the domain's `process` method returns the position of the command in the event store. Inside a unit of work, a `sql` event store that shares the `default` database holds the command until the commit, and `process` returns `None`:
+```
+def register_account(command):
+    # Process command synchronously and get the return value
+    result = domain.process(command, asynchronous=False)
+    return result
+```
+
+A command that the server handles later has no value for the caller. `domain.process()` then returns the command's position in the event store:
 
 ```
 def submit_registration(command):
@@ -154,15 +111,11 @@ def submit_registration(command):
     return position
 ```
 
-In asynchronous processing, commands are handled in the background by the Protean Engine, and any return values from the command handler are ignored.
+The Domain.process reference states each case in which it returns `None`. To set the mode for the whole domain, see [Handle a command at once or later](https://docs.proteanhq.com/dev/guides/change-state/commands/#synchronous-vs-asynchronous-processing).
 
-### Configuring Default Processing Behavior
+## Read the idempotency key
 
-See [Synchronous vs Asynchronous Processing](https://docs.proteanhq.com/dev/guides/change-state/commands/#synchronous-vs-asynchronous-processing) to set the mode for the whole domain.
-
-## Idempotency in Handlers
-
-When a command is submitted with an idempotency key (via `domain.process(command, idempotency_key="...")`), the key is available in the handler through the command's metadata:
+A caller can [send an idempotency key](https://docs.proteanhq.com/dev/guides/change-state/commands/#idempotency) with a command. Read the key from the command's metadata, and pass it to an external service that accepts one:
 
 ```
 class ChargeCard(Command, part_of=Account):
@@ -183,27 +136,13 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
         )
 ```
 
-This is useful for:
+A handler that adds to a value, such as a counter, can store the keys it processed on the aggregate and skip a repeated one. The [Command Idempotency](https://docs.proteanhq.com/dev/patterns/command-idempotency/index.md) pattern shows this and other checks.
 
-- **Pass-through to external APIs**: Many services (Stripe, payment processors) accept idempotency keys natively. Passing the same key ensures end-to-end retry safety.
-- **Handler-level deduplication**: For additive operations (incrementing counters, adding items), the handler can check the key against a set of previously processed keys stored on the aggregate.
+## Handle an error
 
-For detailed patterns including natural idempotency, check-then-act, and event-sourced aggregate strategies, see the [Command Idempotency](https://docs.proteanhq.com/dev/patterns/command-idempotency/index.md) pattern guide.
+With `asynchronous=False`, catch the exception around `domain.process()`. The exception of the handler reaches that call.
 
-## Unit of Work
-
-Each command handler method runs in a Unit of Work, which commits every aggregate that `add()` saved in it. See [One transaction, one aggregate](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#one-transaction-one-aggregate).
-
-## Error Handling
-
-Error handling differs between synchronous and asynchronous command processing:
-
-- **Synchronous** (`asynchronous=False`): Exceptions raised in the handler propagate directly to the caller (the code that called `domain.process()`). The UoW is rolled back automatically. There is no `handle_error` hook. The caller is responsible for catching and handling the exception.
-- **Asynchronous**: The Protean Engine catches exceptions during background processing and invokes the handler's `handle_error` class method (if defined). Since there is no caller waiting for a response, the `handle_error` hook is the only mechanism for custom error recovery. See [Subscription error flows](https://docs.proteanhq.com/dev/guides/server/error-handling/#subscription-error-flows) for each subscription type's retries and its dead-letter queue.
-
-### The `handle_error` Method
-
-You can define a `handle_error` class method in your command handler to handle exceptions:
+For a command that the server handles, define a `handle_error` class method. The server calls it with the exception and the message:
 
 ```
 class AccountCommandHandler(CommandHandler, part_of=Account):
@@ -222,26 +161,11 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
         # Example: notify monitoring systems, attempt retry, etc.
 ```
 
-### How It Works
+Use `handle_error` to log the failure or to notify someone. [Custom error handling](https://docs.proteanhq.com/dev/guides/server/error-handling/#custom-error-handling) states what happens to the message afterwards.
 
-1. When an exception occurs in a command handler method, the Protean Engine catches it.
-1. The engine logs detailed error information including stack traces.
-1. The engine calls the command handler's `handle_error` method, passing:
-1. The original exception that was raised
-1. The command message being processed when the exception occurred
+## Retry transient failures
 
-See [Custom error handling](https://docs.proteanhq.com/dev/guides/server/error-handling/#custom-error-handling) for what happens to the message afterwards, and when `handle_error` itself raises.
-
-### Best Practices
-
-1. Keep error handlers simple, and avoid logic that might itself fail.
-1. Use error handlers for logging, notification, and simple recovery.
-1. Don't throw exceptions from error handlers unless absolutely necessary.
-1. Consider enabling [transient-failure retries](#retrying-transient-failures) for recoverable infrastructure errors.
-
-## Retrying transient failures
-
-Handlers can automatically retry when they fail with a *transient* infrastructure error, such as a dropped connection or a timeout. Enable it per handler with `retries`:
+Set `retries` to run a handler again after an error such as a dropped connection or a timeout:
 
 ```
 class DebitAccount(Command, part_of=Account):
@@ -262,7 +186,7 @@ class AccountCommandHandler(
         ...
 ```
 
-`retry_exceptions` replaces the exceptions that count as transient:
+Set `retry_exceptions` to name the exceptions that Protean retries. Your list replaces the configured one:
 
 ```
 class AccountCommandHandler(
@@ -277,11 +201,11 @@ class AccountCommandHandler(
         ...
 ```
 
-[Transient retry](https://docs.proteanhq.com/dev/guides/server/error-handling/#transient-retry) covers what each attempt rolls back, how a nested handler behaves, and how to turn the retry on for the whole domain.
+[Transient retry](https://docs.proteanhq.com/dev/guides/server/error-handling/#transient-retry) states what each attempt rolls back, how a nested handler behaves, and how to turn the retry on for the whole domain.
 
-## Testing Command Handlers
+## Test a command handler
 
-The simplest way to test a command handler is to submit a command synchronously and verify the resulting state:
+Process a command with `asynchronous=False`, and check the state of the aggregate:
 
 ```
 # fragment
@@ -301,11 +225,7 @@ def test_publish_article(test_domain):
     assert refreshed.status is ArticleStatus.PUBLISHED
 ```
 
-Key points:
-
-- Use `asynchronous=False` to process the command synchronously in tests, so the handler runs immediately and you can assert on the result.
-- Configure `command_processing = "sync"` in your test domain config to make this the default for all tests.
-- You can also test return values directly: `result = test_domain.process(cmd, asynchronous=False)`.
+To handle every command at once in your tests, set `command_processing = "sync"` in the configuration of the test domain. To test a return value, assert on the result of `domain.process()`.
 
 ______________________________________________________________________
 
@@ -319,6 +239,10 @@ See also
 - [Repositories](https://docs.proteanhq.com/dev/guides/change-state/repositories/index.md): Persisting and retrieving aggregates.
 - [Application Services](https://docs.proteanhq.com/dev/guides/change-state/application-services/index.md): An alternative to command handlers for synchronous use cases.
 - [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/index.md): Transaction management and commit lifecycle.
+
+**Reference:**
+
+- [Sequential Processing](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md): Handle the commands with one value in order.
 
 **Patterns:**
 

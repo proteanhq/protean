@@ -161,7 +161,9 @@ Transaction failures during `UnitOfWork.commit()` raise these errors:
 - **`TransactionError`**: Wraps the underlying database error, with one exception below. The original exception is available as `exc.__cause__`.
 - **`IncorrectUsageError`**: An event-sourced aggregate's events would go to a store with its own connection while another database write ran in the same UoW. The commit raises it before it appends the aggregate's events.
 
-An event-sourced aggregate's events can go to a store with its own connection: memory, Message DB, or SQL with its own `database_uri`. A failed database commit after that append raises no error. The UoW logs the failure as `uow.commit_failed` and finishes the commit. A failed synchronous event handler or deferred command after the append still raises `TransactionError`. The [Unit of Work guide](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#a-stored-append-is-the-commands-success) explains why.
+An event-sourced aggregate's events can go to a store with its own connection: memory, Message DB, or SQL with its own `database_uri`. A failed database commit after that append raises no error. The UoW logs the failure as `uow.commit_failed` and finishes the commit. A failed synchronous event handler or deferred command after the append still raises `TransactionError`.
+
+[A stored append is the command's success](https://docs.proteanhq.com/dev/concepts/foundations/changing-state/#a-stored-append-is-the-commands-success) explains why.
 
 ______________________________________________________________________
 

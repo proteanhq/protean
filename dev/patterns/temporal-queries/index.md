@@ -50,9 +50,9 @@ The returned aggregate is **read-only**. Protean marks it with `_is_temporal=Tru
 
 Key behaviors:
 
-1. **Identity map bypass**: A temporal query [never returns the Unit of Work's cached instance](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#identity-map-bypass).
-1. **Snapshot awareness**: A temporal query reads a snapshot [only when it gives the correct historical state](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#interaction-with-snapshots).
-1. **Mutual exclusivity**: One call takes [either `at_version` or `as_of`](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#mutual-exclusivity).
+1. **Identity map bypass**: A temporal query [never returns the Unit of Work's cached instance](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/#past-states).
+1. **Snapshot awareness**: A temporal query reads a snapshot [only when it gives the correct historical state](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/#past-states).
+1. **Mutual exclusivity**: One call takes [either `at_version` or `as_of`](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#load-an-aggregate-at-a-time).
 
 Design temporal query endpoints for three categories of consumers:
 
@@ -376,7 +376,7 @@ You can pass a temporal aggregate to serializers, API layers and reporting tools
 
 ### Identity map bypass
 
-You can compare the current and a past version in one Unit of Work, because a temporal query [bypasses the identity map](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#identity-map-bypass).
+You can compare the current and a past version in one Unit of Work, because a temporal query [bypasses the identity map](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/#past-states).
 
 ______________________________________________________________________
 

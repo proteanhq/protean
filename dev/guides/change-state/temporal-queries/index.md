@@ -2,7 +2,7 @@
 
 ES
 
-Event sourcing preserves the complete history of every aggregate as a sequence of domain events. Temporal queries let you reconstitute an aggregate at any historical point without any extra infrastructure. They answer questions such as "what was the state of this order yesterday?" or "what did the account look like at version 5?"
+Here is how to load an event-sourced aggregate as it was at an earlier version or time. To learn how Protean rebuilds a past state, see [Event Sourcing](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/#past-states).
 
 The examples on this page use this event-sourced `Order`. The order `order-123` has seven events, and `cutoff` is a moment between the fourth and the fifth:
 
@@ -73,9 +73,9 @@ with domain.domain_context():
     repo.add(order)
 ```
 
-## By version
+## Load an aggregate at a version
 
-Pass `at_version` to `get()` to reconstitute an aggregate at a specific event version. Versions are 0-indexed: version 0 is the state after the first event, version 1 after the second, and so on.
+Pass `at_version` to `get()`. Count from 0: version 0 is the state after the first event, and version 1 is the state after the second.
 
 ```
 with domain.domain_context():
@@ -87,11 +87,11 @@ with domain.domain_context():
     assert order_v5._version == 5
 ```
 
-Use `at_version` to compare state before and after a particular event, or to debug unexpected state transitions.
+To see what one event changed, load the version before it and the version after it, and compare the two.
 
-## By timestamp
+## Load an aggregate at a time
 
-Pass `as_of` to `get()` to reconstitute an aggregate as it existed at a particular moment in time. Only events written on or before the given `datetime` are replayed.
+Pass a `datetime` as `as_of`. Protean replays the events written on or before it:
 
 ```
 with domain.domain_context():
@@ -103,58 +103,11 @@ with domain.domain_context():
     order_then = repo.get("order-123", as_of=cutoff)
 ```
 
-Note
+`as_of` reads the **write timestamp**, the moment the event store stored the event. It does not read a business timestamp in the event's payload.
 
-The `as_of` parameter uses the event's **write timestamp**. The moment the event was persisted to the event store, not any business-level timestamp embedded in the event payload.
+Pass `at_version` or `as_of`, and never both.
 
-## Read-only aggregates
-
-Temporal aggregates are **read-only**. Calling `raise_()` on them raises `IncorrectUsageError`:
-
-```
-# fragment
-order_v5 = repo.get("order-123", at_version=5)
-order_v5.raise_(SomeEvent(...))  # Raises IncorrectUsageError
-```
-
-Assigning a field raises `IncorrectUsageError` too, as it does outside an `@apply` method on any event-sourced aggregate.
-
-You can check whether an aggregate was loaded temporally via the `_is_temporal` attribute:
-
-```
-assert order_v5._is_temporal is True
-```
-
-The read-only guard on temporal aggregates prevents accidental writes to historical state. If you need to modify an aggregate, load it at its current version with a plain `get()`.
-
-## Mutual exclusivity
-
-`at_version` and `as_of` cannot be used together. Passing both raises `IncorrectUsageError`:
-
-```
-# fragment
-# This raises IncorrectUsageError
-repo.get("order-123", at_version=5, as_of=cutoff)
-```
-
-## Interaction with snapshots
-
-A [snapshot](https://docs.proteanhq.com/dev/guides/change-state/snapshots/index.md) caches an aggregate's state so that a load replays fewer events.
-
-Temporal queries use a snapshot only when it gives the correct historical state:
-
-- **`at_version`** uses existing snapshots when the snapshot version is at or before the requested version. If the snapshot is newer than the requested version, it is skipped and events are replayed from the beginning. When a prune deleted an event in that range, the replay raises `ObjectNotFoundError`.
-- **`as_of`** skips snapshots and replays from the first event on a stream that holds every position from 0, because a snapshot's creation time does not correspond to any particular aggregate state timestamp. On a pruned stream, it loads the version of the last kept event written by the given time, as `at_version` does. When a kept event before that one was written after the given time, the load raises `ObjectNotFoundError`.
-
-A pruned stream is one that [`protean eventstore prune`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-prune) has trimmed, so positions are missing from it.
-
-## Past states that fail the checks
-
-A temporal query [checks the state](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#aggregates-that-fail-their-checks) after the last event it applies. The load raises `ValidationError` when that past state breaks a field check or a `post` invariant, even when the latest version passes. A rule that you added after the event was stored can refuse a past state in this way.
-
-## Identity map bypass
-
-Temporal queries always bypass the Unit of Work's identity map. The identity map holds the aggregate when the current transaction loaded or saved it earlier. A temporal query still replays events from the event store, so the historical state is accurate:
+A temporal query reads the event store even inside a Unit of Work that already loaded the aggregate, so you can compare the two there:
 
 ```
 with domain.domain_context():
@@ -170,25 +123,82 @@ with domain.domain_context():
         assert historical._version == 0  # Not affected by in-memory mutation
 ```
 
-## Error handling
+## Change the latest version instead of a past one
 
-| Scenario                                                      | Exception                                                             |
-| ------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Aggregate does not exist                                      | `ObjectNotFoundError`                                                 |
-| `at_version` higher than latest version                       | `ObjectNotFoundError` (message includes the latest available version) |
-| `as_of` before the first event                                | `ObjectNotFoundError`                                                 |
-| A load that needs an event `protean eventstore prune` deleted | `ObjectNotFoundError`                                                 |
-| The past state fails a field check or a `post` invariant      | `ValidationError`                                                     |
-| Both `at_version` and `as_of` provided                        | `IncorrectUsageError`                                                 |
-| `raise_()` on a temporal aggregate                            | `IncorrectUsageError`                                                 |
+A past state is read-only. Calling `raise_()` on it raises `IncorrectUsageError`:
 
-To get `None` instead of `ObjectNotFoundError`, call [`get_or_none()`](https://docs.proteanhq.com/dev/guides/change-state/repositories/#get_or_none-on-an-event-sourced-repository) with the same arguments.
+```
+# fragment
+order_v5 = repo.get("order-123", at_version=5)
+order_v5.raise_(SomeEvent(...))  # Raises IncorrectUsageError
+```
+
+Assigning a field raises `IncorrectUsageError` too, as it does outside an `@apply` method on any event-sourced aggregate.
+
+To change the aggregate, load it with a plain `get()`. When your code can receive either kind, read `_is_temporal`:
+
+```
+assert order_v5._is_temporal is True
+```
+
+## Get `None` for a missing state
+
+Call `get_or_none()` with the same arguments when a missing state is a normal outcome. It returns `None` where `get()` raises `ObjectNotFoundError`:
+
+- The identifier has no event stream.
+- `at_version` is past the last version in the stream.
+- `as_of` is earlier than the first event in the stream.
+- `protean eventstore prune` deleted an event that the load needs.
+
+```
+from datetime import datetime
+
+def balance_or_zero(account_id: str) -> float:
+    repo = domain.repository_for(Account)
+
+    # Returns None when the account has no event stream
+    account = repo.get_or_none(account_id)
+    if account is None:
+        return 0.0
+    return account.balance
+
+
+def balance_at_version(account_id: str, version: int) -> float | None:
+    repo = domain.repository_for(Account)
+
+    # Returns None when the stream has no event at that version
+    account = repo.get_or_none(account_id, at_version=version)
+    return None if account is None else account.balance
+
+
+def balance_as_of(account_id: str, as_of: datetime) -> float | None:
+    repo = domain.repository_for(Account)
+
+    # Returns None when the stream has no events on or before as_of
+    account = repo.get_or_none(account_id, as_of=as_of)
+    return None if account is None else account.balance
+```
+
+## Find the cause of an error
+
+- **`ObjectNotFoundError`**: Check the identifier, then the version or time you asked for. For a version past the end, the message gives the latest version.
+- **`ValidationError`**: The past state breaks a field check or a `post` invariant. Check for a rule that you added after the event was stored.
+- **`IncorrectUsageError`**: You passed both `at_version` and `as_of`, or you called `raise_()` or assigned a field on a past state.
+
+The EventSourcedRepository.get reference lists every error.
 
 ______________________________________________________________________
 
 See also
 
+**Concept overview:** [Event Sourcing](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/index.md): How events, snapshots and past states fit together.
+
 **Related guides:**
 
 - [Event Upcasting](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/index.md): Transform historical event schemas during replay.
 - [Retrieve Aggregates](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/index.md): Standard aggregate querying with QuerySets.
+- [Snapshots](https://docs.proteanhq.com/dev/guides/change-state/snapshots/index.md): Load a long event stream faster.
+
+**Patterns:**
+
+- [Temporal Queries for Audit, Debugging, and Compliance](https://docs.proteanhq.com/dev/patterns/temporal-queries/index.md): Use past states in investigations and reports.

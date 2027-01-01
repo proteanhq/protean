@@ -228,7 +228,7 @@ Do not make an event handler part of the aggregate it changes when the events it
 Learn more:
 
 - [Event Handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/#configuration-options)
-- [Command Handlers](https://docs.proteanhq.com/dev/guides/change-state/command-handlers/#stream-category)
+- [Command Handlers](https://docs.proteanhq.com/dev/concepts/building-blocks/command-handlers/#stream-category)
 - [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md)
 
 ## Stream Categories in Subscriptions

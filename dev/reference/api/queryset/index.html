@@ -4129,6 +4129,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#lookups" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lookups
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Lookups">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#wildcards-in-a-text-lookup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wildcards in a text lookup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#list-and-set-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        List and set fields
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#values-that-a-json-comparison-misses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Values that a JSON comparison misses
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#record" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4224,6 +4274,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label=" deconstruct">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#negated-conditions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Negated conditions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -5218,6 +5285,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#lookups" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lookups
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Lookups">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#wildcards-in-a-text-lookup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wildcards in a text lookup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#list-and-set-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        List and set fields
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#values-that-a-json-comparison-misses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Values that a JSON comparison misses
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#record" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5313,6 +5430,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label=" deconstruct">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#negated-conditions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Negated conditions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -5416,7 +5550,9 @@ for practical usage.</p>
 <p>A filter, sort, limit, offset or field-selection method returns a new QuerySet
 and runs no query. The query runs when you call <code>all()</code>, which returns a
 <code>ResultSet</code>. It also runs when you call <code>len()</code>, <code>bool()</code> or
-<code>list()</code> on the QuerySet, iterate over it, or slice it.</p>
+<code>list()</code> on the QuerySet, iterate over it, slice it, test it with <code>in</code>,
+or read a property such as <code>total</code> or <code>first</code>. A test with <code>in</code> needs
+an identifier named <code>id</code>.</p>
 <p>The QuerySet keeps a non-empty result of its last run, and iterating or
 slicing again reuses it. An empty result is not kept, so the query runs
 again. When the Unit of Work transaction has changed since that run, the
@@ -5596,9 +5732,7 @@ entities.</p>
 
                   <details class="mkdocstrings-source">
                     <summary>Source code in <code>src/protean/core/queryset.py</code></summary>
-                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">281</span>
-<span class="normal">282</span>
-<span class="normal">283</span>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">283</span>
 <span class="normal">284</span>
 <span class="normal">285</span>
 <span class="normal">286</span>
@@ -5629,7 +5763,9 @@ entities.</p>
 <span class="normal">311</span>
 <span class="normal">312</span>
 <span class="normal">313</span>
-<span class="normal">314</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+<span class="normal">314</span>
+<span class="normal">315</span>
+<span class="normal">316</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">owner_dao</span><span class="p">:</span> <span class="s2">"DAO"</span><span class="p">,</span>
     <span class="n">domain</span><span class="p">:</span> <span class="s2">"Domain"</span><span class="p">,</span>
@@ -5941,9 +6077,7 @@ attribute, such as a stored name or a whole value object.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/queryset.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">335</span>
-<span class="normal">336</span>
-<span class="normal">337</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">337</span>
 <span class="normal">338</span>
 <span class="normal">339</span>
 <span class="normal">340</span>
@@ -5952,7 +6086,9 @@ attribute, such as a stored name or a whole value object.</p>
 <span class="normal">343</span>
 <span class="normal">344</span>
 <span class="normal">345</span>
-<span class="normal">346</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">filter</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
+<span class="normal">346</span>
+<span class="normal">347</span>
+<span class="normal">348</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">filter</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return a new QuerySet with the given conditions joined to the existing ones by AND.</span>
 
 <span class="sd">    A key names a field, a link such as ``order_id``, or a value object's</span>
@@ -5994,9 +6130,7 @@ match both. An empty <code>Q</code> drops nothing. A key follows the rule of
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/queryset.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">348</span>
-<span class="normal">349</span>
-<span class="normal">350</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">350</span>
 <span class="normal">351</span>
 <span class="normal">352</span>
 <span class="normal">353</span>
@@ -6004,7 +6138,9 @@ match both. An empty <code>Q</code> drops nothing. A key follows the rule of
 <span class="normal">355</span>
 <span class="normal">356</span>
 <span class="normal">357</span>
-<span class="normal">358</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">exclude</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
+<span class="normal">358</span>
+<span class="normal">359</span>
+<span class="normal">360</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">exclude</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return a new QuerySet that drops every record matching any of the given conditions.</span>
 
 <span class="sd">    Each keyword and each positional ``Q`` is negated on its own. The negated</span>
@@ -6039,14 +6175,14 @@ match both. An empty <code>Q</code> drops nothing. A key follows the rule of
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/queryset.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">379</span>
-<span class="normal">380</span>
-<span class="normal">381</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">381</span>
 <span class="normal">382</span>
 <span class="normal">383</span>
 <span class="normal">384</span>
 <span class="normal">385</span>
-<span class="normal">386</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">limit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
+<span class="normal">386</span>
+<span class="normal">387</span>
+<span class="normal">388</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">limit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return a new QuerySet that fetches at most ``limit`` records, or all with ``None``."""</span>
     <span class="n">clone</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_clone</span><span class="p">()</span>
 
@@ -6078,14 +6214,14 @@ match both. An empty <code>Q</code> drops nothing. A key follows the rule of
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/queryset.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">388</span>
-<span class="normal">389</span>
-<span class="normal">390</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">390</span>
 <span class="normal">391</span>
 <span class="normal">392</span>
 <span class="normal">393</span>
 <span class="normal">394</span>
-<span class="normal">395</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">offset</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">offset</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
+<span class="normal">395</span>
+<span class="normal">396</span>
+<span class="normal">397</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">offset</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">offset</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return a new QuerySet that skips the first ``offset`` records."""</span>
     <span class="n">clone</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_clone</span><span class="p">()</span>
 
@@ -6146,9 +6282,7 @@ fields keeps it.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/queryset.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">397</span>
-<span class="normal">398</span>
-<span class="normal">399</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">399</span>
 <span class="normal">400</span>
 <span class="normal">401</span>
 <span class="normal">402</span>
@@ -6168,7 +6302,9 @@ fields keeps it.</p>
 <span class="normal">416</span>
 <span class="normal">417</span>
 <span class="normal">418</span>
-<span class="normal">419</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">order_by</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">order_by</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
+<span class="normal">419</span>
+<span class="normal">420</span>
+<span class="normal">421</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">order_by</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">order_by</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return a new QuerySet sorted by the given fields after any existing sort fields.</span>
 
 <span class="sd">    A leading ``-`` sorts a field in descending order. A value object's</span>
@@ -6282,9 +6418,7 @@ stored name, a whole value object or an association.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/queryset.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">421</span>
-<span class="normal">422</span>
-<span class="normal">423</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">423</span>
 <span class="normal">424</span>
 <span class="normal">425</span>
 <span class="normal">426</span>
@@ -6325,7 +6459,9 @@ stored name, a whole value object or an association.</p>
 <span class="normal">461</span>
 <span class="normal">462</span>
 <span class="normal">463</span>
-<span class="normal">464</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">only</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">field_names</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
+<span class="normal">464</span>
+<span class="normal">465</span>
+<span class="normal">466</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">only</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">field_names</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return a QuerySet that fetches only the named fields.</span>
 
 <span class="sd">    The new QuerySet fetches only these columns, plus the identifier, which</span>
@@ -6407,7 +6543,10 @@ stored name, a whole value object or an association.</p>
               <div class="doc-md-description">
                 <p><code>False</code> lets the adapter skip the total count, such as
 the separate SQL <code>COUNT</code> query. When only <code>ResultSet.items</code>
-is needed, pass <code>False</code>.</p>
+is needed, pass <code>False</code>. The memory and SQLAlchemy adapters
+then set <code>ResultSet.total</code> to the number of fetched items.
+Elasticsearch sets it to the number of matches, up to 10,000.
+<code>count()</code> gives the full number.</p>
               </div>
               <p>
                   <span class="doc-param-annotation">
@@ -6427,9 +6566,7 @@ is needed, pass <code>False</code>.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/queryset.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">565</span>
-<span class="normal">566</span>
-<span class="normal">567</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">567</span>
 <span class="normal">568</span>
 <span class="normal">569</span>
 <span class="normal">570</span>
@@ -6448,13 +6585,21 @@ is needed, pass <code>False</code>.</p>
 <span class="normal">583</span>
 <span class="normal">584</span>
 <span class="normal">585</span>
-<span class="normal">586</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">all</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">with_total</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"ResultSet"</span><span class="p">:</span>
+<span class="normal">586</span>
+<span class="normal">587</span>
+<span class="normal">588</span>
+<span class="normal">589</span>
+<span class="normal">590</span>
+<span class="normal">591</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">all</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">with_total</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"ResultSet"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Run the query and return the matching records.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        with_total: ``False`` lets the adapter skip the total count, such as</span>
 <span class="sd">            the separate SQL ``COUNT`` query. When only ``ResultSet.items``</span>
-<span class="sd">            is needed, pass ``False``.</span>
+<span class="sd">            is needed, pass ``False``. The memory and SQLAlchemy adapters</span>
+<span class="sd">            then set ``ResultSet.total`` to the number of fetched items.</span>
+<span class="sd">            Elasticsearch sets it to the number of matches, up to 10,000.</span>
+<span class="sd">            ``count()`` gives the full number.</span>
 <span class="sd">    """</span>
     <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Query `</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="vm">__class__</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">` objects with filters </span><span class="si">{</span><span class="bp">self</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
@@ -6491,22 +6636,25 @@ is needed, pass <code>False</code>.</p>
 
         <p>Return the number of records that match the criteria.</p>
 <p>The adapter runs one <code>SELECT COUNT(*)</code> or its equivalent and builds no
-entities. <code>offset</code>, <code>limit</code> and <code>order_by</code> do not apply.</p>
+entities. <code>offset</code>, <code>limit</code>, <code>order_by</code> and an <code>only()</code>
+selection do not apply.</p>
 
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/queryset.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">588</span>
-<span class="normal">589</span>
-<span class="normal">590</span>
-<span class="normal">591</span>
-<span class="normal">592</span>
-<span class="normal">593</span>
-<span class="normal">594</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">count</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">593</span>
+<span class="normal">594</span>
+<span class="normal">595</span>
+<span class="normal">596</span>
+<span class="normal">597</span>
+<span class="normal">598</span>
+<span class="normal">599</span>
+<span class="normal">600</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">count</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the number of records that match the criteria.</span>
 
 <span class="sd">    The adapter runs one ``SELECT COUNT(*)`` or its equivalent and builds no</span>
-<span class="sd">    entities. ``offset``, ``limit`` and ``order_by`` do not apply.</span>
+<span class="sd">    entities. ``offset``, ``limit``, ``order_by`` and an ``only()``</span>
+<span class="sd">    selection do not apply.</span>
 <span class="sd">    """</span>
     <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_owner_dao</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_criteria</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
@@ -6528,7 +6676,9 @@ entities. <code>offset</code>, <code>limit</code> and <code>order_by</code> do n
 
     <div class="doc doc-contents ">
 
-        <p>Update every matching aggregate and return how many matched.</p>
+        <p>Update the matching aggregates and return how many were updated.</p>
+<p>It updates at most <code>limit</code> aggregates. Call <code>limit(None)</code> first to
+update every match, or up to 10,000 on Elasticsearch.</p>
 <p>.. deprecated:: 0.18.0
     The patch-and-persist path is deprecated and is removed in v0.20.0.
     Load the matched aggregates, invoke a behaviour method on each, and
@@ -6556,7 +6706,7 @@ as <code>ExpectedVersionError</code>, leaves the aggregates before it saved.</p>
             </td>
             <td class="doc-returns-details">
               <div class="doc-md-description">
-                <p>The number of aggregates matched.</p>
+                <p>The number of aggregates updated.</p>
               </div>
             </td>
           </tr>
@@ -6590,13 +6740,7 @@ as <code>ExpectedVersionError</code>, leaves the aggregates before it saved.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/queryset.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">596</span>
-<span class="normal">597</span>
-<span class="normal">598</span>
-<span class="normal">599</span>
-<span class="normal">600</span>
-<span class="normal">601</span>
-<span class="normal">602</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">602</span>
 <span class="normal">603</span>
 <span class="normal">604</span>
 <span class="normal">605</span>
@@ -6626,8 +6770,20 @@ as <code>ExpectedVersionError</code>, leaves the aggregates before it saved.</p>
 <span class="normal">629</span>
 <span class="normal">630</span>
 <span class="normal">631</span>
-<span class="normal">632</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">data</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">apply_hooks</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Update every matching aggregate and return how many matched.</span>
+<span class="normal">632</span>
+<span class="normal">633</span>
+<span class="normal">634</span>
+<span class="normal">635</span>
+<span class="normal">636</span>
+<span class="normal">637</span>
+<span class="normal">638</span>
+<span class="normal">639</span>
+<span class="normal">640</span>
+<span class="normal">641</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">data</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">apply_hooks</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Update the matching aggregates and return how many were updated.</span>
+
+<span class="sd">    It updates at most ``limit`` aggregates. Call ``limit(None)`` first to</span>
+<span class="sd">    update every match, or up to 10,000 on Elasticsearch.</span>
 
 <span class="sd">    .. deprecated:: 0.18.0</span>
 <span class="sd">        The patch-and-persist path is deprecated and is removed in v0.20.0.</span>
@@ -6641,7 +6797,7 @@ as <code>ExpectedVersionError</code>, leaves the aggregates before it saved.</p>
 <span class="sd">    as ``ExpectedVersionError``, leaves the aggregates before it saved.</span>
 
 <span class="sd">    Returns:</span>
-<span class="sd">        The number of aggregates matched.</span>
+<span class="sd">        The number of aggregates updated.</span>
 
 <span class="sd">    Raises:</span>
 <span class="sd">        NotSupportedError: The QuerySet has an ``only()`` selection.</span>
@@ -6683,9 +6839,11 @@ as <code>ExpectedVersionError</code>, leaves the aggregates before it saved.</p>
     <div class="doc doc-contents ">
 
         <p>Run a raw query on the database and return the matching entities.</p>
-<p>Protean sends the query to the database without checking it. Any error from the
-adapter or the database is raised unchanged. The SQLAlchemy adapter
-binds <code>data</code> to the query's named placeholders, such as <code>:name</code>.</p>
+<p>The query is SQL on the SQLAlchemy adapter, and a JSON string of filter
+keys and values on the memory adapter. Protean sends the query to the
+database without checking it. Any error from the adapter or the
+database is raised unchanged. The SQLAlchemy adapter binds <code>data</code> to
+the query's named placeholders, such as <code>:name</code>.</p>
 <p><code>order_by</code>, <code>offset</code>, <code>limit</code> and any <code>only()</code> selection do not
 apply. The result always holds full entities, never <code>Record</code>
 objects.</p>
@@ -6730,16 +6888,7 @@ the adapter cannot bind <code>data</code> and <code>data</code> is not empty.</p
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/queryset.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">634</span>
-<span class="normal">635</span>
-<span class="normal">636</span>
-<span class="normal">637</span>
-<span class="normal">638</span>
-<span class="normal">639</span>
-<span class="normal">640</span>
-<span class="normal">641</span>
-<span class="normal">642</span>
-<span class="normal">643</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">643</span>
 <span class="normal">644</span>
 <span class="normal">645</span>
 <span class="normal">646</span>
@@ -6759,12 +6908,25 @@ the adapter cannot bind <code>data</code> and <code>data</code> is not empty.</p
 <span class="normal">660</span>
 <span class="normal">661</span>
 <span class="normal">662</span>
-<span class="normal">663</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">raw</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">query</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"ResultSet"</span><span class="p">:</span>
+<span class="normal">663</span>
+<span class="normal">664</span>
+<span class="normal">665</span>
+<span class="normal">666</span>
+<span class="normal">667</span>
+<span class="normal">668</span>
+<span class="normal">669</span>
+<span class="normal">670</span>
+<span class="normal">671</span>
+<span class="normal">672</span>
+<span class="normal">673</span>
+<span class="normal">674</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">raw</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">query</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"ResultSet"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Run a raw query on the database and return the matching entities.</span>
 
-<span class="sd">    Protean sends the query to the database without checking it. Any error from the</span>
-<span class="sd">    adapter or the database is raised unchanged. The SQLAlchemy adapter</span>
-<span class="sd">    binds ``data`` to the query's named placeholders, such as ``:name``.</span>
+<span class="sd">    The query is SQL on the SQLAlchemy adapter, and a JSON string of filter</span>
+<span class="sd">    keys and values on the memory adapter. Protean sends the query to the</span>
+<span class="sd">    database without checking it. Any error from the adapter or the</span>
+<span class="sd">    database is raised unchanged. The SQLAlchemy adapter binds ``data`` to</span>
+<span class="sd">    the query's named placeholders, such as ``:name``.</span>
 
 <span class="sd">    ``order_by``, ``offset``, ``limit`` and any ``only()`` selection do not</span>
 <span class="sd">    apply. The result always holds full entities, never ``Record``</span>
@@ -6808,8 +6970,10 @@ the adapter cannot bind <code>data</code> and <code>data</code> is not empty.</p
 
     <div class="doc doc-contents ">
 
-        <p>Delete every matching object from the repository.</p>
-<p>No match raises no error.</p>
+        <p>Delete the matching objects from the repository.</p>
+<p>It deletes at most <code>limit</code> objects. Call <code>limit(None)</code> first to
+delete every match, or up to 10,000 on Elasticsearch. No match raises
+no error.</p>
 
 
 <table>
@@ -6828,19 +6992,7 @@ the adapter cannot bind <code>data</code> and <code>data</code> is not empty.</p
             </td>
             <td class="doc-returns-details">
               <div class="doc-md-description">
-                <p>The number of objects matched (which may not be equal to the number</p>
-              </div>
-            </td>
-          </tr>
-          <tr class="doc-section-item">
-            <td>
-                <span class="doc-returns-annotation">
-                    <code><span title="int">int</span></code>
-                </span>
-            </td>
-            <td class="doc-returns-details">
-              <div class="doc-md-description">
-                <p>of objects deleted if objects rows already have the new value).</p>
+                <p>The number of objects deleted.</p>
               </div>
             </td>
           </tr>
@@ -6874,18 +7026,7 @@ the adapter cannot bind <code>data</code> and <code>data</code> is not empty.</p
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/queryset.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">665</span>
-<span class="normal">666</span>
-<span class="normal">667</span>
-<span class="normal">668</span>
-<span class="normal">669</span>
-<span class="normal">670</span>
-<span class="normal">671</span>
-<span class="normal">672</span>
-<span class="normal">673</span>
-<span class="normal">674</span>
-<span class="normal">675</span>
-<span class="normal">676</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">676</span>
 <span class="normal">677</span>
 <span class="normal">678</span>
 <span class="normal">679</span>
@@ -6896,14 +7037,27 @@ the adapter cannot bind <code>data</code> and <code>data</code> is not empty.</p
 <span class="normal">684</span>
 <span class="normal">685</span>
 <span class="normal">686</span>
-<span class="normal">687</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">delete</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Delete every matching object from the repository.</span>
+<span class="normal">687</span>
+<span class="normal">688</span>
+<span class="normal">689</span>
+<span class="normal">690</span>
+<span class="normal">691</span>
+<span class="normal">692</span>
+<span class="normal">693</span>
+<span class="normal">694</span>
+<span class="normal">695</span>
+<span class="normal">696</span>
+<span class="normal">697</span>
+<span class="normal">698</span>
+<span class="normal">699</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">delete</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Delete the matching objects from the repository.</span>
 
-<span class="sd">    No match raises no error.</span>
+<span class="sd">    It deletes at most ``limit`` objects. Call ``limit(None)`` first to</span>
+<span class="sd">    delete every match, or up to 10,000 on Elasticsearch. No match raises</span>
+<span class="sd">    no error.</span>
 
 <span class="sd">    Returns:</span>
-<span class="sd">        The number of objects matched (which may not be equal to the number</span>
-<span class="sd">        of objects deleted if objects rows already have the new value).</span>
+<span class="sd">        The number of objects deleted.</span>
 
 <span class="sd">    Raises:</span>
 <span class="sd">        NotSupportedError: The QuerySet has an ``only()`` selection.</span>
@@ -7036,13 +7190,13 @@ structures stay out of the domain layer.</p>
 
                   <details class="mkdocstrings-source">
                     <summary>Source code in <code>src/protean/core/queryset.py</code></summary>
-                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">828</span>
-<span class="normal">829</span>
-<span class="normal">830</span>
-<span class="normal">831</span>
-<span class="normal">832</span>
-<span class="normal">833</span>
-<span class="normal">834</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">840</span>
+<span class="normal">841</span>
+<span class="normal">842</span>
+<span class="normal">843</span>
+<span class="normal">844</span>
+<span class="normal">845</span>
+<span class="normal">846</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span> <span class="n">offset</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">total</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">offset</span> <span class="o">=</span> <span class="n">offset</span>
@@ -7251,19 +7405,19 @@ structures stay out of the domain layer.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/queryset.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">896</span>
-<span class="normal">897</span>
-<span class="normal">898</span>
-<span class="normal">899</span>
-<span class="normal">900</span>
-<span class="normal">901</span>
-<span class="normal">902</span>
-<span class="normal">903</span>
-<span class="normal">904</span>
-<span class="normal">905</span>
-<span class="normal">906</span>
-<span class="normal">907</span>
-<span class="normal">908</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">to_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">908</span>
+<span class="normal">909</span>
+<span class="normal">910</span>
+<span class="normal">911</span>
+<span class="normal">912</span>
+<span class="normal">913</span>
+<span class="normal">914</span>
+<span class="normal">915</span>
+<span class="normal">916</span>
+<span class="normal">917</span>
+<span class="normal">918</span>
+<span class="normal">919</span>
+<span class="normal">920</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">to_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the items and their pagination details as a dict."""</span>
     <span class="k">return</span> <span class="p">{</span>
         <span class="s2">"offset"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">offset</span><span class="p">,</span>
@@ -7289,6 +7443,171 @@ structures stay out of the domain layer.</p>
     </div>
 
 </div><hr />
+<h2 id="lookups">Lookups</h2>
+<p>A filter key is a field name, or a field name, two underscores and a lookup, such as
+<code>age__gte</code>. A field name alone means <code>exact</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Lookup</th>
+<th>Matches a record whose field</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>exact</code></td>
+<td>equals the value</td>
+</tr>
+<tr>
+<td><code>iexact</code></td>
+<td>equals the text, in any letter case</td>
+</tr>
+<tr>
+<td><code>contains</code></td>
+<td>contains the text. On a list or set field, holds every item in the given list</td>
+</tr>
+<tr>
+<td><code>icontains</code></td>
+<td>contains the text, in any letter case</td>
+</tr>
+<tr>
+<td><code>startswith</code></td>
+<td>starts with the text</td>
+</tr>
+<tr>
+<td><code>endswith</code></td>
+<td>ends with the text</td>
+</tr>
+<tr>
+<td><code>gt</code></td>
+<td>is greater than the value</td>
+</tr>
+<tr>
+<td><code>gte</code></td>
+<td>is greater than or equal to the value</td>
+</tr>
+<tr>
+<td><code>lt</code></td>
+<td>is less than the value</td>
+</tr>
+<tr>
+<td><code>lte</code></td>
+<td>is less than or equal to the value</td>
+</tr>
+<tr>
+<td><code>in</code></td>
+<td>equals one of the values in the given list</td>
+</tr>
+<tr>
+<td><code>isnull</code></td>
+<td>is empty for <code>True</code>, or has a value for <code>False</code>. On Elasticsearch, an empty list also counts as empty</td>
+</tr>
+<tr>
+<td><code>any</code></td>
+<td>is a list or set that holds any of the given values. On PostgreSQL, takes one value</td>
+</tr>
+<tr>
+<td><code>overlap</code></td>
+<td>is a list or set that shares an item with the given list</td>
+</tr>
+</tbody>
+</table>
+<p><a href="../../../concepts/internals/query-system/#lookup-support-across-adapters">Lookup support across adapters</a>
+states which database runs each lookup, and lists the values that <code>any</code> and <code>overlap</code>
+miss on Elasticsearch. A lookup that the database does not register raises
+<code>NotImplementedError</code>. A lookup on a field type that it does not fit can raise another
+error, such as <code>AttributeError</code> for <code>any</code> on a text field of a SQL database.</p>
+<p><code>icontains</code> on a list or set field raises no error on the memory adapter, SQLite, MySQL
+and MariaDB. It searches the text of the whole collection, so it can match part of an
+item.</p>
+<p>On PostgreSQL, <code>any</code> with a list matches no record and raises no error. Use <code>overlap</code> to
+pass a list.</p>
+<p>Use <code>isnull</code> to find an empty field. <code>exact</code> with <code>None</code> finds nothing on the memory
+adapter, and raises <code>DatabaseError</code> on Elasticsearch.</p>
+<p><code>in</code> takes a list, a tuple or a set. A single value, such as a string, raises
+<code>AssertionError</code> on SQL databases and Elasticsearch. On a list or set field, it raises
+<code>IncorrectUsageError</code> on every database.</p>
+<p><code>None</code> in the list matches no record on the memory adapter and SQL databases. On
+Elasticsearch, it raises <code>DatabaseError</code> when the query loads records.</p>
+<h3 id="wildcards-in-a-text-lookup">Wildcards in a text lookup</h3>
+<p>Protean passes some characters of the text to the database as wildcards:</p>
+<table>
+<thead>
+<tr>
+<th>Database</th>
+<th>Lookups</th>
+<th>Wildcards</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Every SQL database</td>
+<td><code>iexact</code>, <code>contains</code>, <code>icontains</code>, <code>startswith</code>, <code>endswith</code></td>
+<td><code>%</code> matches any text, and <code>_</code> matches any one character</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td><code>contains</code>, <code>icontains</code>, <code>startswith</code>, <code>endswith</code></td>
+<td><code>*</code> matches any text, and <code>?</code> matches any one character</td>
+</tr>
+</tbody>
+</table>
+<p>On SQLite, <code>name__iexact="alpha_1"</code> matches <code>alpha_1</code> and <code>alphaX1</code>. SQL Server also reads
+<code>[</code> as the start of a set of characters, such as <code>[a-c]</code>. The memory adapter compares
+each character as it is.</p>
+<h3 id="list-and-set-fields">List and set fields</h3>
+<p><code>exact</code> takes a collection and compares the whole of it. <code>in</code> takes a list of
+collections. <code>tags=["a", "b"]</code> matches a record whose <code>tags</code> is <code>["a", "b"]</code>.
+<code>tags__in=[["a", "b"], []]</code> matches that record and a record whose <code>tags</code> is empty.</p>
+<ul>
+<li>On a list field, the order of the items and repeated items count.</li>
+<li>On a set field, neither counts, and a filter takes a set, a list or a tuple.</li>
+<li>An empty collection matches an empty one and never matches <code>None</code>.</li>
+<li>A single item, such as <code>tags="a"</code> or <code>tags__in=["a", "b"]</code>, raises
+  <code>IncorrectUsageError</code>.</li>
+<li><code>exact</code> also takes <code>None</code> or an <code>F</code> column reference on the databases that can
+  compare them.</li>
+</ul>
+<p><code>contains</code> takes a list or a tuple with at least one item, or an <code>F</code> column reference.
+<code>tags__contains=["a", "b"]</code> matches a record whose <code>tags</code> holds both items. Any other
+value, such as <code>tags__contains="a"</code>, raises <code>IncorrectUsageError</code>. So does a list that
+holds a list or <code>None</code>. On a field with no item type, such as <code>list[Any]</code>, <code>contains</code>
+raises <code>NotImplementedError</code> for every value.</p>
+<h3 id="values-that-a-json-comparison-misses">Values that a JSON comparison misses</h3>
+<p>SQLite, MySQL, MariaDB and SQL Server store a list, a set or a dict as JSON. On these
+databases, <code>exact</code> and <code>in</code> find no record for some values that Python calls equal:</p>
+<table>
+<thead>
+<tr>
+<th>Stored value</th>
+<th>Filter value with no match</th>
+<th>Databases</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A dict, in a dict field or inside a list</td>
+<td>A dict with the same keys in another order</td>
+<td>SQLite, MariaDB, SQL Server</td>
+</tr>
+<tr>
+<td><code>[1.0, 2.0]</code> in a <code>list[float]</code> field</td>
+<td><code>[1, 2]</code></td>
+<td>SQLite, MariaDB, SQL Server</td>
+</tr>
+<tr>
+<td><code>Decimal("10.50")</code> inside a list or a dict</td>
+<td><code>Decimal("10.5")</code> there</td>
+<td>SQLite, MySQL, MariaDB, SQL Server</td>
+</tr>
+<tr>
+<td>A <code>datetime</code> in a <code>dict[str, datetime]</code> field that skips the <a href="../../fields/simple-fields/#datetime">UTC rule</a></td>
+<td>The same instant with another UTC offset</td>
+<td>SQLite, MySQL, MariaDB, SQL Server</td>
+</tr>
+</tbody>
+</table>
+<hr />
 <h2 id="record">Record</h2>
 <p>The read-only value type returned by <a href="#protean.core.queryset.QuerySet.only"><code>QuerySet.only()</code></a>.
 A <code>Record</code> carries a projected subset of a single result's fields. It is not a
@@ -7370,9 +7689,9 @@ never reads as <code>None</code>.</p>
 
                   <details class="mkdocstrings-source">
                     <summary>Source code in <code>src/protean/core/queryset.py</code></summary>
-                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">944</span>
-<span class="normal">945</span>
-<span class="normal">946</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">956</span>
+<span class="normal">957</span>
+<span class="normal">958</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
     <span class="nb">object</span><span class="o">.</span><span class="fm">__setattr__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_entity_name"</span><span class="p">,</span> <span class="n">entity_name</span><span class="p">)</span>
     <span class="nb">object</span><span class="o">.</span><span class="fm">__setattr__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_data"</span><span class="p">,</span> <span class="nb">dict</span><span class="p">(</span><span class="n">data</span><span class="p">))</span>
 </code></pre></div></td></tr></table></div>
@@ -7409,9 +7728,9 @@ never reads as <code>None</code>.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/queryset.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">970</span>
-<span class="normal">971</span>
-<span class="normal">972</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">keys</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">KeysView</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">982</span>
+<span class="normal">983</span>
+<span class="normal">984</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">keys</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">KeysView</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the selected field names."""</span>
     <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_data</span><span class="o">.</span><span class="n">keys</span><span class="p">()</span>
 </code></pre></div></td></tr></table></div>
@@ -7438,9 +7757,9 @@ never reads as <code>None</code>.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/queryset.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">974</span>
-<span class="normal">975</span>
-<span class="normal">976</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">to_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">986</span>
+<span class="normal">987</span>
+<span class="normal">988</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">to_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the selected values as a plain dict."""</span>
     <span class="k">return</span> <span class="nb">dict</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_data</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
@@ -7773,7 +8092,24 @@ the condition uses <code>AND</code>.</p>
 
     </div>
 
-</div><hr />
+</div><h3 id="negated-conditions">Negated conditions</h3>
+<p><code>~Q(...)</code> and <code>exclude()</code> negate a condition. The database decides what a negated
+comparison does with an empty field:</p>
+<ul>
+<li><strong>Memory and SQL databases</strong>: A negated comparison does not match an empty field.
+  <code>~Q(country="US")</code> leaves out a record with no <code>country</code>.
+  <code>~(Q(country="US") &amp; Q(age__gte=18))</code> leaves out an adult with no <code>country</code>, because
+  the database cannot tell that the adult is outside the US.</li>
+<li><strong>Elasticsearch</strong>: A negated condition matches a document with no value for the
+  field.</li>
+</ul>
+<p><code>exclude()</code> with two conditions drops a record that matches either one.
+<code>exclude(country="US", age=30)</code> drops every US record and every record with age 30. To
+drop only the records that match both, pass one <code>Q</code>:
+<code>exclude(Q(country="US") &amp; Q(age=30))</code>.</p>
+<p><code>exclude(country__in=[])</code> drops nothing on a SQL database, so it also returns records
+with no <code>country</code>. The memory adapter leaves those records out.</p>
+<hr />
 <h2 id="cross-adapter-conformance">Cross-adapter conformance</h2>
 <p>The <a href="../../testing/conformance/">conformance test suite</a> holds every
 built-in adapter to the same behaviour for these query-API primitives.

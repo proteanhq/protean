@@ -2125,27 +2125,10 @@
   <a href="#defining-commands" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Defining Commands
+        Define a command
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Defining Commands">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#class-keywords" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Class keywords
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -2153,77 +2136,10 @@
   <a href="#submitting-commands" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Submitting Commands
+        Submit a command
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Submitting Commands">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#domainprocess-parameters" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        domain.process() parameters
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#idempotency" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Idempotency
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Idempotency">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#idempotency-keys" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Idempotency Keys
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#duplicate-behavior" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Duplicate Behavior
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#requirements" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Requirements
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -2231,60 +2147,32 @@
   <a href="#synchronous-vs-asynchronous-processing" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Synchronous vs Asynchronous Processing
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Synchronous vs Asynchronous Processing">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#1-using-the-asynchronous-parameter" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        1. Using the asynchronous parameter
+        Handle a command at once or later
       
     </span>
   </a>
   
 </li>
-        
-          <li class="md-nav__item">
-  <a href="#2-domain-configuration" class="md-nav__link">
-    <span class="md-ellipsis">
       
-        2. Domain Configuration
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#when-to-use-each-mode" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        When to use each mode
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
+        <li class="md-nav__item">
   <a href="#how-asynchronous-processing-works" class="md-nav__link">
     <span class="md-ellipsis">
       
-        How Asynchronous Processing Works
+        Run the server for later commands
       
     </span>
   </a>
   
 </li>
-        
-      </ul>
-    </nav>
+      
+        <li class="md-nav__item">
+  <a href="#idempotency" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stop a repeated submission from running twice
+      
+    </span>
+  </a>
   
 </li>
       
@@ -2292,41 +2180,19 @@
   <a href="#deadlines-and-timeouts" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Deadlines and Timeouts
+        Set a deadline
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Deadlines and Timeouts">
+    <nav class="md-nav" aria-label="Set a deadline">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#setting-a-deadline" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Setting a deadline
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#what-happens-when-a-command-expires" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What happens when a command expires
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#propagation-through-the-causal-chain" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Propagation through the causal chain
+        Handle an expired command
       
     </span>
   </a>
@@ -2337,7 +2203,7 @@
   <a href="#default-deadlines" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Default deadlines
+        Set a default deadline
       
     </span>
   </a>
@@ -2346,67 +2212,6 @@
         
       </ul>
     </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#workflow" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Workflow
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Workflow">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#synchronous-command-flow" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Synchronous Command Flow
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#asynchronous-command-flow" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Asynchronous Command Flow
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#immutability" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Immutability
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#relationship-with-event-processing" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Relationship with Event Processing
-      
-    </span>
-  </a>
   
 </li>
       
@@ -5076,27 +4881,10 @@
   <a href="#defining-commands" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Defining Commands
+        Define a command
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Defining Commands">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#class-keywords" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Class keywords
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -5104,77 +4892,10 @@
   <a href="#submitting-commands" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Submitting Commands
+        Submit a command
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Submitting Commands">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#domainprocess-parameters" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        domain.process() parameters
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#idempotency" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Idempotency
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Idempotency">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#idempotency-keys" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Idempotency Keys
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#duplicate-behavior" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Duplicate Behavior
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#requirements" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Requirements
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -5182,60 +4903,32 @@
   <a href="#synchronous-vs-asynchronous-processing" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Synchronous vs Asynchronous Processing
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Synchronous vs Asynchronous Processing">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#1-using-the-asynchronous-parameter" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        1. Using the asynchronous parameter
+        Handle a command at once or later
       
     </span>
   </a>
   
 </li>
-        
-          <li class="md-nav__item">
-  <a href="#2-domain-configuration" class="md-nav__link">
-    <span class="md-ellipsis">
       
-        2. Domain Configuration
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#when-to-use-each-mode" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        When to use each mode
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
+        <li class="md-nav__item">
   <a href="#how-asynchronous-processing-works" class="md-nav__link">
     <span class="md-ellipsis">
       
-        How Asynchronous Processing Works
+        Run the server for later commands
       
     </span>
   </a>
   
 </li>
-        
-      </ul>
-    </nav>
+      
+        <li class="md-nav__item">
+  <a href="#idempotency" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stop a repeated submission from running twice
+      
+    </span>
+  </a>
   
 </li>
       
@@ -5243,41 +4936,19 @@
   <a href="#deadlines-and-timeouts" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Deadlines and Timeouts
+        Set a deadline
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Deadlines and Timeouts">
+    <nav class="md-nav" aria-label="Set a deadline">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#setting-a-deadline" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Setting a deadline
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#what-happens-when-a-command-expires" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What happens when a command expires
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#propagation-through-the-causal-chain" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Propagation through the causal chain
+        Handle an expired command
       
     </span>
   </a>
@@ -5288,7 +4959,7 @@
   <a href="#default-deadlines" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Default deadlines
+        Set a default deadline
       
     </span>
   </a>
@@ -5297,67 +4968,6 @@
         
       </ul>
     </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#workflow" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Workflow
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Workflow">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#synchronous-command-flow" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Synchronous Command Flow
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#asynchronous-command-flow" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Asynchronous Command Flow
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#immutability" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Immutability
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#relationship-with-event-processing" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Relationship with Event Processing
-      
-    </span>
-  </a>
   
 </li>
       
@@ -5432,20 +5042,10 @@
 
 <h1 id="commands">Commands</h1>
 <p><span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span></p>
-<p>Why not call a method on an aggregate directly? In simple cases you can,
-that's the DDD path with <a href="../application-services/">Application Services</a>. But
-as systems grow, you need to decouple <em>who requests a change</em> from <em>how the
-change is executed</em>. Commands give you that separation: they can be serialized,
-routed, processed asynchronously, retried, and audited, all without the caller
-knowing the details.</p>
-<p>Commands represent actions or operations that change the state of the system.
-A command carries the intent to perform a specific task and the data the task
-needs. <a href="../command-handlers/">Command handlers</a> process commands and uphold
-business rules and invariants.</p>
-<p>For background on what commands are and how they fit the architecture,
-see <a href="../../../concepts/building-blocks/commands/">Commands concept</a>.</p>
-<h2 id="defining-commands">Defining Commands</h2>
-<p>A command is a class that subclasses <code>Command</code>:</p>
+<p>Here is how to define a command, submit it for processing, and control when it runs. To
+learn what a command is, see <a href="../../../concepts/building-blocks/commands/">Commands</a>.</p>
+<h2 id="defining-commands">Define a command</h2>
+<p>Subclass <code>Command</code>, and name the aggregate that the command changes in <code>part_of</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Command</span><span class="p">,</span> <span class="n">Domain</span>
@@ -5467,16 +5067,10 @@ see <a href="../../../concepts/building-blocks/commands/">Commands concept</a>.<
     <span class="n">article_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">published_at</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="n">utc_now</span><span class="p">)</span>
 </code></pre></div>
-<p>A command is always associated with an aggregate class with the <code>part_of</code>
-option, as seen in the example above. You can use a class reference or a string
-forward reference (<code>part_of="Article"</code>) when the aggregate is defined later in
-the same module.</p>
-<p>A command field holds a plain value or a value object. A field whose type
-names an entity or an aggregate raises <code>IncorrectUsageError</code> when the class
-statement runs. The check reads unions, type arguments such as <code>list[Item]</code>,
-and type aliases. A quoted name raises once it resolves, when the class
-statement runs or at <code>domain.init()</code>. Declare a value object with the fields the
-command needs, and use it as the type:</p>
+<p>Pass <code>part_of</code> the aggregate class, or its name as a string when the aggregate comes
+later in the module.</p>
+<p>Give each field a plain value or a value object as its type. When a command carries a
+group of values, declare a value object with the fields the command needs:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderLine</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
     <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span>
@@ -5489,98 +5083,90 @@ command needs, and use it as the type:</p>
 </code></pre></div>
 <p><code>OrderId</code> is the shared type of the order's identity, such as
 <code>type OrderId = str</code>. <code>lines</code> has no default, so the command requires it and refuses
-<code>[]</code>. To carry the data of an entity, see
+<code>[]</code>.</p>
+<p>A field whose type names an entity or an aggregate raises <code>IncorrectUsageError</code> when
+the class statement runs. The check reads unions, type arguments such as <code>list[Item]</code>,
+and type aliases. A quoted name raises once it resolves, when the class statement runs
+or at <code>domain.init()</code>. To carry the data of an entity, see
 <a href="../../domain-definition/value-objects/#projecting-entities-into-value-objects">Carry entity data in a value object</a>.</p>
-<h3 id="class-keywords">Class keywords</h3>
-<p>The <a href="../../../reference/domain-elements/element-bases/#command"><code>Command</code></a>
-reference lists each class keyword it accepts.
+<p>A command cannot change after you create it. Create a new command to send other values.</p>
+<p>The <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Command&lt;/span&gt;" href="../../../reference/api/messages/#protean.Command"><code>Command</code> reference</a> lists every class keyword.
 <a href="../../evolving-events/#read-legacy-payloads-leniently">Read legacy payloads leniently</a>
 covers <code>lenient</code>.</p>
-<h2 id="submitting-commands">Submitting Commands</h2>
-<p>A Protean domain constructs the object graph of all domain elements and routes
-each command to its Command Handler. You don't need to find the
-handler yourself.</p>
-<p>You can submit the command to the domain for processing with
-<code>domain.process()</code>:</p>
+<h2 id="submitting-commands">Submit a command</h2>
+<p>Create the command, and pass it to <code>domain.process()</code>. Protean finds its
+<a href="../command-handlers/">command handler</a>:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nb">command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>PublishArticle<span class="o">(</span><span class="nv">article_id</span><span class="o">=</span><span class="s2">"1"</span><span class="o">)</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>publishing.process<span class="o">(</span><span class="nb">command</span><span class="o">)</span>
 </code></pre></div>
-<h3 id="domainprocess-parameters"><code>domain.process()</code> parameters</h3>
-<table>
-<thead>
-<tr>
-<th>Parameter</th>
-<th>Type</th>
-<th>Default</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>command</code></td>
-<td>command instance</td>
-<td><em>required</em></td>
-<td>The command to process.</td>
-</tr>
-<tr>
-<td><code>asynchronous</code></td>
-<td><code>bool</code> or <code>None</code></td>
-<td><code>None</code></td>
-<td>Override the domain's default processing mode. <code>None</code> uses the <code>command_processing</code> config. <code>False</code> always handles the command at once. When <code>command_processing</code> is <code>"sync"</code>, <code>True</code> handles a command with a registered handler at once outside a Unit of Work, and after the Unit of Work commits inside one, returning <code>None</code>.</td>
-</tr>
-<tr>
-<td><code>idempotency_key</code></td>
-<td><code>str</code> or <code>None</code></td>
-<td><code>None</code></td>
-<td>Caller-provided key for submission-level deduplication (requires Redis).</td>
-</tr>
-<tr>
-<td><code>raise_on_duplicate</code></td>
-<td><code>bool</code></td>
-<td><code>False</code></td>
-<td>When <code>True</code>, raises <code>DuplicateCommandError</code> on duplicate idempotency keys instead of silently returning the cached result.</td>
-</tr>
-<tr>
-<td><code>priority</code></td>
-<td><code>int</code> or <code>None</code></td>
-<td><code>None</code></td>
-<td>Processing priority for events produced by this command. When priority lanes are enabled, events below the threshold are routed to a backfill stream.</td>
-</tr>
-<tr>
-<td><code>correlation_id</code></td>
-<td><code>str</code> or <code>None</code></td>
-<td><code>None</code></td>
-<td>Correlation ID for distributed tracing. Propagated to all commands and events in the causal chain. Auto-generated if not provided.</td>
-</tr>
-<tr>
-<td><code>deadline</code></td>
-<td><code>datetime</code> or <code>None</code></td>
-<td><code>None</code></td>
-<td>Absolute time after which the command must not execute. Stored in metadata and propagated to downstream commands. Mutually exclusive with <code>timeout</code>. See <a href="#deadlines-and-timeouts">Deadlines and Timeouts</a>.</td>
-</tr>
-<tr>
-<td><code>timeout</code></td>
-<td><code>timedelta</code> or <code>None</code></td>
-<td><code>None</code></td>
-<td>Relative deadline (<code>now + timeout</code>), converted to an absolute deadline at submission. Mutually exclusive with <code>deadline</code>.</td>
-</tr>
-</tbody>
-</table>
-<p>Internally, <code>domain.process()</code> enriches the command with metadata, writes it
-to the event store, and (for synchronous processing) dispatches it to the
-appropriate command handler immediately.</p>
-<hr />
-<div class="admonition note">
-<p class="admonition-title">Advanced</p>
-<p>The following sections cover idempotency and advanced command patterns.</p>
-</div>
-<h2 id="idempotency">Idempotency</h2>
-<p>In distributed systems, the same command can arrive more than once due to
-network retries, broker redelivery, user double-clicks, or saga retries.
-Protean provides built-in support for <strong>command idempotency</strong>, ensuring that
-processing the same command multiple times produces the same effect as
-processing it once.</p>
+<p>In a web application, create and submit the command in the API endpoint, from the data of
+the request.</p>
+<p>The <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-method&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;process&lt;/span&gt;" href="../../../reference/api/domain/#protean.domain.Domain.process"><code>Domain.process</code> reference</a> lists every argument, what the
+call returns, and the exceptions it raises.</p>
+<h2 id="synchronous-vs-asynchronous-processing">Handle a command at once or later</h2>
+<p>Pass <code>asynchronous</code> to choose for one command:</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">process_now</span><span class="p">(</span><span class="n">command</span><span class="p">):</span>
+    <span class="c1"># Process synchronously (default is based on domain configuration)</span>
+    <span class="k">return</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">command</span><span class="p">,</span> <span class="n">asynchronous</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">process_later</span><span class="p">(</span><span class="n">command</span><span class="p">):</span>
+    <span class="c1"># Process asynchronously</span>
+    <span class="k">return</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">command</span><span class="p">,</span> <span class="n">asynchronous</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<p>To choose for every command, set <code>command_processing</code> in <code>domain.toml</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span><span class="w">  </span><span class="c1"># or "async"</span>
+</code></pre></div>
+<p>Or set it in code:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Configure default command processing as synchronous</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>  <span class="c1"># or "async"</span>
+</code></pre></div>
+<p>An <code>event_processing</code> setting makes the same choice for events:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Domain-wide configuration</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>  <span class="c1"># or "async"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"async"</span>  <span class="c1"># or "sync"</span>
+
+
+<span class="c1"># Per-command control</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">place_now</span><span class="p">(</span><span class="n">command</span><span class="p">):</span>
+    <span class="c1"># Handle this command at once, even in an "async" domain</span>
+    <span class="k">return</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">command</span><span class="p">,</span> <span class="n">asynchronous</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+</code></pre></div>
+<p><a href="../../../concepts/building-blocks/commands/#commands-are-handled-at-once-or-later">Protean handles a command at once or later</a>
+compares the two modes.</p>
+<p>In a <code>"sync"</code> domain, a command that you submit inside a Unit of Work with
+<code>asynchronous=True</code> runs after the commit.
+<a href="../../../reference/configuration/#command_processing"><code>command_processing</code></a> states
+the default, and what each setting does with the <code>asynchronous</code> argument.
+<a href="../../../patterns/calling-external-systems-from-handlers/#recording-the-result-of-a-call">Recording the result of a call</a>
+uses a deferred command.</p>
+<h2 id="how-asynchronous-processing-works">Run the server for later commands</h2>
+<p>Start the Protean server to handle the commands that wait:</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="w"> </span>path/to/domain.py
+</code></pre></div>
+<p>The <a href="../../../reference/cli/">CLI documentation</a> lists the options of the command.</p>
+<p>The server reads commands from the event store or from a broker, as
+<a href="../../../reference/server/configuration/"><code>default_subscription_type</code></a> sets.
+<a href="../../../concepts/building-blocks/commands/#the-server-reads-waiting-commands-from-the-event-store-or-a-broker">The server reads waiting commands from the event store or a broker</a>
+describes both paths.</p>
+<p>When you use a broker, follow these rules:</p>
+<ul>
+<li>Set <code>default_subscription_type</code> to <code>"stream"</code> for the domain before you select <code>stream</code>
+  for one command handler. That setting turns on the
+  <a href="../../../concepts/async-processing/outbox/">outbox</a>. In any other domain, the server
+  never receives the handler's asynchronous commands.
+  <a href="https://github.com/proteanhq/protean/issues/3043">Issue 3043</a> tracks this limit.</li>
+<li>Give every command handler of an aggregate the same subscription type. Command
+  handlers in one stream category share one subscription, and it takes its settings from
+  the first handler registered.</li>
+<li>Submit the command again when <code>domain.process()</code> raises <code>TransactionError</code> outside a
+  Unit of Work. The write to the outbox failed, and the server never runs the stored
+  command.</li>
+</ul>
+<h2 id="idempotency">Stop a repeated submission from running twice</h2>
 <p>The examples from here on use this <code>Order</code> aggregate and its commands:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
@@ -5598,45 +5184,34 @@ processing it once.</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">ChargeCard</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
     <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
 </code></pre></div>
-<h3 id="idempotency-keys">Idempotency Keys</h3>
-<p>When submitting a command, you can provide an <strong>idempotency key</strong>, a unique
-token that identifies the specific request:</p>
+<ol>
+<li>
+<p>Configure a Redis connection in <code>domain.toml</code>. Without one, Protean accepts the key
+   and does not check for a repeat:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[idempotency]</span>
+<span class="n">redis_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis://localhost:6379/5"</span>
+<span class="n">ttl</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">86400</span><span class="w">       </span><span class="c1"># Seconds an accepted or success entry lives</span>
+<span class="n">error_ttl</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">60</span><span class="w">    </span><span class="c1"># Seconds an error entry lives</span>
+</code></pre></div>
+</li>
+<li>
+<p>Choose a key that identifies the request, and pass it with the command. Send the same
+   key when you retry the request:</p>
 <div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="n">order_id</span><span class="p">,</span> <span class="n">items</span><span class="p">):</span>
     <span class="k">return</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
         <span class="n">PlaceOrder</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">order_id</span><span class="p">,</span> <span class="n">items</span><span class="o">=</span><span class="n">items</span><span class="p">),</span>
         <span class="n">idempotency_key</span><span class="o">=</span><span class="s2">"req-abc-123"</span><span class="p">,</span>
     <span class="p">)</span>
 </code></pre></div>
-<p>If the same idempotency key is submitted again, <code>domain.process()</code> returns the
-cached result from the first processing without invoking the handler again.
-Retries are therefore safe. A client can re-send a request due to a timeout and
-get the same response, whether or not the original succeeded. The store keeps
-the result as JSON. When the handler returns a value that is not
-JSON-serializable, such as a <code>set</code>, the store logs a warning and does not
-record the result, so a retry with the same key runs the handler again.</p>
-<p>The idempotency key is stored in the command's metadata headers, not in the
-command payload. As a result, the command's payload holds only domain data:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="nd">@handle</span><span class="p">(</span><span class="n">PlaceOrder</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">PlaceOrder</span><span class="p">):</span>
-        <span class="c1"># In a handler, the key is accessible via metadata</span>
-        <span class="n">key</span> <span class="o">=</span> <span class="n">command</span><span class="o">.</span><span class="n">_metadata</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">idempotency_key</span>
-
-        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span> <span class="n">items</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">items</span><span class="p">)</span>
-        <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">key</span>
-</code></pre></div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Idempotency keys are <strong>caller-provided</strong>, following the model established
-by Stripe and other well-designed APIs. Protean does not auto-derive keys
-from command data, only the caller knows whether a submission is a retry or
-a new intent.</p>
-</div>
-<h3 id="duplicate-behavior">Duplicate Behavior</h3>
-<p>By default, Protean silently acknowledges a duplicate submission. The caller
-receives the same result as the first submission. When explicit feedback is
-needed, use <code>raise_on_duplicate=True</code>:</p>
+</li>
+</ol>
+<p>A repeated key returns the result of the first submission when that one succeeded or
+waits for the server, and the handler does not run again. When the first submission
+raised an error, a repeat runs the handler again.</p>
+<p>The store keeps the result as JSON. When a handler returns a value that JSON cannot
+hold, such as a <code>set</code>, the store logs a warning and records no result, and a retry with
+the same key runs the handler again.</p>
+<p>To learn that a submission is a repeat, pass <code>raise_on_duplicate=True</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">DuplicateCommandError</span>
 
 
@@ -5651,116 +5226,27 @@ needed, use <code>raise_on_duplicate=True</code>:</p>
         <span class="n">original_result</span> <span class="o">=</span> <span class="n">exc</span><span class="o">.</span><span class="n">original_result</span>
         <span class="k">return</span> <span class="n">original_result</span>
 </code></pre></div>
-<h3 id="requirements">Requirements</h3>
-<p>Submission-level deduplication requires a Redis instance. Configure the
-connection in <code>domain.toml</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="k">[idempotency]</span>
-<span class="n">redis_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis://localhost:6379/5"</span>
-<span class="n">ttl</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">86400</span><span class="w">       </span><span class="c1"># Seconds an accepted or success entry lives</span>
-<span class="n">error_ttl</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">60</span><span class="w">    </span><span class="c1"># Seconds an error entry lives</span>
-</code></pre></div>
-<p>The <a href="../../../reference/configuration/#idempotency"><code>idempotency</code> section</a>
-gives each default.</p>
-<p>Without Redis configured, <code>domain.process()</code> works normally, no deduplication
-occurs, and no errors are raised.</p>
-<p>For a comprehensive treatment of idempotency patterns, including
-subscription-level deduplication and handler-level strategies, see the
-<a href="../../../patterns/command-idempotency/">Command Idempotency</a> pattern guide.</p>
-<h2 id="synchronous-vs-asynchronous-processing">Synchronous vs Asynchronous Processing</h2>
-<p>Commands in Protean can be processed either synchronously or asynchronously:</p>
-<ul>
-<li><strong>Synchronous processing</strong>: The command is processed immediately by the command handler when <code>domain.process()</code> is called. The execution flow is blocked until the command is fully processed.</li>
-<li><strong>Asynchronous processing</strong>: The command is stored in the event store and later processed by a background worker. The <code>domain.process()</code> call returns immediately without waiting for the command to be fully processed.</li>
-</ul>
-<p>You can control the processing mode in two ways:</p>
-<h3 id="1-using-the-asynchronous-parameter">1. Using the <code>asynchronous</code> parameter</h3>
-<p>When submitting a command, you can explicitly specify whether it should be processed synchronously or asynchronously:</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">process_now</span><span class="p">(</span><span class="n">command</span><span class="p">):</span>
-    <span class="c1"># Process synchronously (default is based on domain configuration)</span>
-    <span class="k">return</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">command</span><span class="p">,</span> <span class="n">asynchronous</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<p>A handler reads the key from the command's metadata:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">PlaceOrder</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">PlaceOrder</span><span class="p">):</span>
+        <span class="c1"># In a handler, the key is accessible via metadata</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="n">command</span><span class="o">.</span><span class="n">_metadata</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">idempotency_key</span>
 
-
-<span class="k">def</span><span class="w"> </span><span class="nf">process_later</span><span class="p">(</span><span class="n">command</span><span class="p">):</span>
-    <span class="c1"># Process asynchronously</span>
-    <span class="k">return</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">command</span><span class="p">,</span> <span class="n">asynchronous</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span> <span class="n">items</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">items</span><span class="p">)</span>
+        <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">key</span>
 </code></pre></div>
-<h3 id="2-domain-configuration">2. Domain Configuration</h3>
-<p>You can set the default processing mode for all commands in the domain configuration:</p>
-<p>In domain.toml:</p>
-<div class="highlight"><pre><span></span><code>command_processing = "sync"  # or "async"
-</code></pre></div>
-<p>In code:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># Configure default command processing as synchronous</span>
-<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>  <span class="c1"># or "async"</span>
-</code></pre></div>
-<p>See <a href="../../../reference/configuration/#command_processing"><code>command_processing</code></a>
-for the default.</p>
-<p>With <code>command_processing</code> set to <code>"sync"</code>, Protean itself handles every command
-that has a registered handler, even one submitted with <code>asynchronous=True</code>.
-Such a command is handled at once, unless a Unit of Work is active. Inside a
-handler, a <code>@use_case</code> method or a <code>with UnitOfWork():</code> block, <code>process</code> stores
-a command with a registered handler and returns <code>None</code>. The command runs after
-the caller commits. A command with no registered handler goes to the engine,
-and <code>process</code> returns its event store position. A <code>sql</code> event store that
-shares the <code>default</code> database holds that command until the caller commits, so
-<code>process</code> returns <code>None</code> for it too. See <a href="../../../patterns/calling-external-systems-from-handlers/#recording-the-result-of-a-call">Calling external systems
-from handlers</a>.
-Passing <code>asynchronous=False</code> handles a command at once in an <code>"async"</code> domain.</p>
-<h3 id="when-to-use-each-mode">When to use each mode</h3>
-<ul>
-<li><strong>Synchronous processing</strong> is useful when:</li>
-<li>You need immediate feedback from the command execution</li>
-<li>You want to ensure the command was processed successfully before continuing</li>
-<li>
-<p>The operation is part of a transaction that needs to be completed atomically</p>
-</li>
-<li>
-<p><strong>Asynchronous processing</strong> is beneficial when:</p>
-</li>
-<li>You want to improve UI responsiveness by not blocking the execution flow</li>
-<li>The command processing might take a long time</li>
-<li>You want to distribute load across background workers</li>
-<li>You're implementing CQRS with event sourcing patterns</li>
-</ul>
-<h3 id="how-asynchronous-processing-works">How Asynchronous Processing Works</h3>
-<p><code>domain.process()</code> stores an asynchronous command in the event store. The
-Protean server runs its handler later. The server reads the command from the
-place that
-<a href="../../../reference/server/configuration/"><code>default_subscription_type</code></a> names:</p>
-<ul>
-<li><code>event_store</code>: The server polls the event store for new commands.</li>
-<li><code>stream</code>: <code>domain.process()</code> also writes the command to the
-  <a href="../../../concepts/async-processing/outbox/">outbox</a>. The outbox processor
-  publishes the command to the broker, and the server reads it there.</li>
-</ul>
-<p>With <code>stream</code>, a command submitted inside a Unit of Work reaches the outbox
-when the Unit of Work commits. After a rollback, the server never runs the
-command. Outside a Unit of Work, <code>domain.process()</code> writes to the outbox before
-it returns. When that write fails, <code>domain.process()</code> raises
-<code>TransactionError</code>, and the server never runs the stored command. Submit the
-command again.</p>
-<p>A command handler can select its own subscription type. Select <code>stream</code> for a
-command handler only in a domain whose <code>default_subscription_type</code> is
-<code>"stream"</code>. That setting turns on the outbox. In any other domain, the server
-never receives the handler's asynchronous commands.
-<a href="https://github.com/proteanhq/protean/issues/3043">Issue 3043</a> tracks this limit.</p>
-<p>Command handlers in one stream category share one subscription. It takes its
-settings from the first handler registered, so give every command handler of an
-aggregate the same subscription type.</p>
-<p>To run the Protean server for processing asynchronous commands, use the CLI:</p>
-<div class="highlight"><pre><span></span><code>protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="w"> </span>path/to/domain.py
-</code></pre></div>
-<p>See <a href="../../../reference/cli/">CLI documentation</a> for more details about the server command and other available CLI options.</p>
-<h2 id="deadlines-and-timeouts">Deadlines and Timeouts</h2>
-<p>A command represents an <em>intent</em> that may only be valid for a limited window.
-A "charge this card before the checkout session expires" command should not
-execute an hour later after a queue backlog drains. Protean lets you attach a
-<strong>deadline</strong> to a command; if the deadline has passed by the time a handler is
-about to run, the command is not executed.</p>
-<h3 id="setting-a-deadline">Setting a deadline</h3>
-<p>Pass either an absolute <code>deadline</code> or a relative <code>timeout</code> to
-<code>domain.process()</code> (they are mutually exclusive):</p>
+<p>The <a href="../../../reference/configuration/#idempotency"><code>idempotency</code> section</a> lists the
+settings and their defaults. The
+<a href="../../../patterns/command-idempotency/">Command Idempotency</a> pattern covers the checks
+that a handler and a subscription make.</p>
+<h2 id="deadlines-and-timeouts">Set a deadline</h2>
+<p>Give a command a deadline when it is of no use after some time, such as a card charge for
+a checkout session that expires. Protean does not run a command whose deadline has
+passed.</p>
+<p>Pass an absolute <code>deadline</code> or a relative <code>timeout</code>. Passing both raises
+<code>IncorrectUsageError</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timedelta</span>
 
 
@@ -5777,8 +5263,7 @@ about to run, the command is not executed.</p>
     <span class="c1"># so it survives queue delays</span>
     <span class="k">return</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">ChargeCard</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="s2">"ord-42"</span><span class="p">),</span> <span class="n">timeout</span><span class="o">=</span><span class="n">timedelta</span><span class="p">(</span><span class="n">seconds</span><span class="o">=</span><span class="mi">30</span><span class="p">))</span>
 </code></pre></div>
-<p>The deadline is stored on the command's metadata headers (not the payload),
-and is readable in a handler:</p>
+<p>A handler reads the deadline from the command's metadata:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">PaymentCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
     <span class="nd">@handle</span><span class="p">(</span><span class="n">ChargeCard</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">charge_card</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">ChargeCard</span><span class="p">):</span>
@@ -5786,34 +5271,18 @@ and is readable in a handler:</p>
         <span class="c1"># Charge the card here. This example hands the deadline back.</span>
         <span class="k">return</span> <span class="n">deadline</span>
 </code></pre></div>
-<h3 id="what-happens-when-a-command-expires">What happens when a command expires</h3>
-<p>The behavior differs by processing mode, a deliberate asymmetry:</p>
-<table>
-<thead>
-<tr>
-<th></th>
-<th>Synchronous (<code>asynchronous=False</code>)</th>
-<th>Asynchronous (<code>asynchronous=True</code>)</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Contract</td>
-<td>"Fail fast, caller decides"</td>
-<td>"Don't run stale work"</td>
-</tr>
-<tr>
-<td>On expiry</td>
-<td><code>domain.process()</code> raises <code>CommandExpiredError</code> <strong>to the caller</strong>, before the command is written to the event store</td>
-<td>The command was already stored and acknowledged; the engine <strong>skips</strong> it (read position advances, so it is <strong>not</strong> retried) and emits a <code>handler.skipped</code> trace</td>
-</tr>
-<tr>
-<td>Who observes the loss</td>
-<td>The caller, immediately</td>
-<td>Operators, via logs/traces/metrics</td>
-</tr>
-</tbody>
-</table>
+<p>A command that this handler submits gets the same deadline, unless the call sets its own:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">PlaceOrder</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">PlaceOrder</span><span class="p">):</span>
+        <span class="c1"># ReserveStock inherits PlaceOrder's deadline automatically</span>
+        <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">ReserveStock</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
+</code></pre></div>
+<p>An event carries no deadline, so a command that an event handler submits gets only a
+<a href="#default-deadlines">default deadline</a>. Pass a deadline in that call when the command
+needs another.</p>
+<h3 id="what-happens-when-a-command-expires">Handle an expired command</h3>
+<p>With <code>asynchronous=False</code>, catch <code>CommandExpiredError</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">CommandExpiredError</span>
 
 
@@ -5824,37 +5293,14 @@ and is readable in a handler:</p>
         <span class="c1"># The expired command's type string, and the deadline it missed</span>
         <span class="k">return</span> <span class="n">exc</span><span class="o">.</span><span class="n">command_type</span><span class="p">,</span> <span class="n">exc</span><span class="o">.</span><span class="n">deadline</span>
 </code></pre></div>
-<p>An expired command <strong>changes no state</strong>, no aggregate is loaded, no invariant
-is evaluated, no event is raised. Expiry is a delivery-layer policy, not a
-domain-rule violation. The risk it introduces is <em>lost intent</em>: in the async
-case, the caller is no longer waiting for the result. Protean therefore reports
-expiries through the <code>protean.command.expired</code> metric (labelled by
-<code>command_type</code>) and the <code>handler.skipped</code> trace. If dropped commands matter to
-your business, alert on that metric.</p>
-<h3 id="propagation-through-the-causal-chain">Propagation through the causal chain</h3>
-<p>When a command handler dispatches a downstream command, that command inherits
-the deadline of the command being processed. A downstream call can set its own
-deadline instead:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="nd">@handle</span><span class="p">(</span><span class="n">PlaceOrder</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">PlaceOrder</span><span class="p">):</span>
-        <span class="c1"># ReserveStock inherits PlaceOrder's deadline automatically</span>
-        <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">ReserveStock</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
-</code></pre></div>
-<p>An event carries no deadline. A command that an event handler dispatches
-inherits none, in sync and in async processing. A default deadline still
-applies to that command.</p>
-<h3 id="default-deadlines">Default deadlines</h3>
-<p>To cover commands without an explicit deadline, you can configure a default
-validity window instead of passing one on every call. Protean resolves the
-deadline from these sources in order, and the highest one wins:</p>
-<ol>
-<li>Explicit <code>deadline</code>/<code>timeout</code> on <code>domain.process()</code></li>
-<li>Deadline inherited from the parent message in the causal chain</li>
-<li>The handling command handler's <code>timeout</code> option</li>
-<li>The domain-level <code>command_default_timeout</code> config</li>
-<li>No deadline (the default, commands never expire)</li>
-</ol>
+<p>For commands that the server handles, set an alert on the <code>protean.command.expired</code>
+metric. The server skips an expired command and raises nothing to the caller. The
+<a href="../../../reference/exceptions/#commandexpirederror"><code>CommandExpiredError</code> reference</a>
+states what happens in each mode, and the
+<a href="../../../patterns/expiring-stale-commands/">Expiring Stale Commands</a> pattern helps you
+choose a deadline.</p>
+<h3 id="default-deadlines">Set a default deadline</h3>
+<p>Set <code>timeout</code> on a command handler to give its commands a deadline:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Per-handler default (seconds or a timedelta)</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">30</span><span class="p">):</span>
     <span class="nd">@handle</span><span class="p">(</span><span class="n">PlaceOrder</span><span class="p">)</span>
@@ -5862,71 +5308,11 @@ deadline from these sources in order, and the highest one wins:</p>
         <span class="c1"># A PlaceOrder sent with no deadline gets one 30 seconds out</span>
         <span class="k">return</span> <span class="n">command</span><span class="o">.</span><span class="n">_metadata</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">deadline</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><span class="c1"># Domain-wide default (seconds); None disables it</span>
-<span class="n">command_default_timeout</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">30</span>
+<p>To cover every command in the domain, set <code>command_default_timeout</code> in <code>domain.toml</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="n">command_default_timeout</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">30</span><span class="w">  </span><span class="c1"># Seconds</span>
 </code></pre></div>
-<p>Both defaults are <strong>disabled</strong> by default, so existing applications are
-unaffected. A default deadline bounds <em>staleness</em> and does nothing about
-<em>failure</em>. To recover from failures, pair it with
-<a href="../command-handlers/#error-handling">retry/backoff</a> and a dead-letter strategy.</p>
-<p>For the design rationale (why deadlines are opt-in, the sync/async trade-off,
-and how this fits DDD) see the <a href="../../../patterns/expiring-stale-commands/">Expiring Stale
-Commands</a> pattern.</p>
-<h2 id="workflow">Workflow</h2>
-<p>Command objects are often instantiated by the API controller, which acts as the
-entry point for external requests into the system. When a client makes a
-request to the API, the controller receives this request and translates the
-incoming data into the appropriate command object.</p>
-<p>In Protean, the API controller submits the command to the <code>domain</code> object,
-which then dispatches the command to the appropriate command handler. The
-<a href="../command-handlers/">Command Handlers</a> section explains how the domain
-identifies the command handler.</p>
-<p>The workflow differs slightly depending on whether synchronous or asynchronous processing is used:</p>
-<h3 id="synchronous-command-flow">Synchronous Command Flow</h3>
-<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/a696c8d42822bffb-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/a696c8d42822bffb-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
-
-<h3 id="asynchronous-command-flow">Asynchronous Command Flow</h3>
-<p>With an <code>event_store</code> subscription:</p>
-<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/fbb4d312667cd1f4-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/fbb4d312667cd1f4-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
-
-<p>With a <code>stream</code> subscription:</p>
-<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/21a7e0df5c671f9f-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/21a7e0df5c671f9f-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
-
-<h2 id="immutability">Immutability</h2>
-<p>Like Events, Commands in Protean are immutable. This means that once a
-command is created, it cannot be changed.</p>
-<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>from<span class="w"> </span>datetime<span class="w"> </span>import<span class="w"> </span>datetime,<span class="w"> </span>timedelta
-
-In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="nv">publish_article_command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>PublishArticle<span class="o">(</span><span class="nv">article_id</span><span class="o">=</span><span class="s2">"1"</span><span class="o">)</span>
-
-In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>publish_article_command
-Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>&lt;PublishArticle:<span class="w"> </span>PublishArticle<span class="w"> </span>object<span class="w"> </span><span class="o">({</span><span class="s1">'article_id'</span>:<span class="w"> </span><span class="s1">'1'</span>,<span class="w"> </span><span class="s1">'published_at'</span>:<span class="w"> </span><span class="s1">'2024-05-28 17:47:35.570857+00:00'</span><span class="o">})</span>&gt;
-
-<span class="hll">In<span class="w"> </span><span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>publish_article_command.published_at<span class="w"> </span><span class="o">=</span><span class="w"> </span>datetime.now<span class="o">()</span><span class="w"> </span>-<span class="w"> </span>timedelta<span class="o">(</span><span class="nv">hours</span><span class="o">=</span><span class="m">24</span><span class="o">)</span>
-</span><span class="hll">...
-</span><span class="hll">IncorrectUsageError:<span class="w"> </span><span class="s1">'Event/Command Objects are immutable and cannot be modified once created'</span>
-</span><span class="hll"><span class="o">}</span>
-</span></code></pre></div>
-<p>A list, dict or set field value refuses in-place changes too. A call such as
-<code>append()</code> or an item assignment raises the same <code>IncorrectUsageError</code>.
-<a href="../../../reference/fields/container-fields/#in-place-changes">Container fields</a> states which nested
-values refuse changes.</p>
-<h2 id="relationship-with-event-processing">Relationship with Event Processing</h2>
-<p>Protean offers a similar configuration option for events: the
-<code>event_processing</code> domain configuration setting.</p>
-<p>Protean processes events and commands with the same patterns, so you can build consistent, predictable workflows. You can configure both to suit your specific domain needs:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># Domain-wide configuration</span>
-<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>  <span class="c1"># or "async"</span>
-<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"async"</span>  <span class="c1"># or "sync"</span>
-
-
-<span class="c1"># Per-command control</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">place_now</span><span class="p">(</span><span class="n">command</span><span class="p">):</span>
-    <span class="c1"># Handle this command at once, even in an "async" domain</span>
-    <span class="k">return</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">command</span><span class="p">,</span> <span class="n">asynchronous</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-</code></pre></div>
-<p>With both settings, you can implement architectural patterns like CQRS, Event Sourcing, and Workflow-driven architectures within your Protean applications.</p>
+<p><a href="../../../reference/configuration/#command_default_timeout"><code>command_default_timeout</code></a>
+states the order in which Protean looks for a deadline.</p>
 <hr />
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
@@ -5939,6 +5325,7 @@ values refuse changes.</p>
 <p><strong>Patterns:</strong></p>
 <ul>
 <li><a href="../../../patterns/command-idempotency/">Command Idempotency</a>: Ensuring commands can be safely retried without side effects.</li>
+<li><a href="../../../patterns/expiring-stale-commands/">Expiring Stale Commands</a>: Choosing which commands need a deadline.</li>
 </ul>
 </div>
 

@@ -13916,8 +13916,8 @@ one, and never matches <code>None</code>.</p>
 databases, a list of dicts does not match when the keys of a dict are in
 another order, and <code>[1, 2]</code> does not match a stored <code>[1.0, 2.0]</code>. On these
 databases and on MySQL, <code>Decimal("10.5")</code> does not match a stored
-<code>Decimal("10.50")</code>. The guide gives
-<a href="../../change-state/retrieve-aggregates/#filtering-criteria">more examples</a>.</p>
+<code>Decimal("10.50")</code>. The reference gives
+<a href="../../../reference/api/queryset/#values-that-a-json-comparison-misses">more examples</a>.</p>
 <p>The adapters used to read these filters in different ways:</p>
 <ul>
 <li>MySQL found no row for <code>tags=["a", "b"]</code>, and none for a filter by a whole

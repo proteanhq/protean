@@ -757,7 +757,7 @@ def cancel_pending_orders():
         repo.add(order)
 ```
 
-Each `add()` commits in its own transaction, which is the same granularity `QuerySet.update()` gave you. Do not wrap the loop in one `UnitOfWork` to make the batch atomic: every `Order` is its own consistency boundary, and [one transaction, one aggregate](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#one-transaction-one-aggregate) is the rule. If every update in the batch has to succeed or fail together, the job is a backfill and not domain behaviour.
+Each `add()` commits in its own transaction, which is the same granularity `QuerySet.update()` gave you. Do not wrap the loop in one `UnitOfWork` to make the batch atomic: every `Order` is its own consistency boundary, and [one transaction, one aggregate](https://docs.proteanhq.com/dev/concepts/foundations/changing-state/#one-transaction-one-aggregate) is the rule. If every update in the batch has to succeed or fail together, the job is a backfill and not domain behaviour.
 
 ### Large backfills
 

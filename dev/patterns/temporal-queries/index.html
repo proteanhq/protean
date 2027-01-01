@@ -3260,16 +3260,16 @@ without risk of accidental mutation.</p>
 <p>Key behaviors:</p>
 <ol>
 <li>
-<p><strong>Identity map bypass</strong>: A temporal query <a href="../../guides/change-state/temporal-queries/#identity-map-bypass">never returns the Unit of Work's
+<p><strong>Identity map bypass</strong>: A temporal query <a href="../../concepts/architecture/event-sourcing/#past-states">never returns the Unit of Work's
    cached instance</a>.</p>
 </li>
 <li>
-<p><strong>Snapshot awareness</strong>: A temporal query reads a snapshot <a href="../../guides/change-state/temporal-queries/#interaction-with-snapshots">only when it gives
+<p><strong>Snapshot awareness</strong>: A temporal query reads a snapshot <a href="../../concepts/architecture/event-sourcing/#past-states">only when it gives
    the correct historical
    state</a>.</p>
 </li>
 <li>
-<p><strong>Mutual exclusivity</strong>: One call takes <a href="../../guides/change-state/temporal-queries/#mutual-exclusivity">either <code>at_version</code> or
+<p><strong>Mutual exclusivity</strong>: One call takes <a href="../../guides/change-state/temporal-queries/#load-an-aggregate-at-a-time">either <code>at_version</code> or
    <code>as_of</code></a>.</p>
 </li>
 </ol>
@@ -3580,7 +3580,7 @@ tools, because it is
 <h3 id="identity-map-bypass">Identity map bypass</h3>
 <p>You can compare the current and a past version in one Unit of Work, because a
 temporal query
-<a href="../../guides/change-state/temporal-queries/#identity-map-bypass">bypasses the identity map</a>.</p>
+<a href="../../concepts/architecture/event-sourcing/#past-states">bypasses the identity map</a>.</p>
 <hr />
 <h2 id="anti-patterns">Anti-Patterns</h2>
 <h3 id="building-custom-replay-logic">Building custom replay logic</h3>

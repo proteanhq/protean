@@ -1823,6 +1823,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#stream-category" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Command Stream
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#handlers-are-single-purpose" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3167,6 +3178,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#stream-category" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Command Stream
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#handlers-are-single-purpose" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3404,7 +3426,17 @@ aggregate. The handler itself contains no business rules.</p>
 per aggregate is the norm, with all aggregate commands handled within it.</p>
 <h3 id="a-command-handler-contains-multiple-handlers">A Command handler contains multiple handlers.</h3>
 <p>Each method in a command handler is connected to one specific command and
-processes that command.</p>
+processes that command. A command has one handler method in the whole domain.
+<code>domain.process()</code> finds that method from the type of the command.</p>
+<h3 id="stream-category">Command handlers read the command stream of their aggregate.</h3>
+<p>A command is stored in the command stream of its aggregate. For an <code>Order</code>
+aggregate with the stream category <code>order</code>, the server's command subscription
+reads the <code>order:command</code> category. An
+<a href="../event-handlers/">event handler</a> can read another category. A command handler
+always reads the one of the aggregate in <code>part_of</code>, so each command reaches the
+one handler of its aggregate.
+<a href="../../async-processing/stream-categories/#commands">Stream Categories</a> shows the
+name of a command stream.</p>
 <h3 id="handlers-are-single-purpose">Handlers are single-purpose.</h3>
 <p>Each handler method is responsible for handling a single type of command. With
 one command type per method, the command handling logic stays focused and
@@ -3424,6 +3456,12 @@ methods on <a href="../aggregates/">aggregates</a> or
 Primarily, a command handler hydrates (fetches) the aggregate, invokes methods
 that change its state and persists the changes through a
 <a href="../repositories/">repository</a>.</p>
+<p><code>domain.process()</code> stores a command in the event store before its handler runs, so
+the command stays on record when the handler fails:</p>
+<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/83479c818df204a8-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/83479c818df204a8-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
+
+<p>Inside a Unit of Work, a SQL event store that shares the <code>default</code> database holds the
+command until the commit. A rollback then discards the command.</p>
 <h3 id="command-handlers-can-return-values">Command handlers can return values.</h3>
 <p>When processed synchronously, command handlers can return values to the caller. This
 is useful for scenarios like authentication where you need to return a token, or when
@@ -3433,7 +3471,9 @@ they don't return values. A command, by contrast, has only one handler, so that
 handler can pass its return value back to the caller. This is consistent with
 the command pattern, where a command represents an intent to perform an action
 and may need to provide immediate feedback.</p>
-<p>By default, command handlers return the position of the command in the command stream back to the caller.</p>
+<p>The server ignores the return value of a command that it handles later. The caller has
+already received the position of the command in the event store, or <code>None</code> when the
+store holds the command until a Unit of Work commits.</p>
 <h3 id="handler-methods-are-enclosed-in-unit-of-work-context">Handler methods are enclosed in Unit of Work context.</h3>
 <p>Each handler method is automatically enclosed within a Unit of Work context.
 This means that all interactions with the infrastructure is packaged into a
@@ -3443,6 +3483,10 @@ responsibilities or aggregates when handling a command.</p>
 <p>Commands are processed asynchronously by default: <code>domain.process()</code> stores
 the command, and the server handles it later. Set
 <code>command_processing = "sync"</code> to handle commands in the caller's process.</p>
+<p>With asynchronous processing, no caller waits for the result. When a handler fails, the
+server logs the exception and calls the handler's <code>handle_error</code> method.
+<a href="../../../guides/server/error-handling/#subscription-error-flows">Error Handling</a>
+describes the retries and the dead-letter queue of each subscription type.</p>
 <h2 id="best-practices">Best Practices</h2>
 <h3 id="ensure-idempotency">Ensure idempotency.</h3>
 <p>Command handling should be idempotent, meaning that handling the same command
@@ -3451,9 +3495,9 @@ by checking the current state before applying changes.</p>
 <h3 id="handle-exceptions-gracefully">Handle exceptions gracefully.</h3>
 <p>When an exception occurs, a command handler lets it propagate. The <code>@handle</code>
 method runs inside a Unit of Work, which rolls back its pending changes on the
-exception when the database supports transactions. The
-<a href="../../../guides/change-state/unit-of-work/#rollback-semantics">Unit of Work</a>
-guide lists the writes a rollback keeps. With synchronous processing, the
+exception when the database supports transactions.
+<a href="../../foundations/changing-state/#what-a-rollback-undoes">What a rollback undoes</a>
+lists the writes that a rollback keeps. With synchronous processing, the
 exception reaches the caller of <code>domain.process()</code>.</p>
 <h3 id="validate-commands">Validate commands.</h3>
 <p>Make sure that commands are validated before processing. This can be done in a
@@ -3467,7 +3511,7 @@ of the caller.</p>
 <h2 id="next-steps">Next steps</h2>
 <p>For practical details on defining and using command handlers in Protean, see the guide:</p>
 <ul>
-<li><a href="../../../guides/change-state/command-handlers/">Command Handlers</a>: Defining handlers, workflow, return values, idempotency, and error handling.</li>
+<li><a href="../../../guides/change-state/command-handlers/">Command Handlers</a>: Defining handlers, return values, idempotency, and error handling.</li>
 </ul>
 <p>For the read-side counterpart:</p>
 <ul>

@@ -16,7 +16,7 @@ A process manager coordinates these steps through events and commands, maintaini
 
 ## Accounts That Decline a Transfer
 
-The process manager has to learn when a step fails. A `ValidationError` cannot tell it. In synchronous processing, each command the process manager sends joins the process manager's own Unit of Work, and a failed command rolls back that whole Unit of Work (see [Nested Units of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#nested-units-of-work)).
+The process manager has to learn when a step fails. A `ValidationError` cannot tell it. In synchronous processing, each command the process manager sends joins the process manager's own Unit of Work, and a failed command rolls back that whole Unit of Work (see [Nested Units of Work](https://docs.proteanhq.com/dev/concepts/foundations/changing-state/#nested-units-of-work)).
 
 So the account records a refusal as an event. Each transfer command carries a `transfer_id`, and the account raises `WithdrawalDeclined` when the balance is too low, or `DepositDeclined` when the account is closed:
 

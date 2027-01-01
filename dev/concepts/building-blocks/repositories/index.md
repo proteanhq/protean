@@ -16,7 +16,9 @@ Protean automatically provides a default repository for every registered aggrega
 
 ### Custom repositories add domain-specific queries.
 
-When you need to express business-oriented queries (such as retrieving all overdue orders or finding customers by region) you define a custom repository with methods whose names reflect the domain language. This keeps query logic close to the aggregate it belongs to and makes intent explicit.
+When you need to express business-oriented queries (such as retrieving all overdue orders or finding customers by region) you define a custom repository with methods whose names reflect the domain language. This keeps query logic close to the aggregate it belongs to and makes intent explicit. A custom repository also holds a query that combines several conditions, and a raw query that only one database understands.
+
+Saving an aggregate and loading it by its identity need no custom repository. When a handler needs a query, even once, give the query a name in a custom repository and call it from the handler.
 
 ### Repositories are always associated with an aggregate.
 
@@ -28,7 +30,7 @@ When you retrieve an aggregate through its repository, the entire object graph, 
 
 ### Repositories operate within Unit of Work transactions.
 
-Every repository operation participates in the enclosing Unit of Work. On one transactional database provider, the Unit of Work commits added or updated aggregates and their outbox rows in one transaction, and rolls them back together if the commit fails. Each provider commits on its own, and an event-store append made on its own connection survives a failed database commit. See [Multi-provider sessions](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#multi-provider-sessions) for how the Unit of Work commits across providers, and the [domain events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/index.md) page for what the events carry.
+Every repository operation participates in the enclosing Unit of Work. On one transactional database provider, the Unit of Work commits added or updated aggregates and their outbox rows in one transaction, and rolls them back together if the commit fails. Each provider commits on its own, and an event-store append made on its own connection survives a failed database commit. See [Several database providers](https://docs.proteanhq.com/dev/concepts/foundations/changing-state/#several-database-providers) for how the Unit of Work commits across providers, and the [domain events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/index.md) page for what the events carry.
 
 ### Repositories abstract away storage technology.
 
@@ -40,7 +42,7 @@ Domain objects should never interact with the database directly. All reads and w
 
 ### Repositories do not support hard deletion.
 
-Repositories intentionally have no `delete` or `remove` method. Domain state changes (cancellation, deactivation, archival) should be modeled as explicit state transitions through commands and events, not as record erasure. Hard deletion is available at the infrastructure level (`_dao.delete()`) for scenarios like projection rebuilds, test teardown, and compliance requirements.
+Repositories intentionally have no `delete` or `remove` method. Domain state changes (cancellation, deactivation, archival) should be modeled as explicit state transitions through commands and events, not as record erasure. Hard deletion is available at the infrastructure level ([`_dao.delete()`](https://docs.proteanhq.com/dev/guides/change-state/repositories/#delete-a-record)) for scenarios like projection rebuilds, test teardown, and compliance requirements.
 
 ### Event-sourced aggregates get a different repository.
 
@@ -66,5 +68,5 @@ ______________________________________________________________________
 
 For practical details on defining and using repositories in Protean, see the guide pages:
 
-- [Repositories](https://docs.proteanhq.com/dev/guides/change-state/repositories/index.md): Defining custom repositories, the DAO layer, and database-specific repositories.
+- [Repositories](https://docs.proteanhq.com/dev/guides/change-state/repositories/index.md): Defining custom repositories, deleting a record, and database-specific repositories.
 - [Retrieving Aggregates](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/index.md): QuerySets, filtering, Q objects, bulk operations, and result navigation.

@@ -1433,6 +1433,67 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#snapshots" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Snapshots shorten a load
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Snapshots shorten a load">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#snapshot-threshold" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The threshold trades loads against writes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#discarded-snapshots" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A load discards a snapshot that does not fit the class
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#checks-on-a-rebuilt-aggregate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A rebuilt aggregate is checked after the last event
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#past-states" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Past states of an aggregate
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2966,6 +3027,67 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#snapshots" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Snapshots shorten a load
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Snapshots shorten a load">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#snapshot-threshold" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The threshold trades loads against writes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#discarded-snapshots" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A load discards a snapshot that does not fit the class
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#checks-on-a-rebuilt-aggregate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A rebuilt aggregate is checked after the last event
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#past-states" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Past states of an aggregate
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -3047,6 +3169,124 @@ shows which elements Event Sourcing uses.</p>
 <a href="../../../guides/pathways/event-sourcing/#request-flow">Request Flow</a>.</p>
 <p>A <a href="../../building-blocks/query-handlers/">query handler</a> answers read requests
 from a projection.</p>
+<h2 id="snapshots">Snapshots shorten a load</h2>
+<p>A load of an event-sourced aggregate replays its events from the beginning. A
+snapshot holds the full state of the aggregate at one version, so a load replays only
+the events after it:</p>
+<ol>
+<li>The load reads the snapshot stream of the aggregate, <code>{category}:snapshot-{id}</code>.</li>
+<li>When a snapshot exists, Protean builds the aggregate from it and replays the later
+   events.</li>
+<li>When the number of new events reaches the
+   <a href="../../../reference/configuration/#snapshot_threshold">snapshot threshold</a>, a
+   load of the latest version writes a new snapshot. A load that starts from a snapshot
+   also needs at least two new events.</li>
+</ol>
+<p>The event stream is the authoritative record, and a snapshot is an optimization. You
+can delete every snapshot and build them again, unless
+<a href="../../../reference/cli/data/eventstore/#protean-eventstore-prune"><code>protean eventstore prune</code></a>
+has deleted events that a snapshot covers. On such a pruned stream, the snapshot is
+the only record of those events. Without it, a load raises <code>ObjectNotFoundError</code>, and
+<code>protean snapshot create</code> cannot rebuild it.</p>
+<p>A snapshot holds each link to another aggregate, such as <code>customer_id</code>, on the
+aggregate and on its child entities. It leaves out a child entity's optional link to its
+parent, because the parent sets that link on load. It keeps a required one.</p>
+<h3 id="snapshot-threshold">The threshold trades loads against writes</h3>
+<table>
+<thead>
+<tr>
+<th>Threshold</th>
+<th>Loads</th>
+<th>Snapshot writes</th>
+<th>Choose it when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lower</td>
+<td>Replay fewer events</td>
+<td>More frequent</td>
+<td>You load the aggregate often, or its <code>@apply</code> methods are slow</td>
+</tr>
+<tr>
+<td>Higher</td>
+<td>Replay more events</td>
+<td>Less frequent</td>
+<td>The aggregate's serialized state is large</td>
+</tr>
+</tbody>
+</table>
+<p>The threshold does not cap a load. When one save appends 100 events, the next load
+replays all 100.</p>
+<h3 id="discarded-snapshots">A load discards a snapshot that does not fit the class</h3>
+<p>A load discards a snapshot and rebuilds the aggregate from its events in each of these
+cases:</p>
+<ul>
+<li>The fields of the class changed, and the snapshot no longer matches them. A renamed
+  field, a removed field and a new required field all have this effect.</li>
+<li>A value in the snapshot breaks a field check or a <code>post</code> invariant.</li>
+<li>The snapshot has no <code>_version</code>.</li>
+<li>The snapshot has no value for a time field of the aggregate or a child entity, such as
+  the field that <code>created_at</code> names.</li>
+<li>The snapshot has no key for a field with a <code>default_factory</code> other than <code>list</code>,
+  <code>set</code> or <code>dict</code>, in the aggregate, a child entity or a value object. The factory
+  could give another value on each load.</li>
+</ul>
+<p>When the replayed events reach the threshold, the load writes a snapshot that fits the
+class. On a pruned stream the early events are gone, so the load raises
+<code>ObjectNotFoundError</code> instead.</p>
+<p>Protean discards the same snapshot again on each load in these cases:</p>
+<ul>
+<li><strong>Query at a version:</strong> An <code>at_version</code> query asks for a version at or above the
+  snapshot version.</li>
+<li><strong>Short stream:</strong> The aggregate holds fewer events than the threshold.</li>
+<li><strong>Failed checks:</strong> The aggregate fails its checks, so the load raises and writes no
+  snapshot.</li>
+<li><strong>Object of a subclass:</strong> A field holds an object of a subclass that adds a field to
+  the declared class. The declared class refuses the added field in the snapshot.</li>
+</ul>
+<p>Each discard logs a warning on the
+<a href="../../../reference/logging/#proteansnapshot"><code>protean.snapshot</code></a> channel, with the
+aggregate name, its identifier and the reason.</p>
+<p><a href="../../../guides/change-state/snapshots/">Snapshots</a> gives the steps to create a
+snapshot and to replace a stale one.</p>
+<h3 id="checks-on-a-rebuilt-aggregate">A rebuilt aggregate is checked after the last event</h3>
+<p>Protean checks a rebuilt aggregate once, after the last event. The check covers every
+field and every <code>post</code> invariant, child entities included. When the aggregate fails,
+the load raises <code>ValidationError</code> and writes no snapshot. <code>create_snapshot()</code> does the
+same. When an invariant raises another error, such as <code>TypeError</code>, both raise that
+error.</p>
+<p>A bulk run of <code>create_snapshots()</code> skips each aggregate that fails and leaves it out of
+the count. It logs one warning with the aggregate name, the identifier and the error.
+It also skips an aggregate whose invariant raises an error other than
+<code>ValidationError</code>, and the warning then holds the traceback.</p>
+<h2 id="past-states">Past states of an aggregate</h2>
+<p>An event stream holds every change of its aggregate. A temporal query replays part of
+the stream, so it can answer "what was the state of this order yesterday?" with no
+extra storage. The result is a past state, and it is read-only, because a change can
+only follow the latest event.</p>
+<p>A temporal query replays the events from the event store even when the current
+<a href="../../foundations/changing-state/#the-identity-map">Unit of Work</a> holds the aggregate.
+The Unit of Work holds its latest state.</p>
+<p>A temporal query writes no snapshot. It reads one only when the snapshot gives the
+correct past state:</p>
+<ul>
+<li><strong><code>at_version</code></strong> uses a snapshot whose version is at or before the requested version.
+  It skips a newer snapshot and replays the events from the beginning. When a prune
+  deleted an event in that range, the replay raises <code>ObjectNotFoundError</code>. A load from an
+  older snapshot raises it too when an event between the snapshot and the requested
+  version is gone.</li>
+<li><strong><code>as_of</code></strong> skips snapshots on a stream that holds every position from 0, and replays
+  from the first event. The time at which a snapshot was written says nothing about the
+  time of the state it holds. On a pruned stream, it loads the version of the last kept
+  event written by the given time, as <code>at_version</code> does. The load raises
+  <code>ObjectNotFoundError</code> when a kept event before that one was written after the given
+  time, or when the prune deleted the event right after it.</li>
+</ul>
+<p>A temporal query <a href="#checks-on-a-rebuilt-aggregate">checks the state</a> after the last event
+it applies. A rule that you added after an event was stored can refuse a past state, even
+when the latest version passes.</p>
+<p><a href="../../../guides/change-state/temporal-queries/">Temporal Queries</a> gives the steps.</p>
 
 
 

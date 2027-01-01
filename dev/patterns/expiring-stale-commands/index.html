@@ -2997,8 +2997,8 @@ runs, executing the command may be worse than doing nothing: a charge against
 an abandoned cart, a passcode for a session that no longer exists.</p>
 <p>Protean lets a command carry a <strong>deadline</strong>. If the deadline has passed by the
 time a handler is about to execute, the command is not run. See the
-<a href="../../guides/change-state/commands/#deadlines-and-timeouts">Deadlines and Timeouts</a>
-guide for the mechanics; this pattern covers <em>when</em> and <em>why</em>.</p>
+<a href="../../guides/change-state/commands/#deadlines-and-timeouts">Set a deadline</a>
+section of the Commands guide for the mechanics; this pattern covers <em>when</em> and <em>why</em>.</p>
 <hr />
 <h2 id="expiry-is-a-delivery-concern-not-a-domain-rule">Expiry Is a Delivery Concern, Not a Domain Rule</h2>
 <p>When a command expires, <strong>nothing happens to the domain</strong>: no aggregate is
@@ -3082,7 +3082,7 @@ decision.</p>
 processing more reliable on its own. A full setup combines three mechanisms:</p>
 <ul>
 <li><strong>Deadline</strong>: Don't execute work that is no longer valid.</li>
-<li><strong><a href="../../guides/change-state/command-handlers/#error-handling">Retry with backoff</a></strong>:
+<li><strong><a href="../../guides/change-state/command-handlers/#retrying-transient-failures">Retry with backoff</a></strong>:
   recover from transient faults. Retries should respect the deadline: stop
   retrying once it has passed.</li>
 <li><strong>Dead-lettering</strong>: Quarantine what can neither succeed nor expire cleanly.</li>
@@ -3112,7 +3112,7 @@ too coarse on its own; let specific commands and handlers refine it.</p>
 <hr />
 <h2 id="related">Related</h2>
 <ul>
-<li><a href="../../guides/change-state/commands/#deadlines-and-timeouts">Commands → Deadlines and Timeouts</a>: How to set deadlines.</li>
+<li><a href="../../guides/change-state/commands/#deadlines-and-timeouts">Commands → Set a deadline</a>: How to set deadlines.</li>
 <li><a href="../command-idempotency/">Command Idempotency</a>: The complementary "ran more than once" problem.</li>
 <li><a href="../classify-async-processing-errors/">Classify Async Processing Errors</a>: Distinguishing expected outcomes from genuine failures.</li>
 </ul>

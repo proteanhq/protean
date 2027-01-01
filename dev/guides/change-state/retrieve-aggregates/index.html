@@ -2234,10 +2234,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#querying-beyond-get" class="md-nav__link">
+  <a href="#get-an-aggregate-by-its-identity" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Querying beyond get
+        Get an aggregate by its identity
       
     </span>
   </a>
@@ -2248,7 +2248,7 @@
   <a href="#sample-data" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Sample data
+        Load the sample data
       
     </span>
   </a>
@@ -2256,52 +2256,35 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#finding-a-single-aggregate" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Finding a single aggregate
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Finding a single aggregate">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
   <a href="#find_by" class="md-nav__link">
     <span class="md-ellipsis">
       
-        find_by
+        Find one aggregate by its fields
       
     </span>
   </a>
   
 </li>
-        
-          <li class="md-nav__item">
+      
+        <li class="md-nav__item">
   <a href="#find" class="md-nav__link">
     <span class="md-ellipsis">
       
-        find
+        Find the matches
       
     </span>
   </a>
   
 </li>
-        
-          <li class="md-nav__item">
+      
+        <li class="md-nav__item">
   <a href="#exists" class="md-nav__link">
     <span class="md-ellipsis">
       
-        exists
+        Check that a match exists
       
     </span>
   </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -2309,19 +2292,19 @@
   <a href="#queryset" class="md-nav__link">
     <span class="md-ellipsis">
       
-        QuerySet
+        Build a query
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="QuerySet">
+    <nav class="md-nav" aria-label="Build a query">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#filter-and-exclude" class="md-nav__link">
     <span class="md-ellipsis">
       
-        filter and exclude
+        Filter and exclude records
       
     </span>
   </a>
@@ -2332,7 +2315,7 @@
   <a href="#chaining-operations" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Chaining operations
+        Chain calls
       
     </span>
   </a>
@@ -2343,7 +2326,7 @@
   <a href="#using-querysets-in-repository-methods" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Using QuerySets in repository methods
+        Name the query in a repository
       
     </span>
   </a>
@@ -2359,19 +2342,30 @@
   <a href="#filtering-criteria" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Filtering criteria
+        Choose a lookup
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Filtering criteria">
+    <nav class="md-nav" aria-label="Choose a lookup">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#filtering-on-a-value-object" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Filtering on a value object
+        Filter on a value object
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#filter-child-entities-by-their-parent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Filter child entities by their parent
       
     </span>
   </a>
@@ -2382,7 +2376,7 @@
   <a href="#comparing-two-fields-with-f" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Comparing two fields with F
+        Compare two fields with F
       
     </span>
   </a>
@@ -2398,63 +2392,19 @@
   <a href="#complex-queries-with-q-objects" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Complex queries with Q objects
+        Combine conditions with Q
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Complex queries with Q objects">
+    <nav class="md-nav" aria-label="Combine conditions with Q">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#and" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        AND
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#or" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        OR
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#not" class="md-nav__link">
     <span class="md-ellipsis">
       
-        NOT
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#nesting" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Nesting
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#mixing-q-objects-with-keyword-arguments" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Mixing Q objects with keyword arguments
+        Negate a condition
       
     </span>
   </a>
@@ -2470,19 +2420,19 @@
   <a href="#composable-query-functions" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Composable query functions
+        Reuse criteria
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Composable query functions">
+    <nav class="md-nav" aria-label="Reuse criteria">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#structuring-as-specifications" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Structuring as specifications
+        Check the same rule in memory
       
     </span>
   </a>
@@ -2498,7 +2448,7 @@
   <a href="#sorting-results" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Sorting results
+        Sort results
       
     </span>
   </a>
@@ -2509,69 +2459,19 @@
   <a href="#pagination" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Pagination
+        Page through results
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Pagination">
+    <nav class="md-nav" aria-label="Page through results">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#controlling-result-size" class="md-nav__link">
+  <a href="#fetching-items-without-a-total" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Controlling result size
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#limit-and-offset" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Limit and offset
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#pagination-navigation" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Pagination navigation
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#evaluating-a-queryset" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Evaluating a QuerySet
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Evaluating a QuerySet">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#queryset-properties" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        QuerySet properties
+        Skip the total
       
     </span>
   </a>
@@ -2587,27 +2487,10 @@
   <a href="#counting-matches" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Counting matches
+        Count matches
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Counting matches">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#fetching-items-without-a-total" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Fetching items without a total
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -2615,7 +2498,7 @@
   <a href="#projecting-fields-with-only" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Projecting fields with only
+        Fetch some of the fields
       
     </span>
   </a>
@@ -2626,19 +2509,19 @@
   <a href="#bulk-operations" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Bulk operations
+        Update or delete in bulk
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Bulk operations">
+    <nav class="md-nav" aria-label="Update or delete in bulk">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#update" class="md-nav__link">
     <span class="md-ellipsis">
       
-        update
+        Update the matches
       
     </span>
   </a>
@@ -2649,7 +2532,7 @@
   <a href="#delete" class="md-nav__link">
     <span class="md-ellipsis">
       
-        delete
+        Delete the matches
       
     </span>
   </a>
@@ -2662,21 +2545,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#resultset" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        ResultSet
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#checks-on-load" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Checks on load
+        Fix stored data that fails a check
       
     </span>
   </a>
@@ -2687,7 +2559,7 @@
   <a href="#raw-queries" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Raw queries
+        Run a raw query
       
     </span>
   </a>
@@ -2698,7 +2570,7 @@
   <a href="#query-performance" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Query performance
+        Add an index for a frequent query
       
     </span>
   </a>
@@ -5256,10 +5128,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#querying-beyond-get" class="md-nav__link">
+  <a href="#get-an-aggregate-by-its-identity" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Querying beyond get
+        Get an aggregate by its identity
       
     </span>
   </a>
@@ -5270,7 +5142,7 @@
   <a href="#sample-data" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Sample data
+        Load the sample data
       
     </span>
   </a>
@@ -5278,52 +5150,35 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#finding-a-single-aggregate" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Finding a single aggregate
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Finding a single aggregate">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
   <a href="#find_by" class="md-nav__link">
     <span class="md-ellipsis">
       
-        find_by
+        Find one aggregate by its fields
       
     </span>
   </a>
   
 </li>
-        
-          <li class="md-nav__item">
+      
+        <li class="md-nav__item">
   <a href="#find" class="md-nav__link">
     <span class="md-ellipsis">
       
-        find
+        Find the matches
       
     </span>
   </a>
   
 </li>
-        
-          <li class="md-nav__item">
+      
+        <li class="md-nav__item">
   <a href="#exists" class="md-nav__link">
     <span class="md-ellipsis">
       
-        exists
+        Check that a match exists
       
     </span>
   </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -5331,19 +5186,19 @@
   <a href="#queryset" class="md-nav__link">
     <span class="md-ellipsis">
       
-        QuerySet
+        Build a query
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="QuerySet">
+    <nav class="md-nav" aria-label="Build a query">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#filter-and-exclude" class="md-nav__link">
     <span class="md-ellipsis">
       
-        filter and exclude
+        Filter and exclude records
       
     </span>
   </a>
@@ -5354,7 +5209,7 @@
   <a href="#chaining-operations" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Chaining operations
+        Chain calls
       
     </span>
   </a>
@@ -5365,7 +5220,7 @@
   <a href="#using-querysets-in-repository-methods" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Using QuerySets in repository methods
+        Name the query in a repository
       
     </span>
   </a>
@@ -5381,19 +5236,30 @@
   <a href="#filtering-criteria" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Filtering criteria
+        Choose a lookup
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Filtering criteria">
+    <nav class="md-nav" aria-label="Choose a lookup">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#filtering-on-a-value-object" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Filtering on a value object
+        Filter on a value object
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#filter-child-entities-by-their-parent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Filter child entities by their parent
       
     </span>
   </a>
@@ -5404,7 +5270,7 @@
   <a href="#comparing-two-fields-with-f" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Comparing two fields with F
+        Compare two fields with F
       
     </span>
   </a>
@@ -5420,63 +5286,19 @@
   <a href="#complex-queries-with-q-objects" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Complex queries with Q objects
+        Combine conditions with Q
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Complex queries with Q objects">
+    <nav class="md-nav" aria-label="Combine conditions with Q">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#and" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        AND
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#or" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        OR
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#not" class="md-nav__link">
     <span class="md-ellipsis">
       
-        NOT
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#nesting" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Nesting
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#mixing-q-objects-with-keyword-arguments" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Mixing Q objects with keyword arguments
+        Negate a condition
       
     </span>
   </a>
@@ -5492,19 +5314,19 @@
   <a href="#composable-query-functions" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Composable query functions
+        Reuse criteria
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Composable query functions">
+    <nav class="md-nav" aria-label="Reuse criteria">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#structuring-as-specifications" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Structuring as specifications
+        Check the same rule in memory
       
     </span>
   </a>
@@ -5520,7 +5342,7 @@
   <a href="#sorting-results" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Sorting results
+        Sort results
       
     </span>
   </a>
@@ -5531,69 +5353,19 @@
   <a href="#pagination" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Pagination
+        Page through results
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Pagination">
+    <nav class="md-nav" aria-label="Page through results">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#controlling-result-size" class="md-nav__link">
+  <a href="#fetching-items-without-a-total" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Controlling result size
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#limit-and-offset" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Limit and offset
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#pagination-navigation" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Pagination navigation
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#evaluating-a-queryset" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Evaluating a QuerySet
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Evaluating a QuerySet">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#queryset-properties" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        QuerySet properties
+        Skip the total
       
     </span>
   </a>
@@ -5609,27 +5381,10 @@
   <a href="#counting-matches" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Counting matches
+        Count matches
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Counting matches">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#fetching-items-without-a-total" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Fetching items without a total
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -5637,7 +5392,7 @@
   <a href="#projecting-fields-with-only" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Projecting fields with only
+        Fetch some of the fields
       
     </span>
   </a>
@@ -5648,19 +5403,19 @@
   <a href="#bulk-operations" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Bulk operations
+        Update or delete in bulk
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Bulk operations">
+    <nav class="md-nav" aria-label="Update or delete in bulk">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#update" class="md-nav__link">
     <span class="md-ellipsis">
       
-        update
+        Update the matches
       
     </span>
   </a>
@@ -5671,7 +5426,7 @@
   <a href="#delete" class="md-nav__link">
     <span class="md-ellipsis">
       
-        delete
+        Delete the matches
       
     </span>
   </a>
@@ -5684,21 +5439,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#resultset" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        ResultSet
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#checks-on-load" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Checks on load
+        Fix stored data that fails a check
       
     </span>
   </a>
@@ -5709,7 +5453,7 @@
   <a href="#raw-queries" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Raw queries
+        Run a raw query
       
     </span>
   </a>
@@ -5720,7 +5464,7 @@
   <a href="#query-performance" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Query performance
+        Add an index for a frequent query
       
     </span>
   </a>
@@ -5798,8 +5542,11 @@
 
 <h1 id="retrieve-aggregates">Retrieve Aggregates</h1>
 <p><span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span></p>
-<p>An aggregate can be retrieved with the repository's <code>get</code> method, if you know
-its identity:</p>
+<p>Here is how to load an <a href="../../domain-definition/aggregates/">aggregate</a> and how to query
+for a list of them. To learn what a repository is for, see
+<a href="../../../concepts/building-blocks/repositories/">Repositories</a>.</p>
+<h2 id="get-an-aggregate-by-its-identity">Get an aggregate by its identity</h2>
+<p>Pass the identity to the repository's <code>get()</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
@@ -5826,30 +5573,9 @@ its identity:</p>
 <div class="highlight"><pre><span></span><code><span class="hll">In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>domain.repository_for<span class="o">(</span>Person<span class="o">)</span>.get<span class="o">(</span><span class="s2">"1"</span><span class="o">)</span>
 </span>Out<span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>&lt;Person:<span class="w"> </span>Person<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span><span class="m">1</span><span class="o">)</span>&gt;
 </code></pre></div>
-<p><code>get</code> raises <code>ObjectNotFoundError</code> if no aggregate is found with the given
-identity.</p>
-<p>To find an aggregate by a field value, use <code>find_by</code>, described in the next
-section. For a lookup that the built-in methods do not cover, define a
-business-oriented method on a custom repository. See the
-<a href="../repositories/">Repositories</a> guide for details on defining custom
-repositories.</p>
-<h2 id="querying-beyond-get">Querying beyond <code>get</code></h2>
-<p>Beyond <code>get</code>, every repository exposes convenience methods for querying:</p>
-<ul>
-<li><strong><code>.query</code></strong>: Returns a QuerySet for building filtered, sorted, paginated
-  queries.</li>
-<li><strong><code>.find_by(**kwargs)</code></strong>: finds a single aggregate matching the given
-  field values.</li>
-<li><strong><code>.find(criteria)</code></strong>: Finds all aggregates matching a <code>Q</code> criteria
-  expression. Returns a <code>ResultSet</code>.</li>
-<li><strong><code>.exists(criteria)</code></strong>: Checks if any aggregate matches a <code>Q</code> criteria
-  expression. Returns <code>True</code> or <code>False</code>.</li>
-</ul>
-<p>These are available both on the repository instance returned by
-<code>domain.repository_for()</code> and inside custom repository methods via <code>self</code>.</p>
-<h2 id="sample-data">Sample data</h2>
-<p>For the purposes of this guide, assume that the following <code>Person</code> aggregates
-exist in the database:</p>
+<p><code>get()</code> raises <code>ObjectNotFoundError</code> when no aggregate has that identity.</p>
+<h2 id="sample-data">Load the sample data</h2>
+<p>The examples below query this <code>Person</code> aggregate:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
@@ -5861,8 +5587,7 @@ exist in the database:</p>
 </span><span class="hll">    <span class="n">age</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">21</span>
 </span><span class="hll">    <span class="n">country</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </span></code></pre></div>
-<p>The code below activates the domain and adds six people. The examples on this
-page query this data:</p>
+<p>Activate the domain and add six people:</p>
 <div class="highlight"><pre><span></span><code><span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 
 <span class="c1"># Activate the domain for the queries that follow</span>
@@ -5881,22 +5606,20 @@ page query this data:</p>
 <span class="p">]:</span>
     <span class="n">repository</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">person</span><span class="p">)</span>
 </code></pre></div>
-<p>All queries below can be placed in
-<a href="../repositories/#defining-a-custom-repository">custom repository methods</a>.</p>
-<h2 id="finding-a-single-aggregate">Finding a single aggregate</h2>
-<h3 id="find_by"><code>find_by</code></h3>
-<p>Use <code>find_by</code> when you want to find a single aggregate matching one or more
-field values:</p>
+<p>In your application, put each query in a method of a
+<a href="../repositories/#defining-a-custom-repository">custom repository</a>, and call it on
+<code>self</code> instead of <code>repository</code>.</p>
+<h2 id="find_by">Find one aggregate by its fields</h2>
+<p>Pass one or more field values to <code>find_by()</code>:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">person</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>repository.find_by<span class="o">(</span><span class="nv">age</span><span class="o">=</span><span class="m">36</span>,<span class="w"> </span><span class="nv">country</span><span class="o">=</span><span class="s2">"CA"</span><span class="o">)</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>person.name
 Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="s1">'Jane Doe'</span>
 </code></pre></div>
-<p><code>find_by</code> raises <code>ObjectNotFoundError</code> if no aggregates are found, and
+<p><code>find_by()</code> raises <code>ObjectNotFoundError</code> when nothing matches, and
 <code>TooManyObjectsError</code> when more than one aggregate matches.</p>
-<h3 id="find"><code>find</code></h3>
-<p>Use <code>find</code> to retrieve all aggregates matching a <code>Q</code> criteria expression.
-It accepts composable <code>Q</code> objects and returns a <code>ResultSet</code>:</p>
+<h2 id="find">Find the matches</h2>
+<p>Import <code>Q</code>, and pass a condition to <code>find()</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.query</span><span class="w"> </span><span class="kn">import</span> <span class="n">Q</span>
 </code></pre></div>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">results</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>repository.find<span class="o">(</span>Q<span class="o">(</span><span class="nv">country</span><span class="o">=</span><span class="s2">"CA"</span><span class="o">))</span>
@@ -5907,75 +5630,66 @@ Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<spa
 In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span>p.name<span class="w"> </span><span class="k">for</span><span class="w"> </span>p<span class="w"> </span><span class="k">in</span><span class="w"> </span>results.items<span class="o">]</span>
 Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'John Doe'</span>,<span class="w"> </span><span class="s1">'Jane Doe'</span>,<span class="w"> </span><span class="s1">'Baby Doe'</span>,<span class="w"> </span><span class="s1">'Boy Doe'</span>,<span class="w"> </span><span class="s1">'Girl Doe'</span><span class="o">]</span>
 </code></pre></div>
-<p><code>find</code> is especially useful with composed criteria:</p>
+<p>Join two conditions with <code>&amp;</code> to require both:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">results</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>repository.find<span class="o">(</span>Q<span class="o">(</span><span class="nv">country</span><span class="o">=</span><span class="s2">"CA"</span><span class="o">)</span><span class="w"> </span><span class="p">&amp;</span><span class="w"> </span>Q<span class="o">(</span><span class="nv">age__gte</span><span class="o">=</span><span class="m">18</span><span class="o">))</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span>p.name<span class="w"> </span><span class="k">for</span><span class="w"> </span>p<span class="w"> </span><span class="k">in</span><span class="w"> </span>results.items<span class="o">]</span>
 Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'John Doe'</span>,<span class="w"> </span><span class="s1">'Jane Doe'</span><span class="o">]</span>
 </code></pre></div>
-<p>See <a href="#composable-query-functions">Composable Query Functions</a> below for
-using <code>find()</code> with reusable, domain-named query criteria.</p>
-<h3 id="exists"><code>exists</code></h3>
-<p>Use <code>exists</code> to check whether any aggregate matches. It runs the same query as
-<code>find</code> and checks whether any rows came back, so it still reads the matching
-aggregates:</p>
+<p><code>find()</code> returns a <a href="../../../reference/api/queryset/#resultset"><code>ResultSet</code></a>. It holds at
+most 100 items, unless the aggregate sets another <code>limit</code>. Its <code>total</code> counts every
+match. <a href="#pagination">Page through results</a> shows how to get the rest.</p>
+<h2 id="exists">Check that a match exists</h2>
+<p>Pass a condition to <code>exists()</code>:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>repository.exists<span class="o">(</span>Q<span class="o">(</span><span class="nv">country</span><span class="o">=</span><span class="s2">"US"</span><span class="o">))</span>
 Out<span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>True
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>repository.exists<span class="o">(</span>Q<span class="o">(</span><span class="nv">country</span><span class="o">=</span><span class="s2">"UK"</span><span class="o">))</span>
 Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>False
 </code></pre></div>
-<p><code>exists</code> also accepts composed criteria:</p>
+<p>It returns <code>False</code> when nothing matches, and raises no error. It takes joined
+conditions too:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Inside a custom repository method</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">has_adults_in_country</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">country</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
     <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">Q</span><span class="p">(</span><span class="n">age__gte</span><span class="o">=</span><span class="mi">18</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">Q</span><span class="p">(</span><span class="n">country</span><span class="o">=</span><span class="n">country</span><span class="p">))</span>
 </code></pre></div>
-<hr />
-<h2 id="queryset">QuerySet</h2>
-<div class="admonition tip">
-<p class="admonition-title">Querying projections?</p>
-<p>For projection queries, use <code>domain.view_for(ProjectionClass).query</code> instead.
-It returns a <code>ReadOnlyQuerySet</code> that enforces CQRS read-only access.
-See <a href="../../consume-state/projections/#querying-projections">Querying Projections</a>.</p>
-</div>
-<p>A QuerySet represents a collection of objects from your database that can be
-filtered, ordered, and paginated. You access a QuerySet through the
-repository's <code>.query</code> property:</p>
+<h2 id="queryset">Build a query</h2>
+<p>Start from the repository's <code>query</code> when you need to sort, page or count. It returns a
+<a href="../../../reference/api/queryset/"><code>QuerySet</code></a>:</p>
 <div class="highlight"><pre><span></span><code><span class="n">queryset</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span>
 </code></pre></div>
-<p>QuerySets are <strong>lazy</strong>. They don't access the database until you actually need
-the data. This allows you to chain multiple operations efficiently without
-hitting the database repeatedly. Each method returns a new QuerySet clone,
-leaving the original unchanged.</p>
-<h3 id="filter-and-exclude"><code>filter</code> and <code>exclude</code></h3>
-<p><code>filter</code> narrows down the query results based on specified conditions.
-Multiple keyword arguments are ANDed together:</p>
+<p>To query a projection, start from
+<a href="../../consume-state/projections/#querying-projections"><code>domain.view_for(ProjectionClass).query</code></a>
+instead.</p>
+<h3 id="filter-and-exclude">Filter and exclude records</h3>
+<p>Call <code>filter()</code> to keep the records that match every condition. Call <code>all()</code> to run
+the query:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">people</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>repository.query.filter<span class="o">(</span><span class="nv">age__gte</span><span class="o">=</span><span class="m">18</span>,<span class="w"> </span><span class="nv">country</span><span class="o">=</span><span class="s2">"CA"</span><span class="o">)</span>.all<span class="o">()</span>.items
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span>person.name<span class="w"> </span><span class="k">for</span><span class="w"> </span>person<span class="w"> </span><span class="k">in</span><span class="w"> </span>people<span class="o">]</span>
 Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'John Doe'</span>,<span class="w"> </span><span class="s1">'Jane Doe'</span><span class="o">]</span>
 </code></pre></div>
-<p><code>exclude</code> removes matching objects from the queryset:</p>
+<p>Call <code>exclude()</code> to drop the records that match:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">people</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>repository.query.exclude<span class="o">(</span><span class="nv">country</span><span class="o">=</span><span class="s2">"US"</span><span class="o">)</span>.all<span class="o">()</span>.items
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span>person.name<span class="w"> </span><span class="k">for</span><span class="w"> </span>person<span class="w"> </span><span class="k">in</span><span class="w"> </span>people<span class="o">]</span>
 Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'John Doe'</span>,<span class="w"> </span><span class="s1">'Jane Doe'</span>,<span class="w"> </span><span class="s1">'Baby Doe'</span>,<span class="w"> </span><span class="s1">'Boy Doe'</span>,<span class="w"> </span><span class="s1">'Girl Doe'</span><span class="o">]</span>
 </code></pre></div>
-<p>With several keyword arguments, <code>exclude</code> drops a record that matches any one
-of them. <code>exclude(country="US", age__gte=18)</code> drops every person in the US and
-every adult. To drop only adults in the US, negate a Q object, as described in
-<a href="#not">NOT</a>.</p>
-<h3 id="chaining-operations">Chaining operations</h3>
-<p>QuerySets can chain operations. Each chained call returns a new QuerySet. The
-original is never modified:</p>
+<p>With several conditions, <code>exclude()</code> drops a record that matches any one of them.
+<code>exclude(country="US", age__gte=18)</code> drops every person in the US and every adult. To
+drop only the adults in the US, <a href="#not">negate a <code>Q</code> object</a>.</p>
+<h3 id="chaining-operations">Chain calls</h3>
+<p>Each call returns a new QuerySet and leaves the original as it was, so you can chain
+calls:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">adults_in_ca</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>repository.query.filter<span class="o">(</span><span class="nv">age__gte</span><span class="o">=</span><span class="m">18</span><span class="o">)</span>.filter<span class="o">(</span><span class="nv">country</span><span class="o">=</span><span class="s2">"CA"</span><span class="o">)</span>.order_by<span class="o">(</span><span class="s2">"name"</span><span class="o">)</span>.all<span class="o">()</span>.items
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span>f<span class="s2">"{person.name}, {person.age}"</span><span class="w"> </span><span class="k">for</span><span class="w"> </span>person<span class="w"> </span><span class="k">in</span><span class="w"> </span>adults_in_ca<span class="o">]</span>
 Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'Jane Doe, 36'</span>,<span class="w"> </span><span class="s1">'John Doe, 38'</span><span class="o">]</span>
 </code></pre></div>
-<h3 id="using-querysets-in-repository-methods">Using QuerySets in repository methods</h3>
-<p>In a real application, you would wrap QuerySet operations in repository
-methods with domain-meaningful names:</p>
+<p><a href="../../../concepts/internals/query-system/#lazy-evaluation-and-caching">Lazy evaluation and caching</a>
+explains when a chain reads the database.</p>
+<h3 id="using-querysets-in-repository-methods">Name the query in a repository</h3>
+<p>Give each query a method with a name from your domain:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">PersonRepository</span><span class="p">(</span><span class="n">Repository</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Person</span><span class="p">):</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">adults_in_country</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">country_code</span><span class="p">):</span>
@@ -5989,83 +5703,8 @@ methods with domain-meaningful names:</p>
 </span><span class="hll">            <span class="n">query</span> <span class="o">=</span> <span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">country</span><span class="o">=</span><span class="n">country_code</span><span class="p">)</span>
 </span><span class="hll">        <span class="k">return</span> <span class="n">query</span><span class="o">.</span><span class="n">order_by</span><span class="p">(</span><span class="s2">"age"</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">items</span>
 </span></code></pre></div>
-<h2 id="filtering-criteria">Filtering criteria</h2>
-<p>Queries use lookup suffixes appended to field names with double underscores
-(<code>__</code>) to express comparison operators. When no suffix is used, <code>exact</code> match
-is assumed.</p>
-<ul>
-<li><strong><code>exact</code></strong>: Match exact value (default when no suffix is used). On a list or
-  set field it takes a collection and compares the whole of it</li>
-<li><strong><code>iexact</code></strong>: Case-insensitive exact match</li>
-<li><strong><code>contains</code></strong>: Substring containment (case-sensitive). On a list or set
-  field it takes a list and matches a row whose field holds every item in it</li>
-<li><strong><code>icontains</code></strong>: Substring containment (case-insensitive)</li>
-<li><strong><code>startswith</code></strong>: Starts with a given prefix</li>
-<li><strong><code>endswith</code></strong>: Ends with a given suffix</li>
-<li><strong><code>gt</code></strong>: Greater than</li>
-<li><strong><code>gte</code></strong>: Greater than or equal to</li>
-<li><strong><code>lt</code></strong>: Less than</li>
-<li><strong><code>lte</code></strong>: Less than or equal to</li>
-<li><strong><code>in</code></strong>: Value is in a given list. On a list or set field it takes a list of
-  collections and matches a row equal to one of them</li>
-<li><strong><code>isnull</code></strong>: Field is null (<code>True</code>) or not null (<code>False</code>)</li>
-<li><strong><code>any</code></strong>: A list field contains any of the given values</li>
-<li><strong><code>overlap</code></strong>: A list field shares any element with the given list</li>
-</ul>
-<p><code>tags=["a", "b"]</code> matches a row whose <code>tags</code> is <code>["a", "b"]</code>.
-<code>tags__in=[["a", "b"], []]</code> matches that row and a row whose <code>tags</code> is empty.
-On a list field, the order of the items and repeated items count. On a set
-field, neither counts, and a filter takes a set, a list or a tuple. An empty
-collection matches an empty one and never matches <code>None</code>.</p>
-<p>SQLite, MySQL, MariaDB and SQL Server store a list, a set or a dict as JSON.
-On these databases, <code>exact</code> and <code>in</code> find no row for some values that Python
-calls equal:</p>
-<ul>
-<li><strong>SQLite, MariaDB and SQL Server</strong>: These databases compare the JSON text. A
-  dict does not match a stored dict with the same keys in another order, in a
-  dict field or inside a list. <code>[1, 2]</code> does not match a <code>list[float]</code> field
-  that holds <code>[1.0, 2.0]</code>.</li>
-<li><strong>SQLite, MySQL, MariaDB and SQL Server</strong>: <code>Decimal("10.5")</code> does not match a
-  stored <code>Decimal("10.50")</code>. In a <code>dict[str, datetime]</code> field that skips the
-  <a href="../../../reference/fields/simple-fields/#datetime">UTC rule</a>, a <code>datetime</code>
-  does not match the same instant stored with another UTC offset.</li>
-</ul>
-<p><code>exact</code> and <code>in</code> on a list or set field raise <code>IncorrectUsageError</code> for a
-single item, such as <code>tags="a"</code> or <code>tags__in=["a", "b"]</code>. To match one item on
-the memory, PostgreSQL and Elasticsearch adapters, use
-<code>tags__contains=["a"]</code>. The field must hold single values of a declared type,
-such as <code>list[str]</code>. <code>exact</code> also takes <code>None</code> or an <code>F</code> column reference on
-the databases that can compare them.</p>
-<p>Two databases refuse some of these filters with <code>NotImplementedError</code>:</p>
-<ul>
-<li><strong>Elasticsearch</strong>: It refuses <code>exact</code> and <code>in</code> on every list or set field, for
-  any value except a single item. That includes <code>None</code> and an <code>F</code> column
-  reference.</li>
-<li><strong>PostgreSQL</strong>: It refuses <code>in</code>, and <code>exact</code> with any value except <code>None</code>, on
-  a field it stores as <code>JSON</code>. Examples are a dict, a list of dicts, a list of
-  value objects, and a list with no item type. A single item on a list field
-  still raises <code>IncorrectUsageError</code>.</li>
-</ul>
-<p>On a list with no item type, such as <code>list[Any]</code>, <code>any</code>, <code>overlap</code>
-and <code>contains</code> raise <code>NotImplementedError</code> on every adapter. They also raise it
-on a list or set whose
-<a href="../../../reference/fields/custom-fields/#collections">serializer</a> returns a
-<code>dict</code> or a <code>list</code> for each item. On any other list that declares its item type,
-such as <code>list[str]</code>, the memory, PostgreSQL and Elasticsearch adapters compare
-the items. SQLite, MySQL, MariaDB and SQL Server
-store a list or set as JSON text. On these databases, <code>contains</code>, <code>any</code> and
-<code>overlap</code> on a list or set field raise <code>NotImplementedError</code>.</p>
-<p><code>tags__contains=["a", "b"]</code> matches a row whose <code>tags</code> holds both <code>"a"</code> and
-<code>"b"</code>. On every adapter, <code>contains</code> on a list or set field raises
-<code>IncorrectUsageError</code> for an empty list, a list that holds a list or <code>None</code>,
-and a value that is not a list, a tuple or an <code>F</code> column reference, such as
-<code>tags__contains="a"</code>. To match one item, pass a one-item list.</p>
-<p>On Elasticsearch, a list or set of strings maps to <code>text</code> by default. On that
-mapping, <code>any</code> and <code>overlap</code> compare each given value with single lowercase
-words. They miss an item such as <code>"Urgent"</code> or <code>"2026-01-01"</code>, and <code>contains</code>
-matches it. The
-<a href="../../../reference/adapters/database/elasticsearch/#field-mapping">Elasticsearch adapter page</a>
-lists the item types this applies to.</p>
+<h2 id="filtering-criteria">Choose a lookup</h2>
+<p>Add a lookup to a field name after two underscores. A field name alone means <code>exact</code>:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>repository.query.filter<span class="o">(</span><span class="nv">name__contains</span><span class="o">=</span><span class="s2">"Doe"</span><span class="o">)</span>.all<span class="o">()</span>.total
 Out<span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="m">5</span>
 
@@ -6075,7 +5714,13 @@ Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<spa
 In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>repository.query.filter<span class="o">(</span><span class="nv">name__in</span><span class="o">=[</span><span class="s2">"John Doe"</span>,<span class="w"> </span><span class="s2">"Jane Doe"</span><span class="o">])</span>.all<span class="o">()</span>.total
 Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span><span class="m">2</span>
 </code></pre></div>
-<p>Use the <code>isnull</code> lookup for fields that may be unset:</p>
+<p><a href="../../../reference/api/queryset/#lookups">Lookups</a> lists every lookup. To match an item
+in a list field, pass a list to <code>contains</code>, as in <code>tags__contains=["a"]</code>. Not every
+database can run a lookup on a list, set or dict field. A lookup that the database does
+not register raises <code>NotImplementedError</code>.
+<a href="../../../concepts/internals/query-system/#lookup-support-across-adapters">Lookup support</a>
+gives the result of each other case for your database.</p>
+<p>Use <code>isnull</code> for a field that may be unset:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Article</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
@@ -6091,10 +5736,10 @@ Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<spa
 <span class="c1"># Aggregates that have been archived</span>
 <span class="n">archived</span> <span class="o">=</span> <span class="n">articles</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">archived_at__isnull</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">items</span>
 </code></pre></div>
-<h3 id="filtering-on-a-value-object">Filtering on a value object</h3>
-<p>A query names an attribute of a value object by its path: the field name, two
-underscores, and the attribute name. <code>filter()</code>, <code>exclude()</code>, <code>order_by()</code>,
-<code>only()</code>, <code>find_by()</code> and <code>F</code> all take a path:</p>
+<h3 id="filtering-on-a-value-object">Filter on a value object</h3>
+<p>Name an attribute of a value object by its path: the field name, two underscores, and
+the attribute name. <code>filter()</code>, <code>exclude()</code>, <code>order_by()</code>, <code>only()</code>, <code>find_by()</code> and
+<code>F</code> all take a path:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Address</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
     <span class="n">street</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
@@ -6118,19 +5763,17 @@ underscores, and the attribute name. <code>filter()</code>, <code>exclude()</cod
     <span class="o">.</span><span class="n">items</span>
 <span class="p">)</span>
 </code></pre></div>
-<p>A query names the parent of a child entity by its link. When the field of the
-parent that holds the child has no <code>via</code>, the link is <code>&lt;parent&gt;_id</code>. For
-<code>items: list[OrderItem]</code> on <code>Order</code>, the link is <code>order_id</code>, whatever the
-identifier of <code>Order</code> is called.</p>
-<p>A query names the attributes of the domain. The
-<a href="../database-models/#renaming-a-stored-column">database model</a> sets a
-different name for the database. A stored name, such as <code>destination_city</code> or a
-renamed column, raises <code>KeyError</code>, and the message gives the name to use. An
-unknown name and a whole value object raise <code>KeyError</code> too.</p>
-<h3 id="comparing-two-fields-with-f">Comparing two fields with <code>F</code></h3>
-<p>By default the right-hand side of a lookup is a literal value. To compare one
-field against <strong>another field of the same aggregate</strong>, wrap the other field's
-name in <code>F</code>:</p>
+<p>Use the names of the domain. A stored name, such as <code>destination_city</code> or a
+<a href="../database-models/#renaming-a-stored-column">renamed column</a>, raises <code>KeyError</code>, and
+the message gives the name to use. An unknown name and a whole value object raise
+<code>KeyError</code> too.</p>
+<h3 id="filter-child-entities-by-their-parent">Filter child entities by their parent</h3>
+<p>Name the parent of a child entity by its link. For <code>items: list[OrderItem]</code> on <code>Order</code>,
+the link is <code>order_id</code>, whatever the identifier of <code>Order</code> is called. When the field
+sets <code>via</code>, take the name from the table in
+<a href="../../../reference/fields/association-fields/#link-name-in-a-query">The name of a link in a query</a>.</p>
+<h3 id="comparing-two-fields-with-f">Compare two fields with <code>F</code></h3>
+<p>Wrap a field's name in <code>F</code> to compare with that field instead of a literal value:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">F</span>
 
@@ -6145,61 +5788,23 @@ name in <code>F</code>:</p>
 <span class="c1"># Notifications that still have retries left (retry_count &lt; max_retries)</span>
 <span class="n">retrying</span> <span class="o">=</span> <span class="n">notifications</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">retry_count__lt</span><span class="o">=</span><span class="n">F</span><span class="p">(</span><span class="s2">"max_retries"</span><span class="p">))</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">items</span>
 </code></pre></div>
-<p><code>F</code> works with any comparison lookup (<code>exact</code>, <code>gt</code>, <code>gte</code>, <code>lt</code>, <code>lte</code>). The
-comparison is evaluated at the database, so no rows are fetched only to be
-discarded in Python. Only a bare field reference is supported: arithmetic
-(<code>F("a") + 1</code>) and functions are not.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>The in-memory and SQLAlchemy adapters resolve <code>F</code> to the referenced column.
-The Elasticsearch adapter raises <code>NotImplementedError</code> for <code>F</code>-bearing
-predicates, since column-to-column comparison there would need a script
-query.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>These lookups have database-specific implementations, and some are not
-supported on every adapter: <code>any</code>, <code>overlap</code>, <code>F()</code>, <code>contains</code> on a list or
-set field, and <code>exact</code> and <code>in</code> on a list, set or dict field.
-See the <a href="../../../concepts/internals/query-system/#lookup-support-across-adapters">lookup support matrix</a>
-for which adapter supports what. An unsupported lookup raises
-<code>NotImplementedError</code>, so it never returns wrong results.</p>
-</div>
-<hr />
-<h2 id="complex-queries-with-q-objects">Complex queries with Q objects</h2>
-<p>For queries that require OR conditions or negation, use Q objects from
-<code>protean.utils.query</code>:</p>
+<p>Use <code>F</code> with <code>exact</code>, <code>gt</code>, <code>gte</code>, <code>lt</code> or <code>lte</code> on the memory adapter and SQL
+databases. <code>iexact</code>, <code>contains</code>, <code>startswith</code> and <code>endswith</code> on a text field also take
+it. <code>F</code> takes a field name, and no arithmetic such as <code>F("a") + 1</code>. On Elasticsearch it
+raises <code>NotImplementedError</code>.</p>
+<h2 id="complex-queries-with-q-objects">Combine conditions with <code>Q</code></h2>
+<p>Import <code>Q</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.query</span><span class="w"> </span><span class="kn">import</span> <span class="n">Q</span>
 </code></pre></div>
-<h3 id="and">AND</h3>
-<p>Combine Q objects with <code>&amp;</code> to require all conditions:</p>
+<p>Join conditions with <code>&amp;</code> to require all of them:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># People named "Doe" who are at least 18</span>
 <span class="n">people</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">Q</span><span class="p">(</span><span class="n">name__contains</span><span class="o">=</span><span class="s2">"Doe"</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">Q</span><span class="p">(</span><span class="n">age__gte</span><span class="o">=</span><span class="mi">18</span><span class="p">))</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">items</span>
 </code></pre></div>
-<p>This is equivalent to passing multiple keyword arguments to <code>filter()</code>, since
-keyword arguments are ANDed together by default.</p>
-<h3 id="or">OR</h3>
-<p>Combine Q objects with <code>|</code> to match any condition:</p>
+<p>Join them with <code>|</code> to match any of them:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># People who are under 5 OR over 40</span>
 <span class="n">people</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">Q</span><span class="p">(</span><span class="n">age__lt</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span> <span class="o">|</span> <span class="n">Q</span><span class="p">(</span><span class="n">age__gt</span><span class="o">=</span><span class="mi">40</span><span class="p">))</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">items</span>
 </code></pre></div>
-<h3 id="not">NOT</h3>
-<p>Negate a Q object with <code>~</code> to exclude matching records:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Everyone except those in the US</span>
-<span class="n">people</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="o">~</span><span class="n">Q</span><span class="p">(</span><span class="n">country</span><span class="o">=</span><span class="s2">"US"</span><span class="p">))</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">items</span>
-</code></pre></div>
-<p><code>~</code> negates the whole expression it wraps. <code>~(Q(country="US") | Q(country="CA"))</code>
-matches people in neither country. <code>~(Q(country="US") &amp; Q(age__gte=18))</code> matches
-everyone except adults in the US. <code>~Q(country="US", age__gte=18)</code> means the same
-as the second expression.</p>
-<p>On the memory and SQL providers, a negated comparison such as
-<code>~Q(country="US")</code> does not match a NULL value.
-<code>~(Q(country="US") &amp; Q(age__gte=18))</code> leaves out an adult with no <code>country</code>,
-because the database cannot tell that the adult is outside the US.
-On Elasticsearch, a negated condition matches a document with no value for the
-field.</p>
-<h3 id="nesting">Nesting</h3>
-<p>Q objects can be combined and nested to express complex criteria:</p>
+<p>Nest them with parentheses:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># (Adults in CA) OR (children in US)</span>
 <span class="n">people</span> <span class="o">=</span> <span class="p">(</span>
     <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span>
@@ -6209,19 +5814,30 @@ field.</p>
     <span class="o">.</span><span class="n">items</span>
 <span class="p">)</span>
 </code></pre></div>
-<h3 id="mixing-q-objects-with-keyword-arguments">Mixing Q objects with keyword arguments</h3>
-<p>Q objects can be mixed with keyword arguments in <code>filter()</code>. The Q objects
-and keyword arguments are ANDed together:</p>
+<p>You can pass <code>Q</code> objects and keyword arguments together. A record must match all of
+them:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># People in CA who are either named "John Doe" or under age 5</span>
 <span class="n">people</span> <span class="o">=</span> <span class="p">(</span>
     <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">Q</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"John Doe"</span><span class="p">)</span> <span class="o">|</span> <span class="n">Q</span><span class="p">(</span><span class="n">age__lt</span><span class="o">=</span><span class="mi">5</span><span class="p">),</span> <span class="n">country</span><span class="o">=</span><span class="s2">"CA"</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">items</span>
 <span class="p">)</span>
 </code></pre></div>
-<h2 id="composable-query-functions">Composable query functions</h2>
-<p>When the same filter criteria appears in multiple places (a command handler, an
-event handler, a projector, a scheduled job) you can extract it into a plain
-Python function that returns a <code>Q</code> object. This gives you named, reusable,
-composable query criteria without any framework overhead:</p>
+<h3 id="not">Negate a condition</h3>
+<p>Put <code>~</code> before a <code>Q</code> object to drop the records that match it:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Everyone except those in the US</span>
+<span class="n">people</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="o">~</span><span class="n">Q</span><span class="p">(</span><span class="n">country</span><span class="o">=</span><span class="s2">"US"</span><span class="p">))</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">items</span>
+</code></pre></div>
+<p><code>~</code> negates the whole expression that it wraps:</p>
+<ul>
+<li><code>~(Q(country="US") | Q(country="CA"))</code> matches people in neither country.</li>
+<li><code>~(Q(country="US") &amp; Q(age__gte=18))</code> matches everyone except adults in the US.
+  <code>~Q(country="US", age__gte=18)</code> means the same.</li>
+</ul>
+<p>On the memory and SQL databases, <code>~Q(country="US")</code> leaves out a person with no
+<code>country</code>. Join <code>Q(country__isnull=True)</code> with <code>|</code> to include them.
+<a href="../../../reference/api/queryset/#negated-conditions">Negated conditions</a> states the rule
+for each database.</p>
+<h2 id="composable-query-functions">Reuse criteria</h2>
+<p>When several places need the same criteria, write a function that returns a <code>Q</code> object:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.query</span><span class="w"> </span><span class="kn">import</span> <span class="n">Q</span>
 
@@ -6256,7 +5872,7 @@ composable query criteria without any framework overhead:</p>
 <span class="w">    </span><span class="sd">"""Orders placed in the last few days."""</span>
     <span class="k">return</span> <span class="n">Q</span><span class="p">(</span><span class="n">placed_at__gte</span><span class="o">=</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span> <span class="o">-</span> <span class="n">timedelta</span><span class="p">(</span><span class="n">days</span><span class="o">=</span><span class="n">within_days</span><span class="p">))</span>
 </code></pre></div>
-<p>These functions compose naturally with <code>&amp;</code>, <code>|</code>, and <code>~</code>:</p>
+<p>Combine the functions with <code>&amp;</code>, <code>|</code> and <code>~</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span>
 
@@ -6275,8 +5891,7 @@ composable query criteria without any framework overhead:</p>
 <span class="c1"># Check existence</span>
 <span class="n">needs_escalation</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">overdue_orders</span><span class="p">()</span> <span class="o">&amp;</span> <span class="n">high_value_orders</span><span class="p">(</span><span class="mi">5000</span><span class="p">))</span>
 </code></pre></div>
-<p>The same functions work with the QuerySet API when you need ordering or
-pagination:</p>
+<p>Pass them to <code>filter()</code> when you need to sort or page:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">results</span> <span class="o">=</span> <span class="p">(</span>
     <span class="n">repo</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">overdue_orders</span><span class="p">()</span> <span class="o">&amp;</span> <span class="n">in_region</span><span class="p">(</span><span class="s2">"US"</span><span class="p">))</span>
@@ -6285,7 +5900,7 @@ pagination:</p>
     <span class="o">.</span><span class="n">all</span><span class="p">()</span>
 <span class="p">)</span>
 </code></pre></div>
-<p>And inside custom repository methods:</p>
+<p>Call them in a custom repository's methods:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderRepository</span><span class="p">(</span><span class="n">Repository</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">critical_orders</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
@@ -6294,16 +5909,12 @@ pagination:</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">has_overdue_in_region</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">region</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">overdue_orders</span><span class="p">()</span> <span class="o">&amp;</span> <span class="n">in_region</span><span class="p">(</span><span class="n">region</span><span class="p">))</span>
 </code></pre></div>
-<p>Plain Q-returning functions give you most of the formal
-<a href="https://martinfowler.com/apsupp/spec.pdf">Specification Pattern</a>'s value
-(named, composable, testable query criteria) with zero framework complexity.
-The Q functions are regular Python: easy to write, easy to test, and easy
-to understand.</p>
-<h3 id="structuring-as-specifications">Structuring as specifications</h3>
-<p>Sometimes you need both database queries <em>and</em> in-memory evaluation of the same
-business rule. For example, you query overdue orders from the database and also
-check inside an event handler whether a single order is overdue. You can
-structure your query criteria as specification classes:</p>
+<h3 id="structuring-as-specifications">Check the same rule in memory</h3>
+<p>Start with functions that return a <code>Q</code>. Write a
+<a href="https://martinfowler.com/apsupp/spec.pdf">specification</a> class only when you also need
+to test one loaded aggregate against the rule. For example, you query for overdue
+orders, and an event handler checks whether one order is overdue. Start with a base
+class:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">ABC</span><span class="p">,</span> <span class="n">abstractmethod</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.query</span><span class="w"> </span><span class="kn">import</span> <span class="n">Q</span>
@@ -6363,8 +5974,7 @@ structure your query criteria as specification classes:</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">is_satisfied_by</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
         <span class="k">return</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">spec</span><span class="o">.</span><span class="n">is_satisfied_by</span><span class="p">(</span><span class="n">entity</span><span class="p">)</span>
 </code></pre></div>
-<p>With this base class in place, define concrete specifications for your
-domain:</p>
+<p>Write one class for each rule:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OverdueOrders</span><span class="p">(</span><span class="n">Specification</span><span class="p">):</span>
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">grace_days</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">):</span>
@@ -6389,8 +5999,8 @@ domain:</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">is_satisfied_by</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">order</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">order</span><span class="o">.</span><span class="n">total</span> <span class="o">&gt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">min_amount</span>
 </code></pre></div>
-<p>Use <code>to_query()</code> with <code>find()</code> for database queries, and
-<code>is_satisfied_by()</code> for in-memory checks:</p>
+<p>Pass <code>to_query()</code> to <code>find()</code> to query the database. Call <code>is_satisfied_by()</code> to check
+an aggregate in memory:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Database query</span>
 <span class="n">critical</span> <span class="o">=</span> <span class="n">OverdueOrders</span><span class="p">(</span><span class="n">grace_days</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">HighValueOrders</span><span class="p">(</span><span class="n">min_amount</span><span class="o">=</span><span class="mi">5000</span><span class="p">)</span>
@@ -6402,15 +6012,8 @@ domain:</p>
     <span class="k">if</span> <span class="n">OverdueOrders</span><span class="p">()</span><span class="o">.</span><span class="n">is_satisfied_by</span><span class="p">(</span><span class="n">order</span><span class="p">):</span>
         <span class="n">send_reminder</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
 </code></pre></div>
-<div class="admonition tip">
-<p class="admonition-title">Tip</p>
-<p>Start with plain Q-returning functions. Switch to specification classes
-only when you need <code>is_satisfied_by()</code> for in-memory evaluation alongside
-database queries.</p>
-</div>
-<h2 id="sorting-results">Sorting results</h2>
-<p>Use <code>order_by()</code> to sort results by one or more fields. Prefix a field name
-with <code>-</code> for descending order:</p>
+<h2 id="sorting-results">Sort results</h2>
+<p>Pass a field name to <code>order_by()</code>. Put <code>-</code> before the name for descending order:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">people</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>repository.query.order_by<span class="o">(</span><span class="s2">"-age"</span><span class="o">)</span>.all<span class="o">()</span>.items
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">[(</span>person.name,<span class="w"> </span>person.age<span class="o">)</span><span class="w"> </span><span class="k">for</span><span class="w"> </span>person<span class="w"> </span><span class="k">in</span><span class="w"> </span>people<span class="o">]</span>
@@ -6422,62 +6025,35 @@ Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:
 <span class="w"> </span><span class="o">(</span><span class="s1">'Boy Doe'</span>,<span class="w"> </span><span class="m">8</span><span class="o">)</span>,
 <span class="w"> </span><span class="o">(</span><span class="s1">'Baby Doe'</span>,<span class="w"> </span><span class="m">3</span><span class="o">)]</span>
 </code></pre></div>
-<p>You can sort by multiple fields by passing a list:</p>
+<p>Pass a list to sort by several fields:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Sort by country ascending, then age descending</span>
 <span class="n">people</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">order_by</span><span class="p">([</span><span class="s2">"country"</span><span class="p">,</span> <span class="s2">"-age"</span><span class="p">])</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">items</span>
 </code></pre></div>
-<p>An empty field (<code>None</code>) sorts after every value in ascending order, and before
-every value in descending order. The in-memory adapter and every SQL database
-sort it this way. Elasticsearch puts empty fields last in both directions.</p>
-<p>SQLite, MySQL, MariaDB and SQL Server sort an empty field first by default.
-Protean adds a key to each sort on an optional field to place empty fields
-last. A plain index does not hold that key. For each declared <code>Index</code> that
-covers an optional field, Protean builds a second index on SQLite, MySQL 8.0.13
-and later, MariaDB and SQL Server. The second index holds the key and takes the
-first index's name with an <code>_nl</code> suffix. Protean shortens a name that is too
-long for the database and ends it with a hash. The database can then serve a
-sort on the index's fields from the second index. Protean skips the second
-index when its extra key parts would pass the database's key limits. MySQL and
-MariaDB allow 16 key parts and 3072 bytes. SQL Server allows 32 key columns and
-1700 bytes. Protean builds no second index on MySQL before 8.0.13. PostgreSQL
-places empty fields this way already and gets no second index. Set
-<code>null_sort_indexes = false</code> on the database's <code>[databases.&lt;name&gt;]</code> block to
-build only the declared index. Sorts return the same order without the second
-index. The database sorts the matching rows itself.</p>
-<h2 id="pagination">Pagination</h2>
-<h3 id="controlling-result-size">Controlling result size</h3>
-<p>By default, Protean limits the number of records returned by a query to 100.
-You can control this behavior in several ways.</p>
-<p><strong>Setting a default limit on the class statement:</strong></p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="hll"><span class="k">class</span><span class="w"> </span><span class="nc">Person</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mi">50</span><span class="p">):</span>
-</span>    <span class="c1"># Queries will return at most 50 records by default</span>
-    <span class="nb">id</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
-</code></pre></div>
-<p>Setting the limit to <code>None</code> removes the limit entirely.</p>
-<p><strong>Applying a limit at query time:</strong></p>
+<p><a href="../../../reference/domain-elements/indexes/#sorting-on-an-optional-field">Sorting on an optional field</a>
+states where a record with an empty field goes.</p>
+<h2 id="pagination">Page through results</h2>
+<p>A query returns at most 100 records by default. Call <code>limit()</code> to set another limit for
+one query, or pass <code>None</code> for no limit:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Limit to 10 records</span>
 <span class="n">limited_query</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">limit</span><span class="p">(</span><span class="mi">10</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
 
 <span class="c1"># Remove limit entirely</span>
 <span class="n">unlimited_query</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">limit</span><span class="p">(</span><span class="kc">None</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
 </code></pre></div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>A limit set on the class statement becomes the default for all
-queries on that element. You can always override it at query time using
-<code>limit()</code>.</p>
-</div>
-<h3 id="limit-and-offset">Limit and offset</h3>
-<p>Combine <code>limit</code> with <code>offset</code> for pagination:</p>
+<p>To change the default for every query on an aggregate, set <code>limit</code> on the class:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="hll"><span class="k">class</span><span class="w"> </span><span class="nc">Person</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mi">50</span><span class="p">):</span>
+</span>    <span class="c1"># Queries will return at most 50 records by default</span>
+    <span class="nb">id</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+</code></pre></div>
+<p>Call <code>offset()</code> with <code>limit()</code> to fetch one page:</p>
 <div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_page</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">page_number</span><span class="p">,</span> <span class="n">page_size</span><span class="o">=</span><span class="mi">10</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Get a specific page of results."""</span>
     <span class="n">offset</span> <span class="o">=</span> <span class="p">(</span><span class="n">page_number</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">page_size</span>
     <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">offset</span><span class="p">(</span><span class="n">offset</span><span class="p">)</span><span class="o">.</span><span class="n">limit</span><span class="p">(</span><span class="n">page_size</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
 </code></pre></div>
-<h3 id="pagination-navigation">Pagination navigation</h3>
-<p>The result provides pagination properties for navigating through pages:</p>
+<p>Read the page details from the result:</p>
 <div class="highlight"><pre><span></span><code><span class="n">result</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">offset</span><span class="p">(</span><span class="mi">10</span><span class="p">)</span><span class="o">.</span><span class="n">limit</span><span class="p">(</span><span class="mi">10</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
 
 <span class="n">page</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">page</span>  <span class="c1"># Current page number (1-indexed)</span>
@@ -6486,134 +6062,7 @@ queries on that element. You can always override it at query time using
 <span class="n">has_next</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">has_next</span>  <span class="c1"># True if more pages exist beyond the current one</span>
 <span class="n">has_prev</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">has_prev</span>  <span class="c1"># True if this page has items and is not the first page</span>
 </code></pre></div>
-<h2 id="evaluating-a-queryset">Evaluating a QuerySet</h2>
-<p>A QuerySet is lazy. It does not hit the database until it is <strong>evaluated</strong>.
-Evaluation is triggered when you:</p>
-<ul>
-<li>Call <strong><code>.all()</code></strong>, returns a ResultSet</li>
-<li><strong>Iterate</strong>: <code>for person in queryset: ...</code></li>
-<li>Check <strong>length</strong>: <code>len(queryset)</code></li>
-<li>Check <strong>truthiness</strong>: <code>bool(queryset)</code> or <code>if queryset: ...</code></li>
-<li><strong>Slice</strong>: <code>queryset[0]</code> or <code>queryset[0:5]</code></li>
-<li>Check <strong>containment</strong>: <code>person in queryset</code></li>
-<li>Access <strong>properties</strong>: <code>.total</code>, <code>.items</code>, <code>.first</code>, <code>.last</code>, <code>.has_next</code>,
-  <code>.has_prev</code>, <code>.page</code>, <code>.page_size</code>, <code>.total_pages</code></li>
-</ul>
-<p>Once evaluated, results are cached internally. Call <code>.all()</code> again to force
-a fresh database query.</p>
-<h3 id="queryset-properties">QuerySet properties</h3>
-<p>These properties are available on the QuerySet itself and trigger evaluation
-on first access:</p>
-<ul>
-<li><strong><code>total</code></strong>: Total count of matching records (int)</li>
-<li><strong><code>items</code></strong>: List of result entity objects</li>
-<li><strong><code>first</code></strong>: First result, or <code>None</code> if empty</li>
-<li><strong><code>last</code></strong>: Last result, or <code>None</code> if empty</li>
-<li><strong><code>has_next</code></strong>: <code>True</code> if more pages exist</li>
-<li><strong><code>has_prev</code></strong>: <code>True</code> if this page has items and is not the first page</li>
-<li><strong><code>page</code></strong>: Current page number (1-indexed, int)</li>
-<li><strong><code>page_size</code></strong>: Items per page, or <code>None</code> when unlimited (alias for <code>limit</code>)</li>
-<li><strong><code>total_pages</code></strong>: Total number of pages (0 when no results)</li>
-</ul>
-<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">query</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>repository.query.filter<span class="o">(</span><span class="nv">country</span><span class="o">=</span><span class="s2">"CA"</span><span class="o">)</span>.order_by<span class="o">(</span><span class="s2">"age"</span><span class="o">)</span>
-
-In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>query.total
-Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="m">5</span>
-
-In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>query.first.name
-Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span><span class="s1">'Baby Doe'</span>
-
-In<span class="w"> </span><span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>query.last.name
-Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span><span class="s1">'John Doe'</span>
-</code></pre></div>
-<h2 id="counting-matches">Counting matches</h2>
-<p>When you only need <em>how many</em> records match, <code>count()</code> issues a single
-<code>SELECT COUNT(*)</code> (or the adapter's equivalent) without projecting columns or
-materializing entities:</p>
-<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>repository.query.filter<span class="o">(</span><span class="nv">country</span><span class="o">=</span><span class="s2">"CA"</span><span class="o">)</span>.count<span class="o">()</span>
-Out<span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="m">5</span>
-</code></pre></div>
-<p><code>count()</code> ignores <code>offset</code>, <code>limit</code>, and <code>order_by</code>, since none of them affect
-the number of matching rows. Prefer it over <code>len(queryset)</code> or <code>.all().total</code>
-when you don't need the rows themselves: those evaluate the full query and
-build entity objects, while <code>count()</code> asks the database for the number alone.</p>
-<h3 id="fetching-items-without-a-total">Fetching items without a total</h3>
-<p><code>all()</code> normally reports both the page of <code>items</code> and the <code>total</code> count of
-matching rows. On some adapters (SQLAlchemy) the total requires a second
-<code>COUNT</code> round-trip. When you only need the items and can disregard
-<code>ResultSet.total</code>, pass <code>with_total=False</code> to skip that round-trip:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Only the rows are needed, so the separate count query is skipped</span>
-<span class="n">youngest</span> <span class="o">=</span> <span class="p">(</span>
-    <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">country</span><span class="o">=</span><span class="s2">"CA"</span><span class="p">)</span><span class="o">.</span><span class="n">order_by</span><span class="p">(</span><span class="s2">"age"</span><span class="p">)</span><span class="o">.</span><span class="n">limit</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">with_total</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-<span class="p">)</span>
-<span class="n">items</span> <span class="o">=</span> <span class="n">youngest</span><span class="o">.</span><span class="n">items</span>
-</code></pre></div>
-<p>With <code>with_total=False</code>, the memory and SQLAlchemy adapters set <code>total</code> to the
-number of items on the page. Elasticsearch returns the full count with every
-search, so it still sets <code>total</code> to the number of matching rows.</p>
-<h2 id="projecting-fields-with-only">Projecting fields with <code>only</code></h2>
-<p>When you need a few columns rather than whole aggregates, <code>only()</code> restricts
-the query to the named fields (the identifier is always included) and returns
-read-only <code>Record</code> objects instead of fully materialized entities:</p>
-<div class="highlight"><pre><span></span><code><span class="n">records</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">country</span><span class="o">=</span><span class="s2">"CA"</span><span class="p">)</span><span class="o">.</span><span class="n">only</span><span class="p">(</span><span class="s2">"name"</span><span class="p">,</span> <span class="s2">"age"</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">items</span>
-</code></pre></div>
-<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">record</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>repository.query.only<span class="o">(</span><span class="s2">"name"</span><span class="o">)</span>.all<span class="o">()</span>.first
-In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>record.name
-Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="s1">'John Doe'</span>
-In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>record.id<span class="w">          </span><span class="c1"># identifier is always projected</span>
-Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span><span class="s1">'8c2e...'</span>
-In<span class="w"> </span><span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>record<span class="o">[</span><span class="s2">"name"</span><span class="o">]</span><span class="w">     </span><span class="c1"># item access works too</span>
-Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span><span class="s1">'John Doe'</span>
-</code></pre></div>
-<p>This avoids loading large columns (JSON blobs, long text) on read-optimized
-paths such as cleanups, exports, and per-field statistics. Each adapter prunes
-the fetch natively: SQLAlchemy with <code>load_only</code>, Elasticsearch with <code>_source</code>
-filtering, and the in-memory store when it builds the result.</p>
-<p>A <code>Record</code> is intentionally <strong>not</strong> a domain entity. It carries no behavior,
-runs no invariants, and cannot be saved. Reading a field that was not projected
-raises an error rather than returning a silent <code>None</code>, so a missing projection
-is never mistaken for a null value:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="n">record</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">only</span><span class="p">(</span><span class="s2">"name"</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">first</span>
-<span class="n">record</span><span class="o">.</span><span class="n">age</span>          <span class="c1"># AttributeError: 'age' was not projected</span>
-<span class="n">record</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="s2">"X"</span>   <span class="c1"># NotSupportedError: Records are read-only</span>
-</code></pre></div>
-<p>Because a <code>Record</code> is not an entity, <code>only()</code> cannot be combined with the
-entity-loading operations <code>update()</code> and <code>delete()</code>; both raise
-<code>NotSupportedError</code>. <code>count()</code> works with <code>only()</code>, because a projection makes
-no difference to a count. <code>raw()</code> ignores any projection and always returns
-full entities.</p>
-<p>Calling <code>only()</code> again replaces the projection (projections do not compose);
-calling it with no arguments clears the projection and restores full-entity
-loading. See the <a href="../../../reference/api/queryset/">QuerySet API reference</a> for every
-attribute and method of <code>Record</code>.</p>
-<h2 id="bulk-operations">Bulk operations</h2>
-<p>QuerySets provide methods for updating and deleting multiple records at once.</p>
-<h3 id="update"><code>update</code></h3>
-<div class="admonition warning">
-<p class="admonition-title">Deprecated in 0.18.0, removed in 0.20.0</p>
-<p><code>update()</code> patches fields straight onto the store, so the change never goes
-through a behaviour method on the aggregate. As a result, the events that
-change should raise never fire. Calling it emits a
-<code>RemovedInProtean020Warning</code>. Load each match, invoke a behaviour method on
-it, and persist it with <code>repository.add()</code>. See the
-<a href="../../migration/v0-18/#daoupdate-and-querysetupdate-are-deprecated">migration note</a>.</p>
-</div>
-<p>Updates each matching object individually: it loads every entity and triggers
-callbacks and validations:</p>
-<div class="highlight"><pre><span></span><code><span class="n">count</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">country</span><span class="o">=</span><span class="s2">"CA"</span><span class="p">,</span> <span class="n">age__lt</span><span class="o">=</span><span class="mi">18</span><span class="p">)</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">country</span><span class="o">=</span><span class="s2">"XX"</span><span class="p">)</span>
-</code></pre></div>
-<p>Returns the number of objects matched.</p>
-<h3 id="delete"><code>delete</code></h3>
-<p>Deletes each matching object individually: it loads every entity first:</p>
-<div class="highlight"><pre><span></span><code><span class="n">count</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">country</span><span class="o">=</span><span class="s2">"XX"</span><span class="p">)</span><span class="o">.</span><span class="n">delete</span><span class="p">()</span>
-</code></pre></div>
-<p>Returns the number of objects deleted.</p>
-<h2 id="resultset">ResultSet</h2>
-<p>The <code>.all()</code> method returns a <code>ResultSet</code> instance. This class prevents
-DAO-specific data structures from leaking into the domain layer.
-<a href="../../../reference/api/queryset/#resultset"><code>ResultSet</code></a> in the API reference lists its
-attributes, properties and methods.</p>
+<p>Call <code>to_dict()</code> to get the items and the page details together:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">result</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>repository.query.all<span class="o">()</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>result
@@ -6636,64 +6085,118 @@ Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:
 <span class="w">  </span>&lt;Person:<span class="w"> </span>Person<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span>c5730eb0-9638-4d9d-8617-c2b3270be859<span class="o">)</span>&gt;,
 <span class="w">  </span>&lt;Person:<span class="w"> </span>Person<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span>4683a592-ffd5-4f01-84bc-02401c785922<span class="o">)</span>&gt;<span class="o">]}</span>
 </code></pre></div>
-<h2 id="checks-on-load">Checks on load</h2>
-<p>A load from the database builds each aggregate from its stored values, and runs
-the field checks and the <code>post</code> invariants on it. An event-sourced aggregate is
-replayed from its <a href="../snapshots/">snapshot</a> and events instead.</p>
-<p>When a stored value breaks a field check, the load raises <code>ValidationError</code>
-keyed by the field:</p>
+<p>The QuerySet has the same page details, and reading one runs the query:</p>
+<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">query</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>repository.query.filter<span class="o">(</span><span class="nv">country</span><span class="o">=</span><span class="s2">"CA"</span><span class="o">)</span>.order_by<span class="o">(</span><span class="s2">"age"</span><span class="o">)</span>
+
+In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>query.total
+Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="m">5</span>
+
+In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>query.first.name
+Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span><span class="s1">'Baby Doe'</span>
+
+In<span class="w"> </span><span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>query.last.name
+Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span><span class="s1">'John Doe'</span>
+</code></pre></div>
+<h3 id="fetching-items-without-a-total">Skip the total</h3>
+<p>Pass <code>with_total=False</code> to <code>all()</code> when you need only the items. On a SQL database this
+saves the second query that counts the matches:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Only the rows are needed, so the separate count query is skipped</span>
+<span class="n">youngest</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">country</span><span class="o">=</span><span class="s2">"CA"</span><span class="p">)</span><span class="o">.</span><span class="n">order_by</span><span class="p">(</span><span class="s2">"age"</span><span class="p">)</span><span class="o">.</span><span class="n">limit</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">with_total</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<span class="p">)</span>
+<span class="n">items</span> <span class="o">=</span> <span class="n">youngest</span><span class="o">.</span><span class="n">items</span>
+</code></pre></div>
+<p>Do not read <code>total</code> from that result. On the memory and SQL databases it holds the
+number of items on the page.</p>
+<h2 id="counting-matches">Count matches</h2>
+<p>Call <code>count()</code> when you need only the number of matches. The database counts them, and
+Protean builds no aggregates:</p>
+<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>repository.query.filter<span class="o">(</span><span class="nv">country</span><span class="o">=</span><span class="s2">"CA"</span><span class="o">)</span>.count<span class="o">()</span>
+Out<span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="m">5</span>
+</code></pre></div>
+<p><code>count()</code> also works on a query with <code>only()</code>.</p>
+<h2 id="projecting-fields-with-only">Fetch some of the fields</h2>
+<p>Pass field names to <code>only()</code> when you do not need whole aggregates, for example in an
+export:</p>
+<div class="highlight"><pre><span></span><code><span class="n">records</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">country</span><span class="o">=</span><span class="s2">"CA"</span><span class="p">)</span><span class="o">.</span><span class="n">only</span><span class="p">(</span><span class="s2">"name"</span><span class="p">,</span> <span class="s2">"age"</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">items</span>
+</code></pre></div>
+<p>You get read-only <a href="../../../reference/api/queryset/#record"><code>Record</code></a> objects. Each one
+holds the fields you named and the identifier:</p>
+<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">record</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>repository.query.only<span class="o">(</span><span class="s2">"name"</span><span class="o">)</span>.all<span class="o">()</span>.first
+In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>record.name
+Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="s1">'John Doe'</span>
+In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>record.id<span class="w">          </span><span class="c1"># the identifier is always fetched</span>
+Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span><span class="s1">'8c2e...'</span>
+In<span class="w"> </span><span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>record<span class="o">[</span><span class="s2">"name"</span><span class="o">]</span><span class="w">     </span><span class="c1"># item access works too</span>
+Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span><span class="s1">'John Doe'</span>
+</code></pre></div>
+<p>Name every field that you read. A field that you did not name raises an error, and so
+does setting a value:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="n">record</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">only</span><span class="p">(</span><span class="s2">"name"</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">first</span>
+<span class="n">record</span><span class="o">.</span><span class="n">age</span>          <span class="c1"># AttributeError: 'age' was not fetched</span>
+<span class="n">record</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="s2">"X"</span>   <span class="c1"># NotSupportedError: Records are read-only</span>
+</code></pre></div>
+<p>Leave out <code>only()</code> when you call <code>update()</code> or <code>delete()</code>. Both raise
+<code>NotSupportedError</code> with it.</p>
+<h2 id="bulk-operations">Update or delete in bulk</h2>
+<h3 id="update">Update the matches</h3>
+<p>Load the matches, call a method on each aggregate, and save it with
+<code>repository.add()</code>. The aggregate then checks its invariants and raises its events.</p>
+<div class="admonition warning">
+<p class="admonition-title">Deprecated in 0.18.0, removed in 0.20.0</p>
+<p><code>update()</code> sets fields without calling a method of the aggregate, so the events
+of the change are never raised. A call emits <code>RemovedInProtean020Warning</code>. See the
+<a href="../../migration/v0-18/#daoupdate-and-querysetupdate-are-deprecated">migration note</a>.</p>
+</div>
+<p>Existing code may still call <code>update()</code>. It changes at most 100 matches, unless the
+aggregate sets another <code>limit</code>, and returns the number it changed. Call <code>limit(None)</code>
+first to change every match, or up to 10,000 matches on Elasticsearch:</p>
+<div class="highlight"><pre><span></span><code><span class="n">count</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">country</span><span class="o">=</span><span class="s2">"CA"</span><span class="p">,</span> <span class="n">age__lt</span><span class="o">=</span><span class="mi">18</span><span class="p">)</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">country</span><span class="o">=</span><span class="s2">"XX"</span><span class="p">)</span>
+</code></pre></div>
+<h3 id="delete">Delete the matches</h3>
+<p>Call <code>delete()</code> on a filtered query. It loads each match, deletes it, and returns the
+number it deleted:</p>
+<div class="highlight"><pre><span></span><code><span class="n">count</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">country</span><span class="o">=</span><span class="s2">"XX"</span><span class="p">)</span><span class="o">.</span><span class="n">delete</span><span class="p">()</span>
+</code></pre></div>
+<p>One call deletes at most 100 matches, unless the aggregate sets another <code>limit</code>. Call
+<code>limit(None)</code> first to delete every match, or up to 10,000 matches on Elasticsearch:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">country</span><span class="o">=</span><span class="s2">"CA"</span><span class="p">)</span><span class="o">.</span><span class="n">limit</span><span class="p">(</span><span class="kc">None</span><span class="p">)</span><span class="o">.</span><span class="n">delete</span><span class="p">()</span>
+</code></pre></div>
+<h2 id="checks-on-load">Fix stored data that fails a check</h2>
+<p>A load runs the field checks and the <code>post</code> invariants. When you tighten a rule, or a
+script writes to the database directly, a stored record can break a check. The load
+then raises <code>ValidationError</code>:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>repository.get<span class="o">(</span><span class="s2">"1"</span><span class="o">)</span>
 ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'name'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'String should have at most 50 characters'</span><span class="o">]}</span>
 </code></pre></div>
-<p>A broken <code>post</code> invariant raises <code>ValidationError</code> with the key that the
-invariant uses. <a href="../../../reference/domain-elements/object-model/#rebuild-mode">Rebuild mode</a>
-skips a few field checks, such as the length limit of a UUID identifier.</p>
-<p>Stored data can break a check after you tighten a rule, or after a script writes
-to the database directly. Correct the stored rows with a data migration.</p>
-<p>A database load takes the identifier, times, <code>init=False</code> values and version from
-the stored record. It runs no <code>pre</code> invariant.</p>
-<p>To copy an aggregate, pass its <code>to_dict()</code> to <code>from_dict</code> with <code>rebuild=True</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="n">data</span> <span class="o">=</span> <span class="n">person</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span>
-<span class="n">copy</span> <span class="o">=</span> <span class="n">Person</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">rebuild</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</code></pre></div>
-<p><code>from_dict</code> treats a field of an event-sourced aggregate that no event has set by
-its kind:</p>
-<ul>
-<li>A <code>timestamp()</code> field stays unset in the copy.</li>
-<li>A list of child entities is empty, and <code>from_dict</code> raises <code>ValidationError</code> when
-  a <a href="../../../reference/fields/association-fields/#options">check of the field</a>
-  refuses an empty list.</li>
-<li>A field with a constant default holds that value, and a field with a <code>list</code>,
-  <code>set</code> or <code>dict</code> factory holds an empty collection.</li>
-<li>Any other field holds <code>None</code>, and <code>from_dict</code> raises <code>ValidationError</code> when the
-  field does not accept <code>None</code>.</li>
-</ul>
-<p>See <a href="../../../reference/domain-elements/object-model/#rebuild-mode">rebuild mode</a>.</p>
-<h2 id="raw-queries">Raw queries</h2>
-<p>For database-specific queries that cannot be expressed through the QuerySet
-API, use <code>raw()</code>:</p>
+<ol>
+<li>Find the field in the error. For a <code>post</code> invariant, the key is the one that the
+   invariant uses.</li>
+<li>Write a data migration that corrects every stored row that breaks the rule.</li>
+<li>Run the migration, then load the aggregate again.</li>
+</ol>
+<p><a href="../../../reference/domain-elements/object-model/#rebuild-mode">Rebuild mode</a> lists the
+checks that a load runs. For an event-sourced aggregate, see
+<a href="../snapshots/">Snapshots</a>.</p>
+<h2 id="raw-queries">Run a raw query</h2>
+<p>Use <code>raw()</code> when the QuerySet methods cannot express a query. Write the query in the
+language of the database: SQL on a SQL database, and a JSON string on the memory
+database:</p>
 <div class="highlight"><pre><span></span><code><span class="n">results</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">raw</span><span class="p">(</span><span class="s1">'{"name": "John Doe", "age__gte": 18}'</span><span class="p">)</span>
 </code></pre></div>
-<p>The query format is database-specific: a JSON string for the memory adapter,
-SQL for SQLAlchemy, etc. All other query options (<code>order_by</code>, <code>offset</code>,
-<code>limit</code>) are ignored for raw queries.</p>
-<p>On SQLAlchemy, <code>raw(query, data)</code> binds the values in a <code>data</code> mapping to
-named placeholders such as <code>:name</code>, so pass user input through <code>data</code>. The
-memory adapter has no placeholders and raises <code>NotSupportedError</code> when <code>data</code>
-is not empty. Both adapters raise <code>IncorrectUsageError</code> when <code>data</code> is neither
-<code>None</code> nor a mapping.</p>
+<p>On a SQL database, write a placeholder such as <code>:name</code> for each value that a user
+supplies, and pass the values in a dict as the second argument.
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-method&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;raw&lt;/span&gt;" href="../../../reference/api/queryset/#protean.core.queryset.QuerySet.raw"><code>QuerySet.raw</code></a> lists what <code>raw()</code> ignores and
+raises.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
-<p>Raw queries bypass Protean's query abstraction and are tied to a specific
-database technology. Use them sparingly and only when the QuerySet API
-cannot express your query.</p>
+<p>A raw query ties your code to one kind of database.</p>
 </div>
-<h2 id="query-performance">Query performance</h2>
-<p>When a query filters or sorts on the same fields repeatedly, it needs a
-database index to stay fast as the table grows. Without an index, the database
-falls back to a full scan. Declare the indexes a query path needs on the
-aggregate itself:</p>
+<h2 id="query-performance">Add an index for a frequent query</h2>
+<p>Declare an index on the aggregate for the fields that a frequent query filters and
+sorts on:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Index</span>
 
@@ -6702,10 +6205,10 @@ aggregate itself:</p>
     <span class="n">country</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">age</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 </code></pre></div>
-<p>This backs <code>filter(country="US").order_by("-age")</code> with a single index. See
-<a href="../../domain-definition/indexes/">Declaring Indexes</a> for the full workflow and
+<p>This index serves <code>filter(country="US").order_by("-age")</code>. See
+<a href="../../domain-definition/indexes/">Declaring Indexes</a> for the steps, and
 <a href="../../../patterns/index-aggregates-for-query-paths/">Index Aggregates for Query Paths</a>
-for choosing what to index.</p>
+to choose what to index.</p>
 <hr />
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>

@@ -252,6 +252,8 @@ By default a lookup's `target` is a literal value. An `F("other_field")` target 
 
 Every adapter registers the same core set of lookups, `REQUIRED_LOOKUPS` in `protean.port.dao`. The database adapter registry raises `ConfigurationError` for a database adapter class that lacks one, naming the missing lookups. A filter on a lookup the provider does not register raises `NotImplementedError`. Beyond that core set, support varies by adapter, but the contract is the same everywhere: an unsupported lookup fails loudly and never silently returns wrong results.
 
+Two lookups do not meet this contract yet. On the memory adapter, SQLite, MySQL and MariaDB, `icontains` on a list or set field searches the text of the whole collection, so it can match part of an item. On PostgreSQL, `any` with a list matches no record. Neither raises an error.
+
 | Lookup                      | Memory | SQLAlchemy        | Elasticsearch |
 | --------------------------- | ------ | ----------------- | ------------- |
 | `exact` / `iexact`          | ✅     | ✅ (partial)      | ✅ (partial)  |

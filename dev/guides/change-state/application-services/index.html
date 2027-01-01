@@ -2094,10 +2094,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#defining-an-application-service" class="md-nav__link">
+  <a href="#define-the-service" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Defining an Application Service
+        Define the service
       
     </span>
   </a>
@@ -2105,10 +2105,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#the-use_case-decorator" class="md-nav__link">
+  <a href="#mark-each-use-case-with-use_case" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The @use_case Decorator
+        Mark each use case with @use_case
       
     </span>
   </a>
@@ -2116,10 +2116,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#return-values" class="md-nav__link">
+  <a href="#call-a-use-case" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Return Values
+        Call a use case
       
     </span>
   </a>
@@ -2127,10 +2127,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#unit-of-work" class="md-nav__link">
+  <a href="#return-a-value-to-the-caller" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Unit of Work
+        Return a value to the caller
       
     </span>
   </a>
@@ -2138,10 +2138,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#error-handling" class="md-nav__link">
+  <a href="#handle-errors-in-the-api-layer" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Error Handling
+        Handle errors in the API layer
       
     </span>
   </a>
@@ -2149,10 +2149,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#testing-application-services" class="md-nav__link">
+  <a href="#test-a-use-case" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Testing Application Services
+        Test a use case
       
     </span>
   </a>
@@ -4850,10 +4850,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#defining-an-application-service" class="md-nav__link">
+  <a href="#define-the-service" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Defining an Application Service
+        Define the service
       
     </span>
   </a>
@@ -4861,10 +4861,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#the-use_case-decorator" class="md-nav__link">
+  <a href="#mark-each-use-case-with-use_case" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The @use_case Decorator
+        Mark each use case with @use_case
       
     </span>
   </a>
@@ -4872,10 +4872,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#return-values" class="md-nav__link">
+  <a href="#call-a-use-case" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Return Values
+        Call a use case
       
     </span>
   </a>
@@ -4883,10 +4883,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#unit-of-work" class="md-nav__link">
+  <a href="#return-a-value-to-the-caller" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Unit of Work
+        Return a value to the caller
       
     </span>
   </a>
@@ -4894,10 +4894,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#error-handling" class="md-nav__link">
+  <a href="#handle-errors-in-the-api-layer" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Error Handling
+        Handle errors in the API layer
       
     </span>
   </a>
@@ -4905,10 +4905,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#testing-application-services" class="md-nav__link">
+  <a href="#test-a-use-case" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Testing Application Services
+        Test a use case
       
     </span>
   </a>
@@ -4986,15 +4986,12 @@
 
 <h1 id="application-services">Application Services</h1>
 <p><span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span></p>
-<p>Application services connect the external API layer to the domain model. They
-orchestrate business logic and use cases without exposing the underlying domain
-complexity. They encapsulate and coordinate operations, making them reusable
-and easier to manage, ensuring that all interactions with
-the domain are consistent and controlled.</p>
-<p>For background on how application services orchestrate use cases, see
-<a href="../../../concepts/building-blocks/application-services/">Application Services concept</a>.</p>
-<h2 id="defining-an-application-service">Defining an Application Service</h2>
-<p>An Application Service is a class that subclasses <code>ApplicationService</code>:</p>
+<p>Here is how to define an application service, call its use cases from your API
+layer, and test them. To learn what an application service is for, see
+<a href="../../../concepts/building-blocks/application-services/">Application Services</a>.</p>
+<h2 id="define-the-service">Define the service</h2>
+<p>Subclass <code>ApplicationService</code>, and name its aggregate in <code>part_of</code>. The option is
+required and names one aggregate:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">Aggregate</span><span class="p">,</span>
     <span class="n">ApplicationService</span><span class="p">,</span>
@@ -5047,61 +5044,14 @@ the domain are consistent and controlled.</p>
 
 <span class="n">auth</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 </code></pre></div>
-<ol>
-<li>
-<p>The <code>ApplicationService</code> base class with <code>part_of=User</code> declares an
-Application Service associated with the <code>User</code> aggregate. The <code>part_of</code>
-option is mandatory. Every Application Service must be linked to exactly one
-aggregate.</p>
-</li>
-<li>
-<p>The <code>@use_case</code> decorator on <code>register_user</code> marks the method as a use case
-entry point. It automatically wraps the method body in a <code>UnitOfWork</code> context,
-providing transaction management.</p>
-</li>
-<li>
-<p>The <code>@use_case</code> decorator on <code>activate_user</code> follows the same pattern. Each
-use case method represents a distinct business operation, receives plain Python
-arguments, and can return values directly to the caller.</p>
-</li>
-</ol>
-<p>Unlike command handlers (which are dispatched via <code>domain.process()</code>),
-application services are instantiated and called directly. A use case runs
-inside a Unit of Work, so call it after the domain is initialized (the example
-above ends with <code>auth.init()</code>). Call it inside a domain context
-too, such as <code>with auth.domain_context():</code>. Without one, the call raises
-<code>ConfigurationError</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register_and_activate</span><span class="p">():</span>
-    <span class="n">user_service</span> <span class="o">=</span> <span class="n">UserApplicationServices</span><span class="p">()</span>
-    <span class="n">user_id</span> <span class="o">=</span> <span class="n">user_service</span><span class="o">.</span><span class="n">register_user</span><span class="p">(</span><span class="n">email</span><span class="o">=</span><span class="s2">"john@example.com"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"John Doe"</span><span class="p">)</span>
-    <span class="n">user_service</span><span class="o">.</span><span class="n">activate_user</span><span class="p">(</span><span class="n">user_id</span><span class="o">=</span><span class="n">user_id</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">user_id</span>
-</code></pre></div>
-<p>Because you call application services directly, they are ideal for synchronous
-request-response workflows where the caller needs an immediate result.</p>
-<h2 id="the-use_case-decorator">The <code>@use_case</code> Decorator</h2>
-<p>The <code>@use_case</code> decorator is imported from <code>protean</code> and is the primary
-mechanism for marking methods as use case entry points:</p>
+<p>The <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ApplicationService&lt;/span&gt;" href="../../../reference/api/services/#protean.ApplicationService"><code>ApplicationService</code> reference</a> lists each class
+keyword.</p>
+<h2 id="mark-each-use-case-with-use_case">Mark each use case with <code>@use_case</code></h2>
+<p>Import the decorator from <code>protean</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">ApplicationService</span><span class="p">,</span> <span class="n">use_case</span>
 </code></pre></div>
-<p>It does the following:</p>
-<ol>
-<li>
-<p><strong>Unit of Work wrapping</strong>: Every method decorated with <code>@use_case</code> is
-automatically enclosed in a <code>UnitOfWork</code> context. If the method completes
-successfully, the UoW commits all pending changes. If an exception is raised,
-the UoW rolls back all changes.</p>
-</li>
-<li>
-<p><strong>Execution logging</strong>: The decorator logs the invocation of each use case
-at the INFO level, providing traceability for debugging and auditing.</p>
-</li>
-<li>
-<p><strong>Domain context check</strong>: The decorator raises <code>ConfigurationError</code> when no
-domain context is active, because the Unit of Work needs a domain to open
-against.</p>
-</li>
-</ol>
+<p>Write one method for each use case. Load the aggregate or create it, call its
+method, and save it with <code>add()</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
@@ -5120,60 +5070,29 @@ against.</p>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">order</span><span class="o">.</span><span class="n">id</span>
 </code></pre></div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Only methods decorated with <code>@use_case</code> are automatically wrapped in a
-Unit of Work. Regular methods on an Application Service class do not
-receive this treatment. You can add helper methods without the decorator,
-but they will not have automatic transaction management.</p>
-</div>
-<details class="info">
-<summary>Internal workflow</summary>
-<p><p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/479c71ede549bdf7-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/479c71ede549bdf7-dark.svg" alt="" aria-hidden="true" loading="lazy"></p></p>
-<ol>
-<li>
-<p><strong>API Layer Calls Use Case Method</strong>: The external layer (e.g., a REST
-controller, GraphQL resolver, or CLI handler) instantiates the Application
-Service and calls the appropriate use case method with plain Python arguments.</p>
-</li>
-<li>
-<p><strong>UnitOfWork Begins</strong>: The <code>@use_case</code> decorator automatically opens a
-<code>UnitOfWork</code> context before the method body executes.</p>
-</li>
-<li>
-<p><strong>Application Service Loads Aggregate</strong>: If the use case operates on an
-existing aggregate, the service retrieves it from the repository using
-<code>current_domain.repository_for(Aggregate).get(id)</code>.</p>
-</li>
-<li>
-<p><strong>Aggregate Receives Method Call</strong>: The application service invokes the
-relevant domain method on the aggregate, passing the necessary parameters.</p>
-</li>
-<li>
-<p><strong>Aggregate Mutates</strong>: The aggregate applies business rules, validates
-invariants, and changes its internal state. It may also raise domain events.</p>
-</li>
-<li>
-<p><strong>Application Service Persists Aggregate</strong>: The service persists the
-mutated aggregate back to the repository using <code>repository.add()</code>.</p>
-</li>
-<li>
-<p><strong>UnitOfWork Commits</strong>: Upon successful completion of the method, the
-<code>UnitOfWork</code> commits all pending changes to the persistence store and
-publishes any raised domain events.</p>
-</li>
-<li>
-<p><strong>Return Value Delivered</strong>: The return value from the use case method is
-passed directly back to the calling API layer, enabling immediate feedback
-(e.g., a newly created entity ID).</p>
-</li>
-</ol>
-</details>
-<h2 id="return-values">Return Values</h2>
-<p>Application Services execute synchronously and always return values directly
-to the caller. This is one of their key advantages for request-response
-workflows.</p>
-<p>Common return value patterns:</p>
+<p>Protean runs the method in a <a href="../unit-of-work/">Unit of Work</a>. Change one aggregate
+in each use case, because the Unit of Work commits every aggregate that <code>add()</code>
+saved in it.
+<a href="../../../concepts/foundations/changing-state/#one-transaction-one-aggregate">One transaction, one aggregate</a>
+names the warning that the commit logs otherwise.</p>
+<p>Leave the decorator off a helper method. A helper that a use case calls runs in the
+Unit of Work of that use case. A helper that you call directly opens no Unit of
+Work.</p>
+<p>The <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;use_case&lt;/span&gt;" href="../../../reference/api/services/#protean.core.application_service.use_case"><code>use_case</code> reference</a> lists what the
+decorator does on each call.</p>
+<h2 id="call-a-use-case">Call a use case</h2>
+<p>Create the service, and call the method:</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register_and_activate</span><span class="p">():</span>
+    <span class="n">user_service</span> <span class="o">=</span> <span class="n">UserApplicationServices</span><span class="p">()</span>
+    <span class="n">user_id</span> <span class="o">=</span> <span class="n">user_service</span><span class="o">.</span><span class="n">register_user</span><span class="p">(</span><span class="n">email</span><span class="o">=</span><span class="s2">"john@example.com"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"John Doe"</span><span class="p">)</span>
+    <span class="n">user_service</span><span class="o">.</span><span class="n">activate_user</span><span class="p">(</span><span class="n">user_id</span><span class="o">=</span><span class="n">user_id</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">user_id</span>
+</code></pre></div>
+<p>Initialize the domain first, as the last line of the first example does. Make the
+call inside a domain context, such as <code>with auth.domain_context():</code>. Without an
+active context, the call raises <code>ConfigurationError</code>.</p>
+<h2 id="return-a-value-to-the-caller">Return a value to the caller</h2>
+<p>Return the value from the method. The caller gets it when the call ends:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">UserApplicationServices</span><span class="p">(</span><span class="n">ApplicationService</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">User</span><span class="p">):</span>
     <span class="nd">@use_case</span>
@@ -5193,24 +5112,10 @@ workflows.</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">get_user</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">User</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">User</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">user_id</span><span class="p">)</span>
 </code></pre></div>
-<p>This direct return capability distinguishes Application Services from both
-Command Handlers (whose return values depend on sync/async processing mode)
-and Event Handlers (which never return values). Application Services always
-execute synchronously, so the caller always receives the return value
-immediately.</p>
-<h2 id="unit-of-work">Unit of Work</h2>
-<p>Each use case method runs in a Unit of Work, which commits every
-aggregate that <code>add()</code> saved in it. See
-<a href="../unit-of-work/#one-transaction-one-aggregate">One transaction, one aggregate</a>.</p>
-<h2 id="error-handling">Error Handling</h2>
-<p>Application Services handle errors differently from Command and Event
-Handlers. Because they execute synchronously with the caller always present,
-there is no <code>handle_error</code> hook method. Instead, exceptions propagate
-directly to the caller.</p>
-<p>When an exception occurs inside a <code>@use_case</code> method, the <code>UnitOfWork</code>
-context manager rolls back all uncommitted changes before re-raising the
-exception. This ensures that no partial state is persisted, maintaining
-data consistency.</p>
+<h2 id="handle-errors-in-the-api-layer">Handle errors in the API layer</h2>
+<p>Let an exception leave the use case. The Unit of Work rolls back, and the same
+exception reaches the caller. Catch it in the API layer, and turn it into a
+response:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
 
@@ -5236,18 +5141,12 @@ data consistency.</p>
         <span class="c1"># Anything else is unexpected</span>
         <span class="k">return</span> <span class="mi">500</span><span class="p">,</span> <span class="s2">"Internal server error"</span>
 </code></pre></div>
-<p><strong>Best Practices:</strong></p>
-<ul>
-<li>Keep use case methods focused on orchestration so that domain-level errors
-are raised by the aggregate, not the service.</li>
-<li>Let domain validation errors propagate to the API layer, where you can map
-them to the appropriate HTTP status.</li>
-<li>Use the API layer for cross-cutting concerns like logging failed operations,
-not the application service itself.</li>
-</ul>
-<h2 id="testing-application-services">Testing Application Services</h2>
-<p>Application services are tested by calling use case methods directly and
-asserting on the return values and persisted state:</p>
+<p>Raise the errors of a business rule in the aggregate, and log a failed operation in
+the API layer. An application service has no <code>handle_error</code> method.</p>
+<p><a href="../../../concepts/foundations/changing-state/#what-a-rollback-undoes">What a rollback undoes</a>
+lists the writes that a rollback keeps.</p>
+<h2 id="test-a-use-case">Test a use case</h2>
+<p>Call the method, and check the return value and the saved aggregate:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">test_register_user</span><span class="p">(</span><span class="n">test_domain</span><span class="p">):</span>
     <span class="n">service</span> <span class="o">=</span> <span class="n">UserApplicationServices</span><span class="p">()</span>
@@ -5258,8 +5157,8 @@ asserting on the return values and persisted state:</p>
     <span class="k">assert</span> <span class="n">user</span><span class="o">.</span><span class="n">email</span> <span class="o">==</span> <span class="s2">"jane@example.com"</span>
     <span class="k">assert</span> <span class="n">user</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"INACTIVE"</span>
 </code></pre></div>
-<p>Because application services always execute synchronously, no special
-configuration is needed. You call the method and assert on the result.</p>
+<p>A use case always runs in the caller's process, so the test needs no processing
+setting.</p>
 <hr />
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>

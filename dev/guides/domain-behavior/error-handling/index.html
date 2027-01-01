@@ -5320,9 +5320,8 @@ services unless you need to translate them:</p>
 memory, Message DB, or SQL with its own <code>database_uri</code>. A failed database
 commit after that append raises no error. The UoW logs the failure as
 <code>uow.commit_failed</code> and finishes the commit. A failed synchronous event
-handler or deferred command after the append still raises <code>TransactionError</code>.
-The
-<a href="../../change-state/unit-of-work/#a-stored-append-is-the-commands-success">Unit of Work guide</a>
+handler or deferred command after the append still raises <code>TransactionError</code>.</p>
+<p><a href="../../../concepts/foundations/changing-state/#a-stored-append-is-the-commands-success">A stored append is the command's success</a>
 explains why.</p>
 <hr />
 <h2 id="mapping-to-http-responses">Mapping to HTTP responses</h2>

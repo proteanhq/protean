@@ -1901,6 +1901,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#errors-reach-the-caller" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#application-services-invoke-domain-logic" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3156,6 +3167,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#errors-reach-the-caller" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#application-services-invoke-domain-logic" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3349,10 +3371,16 @@ mutations, <a href="../events/">event</a> publications, and persistence operatio
 a single use-case are committed as one atomic transaction, or rolled back
 entirely if something fails.</p>
 <h3 id="application-services-return-values-synchronously">Application services return values synchronously.</h3>
-<p>Unlike <a href="../event-handlers/">event handlers</a>, application services execute
-synchronously and can return results to the caller. This makes them suitable
-for request-response interactions where the client needs immediate feedback,
-such as returning a newly created resource ID or an authentication token.</p>
+<p>An application service runs in the caller's process, and the caller gets the
+return value of the method. This suits a request that needs an answer, such as the
+ID of a new resource or an authentication token. A
+<a href="../command-handlers/">command handler</a> returns its value to the caller only under
+synchronous processing. The return value of an
+<a href="../event-handlers/">event handler</a> reaches no caller.</p>
+<h3 id="errors-reach-the-caller">Errors reach the caller.</h3>
+<p>The caller waits for the use case, so an exception from the method goes to the
+caller after the Unit of Work rolls back. An application service has no
+<code>handle_error</code> hook.</p>
 <h3 id="application-services-invoke-domain-logic">Application services invoke domain logic.</h3>
 <p>The typical flow inside an application service method is:
 load the aggregate through a <a href="../repositories/">repository</a>, call one or more
@@ -3386,7 +3414,7 @@ invalid state.</p>
 <h2 id="next-steps">Next steps</h2>
 <p>For practical details on defining and using application services in Protean, see the guide:</p>
 <ul>
-<li><a href="../../../guides/change-state/application-services/">Application Services</a>: Defining services, the @use_case decorator, workflow, return values, and error handling.</li>
+<li><a href="../../../guides/change-state/application-services/">Application Services</a>: Defining a service, marking and calling use cases, returning values, and handling errors.</li>
 </ul>
 <p>For design guidance:</p>
 <ul>

@@ -22,9 +22,23 @@ Commands are not queries; they do not request data but rather express an intenti
 
 They can only hold simple fields and Value Objects.
 
+### Commands separate the request from the change.
+
+A small system can call a method on an aggregate from an [application service](https://docs.proteanhq.com/dev/concepts/building-blocks/application-services/index.md). A command separates the code that asks for a change from the code that makes it. The caller submits the command and does not know which handler runs it, or when. Protean can then store the command, send it to another process and run it again after a failure.
+
 ### Commands are immutable.
 
-Commands should be designed to be immutable once created. This ensures that the intention they represent cannot be altered after they are sent.
+A command cannot change after its creation, so the intention it carries stays the same after it is sent. An assignment to a field raises `IncorrectUsageError`:
+
+```
+In [1]: command = PublishArticle(article_id="1")
+
+In [2]: command.article_id = "2"
+...
+IncorrectUsageError: 'Event/Command Objects are immutable and cannot be modified once created'
+```
+
+A list, dict or set in a field refuses a change in place with the same exception. [Container fields](https://docs.proteanhq.com/dev/reference/fields/container-fields/#in-place-changes) states which nested values refuse changes.
 
 ### Commands trigger domain logic.
 
@@ -78,6 +92,35 @@ Commands themselves do not persist data but trigger domain operations that chang
 ### Commands can result in events.
 
 Once a command has been successfully handled, it may result in domain events being published. These events can then be used to notify other parts of the system about the changes.
+
+## Processing
+
+### Commands are handled at once or later.
+
+With synchronous processing, `domain.process()` runs the handler and returns its result. The caller waits. Choose it when the caller needs the result, or must know that the change was made before it continues.
+
+With asynchronous processing, `domain.process()` stores the command and returns. The Protean server runs the handler later. Choose it when the work takes long, when the caller must not wait, or when several workers share the load.
+
+Protean offers the same choice for [events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/index.md), with the [`event_processing`](https://docs.proteanhq.com/dev/reference/configuration/#event_processing) setting.
+
+### The server reads waiting commands from the event store or a broker.
+
+The subscription type of the command handler decides where the server reads a command. With an `event_store` subscription, the server polls the event store:
+
+With a `stream` subscription and the [outbox](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/index.md) on, `domain.process()` also writes the command to the outbox. The outbox processor publishes the command to the broker, and the server reads it there:
+
+A rollback of the Unit of Work that submitted a command has one of these results:
+
+- **`stream` subscription**: The command reaches the outbox only on a commit, so the server never runs it.
+- **`event_store` subscription**: The event store already holds the command, so the server still runs it. A SQL event store that shares the `default` database rolls the command back, and the server never runs it.
+
+### An idempotency key marks a repeated submission.
+
+A network retry or a double click can submit one request twice. The caller gives both submissions the same idempotency key. When the first one succeeded or waits for the server, Protean answers the second one with the stored result and does not run the handler again. This needs a [Redis connection](https://docs.proteanhq.com/dev/reference/configuration/#idempotency). Protean records the key after the handler of a synchronous command succeeds. When two synchronous submissions run at the same time, the handler can run for both. Protean stores the handler's result as JSON. When JSON cannot hold the result, Protean stores no record, and a repeat runs the handler again. Protean cannot create the key from the command's data, because only the caller knows whether a second submission is a retry or a new request. The key travels in the command's metadata, so the fields of the command hold only domain data.
+
+### A deadline stops a command that waited too long.
+
+A command can lose its purpose while it waits, such as a card charge for a checkout session that has expired. A command can carry a deadline, and Protean does not run its handler after that time. No aggregate loads and no event is raised. Retries recover from a failure, and a deadline limits how long the command stays useful. The [Expiring Stale Commands](https://docs.proteanhq.com/dev/patterns/expiring-stale-commands/index.md) pattern explains when to set one.
 
 ## Best Practices
 

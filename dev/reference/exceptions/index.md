@@ -78,9 +78,11 @@ The public exceptions of Protean are in `protean.exceptions`. Each one except `P
 
 ### `CommandExpiredError`
 
-**What raises it:** `domain.process()`, when it runs a command synchronously after the command's deadline.
+**What raises it:** `domain.process()`, when it runs a command synchronously after the command's deadline. It raises before it stores the command, and the handler does not run.
 
-**What to do:** Send a new command if the request still matters. `command_type` and `deadline` identify the expired one. See [Deadlines and Timeouts](https://docs.proteanhq.com/dev/guides/change-state/commands/#deadlines-and-timeouts).
+The server raises nothing for a command that expires while it waits. It skips the command, does not retry it, and emits a `handler.skipped` trace. With `command_processing` set to `"sync"`, an asynchronous command submitted inside a Unit of Work runs after the commit. When such a command has expired by then, the commit raises `TransactionError`. Protean adds one to the `protean.command.expired` metric when `domain.process()` or a commit refuses an expired command, and when the server skips one. The `command_type` label holds the command's type. A command that expires in a Unit of Work that rolls back adds nothing, and neither does one that `protean eventstore replay` refuses.
+
+**What to do:** Send a new command if the request still matters. `command_type` and `deadline` identify the expired one. See [Set a deadline](https://docs.proteanhq.com/dev/guides/change-state/commands/#deadlines-and-timeouts).
 
 ### `ExpectedVersionError`
 

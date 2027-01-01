@@ -3273,9 +3273,8 @@ after the confirming commit. If the partner call fails, the caller gets a
 <h2 id="how-protean-supports-this">How Protean Supports This</h2>
 <p><strong>The Unit of Work is lazy.</strong> A handler method that reaches no repository runs no
 transaction and holds no pooled connection, so the "no persistence means no
-transaction" half of the rule is a guarantee you can rely on. See <a href="../../guides/change-state/unit-of-work/#when-the-transaction-actually-opens">When the
-transaction actually
-opens</a>.</p>
+transaction" half of the rule is a guarantee you can rely on. See
+<a href="../../concepts/foundations/changing-state/#when-the-transaction-opens">When the transaction opens</a>.</p>
 <p><strong>The outbox delivers the value to the calling method.</strong> The event the persisting
 method raises is written to the <a href="../../concepts/async-processing/outbox/">outbox</a>
 in that transaction and published after it commits, so the call runs after the

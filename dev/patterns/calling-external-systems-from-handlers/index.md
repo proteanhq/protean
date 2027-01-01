@@ -133,7 +133,7 @@ ______________________________________________________________________
 
 ## How Protean Supports This
 
-**The Unit of Work is lazy.** A handler method that reaches no repository runs no transaction and holds no pooled connection, so the "no persistence means no transaction" half of the rule is a guarantee you can rely on. See [When the transaction actually opens](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#when-the-transaction-actually-opens).
+**The Unit of Work is lazy.** A handler method that reaches no repository runs no transaction and holds no pooled connection, so the "no persistence means no transaction" half of the rule is a guarantee you can rely on. See [When the transaction opens](https://docs.proteanhq.com/dev/concepts/foundations/changing-state/#when-the-transaction-opens).
 
 **The outbox delivers the value to the calling method.** The event the persisting method raises is written to the [outbox](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/index.md) in that transaction and published after it commits, so the call runs after the write is durable and the outbox retries delivery on its own.
 

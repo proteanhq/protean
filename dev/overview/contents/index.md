@@ -162,7 +162,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Application Services](https://docs.proteanhq.com/dev/guides/change-state/application-services/index.md): Bridge between the API layer and the domain model.
 - [Commands](https://docs.proteanhq.com/dev/guides/change-state/commands/index.md): Data transfer objects expressing intention to change state.
 - [Command Handlers](https://docs.proteanhq.com/dev/guides/change-state/command-handlers/index.md): Process commands and execute domain logic.
-- [Repositories](https://docs.proteanhq.com/dev/guides/change-state/repositories/index.md): Define custom repositories, the DAO layer, and database-specific persistence.
+- [Repositories](https://docs.proteanhq.com/dev/guides/change-state/repositories/index.md): Define custom repositories with query methods, and serve one kind of database.
 - [Persist Aggregates](https://docs.proteanhq.com/dev/guides/change-state/persist-aggregates/index.md): Save aggregates using a repository's `add` method.
 - [Retrieve Aggregates](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/index.md): QuerySets, filtering, Q objects, bulk operations, and result navigation.
 - [Temporal Queries](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/index.md): Reconstitute event-sourced aggregates at a specific version or point in time.

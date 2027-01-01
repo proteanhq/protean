@@ -482,6 +482,6 @@ Related reading
 
 **Guides:**
 
-- [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/index.md): Transaction management and version tracking.
+- [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/index.md): Opening a Unit of Work and handling a version conflict.
 - [Persist Aggregates](https://docs.proteanhq.com/dev/guides/change-state/persist-aggregates/index.md): Repository persistence patterns.
 - [Error Handling](https://docs.proteanhq.com/dev/guides/server/error-handling/#version-conflict-auto-retry): Framework auto-retry configuration for version conflicts.

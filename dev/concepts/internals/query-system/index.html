@@ -3816,6 +3816,10 @@ for a database adapter class that lacks one, naming the missing lookups. A filte
 the provider does not register raises <code>NotImplementedError</code>. Beyond that core
 set, support varies by adapter, but the contract is the same everywhere: an
 unsupported lookup fails loudly and never silently returns wrong results.</p>
+<p>Two lookups do not meet this contract yet. On the memory adapter, SQLite, MySQL and
+MariaDB, <code>icontains</code> on a list or set field searches the text of the whole collection,
+so it can match part of an item. On PostgreSQL, <code>any</code> with a list matches no record.
+Neither raises an error.</p>
 <table>
 <thead>
 <tr>

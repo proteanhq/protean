@@ -10691,7 +10691,7 @@ aggregates, invoke the behaviour method on each, and <code>repo.add()</code> eac
 <p>Each <code>add()</code> commits in its own transaction, which is the same granularity
 <code>QuerySet.update()</code> gave you. Do not wrap the loop in one <code>UnitOfWork</code> to make
 the batch atomic: every <code>Order</code> is its own consistency boundary, and
-<a href="../../change-state/unit-of-work/#one-transaction-one-aggregate">one transaction, one aggregate</a>
+<a href="../../../concepts/foundations/changing-state/#one-transaction-one-aggregate">one transaction, one aggregate</a>
 is the rule. If every update in the batch has to succeed or fail together, the
 job is a backfill and not domain behaviour.</p>
 <h3 id="large-backfills">Large backfills</h3>

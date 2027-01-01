@@ -120,7 +120,7 @@ Snapshots are an **optimization**, not a replacement for events:
 
 ## When to Snapshot
 
-See [When to snapshot](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#when-to-snapshot) to choose a threshold for your own aggregates.
+See [the threshold table](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/#snapshot-threshold) to choose a threshold for your own aggregates.
 
 ## What We Built
 

@@ -2,13 +2,11 @@
 
 DDD CQRS ES
 
-Application services connect the external API layer to the domain model. They orchestrate business logic and use cases without exposing the underlying domain complexity. They encapsulate and coordinate operations, making them reusable and easier to manage, ensuring that all interactions with the domain are consistent and controlled.
+Here is how to define an application service, call its use cases from your API layer, and test them. To learn what an application service is for, see [Application Services](https://docs.proteanhq.com/dev/concepts/building-blocks/application-services/index.md).
 
-For background on how application services orchestrate use cases, see [Application Services concept](https://docs.proteanhq.com/dev/concepts/building-blocks/application-services/index.md).
+## Define the service
 
-## Defining an Application Service
-
-An Application Service is a class that subclasses `ApplicationService`:
+Subclass `ApplicationService`, and name its aggregate in `part_of`. The option is required and names one aggregate:
 
 ```
 from protean import (
@@ -64,35 +62,17 @@ class UserApplicationServices(ApplicationService, part_of=User):
 auth.init()
 ```
 
-1. The `ApplicationService` base class with `part_of=User` declares an Application Service associated with the `User` aggregate. The `part_of` option is mandatory. Every Application Service must be linked to exactly one aggregate.
-1. The `@use_case` decorator on `register_user` marks the method as a use case entry point. It automatically wraps the method body in a `UnitOfWork` context, providing transaction management.
-1. The `@use_case` decorator on `activate_user` follows the same pattern. Each use case method represents a distinct business operation, receives plain Python arguments, and can return values directly to the caller.
+The ApplicationService reference lists each class keyword.
 
-Unlike command handlers (which are dispatched via `domain.process()`), application services are instantiated and called directly. A use case runs inside a Unit of Work, so call it after the domain is initialized (the example above ends with `auth.init()`). Call it inside a domain context too, such as `with auth.domain_context():`. Without one, the call raises `ConfigurationError`:
+## Mark each use case with `@use_case`
 
-```
-def register_and_activate():
-    user_service = UserApplicationServices()
-    user_id = user_service.register_user(email="john@example.com", name="John Doe")
-    user_service.activate_user(user_id=user_id)
-    return user_id
-```
-
-Because you call application services directly, they are ideal for synchronous request-response workflows where the caller needs an immediate result.
-
-## The `@use_case` Decorator
-
-The `@use_case` decorator is imported from `protean` and is the primary mechanism for marking methods as use case entry points:
+Import the decorator from `protean`:
 
 ```
 from protean import Aggregate, ApplicationService, use_case
 ```
 
-It does the following:
-
-1. **Unit of Work wrapping**: Every method decorated with `@use_case` is automatically enclosed in a `UnitOfWork` context. If the method completes successfully, the UoW commits all pending changes. If an exception is raised, the UoW rolls back all changes.
-1. **Execution logging**: The decorator logs the invocation of each use case at the INFO level, providing traceability for debugging and auditing.
-1. **Domain context check**: The decorator raises `ConfigurationError` when no domain context is active, because the Unit of Work needs a domain to open against.
+Write one method for each use case. Load the aggregate or create it, call its method, and save it with `add()`:
 
 ```
 # fragment
@@ -114,26 +94,29 @@ class OrderApplicationServices(ApplicationService, part_of=Order):
         return order.id
 ```
 
-Note
+Protean runs the method in a [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/index.md). Change one aggregate in each use case, because the Unit of Work commits every aggregate that `add()` saved in it. [One transaction, one aggregate](https://docs.proteanhq.com/dev/concepts/foundations/changing-state/#one-transaction-one-aggregate) names the warning that the commit logs otherwise.
 
-Only methods decorated with `@use_case` are automatically wrapped in a Unit of Work. Regular methods on an Application Service class do not receive this treatment. You can add helper methods without the decorator, but they will not have automatic transaction management.
+Leave the decorator off a helper method. A helper that a use case calls runs in the Unit of Work of that use case. A helper that you call directly opens no Unit of Work.
 
-Internal workflow
+The use_case reference lists what the decorator does on each call.
 
-1. **API Layer Calls Use Case Method**: The external layer (e.g., a REST controller, GraphQL resolver, or CLI handler) instantiates the Application Service and calls the appropriate use case method with plain Python arguments.
-1. **UnitOfWork Begins**: The `@use_case` decorator automatically opens a `UnitOfWork` context before the method body executes.
-1. **Application Service Loads Aggregate**: If the use case operates on an existing aggregate, the service retrieves it from the repository using `current_domain.repository_for(Aggregate).get(id)`.
-1. **Aggregate Receives Method Call**: The application service invokes the relevant domain method on the aggregate, passing the necessary parameters.
-1. **Aggregate Mutates**: The aggregate applies business rules, validates invariants, and changes its internal state. It may also raise domain events.
-1. **Application Service Persists Aggregate**: The service persists the mutated aggregate back to the repository using `repository.add()`.
-1. **UnitOfWork Commits**: Upon successful completion of the method, the `UnitOfWork` commits all pending changes to the persistence store and publishes any raised domain events.
-1. **Return Value Delivered**: The return value from the use case method is passed directly back to the calling API layer, enabling immediate feedback (e.g., a newly created entity ID).
+## Call a use case
 
-## Return Values
+Create the service, and call the method:
 
-Application Services execute synchronously and always return values directly to the caller. This is one of their key advantages for request-response workflows.
+```
+def register_and_activate():
+    user_service = UserApplicationServices()
+    user_id = user_service.register_user(email="john@example.com", name="John Doe")
+    user_service.activate_user(user_id=user_id)
+    return user_id
+```
 
-Common return value patterns:
+Initialize the domain first, as the last line of the first example does. Make the call inside a domain context, such as `with auth.domain_context():`. Without an active context, the call raises `ConfigurationError`.
+
+## Return a value to the caller
+
+Return the value from the method. The caller gets it when the call ends:
 
 ```
 # fragment
@@ -156,17 +139,9 @@ class UserApplicationServices(ApplicationService, part_of=User):
         return current_domain.repository_for(User).get(user_id)
 ```
 
-This direct return capability distinguishes Application Services from both Command Handlers (whose return values depend on sync/async processing mode) and Event Handlers (which never return values). Application Services always execute synchronously, so the caller always receives the return value immediately.
+## Handle errors in the API layer
 
-## Unit of Work
-
-Each use case method runs in a Unit of Work, which commits every aggregate that `add()` saved in it. See [One transaction, one aggregate](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#one-transaction-one-aggregate).
-
-## Error Handling
-
-Application Services handle errors differently from Command and Event Handlers. Because they execute synchronously with the caller always present, there is no `handle_error` hook method. Instead, exceptions propagate directly to the caller.
-
-When an exception occurs inside a `@use_case` method, the `UnitOfWork` context manager rolls back all uncommitted changes before re-raising the exception. This ensures that no partial state is persisted, maintaining data consistency.
+Let an exception leave the use case. The Unit of Work rolls back, and the same exception reaches the caller. Catch it in the API layer, and turn it into a response:
 
 ```
 # fragment
@@ -195,15 +170,13 @@ def register_john():
         return 500, "Internal server error"
 ```
 
-**Best Practices:**
+Raise the errors of a business rule in the aggregate, and log a failed operation in the API layer. An application service has no `handle_error` method.
 
-- Keep use case methods focused on orchestration so that domain-level errors are raised by the aggregate, not the service.
-- Let domain validation errors propagate to the API layer, where you can map them to the appropriate HTTP status.
-- Use the API layer for cross-cutting concerns like logging failed operations, not the application service itself.
+[What a rollback undoes](https://docs.proteanhq.com/dev/concepts/foundations/changing-state/#what-a-rollback-undoes) lists the writes that a rollback keeps.
 
-## Testing Application Services
+## Test a use case
 
-Application services are tested by calling use case methods directly and asserting on the return values and persisted state:
+Call the method, and check the return value and the saved aggregate:
 
 ```
 # fragment
@@ -217,7 +190,7 @@ def test_register_user(test_domain):
     assert user.status == "INACTIVE"
 ```
 
-Because application services always execute synchronously, no special configuration is needed. You call the method and assert on the result.
+A use case always runs in the caller's process, so the test needs no processing setting.
 
 ______________________________________________________________________
 

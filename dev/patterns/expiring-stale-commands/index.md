@@ -10,7 +10,7 @@ A command expresses an *intent* to change state, and many intents are only valid
 
 In an asynchronous system, a command can sit in a queue far longer than its intent remains valid: a deploy pauses workers, a backlog drains slowly, an outage recovers and replays hours of queued work. When the handler finally runs, executing the command may be worse than doing nothing: a charge against an abandoned cart, a passcode for a session that no longer exists.
 
-Protean lets a command carry a **deadline**. If the deadline has passed by the time a handler is about to execute, the command is not run. See the [Deadlines and Timeouts](https://docs.proteanhq.com/dev/guides/change-state/commands/#deadlines-and-timeouts) guide for the mechanics; this pattern covers *when* and *why*.
+Protean lets a command carry a **deadline**. If the deadline has passed by the time a handler is about to execute, the command is not run. See the [Set a deadline](https://docs.proteanhq.com/dev/guides/change-state/commands/#deadlines-and-timeouts) section of the Commands guide for the mechanics; this pattern covers *when* and *why*.
 
 ______________________________________________________________________
 
@@ -57,7 +57,7 @@ ______________________________________________________________________
 A deadline answers "is this still worth doing?". It does **not** make processing more reliable on its own. A full setup combines three mechanisms:
 
 - **Deadline**: Don't execute work that is no longer valid.
-- **[Retry with backoff](https://docs.proteanhq.com/dev/guides/change-state/command-handlers/#error-handling)**: recover from transient faults. Retries should respect the deadline: stop retrying once it has passed.
+- **[Retry with backoff](https://docs.proteanhq.com/dev/guides/change-state/command-handlers/#retrying-transient-failures)**: recover from transient faults. Retries should respect the deadline: stop retrying once it has passed.
 - **Dead-lettering**: Quarantine what can neither succeed nor expire cleanly.
 
 A deadline is the wrong tool to "stop runaway retries". That is the retry policy's job. Use a deadline only when the *intent itself* has a validity window.
@@ -80,6 +80,6 @@ ______________________________________________________________________
 
 ## Related
 
-- [Commands → Deadlines and Timeouts](https://docs.proteanhq.com/dev/guides/change-state/commands/#deadlines-and-timeouts): How to set deadlines.
+- [Commands → Set a deadline](https://docs.proteanhq.com/dev/guides/change-state/commands/#deadlines-and-timeouts): How to set deadlines.
 - [Command Idempotency](https://docs.proteanhq.com/dev/patterns/command-idempotency/index.md): The complementary "ran more than once" problem.
 - [Classify Async Processing Errors](https://docs.proteanhq.com/dev/patterns/classify-async-processing-errors/index.md): Distinguishing expected outcomes from genuine failures.

@@ -967,5 +967,5 @@ Related reading
 **Guides:**
 
 - [Command Handlers](https://docs.proteanhq.com/dev/guides/change-state/command-handlers/index.md): Defining and implementing command handlers.
-- [Application Services](https://docs.proteanhq.com/dev/guides/change-state/application-services/index.md): The @use_case decorator and service workflow.
+- [Application Services](https://docs.proteanhq.com/dev/guides/change-state/application-services/index.md): Writing `@use_case` methods and calling them.
 - [Aggregate Mutation](https://docs.proteanhq.com/dev/guides/domain-behavior/aggregate-mutation/index.md): Pushing state changes into aggregates.

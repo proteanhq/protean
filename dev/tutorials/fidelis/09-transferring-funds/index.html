@@ -2384,7 +2384,7 @@ maintaining eventual consistency.</p>
 cannot tell it. In synchronous processing, each command the process manager
 sends joins the process manager's own Unit of Work, and a failed command
 rolls back that whole Unit of Work (see
-<a href="../../../guides/change-state/unit-of-work/#nested-units-of-work">Nested Units of Work</a>).</p>
+<a href="../../../concepts/foundations/changing-state/#nested-units-of-work">Nested Units of Work</a>).</p>
 <p>So the account records a refusal as an event. Each transfer command carries a
 <code>transfer_id</code>, and the account raises <code>WithdrawalDeclined</code> when the balance
 is too low, or <code>DepositDeclined</code> when the account is closed:</p>

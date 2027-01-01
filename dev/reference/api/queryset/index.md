@@ -6,7 +6,7 @@ See [Retrieve Aggregates guide](https://docs.proteanhq.com/dev/guides/change-sta
 
 A chainable, lazy query over one aggregate's or entity's data store.
 
-A filter, sort, limit, offset or field-selection method returns a new QuerySet and runs no query. The query runs when you call `all()`, which returns a `ResultSet`. It also runs when you call `len()`, `bool()` or `list()` on the QuerySet, iterate over it, or slice it.
+A filter, sort, limit, offset or field-selection method returns a new QuerySet and runs no query. The query runs when you call `all()`, which returns a `ResultSet`. It also runs when you call `len()`, `bool()` or `list()` on the QuerySet, iterate over it, slice it, test it with `in`, or read a property such as `total` or `first`. A test with `in` needs an identifier named `id`.
 
 The QuerySet keeps a non-empty result of its last run, and iterating or slicing again reuses it. An empty result is not kept, so the query runs again. When the Unit of Work transaction has changed since that run, the query runs again. `all()` always runs the query again, so call it to see changes made since the last run.
 
@@ -350,9 +350,9 @@ all(with_total: bool = True) -> ResultSet
 
 Run the query and return the matching records.
 
-| PARAMETER    | DESCRIPTION                                                                                                                                                              |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `with_total` | False lets the adapter skip the total count, such as the separate SQL COUNT query. When only ResultSet.items is needed, pass False. **TYPE:** `bool` **DEFAULT:** `True` |
+| PARAMETER    | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                       |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `with_total` | False lets the adapter skip the total count, such as the separate SQL COUNT query. When only ResultSet.items is needed, pass False. The memory and SQLAlchemy adapters then set ResultSet.total to the number of fetched items. Elasticsearch sets it to the number of matches, up to 10,000. count() gives the full number. **TYPE:** `bool` **DEFAULT:** `True` |
 
 Source code in `src/protean/core/queryset.py`
 
@@ -363,7 +363,10 @@ def all(self, with_total: bool = True) -> "ResultSet":
     Args:
         with_total: ``False`` lets the adapter skip the total count, such as
             the separate SQL ``COUNT`` query. When only ``ResultSet.items``
-            is needed, pass ``False``.
+            is needed, pass ``False``. The memory and SQLAlchemy adapters
+            then set ``ResultSet.total`` to the number of fetched items.
+            Elasticsearch sets it to the number of matches, up to 10,000.
+            ``count()`` gives the full number.
     """
     logger.debug(f"Query `{self.__class__.__name__}` objects with filters {self}")
 
@@ -389,7 +392,7 @@ count() -> int
 
 Return the number of records that match the criteria.
 
-The adapter runs one `SELECT COUNT(*)` or its equivalent and builds no entities. `offset`, `limit` and `order_by` do not apply.
+The adapter runs one `SELECT COUNT(*)` or its equivalent and builds no entities. `offset`, `limit`, `order_by` and an `only()` selection do not apply.
 
 Source code in `src/protean/core/queryset.py`
 
@@ -398,7 +401,8 @@ def count(self) -> int:
     """Return the number of records that match the criteria.
 
     The adapter runs one ``SELECT COUNT(*)`` or its equivalent and builds no
-    entities. ``offset``, ``limit`` and ``order_by`` do not apply.
+    entities. ``offset``, ``limit``, ``order_by`` and an ``only()``
+    selection do not apply.
     """
     return self._owner_dao.count(self._criteria)
 ```
@@ -409,7 +413,9 @@ def count(self) -> int:
 update(*data: Any, apply_hooks: bool = True, **kwargs: Any) -> int
 ```
 
-Update every matching aggregate and return how many matched.
+Update the matching aggregates and return how many were updated.
+
+It updates at most `limit` aggregates. Call `limit(None)` first to update every match, or up to 10,000 on Elasticsearch.
 
 .. deprecated:: 0.18.0 The patch-and-persist path is deprecated and is removed in v0.20.0. Load the matched aggregates, invoke a behaviour method on each, and persist each one with `repository.add()` instead.
 
@@ -417,7 +423,7 @@ Applies the values to each matched aggregate through `DAO.update()`, which takes
 
 | RETURNS | DESCRIPTION                       |
 | ------- | --------------------------------- |
-| `int`   | The number of aggregates matched. |
+| `int`   | The number of aggregates updated. |
 
 | RAISES              | DESCRIPTION                           |
 | ------------------- | ------------------------------------- |
@@ -427,7 +433,10 @@ Source code in `src/protean/core/queryset.py`
 
 ```
 def update(self, *data: Any, apply_hooks: bool = True, **kwargs: Any) -> int:
-    """Update every matching aggregate and return how many matched.
+    """Update the matching aggregates and return how many were updated.
+
+    It updates at most ``limit`` aggregates. Call ``limit(None)`` first to
+    update every match, or up to 10,000 on Elasticsearch.
 
     .. deprecated:: 0.18.0
         The patch-and-persist path is deprecated and is removed in v0.20.0.
@@ -441,7 +450,7 @@ def update(self, *data: Any, apply_hooks: bool = True, **kwargs: Any) -> int:
     as ``ExpectedVersionError``, leaves the aggregates before it saved.
 
     Returns:
-        The number of aggregates matched.
+        The number of aggregates updated.
 
     Raises:
         NotSupportedError: The QuerySet has an ``only()`` selection.
@@ -473,7 +482,7 @@ raw(query: Any, data: Any = None) -> ResultSet
 
 Run a raw query on the database and return the matching entities.
 
-Protean sends the query to the database without checking it. Any error from the adapter or the database is raised unchanged. The SQLAlchemy adapter binds `data` to the query's named placeholders, such as `:name`.
+The query is SQL on the SQLAlchemy adapter, and a JSON string of filter keys and values on the memory adapter. Protean sends the query to the database without checking it. Any error from the adapter or the database is raised unchanged. The SQLAlchemy adapter binds `data` to the query's named placeholders, such as `:name`.
 
 `order_by`, `offset`, `limit` and any `only()` selection do not apply. The result always holds full entities, never `Record` objects.
 
@@ -488,9 +497,11 @@ Source code in `src/protean/core/queryset.py`
 def raw(self, query: Any, data: Any = None) -> "ResultSet":
     """Run a raw query on the database and return the matching entities.
 
-    Protean sends the query to the database without checking it. Any error from the
-    adapter or the database is raised unchanged. The SQLAlchemy adapter
-    binds ``data`` to the query's named placeholders, such as ``:name``.
+    The query is SQL on the SQLAlchemy adapter, and a JSON string of filter
+    keys and values on the memory adapter. Protean sends the query to the
+    database without checking it. Any error from the adapter or the
+    database is raised unchanged. The SQLAlchemy adapter binds ``data`` to
+    the query's named placeholders, such as ``:name``.
 
     ``order_by``, ``offset``, ``limit`` and any ``only()`` selection do not
     apply. The result always holds full entities, never ``Record``
@@ -523,14 +534,13 @@ def raw(self, query: Any, data: Any = None) -> "ResultSet":
 delete() -> int
 ```
 
-Delete every matching object from the repository.
+Delete the matching objects from the repository.
 
-No match raises no error.
+It deletes at most `limit` objects. Call `limit(None)` first to delete every match, or up to 10,000 on Elasticsearch. No match raises no error.
 
-| RETURNS | DESCRIPTION                                                         |
-| ------- | ------------------------------------------------------------------- |
-| `int`   | The number of objects matched (which may not be equal to the number |
-| `int`   | of objects deleted if objects rows already have the new value).     |
+| RETURNS | DESCRIPTION                    |
+| ------- | ------------------------------ |
+| `int`   | The number of objects deleted. |
 
 | RAISES              | DESCRIPTION                           |
 | ------------------- | ------------------------------------- |
@@ -540,13 +550,14 @@ Source code in `src/protean/core/queryset.py`
 
 ```
 def delete(self) -> int:
-    """Delete every matching object from the repository.
+    """Delete the matching objects from the repository.
 
-    No match raises no error.
+    It deletes at most ``limit`` objects. Call ``limit(None)`` first to
+    delete every match, or up to 10,000 on Elasticsearch. No match raises
+    no error.
 
     Returns:
-        The number of objects matched (which may not be equal to the number
-        of objects deleted if objects rows already have the new value).
+        The number of objects deleted.
 
     Raises:
         NotSupportedError: The QuerySet has an ``only()`` selection.
@@ -674,6 +685,75 @@ def to_dict(self) -> dict[str, Any]:
         "items": self.items,
     }
 ```
+
+______________________________________________________________________
+
+## Lookups
+
+A filter key is a field name, or a field name, two underscores and a lookup, such as `age__gte`. A field name alone means `exact`.
+
+| Lookup       | Matches a record whose field                                                                          |
+| ------------ | ----------------------------------------------------------------------------------------------------- |
+| `exact`      | equals the value                                                                                      |
+| `iexact`     | equals the text, in any letter case                                                                   |
+| `contains`   | contains the text. On a list or set field, holds every item in the given list                         |
+| `icontains`  | contains the text, in any letter case                                                                 |
+| `startswith` | starts with the text                                                                                  |
+| `endswith`   | ends with the text                                                                                    |
+| `gt`         | is greater than the value                                                                             |
+| `gte`        | is greater than or equal to the value                                                                 |
+| `lt`         | is less than the value                                                                                |
+| `lte`        | is less than or equal to the value                                                                    |
+| `in`         | equals one of the values in the given list                                                            |
+| `isnull`     | is empty for `True`, or has a value for `False`. On Elasticsearch, an empty list also counts as empty |
+| `any`        | is a list or set that holds any of the given values. On PostgreSQL, takes one value                   |
+| `overlap`    | is a list or set that shares an item with the given list                                              |
+
+[Lookup support across adapters](https://docs.proteanhq.com/dev/concepts/internals/query-system/#lookup-support-across-adapters) states which database runs each lookup, and lists the values that `any` and `overlap` miss on Elasticsearch. A lookup that the database does not register raises `NotImplementedError`. A lookup on a field type that it does not fit can raise another error, such as `AttributeError` for `any` on a text field of a SQL database.
+
+`icontains` on a list or set field raises no error on the memory adapter, SQLite, MySQL and MariaDB. It searches the text of the whole collection, so it can match part of an item.
+
+On PostgreSQL, `any` with a list matches no record and raises no error. Use `overlap` to pass a list.
+
+Use `isnull` to find an empty field. `exact` with `None` finds nothing on the memory adapter, and raises `DatabaseError` on Elasticsearch.
+
+`in` takes a list, a tuple or a set. A single value, such as a string, raises `AssertionError` on SQL databases and Elasticsearch. On a list or set field, it raises `IncorrectUsageError` on every database.
+
+`None` in the list matches no record on the memory adapter and SQL databases. On Elasticsearch, it raises `DatabaseError` when the query loads records.
+
+### Wildcards in a text lookup
+
+Protean passes some characters of the text to the database as wildcards:
+
+| Database           | Lookups                                                     | Wildcards                                               |
+| ------------------ | ----------------------------------------------------------- | ------------------------------------------------------- |
+| Every SQL database | `iexact`, `contains`, `icontains`, `startswith`, `endswith` | `%` matches any text, and `_` matches any one character |
+| Elasticsearch      | `contains`, `icontains`, `startswith`, `endswith`           | `*` matches any text, and `?` matches any one character |
+
+On SQLite, `name__iexact="alpha_1"` matches `alpha_1` and `alphaX1`. SQL Server also reads `[` as the start of a set of characters, such as `[a-c]`. The memory adapter compares each character as it is.
+
+### List and set fields
+
+`exact` takes a collection and compares the whole of it. `in` takes a list of collections. `tags=["a", "b"]` matches a record whose `tags` is `["a", "b"]`. `tags__in=[["a", "b"], []]` matches that record and a record whose `tags` is empty.
+
+- On a list field, the order of the items and repeated items count.
+- On a set field, neither counts, and a filter takes a set, a list or a tuple.
+- An empty collection matches an empty one and never matches `None`.
+- A single item, such as `tags="a"` or `tags__in=["a", "b"]`, raises `IncorrectUsageError`.
+- `exact` also takes `None` or an `F` column reference on the databases that can compare them.
+
+`contains` takes a list or a tuple with at least one item, or an `F` column reference. `tags__contains=["a", "b"]` matches a record whose `tags` holds both items. Any other value, such as `tags__contains="a"`, raises `IncorrectUsageError`. So does a list that holds a list or `None`. On a field with no item type, such as `list[Any]`, `contains` raises `NotImplementedError` for every value.
+
+### Values that a JSON comparison misses
+
+SQLite, MySQL, MariaDB and SQL Server store a list, a set or a dict as JSON. On these databases, `exact` and `in` find no record for some values that Python calls equal:
+
+| Stored value                                                                                                                                     | Filter value with no match                 | Databases                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ | ---------------------------------- |
+| A dict, in a dict field or inside a list                                                                                                         | A dict with the same keys in another order | SQLite, MariaDB, SQL Server        |
+| `[1.0, 2.0]` in a `list[float]` field                                                                                                            | `[1, 2]`                                   | SQLite, MariaDB, SQL Server        |
+| `Decimal("10.50")` inside a list or a dict                                                                                                       | `Decimal("10.5")` there                    | SQLite, MySQL, MariaDB, SQL Server |
+| A `datetime` in a `dict[str, datetime]` field that skips the [UTC rule](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#datetime) | The same instant with another UTC offset   | SQLite, MySQL, MariaDB, SQL Server |
 
 ______________________________________________________________________
 
@@ -824,6 +904,17 @@ def deconstruct(self) -> tuple[str, tuple[Any, ...], dict[str, Any]]:
         kwargs["_negated"] = True
     return path, args, kwargs
 ```
+
+### Negated conditions
+
+`~Q(...)` and `exclude()` negate a condition. The database decides what a negated comparison does with an empty field:
+
+- **Memory and SQL databases**: A negated comparison does not match an empty field. `~Q(country="US")` leaves out a record with no `country`. `~(Q(country="US") & Q(age__gte=18))` leaves out an adult with no `country`, because the database cannot tell that the adult is outside the US.
+- **Elasticsearch**: A negated condition matches a document with no value for the field.
+
+`exclude()` with two conditions drops a record that matches either one. `exclude(country="US", age=30)` drops every US record and every record with age 30. To drop only the records that match both, pass one `Q`: `exclude(Q(country="US") & Q(age=30))`.
+
+`exclude(country__in=[])` drops nothing on a SQL database, so it also returns records with no `country`. The memory adapter leaves those records out.
 
 ______________________________________________________________________
 

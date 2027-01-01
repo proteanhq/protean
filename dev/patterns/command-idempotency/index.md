@@ -764,4 +764,4 @@ Related reading
 **Guides:**
 
 - [Commands](https://docs.proteanhq.com/dev/guides/change-state/commands/index.md): Defining commands, idempotency keys, and processing modes.
-- [Command Handlers](https://docs.proteanhq.com/dev/guides/change-state/command-handlers/index.md): Handler definition, workflow, and idempotency handling.
+- [Command Handlers](https://docs.proteanhq.com/dev/guides/change-state/command-handlers/index.md): Handler definition and idempotency handling.

@@ -3668,6 +3668,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#protean.domain.Domain.repository_for" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;repository_for
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#protean.domain.Domain.register_event_enricher" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4716,6 +4727,17 @@
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;process
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.domain.Domain.repository_for" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;repository_for
       
     </span>
   </a>
@@ -6132,7 +6154,10 @@ key. When <code>False</code>, the cached result is returned.</p>
             <td class="doc-param-details">
               <div class="doc-md-description">
                 <p>Processing priority for the events this command produces.
-Defaults to the current <code>processing_priority()</code> context.</p>
+Defaults to the current <code>processing_priority()</code> context. With
+priority lanes on, an event below the threshold goes to the
+backfill stream of the internal broker. Lanes do not apply to
+external brokers.</p>
               </div>
               <p>
                   <span class="doc-param-annotation">
@@ -6321,6 +6346,21 @@ idempotency key was already processed.</p>
           <tr class="doc-section-item">
             <td>
               <span class="doc-raises-annotation">
+                  <code><span title="protean.exceptions.IncorrectUsageError">IncorrectUsageError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>If the command is not registered in this
+domain, or both <code>deadline</code> and <code>timeout</code> are given. Also if
+<code>deadline</code> is not a <code>datetime</code>, or <code>timeout</code> is not a
+<code>timedelta</code>.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
                   <code>CommandExpiredError</code>
               </span>
             </td>
@@ -6450,7 +6490,14 @@ another domain's unit of work, this failure is only logged, as
 <span class="normal">2049</span>
 <span class="normal">2050</span>
 <span class="normal">2051</span>
-<span class="normal">2052</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">process</span><span class="p">(</span>
+<span class="normal">2052</span>
+<span class="normal">2053</span>
+<span class="normal">2054</span>
+<span class="normal">2055</span>
+<span class="normal">2056</span>
+<span class="normal">2057</span>
+<span class="normal">2058</span>
+<span class="normal">2059</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">process</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">command</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
     <span class="n">asynchronous</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -6494,7 +6541,10 @@ another domain's unit of work, this failure is only logged, as
 <span class="sd">        raise_on_duplicate: Raise ``DuplicateCommandError`` on a duplicate</span>
 <span class="sd">            key. When ``False``, the cached result is returned.</span>
 <span class="sd">        priority: Processing priority for the events this command produces.</span>
-<span class="sd">            Defaults to the current ``processing_priority()`` context.</span>
+<span class="sd">            Defaults to the current ``processing_priority()`` context. With</span>
+<span class="sd">            priority lanes on, an event below the threshold goes to the</span>
+<span class="sd">            backfill stream of the internal broker. Lanes do not apply to</span>
+<span class="sd">            external brokers.</span>
 <span class="sd">        correlation_id: Correlation ID carried by every command and event</span>
 <span class="sd">            in the causal chain. A new one is generated when omitted.</span>
 <span class="sd">        deadline: Absolute time after which the command must not run.</span>
@@ -6513,6 +6563,10 @@ another domain's unit of work, this failure is only logged, as
 <span class="sd">    Raises:</span>
 <span class="sd">        DuplicateCommandError: If ``raise_on_duplicate`` is ``True`` and the</span>
 <span class="sd">            idempotency key was already processed.</span>
+<span class="sd">        IncorrectUsageError: If the command is not registered in this</span>
+<span class="sd">            domain, or both ``deadline`` and ``timeout`` are given. Also if</span>
+<span class="sd">            ``deadline`` is not a ``datetime``, or ``timeout`` is not a</span>
+<span class="sd">            ``timedelta``.</span>
 <span class="sd">        CommandExpiredError: If the deadline has passed when a synchronous</span>
 <span class="sd">            handler is about to run.</span>
 <span class="sd">        ValidationError: If the command goes through the outbox and its</span>
@@ -6534,6 +6588,192 @@ another domain's unit of work, this failure is only logged, as
         <span class="n">deadline</span><span class="o">=</span><span class="n">deadline</span><span class="p">,</span>
         <span class="n">timeout</span><span class="o">=</span><span class="n">timeout</span><span class="p">,</span>
     <span class="p">)</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="protean.domain.Domain.repository_for" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">repository_for</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">repository_for</span><span class="p">(</span><span class="n">element_cls</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.core.repository.Repository&lt;/code&gt;" href="../repository/#protean.Repository">Repository</a></span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Return the repository for <code>element_cls</code>.</p>
+<p>An event-sourced aggregate gets an event-sourced repository. A
+state-based aggregate, an entity and a projection get one backed by
+their database. Protean uses the repository class registered for the
+element, or a generated one when there is none.</p>
+<p>Call <code>init()</code> first when a repository names its aggregate by a string
+in <code>part_of</code>. Before that, an <code>EventSourcedRepository</code> is not
+found, and a <code>Repository</code> makes this call raise <code>AttributeError</code>.</p>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">RAISES</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><span title="protean.exceptions.IncorrectUsageError">IncorrectUsageError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>When <code>element_cls</code> is a string, or when it is
+a cache-backed projection, which has no repository. Use
+<code>cache_for()</code> to write that projection and <code>view_for()</code> to
+read it.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><span title="protean.exceptions.ConfigurationError">ConfigurationError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>When <code>element_cls</code> has no database, such as a
+value object, an event or a command.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2073</span>
+<span class="normal">2074</span>
+<span class="normal">2075</span>
+<span class="normal">2076</span>
+<span class="normal">2077</span>
+<span class="normal">2078</span>
+<span class="normal">2079</span>
+<span class="normal">2080</span>
+<span class="normal">2081</span>
+<span class="normal">2082</span>
+<span class="normal">2083</span>
+<span class="normal">2084</span>
+<span class="normal">2085</span>
+<span class="normal">2086</span>
+<span class="normal">2087</span>
+<span class="normal">2088</span>
+<span class="normal">2089</span>
+<span class="normal">2090</span>
+<span class="normal">2091</span>
+<span class="normal">2092</span>
+<span class="normal">2093</span>
+<span class="normal">2094</span>
+<span class="normal">2095</span>
+<span class="normal">2096</span>
+<span class="normal">2097</span>
+<span class="normal">2098</span>
+<span class="normal">2099</span>
+<span class="normal">2100</span>
+<span class="normal">2101</span>
+<span class="normal">2102</span>
+<span class="normal">2103</span>
+<span class="normal">2104</span>
+<span class="normal">2105</span>
+<span class="normal">2106</span>
+<span class="normal">2107</span>
+<span class="normal">2108</span>
+<span class="normal">2109</span>
+<span class="normal">2110</span>
+<span class="normal">2111</span>
+<span class="normal">2112</span>
+<span class="normal">2113</span>
+<span class="normal">2114</span>
+<span class="normal">2115</span>
+<span class="normal">2116</span>
+<span class="normal">2117</span>
+<span class="normal">2118</span>
+<span class="normal">2119</span>
+<span class="normal">2120</span>
+<span class="normal">2121</span>
+<span class="normal">2122</span>
+<span class="normal">2123</span>
+<span class="normal">2124</span>
+<span class="normal">2125</span>
+<span class="normal">2126</span>
+<span class="normal">2127</span>
+<span class="normal">2128</span>
+<span class="normal">2129</span>
+<span class="normal">2130</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">repository_for</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">element_cls</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Repository</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the repository for ``element_cls``.</span>
+
+<span class="sd">    An event-sourced aggregate gets an event-sourced repository. A</span>
+<span class="sd">    state-based aggregate, an entity and a projection get one backed by</span>
+<span class="sd">    their database. Protean uses the repository class registered for the</span>
+<span class="sd">    element, or a generated one when there is none.</span>
+
+<span class="sd">    Call ``init()`` first when a repository names its aggregate by a string</span>
+<span class="sd">    in ``part_of``. Before that, an ``EventSourcedRepository`` is not</span>
+<span class="sd">    found, and a ``Repository`` makes this call raise ``AttributeError``.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        IncorrectUsageError: When ``element_cls`` is a string, or when it is</span>
+<span class="sd">            a cache-backed projection, which has no repository. Use</span>
+<span class="sd">            ``cache_for()`` to write that projection and ``view_for()`` to</span>
+<span class="sd">            read it.</span>
+<span class="sd">        ConfigurationError: When ``element_cls`` has no database, such as a</span>
+<span class="sd">            value object, an event or a command.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">element_cls</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="n">IncorrectUsageError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"Element </span><span class="si">{</span><span class="n">element_cls</span><span class="si">}</span><span class="s2"> is not registered in domain </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="n">code</span><span class="o">=</span><span class="n">DiagnosticCode</span><span class="o">.</span><span class="n">USAGE_ELEMENT_NOT_REGISTERED</span><span class="p">,</span>
+            <span class="n">location</span><span class="o">=</span><span class="s2">"Domain.repository_for"</span><span class="p">,</span>
+        <span class="p">)</span>
+
+    <span class="n">repository</span><span class="p">:</span> <span class="n">Repository</span>
+    <span class="k">if</span> <span class="p">(</span>
+        <span class="n">element_cls</span><span class="o">.</span><span class="n">element_type</span> <span class="o">==</span> <span class="n">DomainObjects</span><span class="o">.</span><span class="n">AGGREGATE</span>
+        <span class="ow">and</span> <span class="n">element_cls</span><span class="o">.</span><span class="n">meta_</span><span class="o">.</span><span class="n">is_event_sourced</span>
+    <span class="p">):</span>
+        <span class="c1"># An event-sourced repository is not a ``Repository`` subclass.</span>
+        <span class="c1"># Callers use it through the same ``add``, ``get`` and ``find_by``</span>
+        <span class="c1"># methods, so the cast keeps the declared return type.</span>
+        <span class="n">repository</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span>
+            <span class="n">Repository</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_event_sourced_repository_for</span><span class="p">(</span><span class="n">element_cls</span><span class="p">)</span>
+        <span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="c1"># Without this check, the provider lookup below fails with</span>
+        <span class="c1"># ``No provider configured with name 'None'``. The caller would then</span>
+        <span class="c1"># look for a fault in the projection's configuration, which has none.</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="nb">getattr</span><span class="p">(</span><span class="n">element_cls</span><span class="p">,</span> <span class="s2">"element_type"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="o">==</span> <span class="n">DomainObjects</span><span class="o">.</span><span class="n">PROJECTION</span>
+            <span class="ow">and</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">element_cls</span><span class="o">.</span><span class="n">meta_</span><span class="p">,</span> <span class="s2">"cache"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+        <span class="p">):</span>
+            <span class="k">raise</span> <span class="n">IncorrectUsageError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"`</span><span class="si">{</span><span class="n">element_cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">` is cache-backed "</span>
+                <span class="sa">f</span><span class="s2">"(cache=</span><span class="si">{</span><span class="n">element_cls</span><span class="o">.</span><span class="n">meta_</span><span class="o">.</span><span class="n">cache</span><span class="si">!r}</span><span class="s2">), so it has no "</span>
+                <span class="sa">f</span><span class="s2">"repository. Use `domain.cache_for(</span><span class="si">{</span><span class="n">element_cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">)` "</span>
+                <span class="sa">f</span><span class="s2">"to write and `domain.view_for(</span><span class="si">{</span><span class="n">element_cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">)` to "</span>
+                <span class="sa">f</span><span class="s2">"read. `repository_for()` is for provider-backed elements."</span><span class="p">,</span>
+                <span class="n">code</span><span class="o">=</span><span class="n">DiagnosticCode</span><span class="o">.</span><span class="n">USAGE_CACHE_BACKED_NO_REPOSITORY</span><span class="p">,</span>
+                <span class="n">location</span><span class="o">=</span><span class="s2">"Domain.repository_for"</span><span class="p">,</span>
+            <span class="p">)</span>
+
+        <span class="n">repository</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">databases</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">element_cls</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">repository</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>

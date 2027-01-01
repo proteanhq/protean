@@ -3413,7 +3413,12 @@ covers <code>add</code>, <code>get</code>, and basic retrieval.</p>
 <p>When you need to express business-oriented queries (such as retrieving all
 overdue orders or finding customers by region) you define a custom repository
 with methods whose names reflect the domain language. This keeps query logic
-close to the aggregate it belongs to and makes intent explicit.</p>
+close to the aggregate it belongs to and makes intent explicit. A custom repository
+also holds a query that combines several conditions, and a raw query that only one
+database understands.</p>
+<p>Saving an aggregate and loading it by its identity need no custom repository. When a
+handler needs a query, even once, give the query a name in a custom repository and
+call it from the handler.</p>
 <h3 id="repositories-are-always-associated-with-an-aggregate">Repositories are always associated with an aggregate.</h3>
 <p>A repository is always bound to exactly one aggregate. Because of this
 one-to-one binding, each aggregate cluster has a single, well-defined
@@ -3430,7 +3435,7 @@ aggregates and their outbox rows in one transaction, and rolls them back
 together if the commit fails. Each provider commits on its own, and an
 event-store append made on its own connection survives a failed database
 commit. See
-<a href="../../../guides/change-state/unit-of-work/#multi-provider-sessions">Multi-provider sessions</a>
+<a href="../../foundations/changing-state/#several-database-providers">Several database providers</a>
 for how the Unit of Work commits across providers, and the
 <a href="../events/">domain events</a> page for what the events carry.</p>
 <h3 id="repositories-abstract-away-storage-technology">Repositories abstract away storage technology.</h3>
@@ -3449,7 +3454,8 @@ events are collected, and the Unit of Work can track changes.</p>
 <p>Repositories intentionally have no <code>delete</code> or <code>remove</code> method. Domain state
 changes (cancellation, deactivation, archival) should be modeled as explicit
 state transitions through commands and events, not as record erasure. Hard
-deletion is available at the infrastructure level (<code>_dao.delete()</code>) for
+deletion is available at the infrastructure level
+(<a href="../../../guides/change-state/repositories/#delete-a-record"><code>_dao.delete()</code></a>) for
 scenarios like projection rebuilds, test teardown, and compliance requirements.</p>
 <h3 id="event-sourced-aggregates-get-a-different-repository">Event-sourced aggregates get a different repository.</h3>
 <p>When an aggregate is configured with <code>event_sourced=True</code>,
@@ -3476,7 +3482,7 @@ to evolve independently of the storage layer.</p>
 guide pages:</p>
 <ul>
 <li><a href="../../../guides/change-state/repositories/">Repositories</a>: Defining
-  custom repositories, the DAO layer, and database-specific repositories.</li>
+  custom repositories, deleting a record, and database-specific repositories.</li>
 <li><a href="../../../guides/change-state/retrieve-aggregates/">Retrieving Aggregates</a>:
   QuerySets, filtering, Q objects, bulk operations, and result navigation.</li>
 </ul>

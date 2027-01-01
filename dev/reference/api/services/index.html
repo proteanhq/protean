@@ -4677,6 +4677,63 @@ inside a <code>UnitOfWork</code>.</p>
     <div class="doc doc-contents first">
 
         <p>Run the decorated application service method inside a <code>UnitOfWork</code>.</p>
+<p>The <code>UnitOfWork</code> commits when the method returns, and the caller gets the
+method's return value. When the method raises, the <code>UnitOfWork</code> rolls back
+and the exception reaches the caller. Inside an active <code>UnitOfWork</code> of the
+same domain, the method joins it, and the outermost one commits.</p>
+<p>Decorate a regular method. The body of an <code>async def</code> or a generator
+method runs after the <code>UnitOfWork</code> has committed, outside it.</p>
+<p>Each call logs <code>Executing use case: &lt;method name&gt;</code> at the INFO level.</p>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">RAISES</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><span title="protean.exceptions.ConfigurationError">ConfigurationError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>If no domain context is active.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code>ExpectedVersionError</code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>If the commit finds a version conflict.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code>TransactionError</code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>If a <code>UnitOfWork</code> of another domain is active, or
+the commit fails on another database error or in a synchronous
+event handler.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
             <details class="mkdocstrings-source">
@@ -4707,8 +4764,44 @@ inside a <code>UnitOfWork</code>.</p>
 <span class="normal">128</span>
 <span class="normal">129</span>
 <span class="normal">130</span>
-<span class="normal">131</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">use_case</span><span class="p">(</span><span class="n">func</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""Run the decorated application service method inside a ``UnitOfWork``."""</span>
+<span class="normal">131</span>
+<span class="normal">132</span>
+<span class="normal">133</span>
+<span class="normal">134</span>
+<span class="normal">135</span>
+<span class="normal">136</span>
+<span class="normal">137</span>
+<span class="normal">138</span>
+<span class="normal">139</span>
+<span class="normal">140</span>
+<span class="normal">141</span>
+<span class="normal">142</span>
+<span class="normal">143</span>
+<span class="normal">144</span>
+<span class="normal">145</span>
+<span class="normal">146</span>
+<span class="normal">147</span>
+<span class="normal">148</span>
+<span class="normal">149</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">use_case</span><span class="p">(</span><span class="n">func</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Run the decorated application service method inside a ``UnitOfWork``.</span>
+
+<span class="sd">    The ``UnitOfWork`` commits when the method returns, and the caller gets the</span>
+<span class="sd">    method's return value. When the method raises, the ``UnitOfWork`` rolls back</span>
+<span class="sd">    and the exception reaches the caller. Inside an active ``UnitOfWork`` of the</span>
+<span class="sd">    same domain, the method joins it, and the outermost one commits.</span>
+
+<span class="sd">    Decorate a regular method. The body of an ``async def`` or a generator</span>
+<span class="sd">    method runs after the ``UnitOfWork`` has committed, outside it.</span>
+
+<span class="sd">    Each call logs ``Executing use case: &lt;method name&gt;`` at the INFO level.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        ConfigurationError: If no domain context is active.</span>
+<span class="sd">        ExpectedVersionError: If the commit finds a version conflict.</span>
+<span class="sd">        TransactionError: If a ``UnitOfWork`` of another domain is active, or</span>
+<span class="sd">            the commit fails on another database error or in a synchronous</span>
+<span class="sd">            event handler.</span>
+<span class="sd">    """</span>
 
     <span class="nd">@functools</span><span class="o">.</span><span class="n">wraps</span><span class="p">(</span><span class="n">func</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">wrapper</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>

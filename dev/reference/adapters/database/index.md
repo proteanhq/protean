@@ -242,7 +242,7 @@ A name that is not configured raises `KeyError` on a read and on `del`.
 
 `dao.outside_uow()` returns a new DAO on the same provider. Each operation of the new DAO runs in its own session, which it commits and closes. The DAO you call it on still joins the active Unit of Work.
 
-A save through the new DAO writes the row at once. The active Unit of Work keeps the instance it tracks, and its commit [does not store the events](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#a-unit-of-work-holds-the-work-of-one-domain) of the saved aggregate.
+A save through the new DAO writes the row at once. The active Unit of Work keeps the instance it tracks, and its commit [does not store the events](https://docs.proteanhq.com/dev/concepts/foundations/changing-state/#the-identity-map) of the saved aggregate.
 
 ## Adapter registry
 

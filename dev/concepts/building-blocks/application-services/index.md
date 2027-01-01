@@ -20,7 +20,11 @@ Use-case methods are automatically wrapped in a Unit of Work. All aggregate muta
 
 ### Application services return values synchronously.
 
-Unlike [event handlers](https://docs.proteanhq.com/dev/concepts/building-blocks/event-handlers/index.md), application services execute synchronously and can return results to the caller. This makes them suitable for request-response interactions where the client needs immediate feedback, such as returning a newly created resource ID or an authentication token.
+An application service runs in the caller's process, and the caller gets the return value of the method. This suits a request that needs an answer, such as the ID of a new resource or an authentication token. A [command handler](https://docs.proteanhq.com/dev/concepts/building-blocks/command-handlers/index.md) returns its value to the caller only under synchronous processing. The return value of an [event handler](https://docs.proteanhq.com/dev/concepts/building-blocks/event-handlers/index.md) reaches no caller.
+
+### Errors reach the caller.
+
+The caller waits for the use case, so an exception from the method goes to the caller after the Unit of Work rolls back. An application service has no `handle_error` hook.
 
 ### Application services invoke domain logic.
 
@@ -54,7 +58,7 @@ ______________________________________________________________________
 
 For practical details on defining and using application services in Protean, see the guide:
 
-- [Application Services](https://docs.proteanhq.com/dev/guides/change-state/application-services/index.md): Defining services, the @use_case decorator, workflow, return values, and error handling.
+- [Application Services](https://docs.proteanhq.com/dev/guides/change-state/application-services/index.md): Defining a service, marking and calling use cases, returning values, and handling errors.
 
 For design guidance:
 

@@ -5219,10 +5219,20 @@ wait for a worker, so the exception does not prove that the command ran.
 <code>original_result</code> holds what the first call returned, when there is a value.</p>
 <h3 id="commandexpirederror"><code>CommandExpiredError</code></h3>
 <p><strong>What raises it:</strong> <code>domain.process()</code>, when it runs a command synchronously after
-the command's deadline.</p>
+the command's deadline. It raises before it stores the command, and the handler does
+not run.</p>
+<p>The server raises nothing for a command that expires while it waits. It skips the
+command, does not retry it, and emits a <code>handler.skipped</code> trace. With
+<code>command_processing</code> set to <code>"sync"</code>, an asynchronous command submitted inside a Unit of
+Work runs after the commit. When such a command has expired by then, the commit raises
+<code>TransactionError</code>.
+Protean adds one to the <code>protean.command.expired</code> metric when <code>domain.process()</code> or a
+commit refuses an expired command, and when the server skips one. The <code>command_type</code>
+label holds the command's type. A command that expires in a Unit of Work that rolls
+back adds nothing, and neither does one that <code>protean eventstore replay</code> refuses.</p>
 <p><strong>What to do:</strong> Send a new command if the request still matters. <code>command_type</code>
 and <code>deadline</code> identify the expired one. See
-<a href="../../guides/change-state/commands/#deadlines-and-timeouts">Deadlines and Timeouts</a>.</p>
+<a href="../../guides/change-state/commands/#deadlines-and-timeouts">Set a deadline</a>.</p>
 <h3 id="expectedversionerror"><code>ExpectedVersionError</code></h3>
 <p><strong>What raises it:</strong> A save or an event append, when another writer changed the
 aggregate or the stream since it was loaded.</p>

@@ -3839,7 +3839,7 @@ calls <code>raise_()</code>:</p>
    <code>post</code> invariant, child entities included.</li>
 </ol>
 <p>Protean builds the copy from the values of <code>to_dict()</code>. It leaves out a child
-entity's link to its parent. It also
+entity's optional link to its parent and keeps a required one. It also
 leaves out every
 <a href="../../../reference/fields/defining-fields/#computed-fields"><code>@computed</code></a> value. An
 invariant that reads one gets a newly computed value. The copy holds no events and
@@ -3916,13 +3916,13 @@ architecture, chain building algorithm, and integration details.</p>
 <code>to_dict()</code>. It leaves out every
 <a href="../../../reference/fields/defining-fields/#computed-fields"><code>@computed</code></a> value,
 because a load computes the value again. It also leaves out a child entity's
-link to its parent, because the parent sets that link on load. It has the
-type <code>"SNAPSHOT"</code>.</p>
+optional link to its parent, because the parent sets that link on load. It keeps
+a required one. The snapshot has the type <code>"SNAPSHOT"</code>.</p>
 <p>A load that starts from a snapshot applies the later events and then runs the
 <a href="#from_eventsevents">final check</a> once. When the snapshot has no later events, the
 load skips the final check, because the rebuild mode of <code>from_dict</code> already
-checked the snapshot's values. The
-<a href="../../../guides/change-state/snapshots/#how-snapshots-work">Snapshots guide</a>
+checked the snapshot's values.
+<a href="../../architecture/event-sourcing/#snapshots">Event Sourcing</a>
 describes when a load reads or writes a snapshot, and
 <a href="../../../reference/configuration/#snapshot_threshold"><code>snapshot_threshold</code></a>
 sets how often a load writes one.</p>
@@ -3936,7 +3936,7 @@ the Python methods and how the command treats a pruned stream.</p>
 <p>The repository's <code>get()</code> takes <code>at_version</code> or <code>as_of</code> to rebuild an
 event-sourced aggregate at a past point, and marks the result with
 <code>_is_temporal = True</code>. See
-<a href="../../../guides/change-state/temporal-queries/">Temporal Queries</a> for the
+<a href="../../architecture/event-sourcing/#past-states">Past states of an aggregate</a> for the
 read-only rule, the use of snapshots and the identity map bypass.</p>
 <h2 id="causation-chain-traversal">Causation chain traversal</h2>
 <p>Every message in the event store carries a <code>correlation_id</code> (shared across the

@@ -517,16 +517,16 @@ The command is handled synchronously when `asynchronous` is `False` or when the 
 
 With `command_processing` set to `"sync"`, Protean defers an asynchronous command that a caller processes inside an active unit of work. A handler, a `@use_case` method, a `with UnitOfWork():` block and an explicit `UnitOfWork.start()` each run in a unit of work. Protean stores a deferred command at once. It handles the command in a unit of work of its own, after the caller's unit of work commits. When the deferred command fails, the caller's commit raises `TransactionError`. A deadline that passed before the commit is one such failure. When the caller rolls back, the command never runs. The memory and Message DB stores write outside the unit of work, and so does a SQL store on its own database. With those stores, the command stays stored and unhandled. A SQL store that shares the `default` database writes inside the unit of work. The rollback then discards the command too.
 
-| PARAMETER            | DESCRIPTION                                                                                                                                                                            |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `command`            | An instance of a Command subclass. **TYPE:** `Any`                                                                                                                                     |
-| `asynchronous`       | Whether to handle the command later. Defaults to the command_processing config. **TYPE:** \`bool                                                                                       |
-| `idempotency_key`    | Key for deduplicating submissions. When the idempotency store already holds a success for this key, the cached result is returned and the command is not stored again. **TYPE:** \`str |
-| `raise_on_duplicate` | Raise DuplicateCommandError on a duplicate key. When False, the cached result is returned. **TYPE:** `bool` **DEFAULT:** `False`                                                       |
-| `priority`           | Processing priority for the events this command produces. Defaults to the current processing_priority() context. **TYPE:** \`int                                                       |
-| `correlation_id`     | Correlation ID carried by every command and event in the causal chain. A new one is generated when omitted. **TYPE:** \`str                                                            |
-| `deadline`           | Absolute time after which the command must not run. Passed on to downstream commands in the same causal chain. **TYPE:** \`datetime                                                    |
-| `timeout`            | Relative deadline, converted to now + timeout on submission. **TYPE:** \`timedelta                                                                                                     |
+| PARAMETER            | DESCRIPTION                                                                                                                                                                                                                                                                       |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `command`            | An instance of a Command subclass. **TYPE:** `Any`                                                                                                                                                                                                                                |
+| `asynchronous`       | Whether to handle the command later. Defaults to the command_processing config. **TYPE:** \`bool                                                                                                                                                                                  |
+| `idempotency_key`    | Key for deduplicating submissions. When the idempotency store already holds a success for this key, the cached result is returned and the command is not stored again. **TYPE:** \`str                                                                                            |
+| `raise_on_duplicate` | Raise DuplicateCommandError on a duplicate key. When False, the cached result is returned. **TYPE:** `bool` **DEFAULT:** `False`                                                                                                                                                  |
+| `priority`           | Processing priority for the events this command produces. Defaults to the current processing_priority() context. With priority lanes on, an event below the threshold goes to the backfill stream of the internal broker. Lanes do not apply to external brokers. **TYPE:** \`int |
+| `correlation_id`     | Correlation ID carried by every command and event in the causal chain. A new one is generated when omitted. **TYPE:** \`str                                                                                                                                                       |
+| `deadline`           | Absolute time after which the command must not run. Passed on to downstream commands in the same causal chain. **TYPE:** \`datetime                                                                                                                                               |
+| `timeout`            | Relative deadline, converted to now + timeout on submission. **TYPE:** \`timedelta                                                                                                                                                                                                |
 
 | RETURNS | DESCRIPTION |
 | ------- | ----------- |
@@ -540,6 +540,7 @@ With `command_processing` set to `"sync"`, Protean defers an asynchronous comman
 | RAISES                  | DESCRIPTION                                                                                                                                                                                                                                                       |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DuplicateCommandError` | If raise_on_duplicate is True and the idempotency key was already processed.                                                                                                                                                                                      |
+| `IncorrectUsageError`   | If the command is not registered in this domain, or both deadline and timeout are given. Also if deadline is not a datetime, or timeout is not a timedelta.                                                                                                       |
 | `CommandExpiredError`   | If the deadline has passed when a synchronous handler is about to run.                                                                                                                                                                                            |
 | `ValidationError`       | If the command goes through the outbox and its sequential_by value cannot name a partition. Nothing is stored.                                                                                                                                                    |
 | `TransactionError`      | If the command goes through the outbox, no unit of work is active, and its outbox row cannot be saved. The command is then stored and never handled. After the commit of another domain's unit of work, this failure is only logged, as uow.queued_commands_lost. |
@@ -591,7 +592,10 @@ def process(
         raise_on_duplicate: Raise ``DuplicateCommandError`` on a duplicate
             key. When ``False``, the cached result is returned.
         priority: Processing priority for the events this command produces.
-            Defaults to the current ``processing_priority()`` context.
+            Defaults to the current ``processing_priority()`` context. With
+            priority lanes on, an event below the threshold goes to the
+            backfill stream of the internal broker. Lanes do not apply to
+            external brokers.
         correlation_id: Correlation ID carried by every command and event
             in the causal chain. A new one is generated when omitted.
         deadline: Absolute time after which the command must not run.
@@ -610,6 +614,10 @@ def process(
     Raises:
         DuplicateCommandError: If ``raise_on_duplicate`` is ``True`` and the
             idempotency key was already processed.
+        IncorrectUsageError: If the command is not registered in this
+            domain, or both ``deadline`` and ``timeout`` are given. Also if
+            ``deadline`` is not a ``datetime``, or ``timeout`` is not a
+            ``timedelta``.
         CommandExpiredError: If the deadline has passed when a synchronous
             handler is about to run.
         ValidationError: If the command goes through the outbox and its
@@ -631,6 +639,86 @@ def process(
         deadline=deadline,
         timeout=timeout,
     )
+```
+
+## repository_for
+
+```
+repository_for(element_cls: Any) -> Repository
+```
+
+Return the repository for `element_cls`.
+
+An event-sourced aggregate gets an event-sourced repository. A state-based aggregate, an entity and a projection get one backed by their database. Protean uses the repository class registered for the element, or a generated one when there is none.
+
+Call `init()` first when a repository names its aggregate by a string in `part_of`. Before that, an `EventSourcedRepository` is not found, and a `Repository` makes this call raise `AttributeError`.
+
+| RAISES                | DESCRIPTION                                                                                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | When element_cls is a string, or when it is a cache-backed projection, which has no repository. Use cache_for() to write that projection and view_for() to read it. |
+| `ConfigurationError`  | When element_cls has no database, such as a value object, an event or a command.                                                                                    |
+
+Source code in `src/protean/domain/__init__.py`
+
+```
+def repository_for(self, element_cls: Any) -> Repository:
+    """Return the repository for ``element_cls``.
+
+    An event-sourced aggregate gets an event-sourced repository. A
+    state-based aggregate, an entity and a projection get one backed by
+    their database. Protean uses the repository class registered for the
+    element, or a generated one when there is none.
+
+    Call ``init()`` first when a repository names its aggregate by a string
+    in ``part_of``. Before that, an ``EventSourcedRepository`` is not
+    found, and a ``Repository`` makes this call raise ``AttributeError``.
+
+    Raises:
+        IncorrectUsageError: When ``element_cls`` is a string, or when it is
+            a cache-backed projection, which has no repository. Use
+            ``cache_for()`` to write that projection and ``view_for()`` to
+            read it.
+        ConfigurationError: When ``element_cls`` has no database, such as a
+            value object, an event or a command.
+    """
+    if isinstance(element_cls, str):
+        raise IncorrectUsageError(
+            f"Element {element_cls} is not registered in domain {self.name}",
+            code=DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED,
+            location="Domain.repository_for",
+        )
+
+    repository: Repository
+    if (
+        element_cls.element_type == DomainObjects.AGGREGATE
+        and element_cls.meta_.is_event_sourced
+    ):
+        # An event-sourced repository is not a ``Repository`` subclass.
+        # Callers use it through the same ``add``, ``get`` and ``find_by``
+        # methods, so the cast keeps the declared return type.
+        repository = cast(
+            Repository, self._event_sourced_repository_for(element_cls)
+        )
+    else:
+        # Without this check, the provider lookup below fails with
+        # ``No provider configured with name 'None'``. The caller would then
+        # look for a fault in the projection's configuration, which has none.
+        if (
+            getattr(element_cls, "element_type", None) == DomainObjects.PROJECTION
+            and getattr(element_cls.meta_, "cache", None) is not None
+        ):
+            raise IncorrectUsageError(
+                f"`{element_cls.__name__}` is cache-backed "
+                f"(cache={element_cls.meta_.cache!r}), so it has no "
+                f"repository. Use `domain.cache_for({element_cls.__name__})` "
+                f"to write and `domain.view_for({element_cls.__name__})` to "
+                f"read. `repository_for()` is for provider-backed elements.",
+                code=DiagnosticCode.USAGE_CACHE_BACKED_NO_REPOSITORY,
+                location="Domain.repository_for",
+            )
+
+        repository = self.databases.repository_for(element_cls)
+    return repository
 ```
 
 ## register_event_enricher

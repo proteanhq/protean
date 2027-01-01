@@ -5336,7 +5336,7 @@ new DAO runs in its own session, which it commits and closes. The DAO you call i
 on still joins the active Unit of Work.</p>
 <p>A save through the new DAO writes the row at once. The active Unit of Work keeps
 the instance it tracks, and its commit
-<a href="../../../guides/change-state/unit-of-work/#a-unit-of-work-holds-the-work-of-one-domain">does not store the events</a>
+<a href="../../../concepts/foundations/changing-state/#the-identity-map">does not store the events</a>
 of the saved aggregate.</p>
 <h2 id="adapter-registry">Adapter registry</h2>
 <p>Database adapters register themselves through Python

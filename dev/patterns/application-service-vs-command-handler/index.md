@@ -488,7 +488,7 @@ class InventoryEventHandler(EventHandler, part_of=Order):
         )
 ```
 
-Application services are for external callers (APIs, CLIs), not event-driven reactions. The event handler already runs inside the engine's processing pipeline. Calling an application service introduces a nested `UnitOfWork` (from `@use_case`) inside the event handler's own UoW. That nested UoW joins the handler's transaction rather than opening its own (see [Nested Units of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#nested-units-of-work)), so the two collapse into one transaction. Calling the application service from the handler works, but it hides the coordination inside a service built for a different purpose. Put the logic in the handler instead.
+Application services are for external callers (APIs, CLIs), not event-driven reactions. The event handler already runs inside the engine's processing pipeline. Calling an application service introduces a nested `UnitOfWork` (from `@use_case`) inside the event handler's own UoW. That nested UoW joins the handler's transaction rather than opening its own (see [Nested Units of Work](https://docs.proteanhq.com/dev/concepts/foundations/changing-state/#nested-units-of-work)), so the two collapse into one transaction. Calling the application service from the handler works, but it hides the coordination inside a service built for a different purpose. Put the logic in the handler instead.
 
 **Fix:** Put the coordination logic directly in the event handler:
 

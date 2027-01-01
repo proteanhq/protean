@@ -5172,7 +5172,14 @@ explicit <code>deadline</code>/<code>timeout</code> is passed to <code>domain.pr
 handling command handler declares no <code>timeout</code> option. When the window
 elapses before a handler runs, the command is rejected (sync) or skipped
 without retry (async). See
-<a href="../../guides/change-state/commands/#deadlines-and-timeouts">Deadlines and Timeouts</a>.</p>
+<a href="../../guides/change-state/commands/#deadlines-and-timeouts">Set a deadline</a>.</p>
+<p>Protean takes the deadline of a command from the first of these that is set:</p>
+<ol>
+<li>The <code>deadline</code> or <code>timeout</code> argument of <code>domain.process()</code></li>
+<li>The deadline of the message that the current handler processes</li>
+<li>The <code>timeout</code> option of the command's handler</li>
+<li><code>command_default_timeout</code></li>
+</ol>
 <p><code>None</code> disables the default: commands never expire unless a deadline is
 requested explicitly or through a handler's <code>timeout</code> option.</p>
 <p>Default: <code>None</code></p>
@@ -5213,9 +5220,12 @@ class. Field-rename <a href="../fields/arguments/#renamed_from"><code>renamed_fr
 aliases resolve first, so a renamed old key is kept, not dropped.</p>
 <p>Default: <code>false</code></p>
 <h3 id="snapshot_threshold"><code>snapshot_threshold</code></h3>
-<p>The threshold number of aggregate events after which a snapshot is created to
-optimize performance.</p>
-<p>Applies only when aggregates are event sourced.</p>
+<p>The number of new events after which a load of an event-sourced aggregate writes a
+snapshot. The setting applies only to event-sourced aggregates.</p>
+<p>A load of the latest version counts the events since the last snapshot, or all events
+when no usable snapshot exists. It writes a snapshot when the count meets or exceeds
+this value. A load that starts from a snapshot also needs at least two new events, so
+after the first snapshot a threshold of 1 acts as 2.</p>
 <p>Default: <code>10</code></p>
 <h3 id="field_defaults"><code>field_defaults</code></h3>
 <p>Domain-level defaults applied to fields that leave an option unset. Today it

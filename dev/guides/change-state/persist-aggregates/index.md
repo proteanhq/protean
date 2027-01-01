@@ -38,7 +38,7 @@ Out[2]: {'name': 'John Doe', 'email': 'john.doe@localhost', 'id': '1', '_version
 
 ## Transaction
 
-`add` runs in a Unit of Work, and [Who creates the UoW?](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#who-creates-the-uow) shows which one. The following calls are equivalent in behavior:
+`add` runs in a Unit of Work, and [Who opens a Unit of Work](https://docs.proteanhq.com/dev/concepts/foundations/changing-state/#who-opens-a-unit-of-work) shows which one. The following calls are equivalent in behavior:
 
 ```
 # Version 1
@@ -55,7 +55,7 @@ with domain.domain_context():
 
 ## Events
 
-Outside a Unit of Work, `add` commits at once. It stores the events the aggregate raised in the event store and clears them from the aggregate. Inside an open Unit of Work, `add` leaves the events on the aggregate, and the Unit of Work stores them when it commits. A broker receives the events through the outbox when the outbox is on. See the [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#what-happens-during-commit) guide for each step of the commit.
+Outside a Unit of Work, `add` commits at once. It stores the events the aggregate raised in the event store and clears them from the aggregate. Inside an open Unit of Work, `add` leaves the events on the aggregate, and the Unit of Work stores them when it commits. A broker receives the events through the outbox when the outbox is on. See [What a commit does](https://docs.proteanhq.com/dev/concepts/foundations/changing-state/#what-a-commit-does) for each step of the commit.
 
 ```
 from protean import Aggregate, Domain, Event
