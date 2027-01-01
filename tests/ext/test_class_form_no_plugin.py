@@ -13,7 +13,6 @@ from functools import lru_cache
 from pathlib import Path
 
 import pytest
-from mypy import api as mypy_api
 
 from protean.core.aggregate import Aggregate
 from protean.core.entity import Entity
@@ -25,6 +24,7 @@ from protean.fields import field
 from protean.fields.spec import _ARGUMENT_KEYS, ErrorMessages, FieldSpec
 from protean.utils.eventing import BaseMessageType
 from tests.ext.test_typed_dispatch import _parse_pyright_report
+from tests.support.mypy_process import run_mypy
 
 _EXT_DIR = Path(__file__).parent
 _FIXTURE = _EXT_DIR / "fixtures" / "class_form_field_declarations.py"
@@ -38,7 +38,7 @@ _MYPY_LINE = re.compile(
 
 def _run_mypy(path: Path, config: str, *flags: str) -> list[tuple[int, str, str]]:
     """Return the line, kind and text of each diagnostic mypy reports in *path*."""
-    stdout, stderr, _ = mypy_api.run(
+    stdout, stderr, _ = run_mypy(
         [
             "--config-file",
             str(_EXT_DIR / config),
