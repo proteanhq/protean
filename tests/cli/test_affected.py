@@ -1324,13 +1324,16 @@ class TestCommand:
         result = self._run("HEAD")
 
         assert result.exit_code == 0
-        assert "Running 1 affected core tests" in result.output
+        assert result.output == "Running 1 affected core tests…\n"
         assert "1 passed" in capfd.readouterr().out
 
     def test_a_failing_selected_test_fails_the_command(self, project: Project, capfd):
         project.edit_file(SHOP, "price - 1", "price - 2")
 
-        assert self._run("HEAD").exit_code == 1
+        result = self._run("HEAD")
+
+        assert result.exit_code == 1
+        assert result.output == "Running 1 affected core tests…\n"
         assert "1 failed" in capfd.readouterr().out
 
     def test_the_full_suite_runs_after_its_reason(self, project: Project, capfd):
@@ -1362,13 +1365,22 @@ class TestCommand:
         assert result.output == "No core test is affected by the changes since HEAD.\n"
         assert capfd.readouterr().out == ""
 
-    def test_a_selection_pytest_no_longer_collects_exits_0(
-        self, project: Project, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize("workers", ["0", "2"])
+    def test_a_selection_pytest_does_not_collect_exits_5(
+        self, project: Project, workers: str
     ):
-        gone = Selection({f"{TESTS}::test_gone": "ran discount"})
-        monkeypatch.setattr("protean.cli.test.select_tests", lambda *_: gone)
+        # Git ignores the file, so the change does not select the full suite.
+        with (project.root / ".git/info/exclude").open("a", encoding="utf-8") as file:
+            file.write("pytest.ini\n")
+        project.put_file("pytest.ini", "[pytest]\npython_files = nothing_*.py\n")
+        project.edit_file(SHOP, "price - 1", "price - 1 + 0")
 
-        assert self._run("HEAD").exit_code == 0
+        result = CliRunner().invoke(app, ["test", "-n", workers, "--affected", "HEAD"])
+
+        assert result.exit_code == 5
+        assert result.output == (
+            "Running 1 affected core tests…\nNo selected test was collected.\n"
+        )
 
     def test_a_test_file_that_does_not_import_fails_the_command(self, project: Project):
         project.edit_file(TESTS, "import shop", "import missing_module")

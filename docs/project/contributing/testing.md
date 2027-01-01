@@ -181,7 +181,8 @@ that holds doctests also selects those doctests:
 | A decorator of a function, or a class outside its methods | The full core suite |
 
 The selection also holds every test in the test files changed since the maps were
-built. An empty selection exits 0.
+built. An empty selection exits 0. When pytest collects none of the selected
+tests, the command prints `No selected test was collected.` and exits 5.
 
 The command runs the full core suite when it cannot name the affected tests, and
 prints the reason on one line first:
