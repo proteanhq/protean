@@ -1,5 +1,7 @@
 import json
+import os
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -25,15 +27,16 @@ def _test_job() -> dict:
 
 
 def _name_default() -> str:
-    match = re.search(r"matrix\.python-version \|\| '(3\.\d+)'", _test_job()["name"])
+    match = re.search(r"python-version \|\| '(3\.\d+)'", _test_job()["name"])
     assert match, "the test job's name has no default version"
     return match.group(1)
 
 
-def _legs() -> tuple[list[dict], list[dict]]:
+def _added_legs() -> tuple[list[dict], list[dict]]:
+    """Return the legs a PR adds to the CORE legs, and those any other run adds."""
     include = _test_job()["strategy"]["matrix"]["include"]
-    pr_json, push_json = re.findall(r"'(\[.*?\])'", include)
-    return json.loads(pr_json), json.loads(push_json)
+    pr_json, other_json = re.findall(r"'(\[.*?\])'", include)
+    return json.loads(pr_json), json.loads(other_json)
 
 
 def _leg_name(leg: dict) -> str:
@@ -65,18 +68,20 @@ def test_check_name_matches_the_python_version_file():
     assert _name_default() == major_minor
 
 
-def test_pr_legs_and_their_check_names():
-    pr, _ = _legs()
+def test_core_legs_run_in_two_halves():
+    matrix = _test_job()["strategy"]["matrix"]
 
+    assert matrix["shard"] == [1, 2]
     assert [
-        (_leg_name(leg), leg.get("python-version"), leg["resolution"]) for leg in pr
+        (_leg_name(leg), leg.get("python-version"), leg["resolution"])
+        for leg in matrix["leg"]
     ] == [
         ("Python 3.12 Tests", "3.12", "highest"),
         ("Python 3.13 Tests", "3.13", "highest"),
         ("Python 3.14 Tests", "3.14", "lowest-direct"),
         ("Python 3.15 Tests", None, "highest"),
     ]
-    assert [leg.get("coverage-artifact") for leg in pr] == [
+    assert [leg.get("coverage-artifact") for leg in matrix["leg"]] == [
         None,
         None,
         None,
@@ -84,12 +89,51 @@ def test_pr_legs_and_their_check_names():
     ]
 
 
-def test_push_adds_a_full_leg_on_the_python_version_file():
-    pr, push = _legs()
+def test_every_shard_number_names_the_same_total():
+    job = _test_job()
+    suite = next(s for s in job["steps"] if "test-suite" in s.get("uses", ""))
+    total = len(job["strategy"]["matrix"]["shard"])
 
-    assert push[:4] == pr
-    assert len(push) == 5
-    full = push[4]
+    assert f"--shard {{0}}/{total}" in suite["with"]["test-args"]
+    assert f"Tests ({{0}}/{total})" in job["name"]
+
+
+def test_each_core_leg_has_a_required_check_that_always_reports():
+    gate = _load(WORKFLOWS / "ci.yml")["jobs"]["tests-gate"]
+    checks = [
+        gate["name"].replace("${{ matrix.python }}", python)
+        for python in gate["strategy"]["matrix"]["python"]
+    ]
+
+    assert checks == [
+        _leg_name(leg) for leg in _test_job()["strategy"]["matrix"]["leg"]
+    ]
+    assert set(gate["needs"]) == {"changes", "docs-lane", "test"}
+    assert "always()" in gate["if"]
+
+
+@pytest.mark.parametrize("docs_lane", ["success", "failure", "cancelled", "skipped"])
+@pytest.mark.parametrize("legs", ["success", "failure", "cancelled", "skipped"])
+def test_the_required_check_passes_only_when_everything_passed(docs_lane, legs):
+    (step,) = _load(WORKFLOWS / "ci.yml")["jobs"]["tests-gate"]["steps"]
+
+    result = subprocess.run(
+        ["bash", "-e", "-c", step["run"]],
+        env={**os.environ, "DOCS_LANE": docs_lane, "LEGS": legs},
+        capture_output=True,
+        check=False,
+    )
+
+    assert (result.returncode == 0) == (docs_lane == legs == "success")
+
+
+def test_push_adds_a_full_leg_on_the_python_version_file():
+    pr, other = _added_legs()
+
+    assert pr == []
+    (entry,) = other
+    assert "shard" not in entry
+    full = entry["leg"]
     assert _leg_name(full) == "Python 3.15 Full"
     assert "python-version" not in full
     assert full["test-args"] == "-c FULL --no-core"

@@ -1,8 +1,11 @@
+import argparse
 import asyncio
 import contextlib
 import logging
 import os
+import re
 import sys
+import zlib
 from typing import Any
 
 import pytest
@@ -57,6 +60,16 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "requires_any(*flags): see tests/conformance")
 
 
+def _parse_shard(value: str) -> tuple[int, int]:
+    """Return the part number and the number of parts in a ``--shard`` value."""
+    match = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", value)
+    if match is None or int(match[1]) > int(match[2]):
+        raise argparse.ArgumentTypeError(
+            f"'{value}' is not N/TOTAL with N from 1 to TOTAL, such as 1/2"
+        )
+    return int(match[1]), int(match[2])
+
+
 def pytest_addoption(parser):
     parser.addoption(
         "--slow", action="store_true", default=False, help="Run slow tests"
@@ -100,6 +113,13 @@ def pytest_addoption(parser):
             "Keep every test (all), leave out the tests that need a service "
             "(none), or keep only those (only)"
         ),
+    )
+    parser.addoption(
+        "--shard",
+        type=_parse_shard,
+        default=None,
+        metavar="N/TOTAL",
+        help="Keep only the test files of part N when the files are split into TOTAL parts",
     )
 
     parser.addoption(
@@ -173,6 +193,27 @@ def _select_service_tests(config, items) -> None:
             selected.append(item)
         else:
             deselected.append(item)
+
+    if deselected:
+        config.hook.pytest_deselected(items=deselected)
+        items[:] = selected
+
+
+def _select_shard(config, items) -> None:
+    """Apply ``--shard``. Every test of a file goes to the same part."""
+    shard = config.getoption("--shard")
+    if shard is None:
+        return
+
+    number, total = shard
+    selected = []
+    deselected = []
+    for item in items:
+        # ``hash()`` of a string differs between processes, and the parts run on
+        # different machines.
+        path = item.nodeid.split("::")[0]
+        in_shard = zlib.crc32(path.encode()) % total == number - 1
+        (selected if in_shard else deselected).append(item)
 
     if deselected:
         config.hook.pytest_deselected(items=deselected)
@@ -254,6 +295,7 @@ def _needs_database(item) -> bool:
 
 def pytest_collection_modifyitems(config, items):
     _select_service_tests(config, items)
+    _select_shard(config, items)
     _group_service_tests(config, items)
     _skip_opt_in_tests(config, items)
 

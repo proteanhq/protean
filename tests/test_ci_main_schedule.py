@@ -91,6 +91,7 @@ def test_main_runs_on_a_schedule_and_release_branches_on_each_push():
 def test_every_job_waits_for_the_decision_to_run():
     jobs = _ci()["jobs"]
     # These start only for a pull request, after a failure, or to repeat a result.
+    # `tests-gate` also starts when the decision is missing, so that it can fail.
     others = {
         "changes",
         "adapter-select",
@@ -98,10 +99,17 @@ def test_every_job_waits_for_the_decision_to_run():
         "adapters-gate",
         "report-main-failure",
         "repeat-result",
+        "tests-gate",
     }
 
     for name in jobs.keys() - others:
         assert "needs.changes.outputs.run == 'true'" in jobs[name]["if"], name
+
+
+def test_the_required_checks_report_when_the_decision_to_run_fails():
+    condition = _ci()["jobs"]["tests-gate"]["if"]
+
+    assert "needs.changes.outputs.run != 'false'" in condition
 
 
 def test_an_idle_run_repeats_a_failed_result():

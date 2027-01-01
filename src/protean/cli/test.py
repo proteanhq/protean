@@ -211,15 +211,20 @@ class TestRunner:
             cmd.extend(extra_flags)
         return cmd
 
-    def build_core_command(self, workers: str, dist: str = "loadfile") -> list[str]:
+    def build_core_command(
+        self, workers: str, dist: str = "loadfile", shard: str | None = None
+    ) -> list[str]:
         """Build the CORE pytest command, spread over ``workers`` processes.
 
         ``dist`` is the pytest-xdist mode that assigns tests to the processes.
-        ``"0"`` workers runs the suite in this one process.
+        ``"0"`` workers runs the suite in this one process. ``shard`` limits the
+        run to one part of the test files, such as ``"1/2"``.
         """
         cmd = PYTEST_BASE_CMD.copy()
         if workers != "0":
             cmd.extend(["-n", workers, "--dist", dist])
+        if shard is not None:
+            cmd.append(f"--shard={shard}")
         return cmd
 
     def build_coverage_command(self, pytest_cmd: list[str]) -> list[str]:
@@ -1084,10 +1089,12 @@ def run_pr_lane(
     runner: TestRunner,
     adapters: list[AdapterEntry],
     core_workers: str | None,
+    shard: str | None = None,
 ) -> int:
     """Run the PR lane: CORE and the adapter suites, one after another, under coverage.
 
-    A ``core_workers`` of None leaves CORE out. Coverage data stays when a suite
+    A ``core_workers`` of None leaves CORE out. ``shard`` limits CORE to one part
+    of its test files. Coverage data stays when a suite
     fails. CI can then still upload it.
     """
     start_time = time.time()
@@ -1095,7 +1102,9 @@ def run_pr_lane(
 
     suites = []
     if core_workers is not None:
-        core = runner.build_coverage_command(runner.build_core_command(core_workers))
+        core = runner.build_coverage_command(
+            runner.build_core_command(core_workers, shard=shard)
+        )
         suites.append(TestSuite("CORE", core))
     suites.extend(build_adapter_suites(runner, adapters))
 
@@ -1203,6 +1212,17 @@ def test(
             help="FULL category only: run the suites without measuring coverage.",
         ),
     ] = False,
+    shard: Annotated[
+        str | None,
+        typer.Option(
+            "--shard",
+            metavar="N/TOTAL",
+            help=(
+                "CORE and PR categories only: split the core test files into "
+                "TOTAL parts and run part N, such as 1/2."
+            ),
+        ),
+    ] = None,
     affected: Annotated[
         str | None,
         typer.Option(
@@ -1249,6 +1269,8 @@ def test(
             "works only with the FULL category", param_hint="--no-coverage"
         )
     _check_affected_options(ctx, category, affected, map_dir, list_tests)
+    if shard is not None:
+        _check_shard_option(ctx, category, affected, no_core)
 
     # A subcommand (``test-adapter``, ``select-adapters``) runs on its own.
     if ctx.invoked_subcommand is not None:
@@ -1270,7 +1292,7 @@ def test(
 
         case "PR":
             exit_code = _run_pr_category(
-                runner, sequential, workers, adapter, no_core, no_adapters
+                runner, sequential, workers, adapter, no_core, no_adapters, shard
             )
 
         case _ if affected is not None:  # CORE, limited to the affected tests
@@ -1284,7 +1306,9 @@ def test(
 
         case _:  # CORE
             print("Running core tests…")
-            core_command = runner.build_core_command(_core_workers(sequential, workers))
+            core_command = runner.build_core_command(
+                _core_workers(sequential, workers), shard=shard
+            )
             exit_code = runner.run_command(core_command)
 
     if exit_code != 0:
@@ -1294,6 +1318,17 @@ def test(
 def _core_workers(sequential: bool, workers: str) -> str:
     """Return the worker count for the core suite: ``"0"`` when sequential."""
     return "0" if sequential else validate_workers(workers)
+
+
+def _check_shard_option(
+    ctx: typer.Context, category: str, affected: str | None, no_core: bool
+) -> None:
+    runs_core = category in ("CORE", "PR") and affected is None and not no_core
+    if ctx.invoked_subcommand is not None or not runs_core:
+        raise typer.BadParameter(
+            "works only when the CORE or PR category runs the whole core suite",
+            param_hint="--shard",
+        )
 
 
 def _check_affected_options(
@@ -1398,6 +1433,7 @@ def _run_pr_category(
     adapter: list[str] | None,
     no_core: bool,
     no_adapters: bool,
+    shard: str | None,
 ) -> int:
     """Run the PR lane: CORE and the chosen adapter suites, unless skipped."""
     if no_core and no_adapters:
@@ -1411,7 +1447,7 @@ def _run_pr_category(
     core_workers = None
     if not no_core:
         core_workers = _core_workers(sequential, workers)
-    return run_pr_lane(runner, adapters, core_workers)
+    return run_pr_lane(runner, adapters, core_workers, shard=shard)
 
 
 @app.command("select-adapters")
