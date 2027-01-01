@@ -34,8 +34,8 @@ def test_messages_are_kept_in_a_redis_list(example):
 
 def test_each_group_keeps_its_own_position(example):
     expected = {"type": "order.created", "order_id": "A1"}
-    assert example.billing_message == expected
-    assert example.shipping_message == expected
+    assert example.for_billing.payload == expected
+    assert example.for_shipping.payload == expected
 
     client = redis.Redis.from_url(REDIS_URL)
     assert client.get("position:orders:billing") == b"1"

@@ -43,7 +43,7 @@ def rollback_example():
 def saved_order(module, total):
     order = module.Order(total=total)
     module.domain.repository_for(module.Order).add(order)
-    return order.id
+    return order.order_id
 
 
 def status_of(module, order_id):
@@ -143,7 +143,7 @@ class TestNestedUnitsOfWork:
 
         example.save_together(repo, a, b, c)
 
-        assert [repo.get(o.id).total for o in (a, b, c)] == [1.0, 2.0, 3.0]
+        assert [repo.get(o.order_id).total for o in (a, b, c)] == [1.0, 2.0, 3.0]
 
     def test_a_failure_on_c_rolls_back_a_and_b(self, example):
         repo = example.domain.repository_for(example.Order)
@@ -157,7 +157,7 @@ class TestNestedUnitsOfWork:
         assert not current_uow
         for order in (a, b, c):
             with pytest.raises(ObjectNotFoundError):
-                repo.get(order.id)
+                repo.get(order.order_id)
 
     def test_nested_work_is_not_visible_until_the_outermost_exits(self, example):
         repo = example.domain.repository_for(example.Order)
@@ -167,7 +167,7 @@ class TestNestedUnitsOfWork:
         def look_up_b():
             with example.domain.domain_context():
                 try:
-                    example.domain.repository_for(example.Order).get(b.id)
+                    example.domain.repository_for(example.Order).get(b.order_id)
                     seen_from_another_thread.append(True)
                 except ObjectNotFoundError:
                     seen_from_another_thread.append(False)
@@ -196,7 +196,7 @@ class TestNestedUnitsOfWork:
 
         for order in (a, b, c):
             with pytest.raises(ObjectNotFoundError):
-                repo.get(order.id)
+                repo.get(order.order_id)
 
 
 class TestCurrentUow:
@@ -227,7 +227,7 @@ class TestErrorsDuringCommit:
         order = rollback_example.Order(total=25.0)
 
         assert rollback_example.save_order(order) is None
-        assert status_of(rollback_example, order.id) == "PENDING"
+        assert status_of(rollback_example, order.order_id) == "PENDING"
 
     def test_a_failed_commit_raises_transaction_error_with_the_listed_keys(
         self, rollback_example, commit_fails, monkeypatch
@@ -248,4 +248,6 @@ class TestErrorsDuringCommit:
         # before reading the store back.
         monkeypatch.undo()
         with pytest.raises(ObjectNotFoundError):
-            rollback_example.domain.repository_for(rollback_example.Order).get(order.id)
+            rollback_example.domain.repository_for(rollback_example.Order).get(
+                order.order_id
+            )

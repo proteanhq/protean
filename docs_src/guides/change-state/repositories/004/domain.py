@@ -1,10 +1,14 @@
 from protean import Aggregate, Domain
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 
 
+type PersonId = str
+
+
 class Person(Aggregate):
+    person_id: PersonId = auto(identifier=True)
     name: str = field(max_length=50)
     email: str = field(max_length=254)
 
@@ -14,7 +18,7 @@ domain.init()
 
 with domain.domain_context():
     repo = domain.repository_for(Person)
-    repo.add(Person(id="42", name="John Doe", email="john.doe@example.com"))
+    repo.add(Person(person_id="42", name="John Doe", email="john.doe@example.com"))
 
     person = repo.get("42")
 # --8<-- [end:repository_for]

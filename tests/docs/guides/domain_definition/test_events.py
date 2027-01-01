@@ -27,7 +27,7 @@ def test_user_raises_activated_and_renamed_events():
         example.UserActivated,
         example.UserRenamed,
     ]
-    assert user._events[0].user_id == user.id
+    assert user._events[0].user_id == user.user_id
     assert user._events[1].name == "John Doe Jr."
 
 
@@ -36,7 +36,7 @@ def test_events_are_immutable():
 
     with example.domain.domain_context():
         user = example.User(name="John Doe", email="john@doe.com", status="ACTIVE")
-        renamed = example.UserRenamed(user_id=user.id, name="John Doe Jr.")
+        renamed = example.UserRenamed(user_id=user.user_id, name="John Doe Jr.")
 
         with pytest.raises(IncorrectUsageError) as exc:
             renamed.name = "John Doe Sr."
@@ -170,7 +170,7 @@ def test_placing_an_order_raises_order_placed():
     assert len(order._events) == 1
     event = order._events[0]
     assert isinstance(event, example.OrderPlaced)
-    assert event.order_id == order.id
+    assert event.order_id == order.order_id
     assert event.customer_name == "Jane"
 
 
@@ -184,4 +184,4 @@ def test_saving_the_order_runs_the_handler_when_processing_is_sync(capsys):
         order.place()
         example.domain.repository_for(example.Order).add(order)
 
-    assert f"Order {order.id} placed for Jane" in capsys.readouterr().out
+    assert f"Order {order.order_id} placed for Jane" in capsys.readouterr().out

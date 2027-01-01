@@ -1,15 +1,20 @@
 from protean import Aggregate, Domain, Event
+from protean.fields import auto
 
 domain = Domain()
 
+type AccountId = str
+
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
 
 
 class Account(Aggregate):
+    account_id: AccountId = auto(identifier=True)
+
     def open(self):
-        self.raise_(AccountOpened(account_id=self.id))
+        self.raise_(AccountOpened(account_id=self.account_id))
 
 
 # --8<-- [start:fifo]

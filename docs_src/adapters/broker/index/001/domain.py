@@ -1,6 +1,6 @@
 # --8<-- [start:full]
 from protean import Domain
-from protean.port.broker import BrokerCapabilities
+from protean.port.broker import BrokerCapabilities, BrokerMessage
 
 domain = Domain(name="Capabilities")
 domain.init()
@@ -9,6 +9,8 @@ with domain.domain_context():
     # Get a broker instance
     broker = domain.brokers["default"]
     broker.publish("orders", {"order_id": "A1"})
+
+    messages: list[BrokerMessage] = []
 
     # Check for one capability
     if BrokerCapabilities.CONSUMER_GROUPS in broker.capabilities:

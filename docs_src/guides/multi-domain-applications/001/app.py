@@ -8,6 +8,8 @@ def _load_domain(folder: str):
     name = f"multi_domain_applications_001_{folder}"
     path = Path(__file__).parent / folder / "domain.py"
     spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"No module at {path}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     spec.loader.exec_module(module)
@@ -26,17 +28,11 @@ CustomerSyncHandler = fulfillment.CustomerSyncHandler
 Recipient = fulfillment.Recipient
 
 
-# --8<-- [start:fastapi-app]
+# --8<-- [start:fastapi-lifespan]
 # my_app/api/app.py
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-
-from protean import current_domain
-from protean.integrations.fastapi import (
-    DomainContextMiddleware,
-    register_exception_handlers,
-)
 
 # Also import identity_domain, catalogue_domain and fulfillment_domain
 # from my_app.identity, my_app.catalogue and my_app.fulfillment.
@@ -60,6 +56,14 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+# --8<-- [end:fastapi-lifespan]
+
+# --8<-- [start:fastapi-app]
+from protean import current_domain
+from protean.integrations.fastapi import (
+    DomainContextMiddleware,
+    register_exception_handlers,
+)
 
 app.add_middleware(
     DomainContextMiddleware,

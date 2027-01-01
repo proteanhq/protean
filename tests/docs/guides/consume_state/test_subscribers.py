@@ -24,7 +24,7 @@ def test_payment_subscriber_confirms_the_payment_on_publish():
             {"order_id": "order-123", "transaction_id": "txn-789"},
         )
 
-        updated = example.domain.repository_for(example.Payment).get(payment.id)
+        updated = example.domain.repository_for(example.Payment).get(payment.payment_id)
 
     assert updated.status == "CONFIRMED"
 
@@ -40,18 +40,18 @@ def test_webhook_subscribers_mark_the_order_paid_then_shipped():
         example.domain.brokers["default"].publish(
             "payment_gateway",
             {
-                "order_id": str(order.id),
+                "order_id": str(order.order_id),
                 "status": "SUCCESS",
                 "transaction_id": "txn-42",
             },
         )
-        assert repo.get(order.id).status == "PAID"
+        assert repo.get(order.order_id).status == "PAID"
 
         example.domain.brokers["default"].publish(
             "shipping_updates",
-            {"order_id": str(order.id), "tracking_number": "TRACK-12345"},
+            {"order_id": str(order.order_id), "tracking_number": "TRACK-12345"},
         )
-        assert repo.get(order.id).status == "SHIPPED"
+        assert repo.get(order.order_id).status == "SHIPPED"
 
 
 def test_payment_webhook_ignores_a_status_other_than_success():
@@ -63,10 +63,10 @@ def test_payment_webhook_ignores_a_status_other_than_success():
         repo.add(order)
 
         example.PaymentWebhookSubscriber()(
-            {"order_id": str(order.id), "status": "DECLINED"}
+            {"order_id": str(order.order_id), "status": "DECLINED"}
         )
 
-        assert repo.get(order.id).status == "PENDING"
+        assert repo.get(order.order_id).status == "PENDING"
 
 
 def test_payment_webhook_handle_error_logs_the_order_id(caplog):

@@ -175,6 +175,7 @@ if __name__ == "__main__":
                 ),
                 asynchronous=False,
             )
+            assert account_id is not None
             domain.process(
                 MakeDeposit(account_id=account_id, amount=500.00, reference="paycheck"),
                 asynchronous=False,

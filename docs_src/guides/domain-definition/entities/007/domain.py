@@ -4,6 +4,7 @@ from protean.fields import field
 domain = Domain()
 
 
+# --8<-- [start:order]
 class Order(Aggregate):
     number: str | None = field(max_length=20, default=None)
     items: list["OrderItem"] = field(default_factory=list)
@@ -14,8 +15,11 @@ class OrderItem(Entity, part_of=Order):
     quantity: int | None = None
 
 
+# --8<-- [end:order]
+
+
 # --8<-- [start:place_order]
-from protean import handle
+from protean import current_domain, handle
 
 
 class OrderItemValueObject(ValueObject):
@@ -34,7 +38,7 @@ class PlaceOrderHandler(CommandHandler, part_of=Order):
     def handle_place_order(self, command: PlaceOrder):
         items = [OrderItem.from_value_object(item) for item in command.items]
         order = Order(number=command.number, items=items)
-        domain.repository_for(Order).add(order)
+        current_domain.repository_for(Order).add(order)
 
 
 # --8<-- [end:place_order]

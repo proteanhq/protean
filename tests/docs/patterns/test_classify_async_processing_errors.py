@@ -63,32 +63,32 @@ def _hook_reached(example, exc):
         (ZeroDivisionError("division by zero"), "on_logic_error"),
     ],
 )
-def test_mixin_routes_each_kind_to_one_hook(example, exc, hook):
-    assert _hook_reached(example, exc) == hook
+def test_mixin_routes_each_kind_to_one_hook(with_mixin, exc, hook):
+    assert _hook_reached(with_mixin, exc) == hook
 
 
-def test_transient_check_runs_before_the_data_check(example):
+def test_transient_check_runs_before_the_data_check(with_mixin):
     # A ValueError is a data error type, but its message names a deadlock.
-    assert _hook_reached(example, ValueError("deadlock detected")) == (
+    assert _hook_reached(with_mixin, ValueError("deadlock detected")) == (
         "on_transient_error"
     )
 
 
-def test_a_plain_value_error_is_a_data_error(example):
-    assert _hook_reached(example, ValueError("bad amount")) == "on_data_error"
+def test_a_plain_value_error_is_a_data_error(with_mixin):
+    assert _hook_reached(with_mixin, ValueError("bad amount")) == "on_data_error"
 
 
-def test_a_message_pattern_marks_a_logic_type_as_transient(example):
-    assert _hook_reached(example, RuntimeError("Lock timeout exceeded")) == (
+def test_a_message_pattern_marks_a_logic_type_as_transient(with_mixin):
+    assert _hook_reached(with_mixin, RuntimeError("Lock timeout exceeded")) == (
         "on_transient_error"
     )
 
 
-def test_extra_transient_types_extend_the_transient_list(example):
+def test_extra_transient_types_extend_the_transient_list(with_mixin):
     class GatewayTimeout(Exception):
         pass
 
-    handler = _recording_handler(example.ErrorClassificationMixin)
+    handler = _recording_handler(with_mixin.ErrorClassificationMixin)
     handler.handle_error(GatewayTimeout(), None)
     assert [call[0] for call in handler.calls] == ["on_logic_error"]
 
@@ -108,9 +108,9 @@ def test_extra_transient_types_extend_the_transient_list(example):
         ((ConnectionError("a"), ZeroDivisionError("b")), "on_logic_error"),
     ],
 )
-def test_mixin_classifies_an_exception_group_by_its_members(example, members, hook):
+def test_mixin_classifies_an_exception_group_by_its_members(with_mixin, members, hook):
     group = ExceptionGroup("two handler methods failed", list(members))
-    assert _hook_reached(example, group) == hook
+    assert _hook_reached(with_mixin, group) == hook
 
 
 def _message_for(example):

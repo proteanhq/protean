@@ -220,6 +220,7 @@ if __name__ == "__main__":
                 opening_deposit=100.00,
             )
         )
+        assert account_id is not None
         print(f"Account opened: {account_id}")
 
         # Try to withdraw $200 — the invariant will catch this

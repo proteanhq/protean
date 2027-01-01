@@ -16,7 +16,7 @@ def test_add_persists_the_person_with_the_shown_values():
         assert person.to_dict() == {
             "name": "John Doe",
             "email": "john.doe@localhost",
-            "id": "1",
+            "person_id": "1",
             "_version": 0,
         }
 
@@ -57,7 +57,7 @@ def test_publish_raises_post_published(events):
         assert len(post._events) == 1
         event = post._events[0]
         assert isinstance(event, events.PostPublished)
-        assert event.post_id == post.id
+        assert event.post_id == post.post_id
         assert event.body == "Lorem ipsum"
 
 
@@ -71,7 +71,7 @@ def test_add_publishes_the_events_and_clears_them(events):
 
         assert post._events == []
         stored = events.domain.event_store.read(
-            f"{post.meta_.stream_category}-{post.id}"
+            f"{post.meta_.stream_category}-{post.post_id}"
         )
         assert [message.metadata.headers.type for message in stored] == [
             events.PostPublished.__type__
@@ -81,7 +81,9 @@ def test_add_publishes_the_events_and_clears_them(events):
 def test_adding_a_changed_post_again_updates_it(events):
     with events.domain.domain_context():
         repo = events.domain.repository_for(events.Post)
-        post = events.Post(id="1", title="Events in Aggregates", body="Lorem ipsum")
+        post = events.Post(
+            post_id="1", title="Events in Aggregates", body="Lorem ipsum"
+        )
         repo.add(post)
 
         post.title = "(Updated Title) Events in Entities"
@@ -91,6 +93,6 @@ def test_adding_a_changed_post_again_updates_it(events):
             "title": "(Updated Title) Events in Entities",
             "body": "Lorem ipsum",
             "published": False,
-            "id": "1",
+            "post_id": "1",
             "_version": 1,
         }

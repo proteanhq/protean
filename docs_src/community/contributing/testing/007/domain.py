@@ -3,6 +3,7 @@ from unittest.mock import patch
 import pytest
 
 from protean import Aggregate, Domain, current_domain
+from protean.fields import auto
 
 domain = Domain(name="Billing")
 
@@ -17,7 +18,11 @@ class PaymentGateway:
 gateway = PaymentGateway()
 
 
+type InvoiceId = str
+
+
 class Invoice(Aggregate):
+    invoice_id: InvoiceId = auto(identifier=True)
     amount: float
     status: str = "OPEN"
     payment_id: str | None = None
@@ -27,7 +32,7 @@ class Invoice(Aggregate):
         self.status = "PAID"
 
 
-def pay_invoice(invoice_id):
+def pay_invoice(invoice_id: InvoiceId):
     repo = current_domain.repository_for(Invoice)
     invoice = repo.get(invoice_id)
     invoice.mark_paid(gateway.charge(invoice.amount))
@@ -50,10 +55,10 @@ def test_paying_an_invoice_records_the_payment_id():
     repo.add(invoice)
 
     with patch.object(gateway, "charge", return_value="pay-1") as charge:
-        pay_invoice(invoice.id)
+        pay_invoice(invoice.invoice_id)
 
     charge.assert_called_once_with(30.0)
-    paid = repo.get(invoice.id)
+    paid = repo.get(invoice.invoice_id)
     assert paid.status == "PAID"
     assert paid.payment_id == "pay-1"
 

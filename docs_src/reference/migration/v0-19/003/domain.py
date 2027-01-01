@@ -9,12 +9,13 @@ from protean import (
     atomic_change,
     handle,
 )
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(name="Shop")
 
 
 class Order(Aggregate):
+    id: str = auto(identifier=True)
     items: list["OrderItem"] = field(default_factory=list)
 
     def replace(self, sku: str, quantity: int) -> None:

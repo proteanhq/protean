@@ -297,14 +297,19 @@ def test_the_validating_subscriber_ignores_other_event_types(run):
             "Received OrderPlaced without order_id, skipping",
         ),
         (
-            {"type": "OrderPlaced", "order_id": "ord-1", "items": []},
+            {
+                "type": "OrderPlaced",
+                "order_id": "ord-1",
+                "customer_id": "cust-1",
+                "items": [],
+            },
             logging.WARNING,
             "Received OrderPlaced with no items for ord-1",
         ),
         (
             {"type": "OrderPlaced", "order_id": "ord-1", "items": [{"id": 1}]},
-            logging.ERROR,
-            "Failed to process OrderPlaced ord-1:",
+            logging.WARNING,
+            "Received OrderPlaced without customer_id for ord-1",
         ),
         (
             {

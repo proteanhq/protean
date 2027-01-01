@@ -13,9 +13,13 @@ domain.config["command_processing"] = "sync"
 domain.config["event_processing"] = "sync"
 
 
+type ProductId = str
+
+
 class Product(Aggregate):
+    product_id: ProductId = auto(identifier=True)
     name: str = field(max_length=100)
-    description: str | None = None
+    description: str
     price: float
     stock_quantity: int = 0
 
@@ -23,7 +27,7 @@ class Product(Aggregate):
         self.stock_quantity += quantity
         self.raise_(
             StockAdjusted(
-                product_id=self.id,
+                product_id=self.product_id,
                 quantity=quantity,
                 new_stock_quantity=self.stock_quantity,
             )
@@ -39,7 +43,7 @@ class Product(Aggregate):
         )
         product.raise_(
             ProductAdded(
-                product_id=product.id,
+                product_id=product.product_id,
                 name=product.name,
                 description=product.description,
                 price=product.price,
@@ -50,7 +54,7 @@ class Product(Aggregate):
 
 
 class ProductAdded(Event, part_of=Product):
-    product_id: str
+    product_id: ProductId
     name: str = field(max_length=100)
     description: str
     price: float
@@ -58,7 +62,7 @@ class ProductAdded(Event, part_of=Product):
 
 
 class StockAdjusted(Event, part_of=Product):
-    product_id: str
+    product_id: ProductId
     quantity: int
     new_stock_quantity: int
 
@@ -66,7 +70,7 @@ class StockAdjusted(Event, part_of=Product):
 class ProductInventory(Projection):
     """Projection for product inventory data optimized for querying."""
 
-    product_id: str = auto(identifier=True)
+    product_id: ProductId = auto(identifier=True)
     name: str = field(max_length=100)
     description: str
     price: float
@@ -77,7 +81,7 @@ class ProductInventory(Projection):
 class ProductCatalog(Projection):
     """Projection for product catalog data optimized for browsing."""
 
-    product_id: str = auto(identifier=True)
+    product_id: ProductId = auto(identifier=True)
     name: str = field(max_length=100)
     description: str
     price: float
@@ -177,8 +181,8 @@ if __name__ == "__main__":
         inventory_repo = domain.repository_for(ProductInventory)
         catalog_repo = domain.repository_for(ProductCatalog)
 
-        inventory = inventory_repo.get(product.id)
-        catalog = catalog_repo.get(product.id)
+        inventory = inventory_repo.get(product.product_id)
+        catalog = catalog_repo.get(product.product_id)
 
         print("=== After Product Creation ===")
         print(f"Product: {product.name} (Stock: {product.stock_quantity})")
@@ -192,8 +196,8 @@ if __name__ == "__main__":
         product_repo.add(product)
 
         # Verify projections were updated again
-        inventory = inventory_repo.get(product.id)
-        catalog = catalog_repo.get(product.id)
+        inventory = inventory_repo.get(product.product_id)
+        catalog = catalog_repo.get(product.product_id)
 
         print("\n=== After Stock Adjustment ===")
         print(f"Product: {product.name} (Stock: {product.stock_quantity})")
@@ -207,8 +211,8 @@ if __name__ == "__main__":
         product_repo.add(product)
 
         # Verify out-of-stock status
-        inventory = inventory_repo.get(product.id)
-        catalog = catalog_repo.get(product.id)
+        inventory = inventory_repo.get(product.product_id)
+        catalog = catalog_repo.get(product.product_id)
 
         print("\n=== After Selling All Stock ===")
         print(f"Product: {product.name} (Stock: {product.stock_quantity})")

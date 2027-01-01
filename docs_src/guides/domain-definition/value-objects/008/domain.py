@@ -17,11 +17,11 @@ class Email(ValueObject):
 
 # --8<-- [start:hash]
 prices = {
-    Balance(currency="USD", amount=D("9.99")): "budget",
-    Balance(currency="USD", amount=D("99.99")): "premium",
+    Balance(currency="USD", amount=D("9.99")): "budget",  # pyright: ignore[reportUnhashable]
+    Balance(currency="USD", amount=D("99.99")): "premium",  # pyright: ignore[reportUnhashable]
 }
 
-unique_emails = {Email(address="a@b.com"), Email(address="c@d.com")}
+unique_emails = {Email(address="a@b.com"), Email(address="c@d.com")}  # pyright: ignore[reportUnhashable]
 # --8<-- [end:hash]
 
 domain.init()

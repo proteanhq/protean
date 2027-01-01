@@ -9,6 +9,7 @@ domain.config["command_processing"] = "sync"
 domain.config["message_processing"] = "sync"
 
 
+# --8<-- [start:model]
 class Shipment(Aggregate):
     shipment_id: str = auto(identifier=True)
     order_id: str
@@ -24,6 +25,9 @@ class CreateShipment(Command, part_of=Shipment):
     items: list[Any] = field(default_factory=list)
     shipping_priority: str = "standard"
     shipping_address: str | None = None
+
+
+# --8<-- [end:model]
 
 
 class ShipmentCommandHandler(CommandHandler, part_of=Shipment):

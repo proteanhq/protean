@@ -1,11 +1,15 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 
 
+type PersonId = str
+
+
 class Person(Aggregate):
+    person_id: PersonId = auto(identifier=True)
     name: str = field(max_length=50)
     email: str = field(max_length=254)
 
@@ -13,7 +17,7 @@ class Person(Aggregate):
 domain.init()
 with domain.domain_context():
     person = Person(
-        id="1",  # (1)
+        person_id="1",  # (1)
         name="John Doe",
         email="john.doe@localhost",
     )

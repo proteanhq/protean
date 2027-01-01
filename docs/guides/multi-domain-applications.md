@@ -108,6 +108,13 @@ identity_domain = Domain(
 
 ## Wiring domains in FastAPI
 
+Create the app with a lifespan that initializes every domain at startup and
+closes it at shutdown:
+
+```python
+--8<-- "guides/multi-domain-applications/001/app.py:fastapi-lifespan"
+```
+
 Use `DomainContextMiddleware` to route HTTP requests to the correct domain
 context based on URL prefix:
 

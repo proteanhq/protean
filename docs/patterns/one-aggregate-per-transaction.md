@@ -236,6 +236,8 @@ transaction, so failures are predictable and recoverable.
 A more realistic example with multiple downstream aggregates:
 
 ```python
+--8<-- "patterns/one-aggregate-per-transaction/003/domain.py:loyalty"
+--8<-- "patterns/one-aggregate-per-transaction/003/domain.py:notification"
 --8<-- "patterns/one-aggregate-per-transaction/003/domain.py:pipeline"
 ```
 
@@ -296,6 +298,7 @@ method shares the handler's UoW. An application service method can open a
 `UnitOfWork` for each order:
 
 ```python
+--8<-- "patterns/one-aggregate-per-transaction/005/domain.py:bulk_imports"
 --8<-- "patterns/one-aggregate-per-transaction/005/domain.py:bulk"
 ```
 

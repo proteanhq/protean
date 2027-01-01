@@ -52,6 +52,9 @@ After:
 --8<-- "reference/migration/v0-19/003/domain.py:after"
 ```
 
+The `id` line is optional. It declares the identifier that Protean adds, so that a
+type checker finds `order.id`.
+
 [`from_value_object()`](../../reference/domain-elements/object-model.md#from_value_object) still builds an
 entity from a value object.
 

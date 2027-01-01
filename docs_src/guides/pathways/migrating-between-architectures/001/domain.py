@@ -9,7 +9,7 @@ from protean import (
     current_domain,
     use_case,
 )
-from protean.fields import field
+from protean.fields import auto, field
 from protean.integrations.fastapi import DomainContextMiddleware
 
 domain = Domain(name="Shop")
@@ -20,7 +20,11 @@ class OrderItem(Entity, part_of="Order"):
     quantity: int = field(min_value=1, default=1)
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     status: str = "draft"
     total: float | None = None
@@ -28,6 +32,9 @@ class Order(Aggregate):
 
     def add_item(self, product_id, quantity=1):
         self.items.append(OrderItem(product_id=product_id, quantity=quantity))
+
+    def place(self):
+        self.status = "placed"
 
 
 # --8<-- [end:model]
@@ -40,6 +47,7 @@ class OrderService(ApplicationService, part_of=Order):
         order = Order(customer_id=customer_id, total=total)
         for item in items:
             order.add_item(**item)
+        order.place()
         current_domain.repository_for(Order).add(order)
         return order
 
@@ -56,7 +64,7 @@ app.add_middleware(DomainContextMiddleware, route_domain_map={"/": domain})
 async def create_order(payload: dict):
     service = OrderService()
     order = service.place_order(**payload)
-    return {"id": order.id}
+    return {"id": order.order_id}
 
 
 # --8<-- [end:endpoint]

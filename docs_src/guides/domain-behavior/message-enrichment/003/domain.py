@@ -4,10 +4,14 @@ from protean.fields import field
 domain = Domain()
 
 
+# --8<-- [start:order]
 class Order(Aggregate):
     description: str | None = field(max_length=100, default=None)
     created_by: str | None = field(max_length=50, default=None)
     updated_by: str | None = field(max_length=50, default=None)
+
+
+# --8<-- [end:order]
 
 
 # --8<-- [start:stamp_audit]

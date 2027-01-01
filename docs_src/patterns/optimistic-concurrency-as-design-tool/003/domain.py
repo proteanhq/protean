@@ -7,7 +7,6 @@ from protean import (
     UnitOfWork,
     current_domain,
 )
-from protean.exceptions import ExpectedVersionError, ValidationError
 from protean.fields import auto, field
 
 domain = Domain(name="OptimisticConcurrencySharedCart")
@@ -16,6 +15,9 @@ MAX_RETRIES = 3
 
 
 # --8<-- [start:aggregate]
+from protean.exceptions import ValidationError
+
+
 class CartItem(Entity, part_of="SharedCart"):
     product_id: str
     quantity: int = field(min_value=1)
@@ -65,9 +67,6 @@ class SharedCart(Aggregate):
         )
 
 
-# --8<-- [end:aggregate]
-
-
 class CartItemAdded(Event, part_of=SharedCart):
     cart_id: SharedCartId
     product_id: str
@@ -80,10 +79,17 @@ class CartItemUpdated(Event, part_of=SharedCart):
     new_quantity: int
 
 
+# --8<-- [end:aggregate]
+
+
 # --8<-- [start:service]
+from protean.exceptions import ExpectedVersionError
+
+
 class SharedCartService(ApplicationService, part_of=SharedCart):
     def add_item(self, cart_id: str, product_id: str, quantity: int) -> SharedCart:
-        for attempt in range(MAX_RETRIES):
+        attempt = 1
+        while True:
             try:
                 # Each attempt loads the latest version in a fresh
                 # transaction. The conflict surfaces when it commits.
@@ -103,9 +109,10 @@ class SharedCartService(ApplicationService, part_of=SharedCart):
                     repo.add(cart)
                 return cart
             except ExpectedVersionError:
-                if attempt == MAX_RETRIES - 1:
+                if attempt == MAX_RETRIES:
                     raise
                 # Reload and re-evaluate on the next attempt
+                attempt += 1
 
 
 # --8<-- [end:service]

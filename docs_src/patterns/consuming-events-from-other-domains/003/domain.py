@@ -6,6 +6,7 @@ domain = Domain(name="Catalogue")
 domain.config["message_processing"] = "sync"
 
 
+# --8<-- [start:model]
 type ProductId = str
 
 
@@ -17,6 +18,9 @@ class Product(Aggregate):
 class ProductBecameUnavailable(Event, part_of=Product):
     product_id: ProductId
     reason: str
+
+
+# --8<-- [end:model]
 
 
 # --8<-- [start:subscriber]

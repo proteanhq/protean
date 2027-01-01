@@ -1,7 +1,9 @@
 from typing import Any
 
+# --8<-- [start:test_imports]
 import pytest
 
+# --8<-- [end:test_imports]
 from protean import (
     Aggregate,
     Command,
@@ -48,12 +50,12 @@ class OrderPlaced(Event, part_of="Order"):
 class PlaceOrder(Command, part_of="Order"):
     customer_id: CustomerId
     items: list[dict[str, Any]] = field(default_factory=list)
-    shipping_address: dict[str, Any] | list[Any] = field(default_factory=dict)
+    shipping_address: dict[str, Any] = field(default_factory=dict)
 
 
 class RenewSubscriptionOrder(Command, part_of="Order"):
     previous_order_id: OrderId
-    current_prices: dict[str, Any] | list[Any] = field(default_factory=dict)
+    current_prices: dict[str, float] = field(default_factory=dict)
 
 
 class CreateReplacementOrder(Command, part_of="Order"):
@@ -216,6 +218,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 # --8<-- [end:aggregate]
 
 
+# --8<-- [start:cart_and_customer]
 class CartLine(Entity, part_of="Cart"):
     product_id: str
     product_name: str
@@ -232,6 +235,9 @@ class Customer(Aggregate):
     name: str
     is_suspended: bool = False
     default_address: Address | None = None
+
+
+# --8<-- [end:cart_and_customer]
 
 
 # --8<-- [start:standalone_factory]

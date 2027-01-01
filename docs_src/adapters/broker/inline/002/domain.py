@@ -9,7 +9,7 @@ testing_domain.config["brokers"] = {"default": {"provider": "inline"}}
 testing_domain.config["message_processing"] = "sync"
 
 # Track processed messages
-processed = []
+processed: list[dict] = []
 
 
 class RecordingSubscriber(Subscriber, stream="test-stream"):

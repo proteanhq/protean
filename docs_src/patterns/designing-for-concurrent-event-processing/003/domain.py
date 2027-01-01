@@ -38,10 +38,13 @@ class HubspotAssociationChanged(Event, part_of=Client):
 
 
 # --8<-- [start:handler]
+from typing import cast
+
+
 class HubspotClientHandler(EventHandler, part_of=Client):
     @handle(HubspotClientCreated)
     def on_created(self, event: HubspotClientCreated):
-        repo = current_domain.repository_for(Client)
+        repo = cast(ClientRepository, current_domain.repository_for(Client))
         if repo.exists_for(event.hubspot_id):
             return  # An earlier delivery already created this Client
 
@@ -53,7 +56,7 @@ class HubspotClientHandler(EventHandler, part_of=Client):
 
     @handle(HubspotAssociationChanged)
     def on_association_changed(self, event: HubspotAssociationChanged):
-        repo = current_domain.repository_for(Client)
+        repo = cast(ClientRepository, current_domain.repository_for(Client))
         client = repo.get_by_hubspot_id(event.hubspot_id)
         client.update_contacts(event.contacts)
         repo.add(client)

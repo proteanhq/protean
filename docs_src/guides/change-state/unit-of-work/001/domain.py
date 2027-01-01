@@ -1,10 +1,15 @@
+# --8<-- [start:order]
 from protean import Aggregate, Domain, exceptions
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(name="Sales")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     total: float = 0.0
     status: str = field(choices=["PENDING", "CONFIRMED"], default="PENDING")
 
@@ -16,6 +21,9 @@ class Order(Aggregate):
             raise exceptions.ValidationError(
                 {"total": ["An empty order cannot be confirmed"]}
             )
+
+
+# --8<-- [end:order]
 
 
 # --8<-- [start:manual]
@@ -87,5 +95,5 @@ if __name__ == "__main__":
     with domain.domain_context():
         order = Order(total=25.0)
         domain.repository_for(Order).add(order)
-        confirm_order(order.id)
-        print(domain.repository_for(Order).get(order.id).status)  # CONFIRMED
+        confirm_order(order.order_id)
+        print(domain.repository_for(Order).get(order.order_id).status)  # CONFIRMED

@@ -22,8 +22,8 @@ def test_each_consumer_group_receives_every_message():
     example = load_example("adapters/broker/inline/001/domain.py")
 
     expected = {"type": "order.created", "order_id": "A1"}
-    assert example.billing_message == expected
-    assert example.shipping_message == expected
+    assert example.for_billing.payload == expected
+    assert example.for_shipping.payload == expected
 
 
 def test_a_group_gets_each_message_once():

@@ -144,7 +144,7 @@ This excerpt is part of the entry for `OrderPlaced`:
       "kind": "standard",
       "min_length": 1,
       "required": true,
-      "type": "String"
+      "shared_type": "ordering.OrderId"
     },
     "total": {
       "kind": "standard",

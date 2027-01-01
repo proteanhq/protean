@@ -170,7 +170,7 @@ class OrderFulfillmentPM(
         self.status = "awaiting_payment"
         current_domain.process(
             RequestPayment(
-                order_id=self.order_id,
+                order_id=event.order_id,
                 amount=0.0,  # Amount resolved by Payment aggregate
             )
         )
@@ -186,7 +186,7 @@ class OrderFulfillmentPM(
         self.status = "cancelled"
         current_domain.process(
             CancelOrder(
-                order_id=self.order_id,
+                order_id=event.order_id,
                 reason=f"Inventory unavailable: {event.reason}",
             )
         )
@@ -202,7 +202,7 @@ class OrderFulfillmentPM(
 
         self.payment_id = event.payment_id
         self.status = "awaiting_shipment"
-        current_domain.process(CreateShipment(order_id=self.order_id))
+        current_domain.process(CreateShipment(order_id=event.order_id))
 
     # -----------------------------------------------------------
     # Step 3b: Payment failed -- release inventory, cancel order
@@ -213,10 +213,10 @@ class OrderFulfillmentPM(
             return
 
         self.status = "cancelled"
-        current_domain.process(ReleaseInventory(order_id=self.order_id))
+        current_domain.process(ReleaseInventory(order_id=event.order_id))
         current_domain.process(
             CancelOrder(
-                order_id=self.order_id,
+                order_id=event.order_id,
                 reason=f"Payment failed: {event.reason}",
             )
         )
@@ -245,18 +245,19 @@ class OrderFulfillmentPM(
         self.status = "cancelled"
 
         # Compensate: refund the payment
-        current_domain.process(
-            RefundPayment(
-                order_id=self.order_id,
-                payment_id=self.payment_id,
+        if self.payment_id:
+            current_domain.process(
+                RefundPayment(
+                    order_id=event.order_id,
+                    payment_id=self.payment_id,
+                )
             )
-        )
         # Compensate: release inventory
-        current_domain.process(ReleaseInventory(order_id=self.order_id))
+        current_domain.process(ReleaseInventory(order_id=event.order_id))
         # Compensate: cancel the order
         current_domain.process(
             CancelOrder(
-                order_id=self.order_id,
+                order_id=event.order_id,
                 reason=f"Shipment rejected: {event.reason}",
             )
         )
@@ -284,20 +285,20 @@ class OrderFulfillmentPM(
         # Compensate based on how far the process progressed
         if self.shipment_id:
             current_domain.process(
-                CancelShipment(order_id=self.order_id, shipment_id=self.shipment_id)
+                CancelShipment(order_id=event.order_id, shipment_id=self.shipment_id)
             )
         if self.payment_id:
             current_domain.process(
-                RefundPayment(order_id=self.order_id, payment_id=self.payment_id)
+                RefundPayment(order_id=event.order_id, payment_id=self.payment_id)
             )
         if self.status != "new":
-            current_domain.process(ReleaseInventory(order_id=self.order_id))
+            current_domain.process(ReleaseInventory(order_id=event.order_id))
 
         self.status = "cancelled"
         self.mark_as_complete()
         current_domain.process(
             CancelOrder(
-                order_id=self.order_id,
+                order_id=event.order_id,
                 reason=f"Timed out in '{event.stalled_status}' status",
             )
         )

@@ -119,6 +119,9 @@ When commands and events carry entity data as value objects (see
 use the `from_value_object()` classmethod to convert them back:
 
 ```python
+--8<-- "guides/domain-definition/entities/007/domain.py:order"
+
+
 --8<-- "guides/domain-definition/entities/007/domain.py:place_order"
 ```
 

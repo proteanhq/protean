@@ -7,12 +7,16 @@ from protean import (
     current_domain,
     use_case,
 )
-from protean.fields import field
+from protean.fields import auto, field
 
 auth = Domain(name="Auth")
 
 
+type UserId = str
+
+
 class User(Aggregate):
+    user_id: UserId = auto(identifier=True)
     email: str | None = None
     name: str | None = None
     status: str = field(choices=["INACTIVE", "ACTIVE", "ARCHIVED"], default="INACTIVE")
@@ -20,7 +24,7 @@ class User(Aggregate):
     @classmethod
     def register(cls, email: str, name: str):
         user = cls(email=email, name=name)
-        user.raise_(Registered(user_id=user.id, email=user.email, name=user.name))
+        user.raise_(Registered(user_id=user.user_id, email=user.email, name=user.name))
 
         return user
 
@@ -29,21 +33,21 @@ class User(Aggregate):
 
 
 class Registered(Event, part_of=User):
-    user_id: str | None = None
+    user_id: UserId
     email: str | None = None
     name: str | None = None
 
 
 class UserApplicationServices(ApplicationService, part_of=User):
     @use_case
-    def register_user(self, email: str, name: str) -> str:
+    def register_user(self, email: str, name: str) -> UserId:
         user = User.register(email, name)
         current_domain.repository_for(User).add(user)
 
-        return user.id
+        return user.user_id
 
     @use_case
-    def activate_user(self, user_id: str) -> None:
+    def activate_user(self, user_id: UserId) -> None:
         user = current_domain.repository_for(User).get(user_id)
         user.activate()
         current_domain.repository_for(User).add(user)

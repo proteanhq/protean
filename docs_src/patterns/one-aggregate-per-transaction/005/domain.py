@@ -1,5 +1,7 @@
+# --8<-- [start:bulk_imports]
 from datetime import UTC, datetime
 
+# --8<-- [end:bulk_imports]
 from protean import Aggregate, ApplicationService, Domain, UnitOfWork, current_domain
 from protean.fields import auto, field
 

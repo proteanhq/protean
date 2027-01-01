@@ -8,7 +8,7 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(
     name="Shop",
@@ -28,25 +28,29 @@ def print_abandoned():
 # --8<-- [end:inspect]
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     total: float
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     total: float
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: str = field(identifier=True)
+    order_id: OrderId = field(identifier=True)
     total: float
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder) -> None:
-        order = Order(id=command.order_id, total=command.total)
-        order.raise_(OrderPlaced(order_id=order.id, total=order.total))
+        order = Order(order_id=command.order_id, total=command.total)
+        order.raise_(OrderPlaced(order_id=order.order_id, total=order.total))
         current_domain.repository_for(Order).add(order)
 
 

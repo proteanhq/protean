@@ -11,7 +11,7 @@ class Order(Aggregate):
 
     def provision(self):
         # calls protean.adapters.* -> ADAPTER_CALL_IN_DOMAIN
-        return protean.adapters.broker.inline.InlineBroker("default", None, {})
+        return protean.adapters.broker.inline.InlineBroker("default", None, {})  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
 
 
 # --8<-- [end:flagged]

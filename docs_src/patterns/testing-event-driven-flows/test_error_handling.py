@@ -35,7 +35,9 @@ class FailingShipmentHandler(EventHandler, part_of=Shipment):
         cls.errors_captured.append(
             {
                 "exception": exc,
-                "message_type": message.metadata.headers.type,
+                "message_type": message.metadata.headers.type
+                if message.metadata
+                else None,
             }
         )
 

@@ -11,7 +11,7 @@ see [Events](../../concepts/building-blocks/events.md).
 Subclass `Event`. Name the class with a past-tense verb that says what happened,
 such as `OrderPlaced` or `PaymentProcessed`:
 
-```python hl_lines="14-15 18-20 28-30 32-34"
+```python hl_lines="16-17 20-22 31-33 35-37"
 --8<-- "guides/domain-definition/events/001/domain.py:full"
 ```
 

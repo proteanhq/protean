@@ -22,7 +22,7 @@ def existing_customer(name):
 def book_in_stock(title, stock):
     book = Book(title=title, author="Test Author", price=Money(amount=15.99))
     domain.repository_for(Book).add(book)
-    inventory = Inventory(book_id=book.id, title=title, quantity=stock)
+    inventory = Inventory(book_id=book.book_id, title=title, quantity=stock)
     domain.repository_for(Inventory).add(inventory)
     return book
 

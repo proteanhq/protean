@@ -15,6 +15,7 @@ domain.config["command_processing"] = "sync"
 domain.config["event_processing"] = "sync"
 
 
+# --8<-- [start:channel]
 class Outcome:
     def __init__(self, ok: bool) -> None:
         self.ok = ok
@@ -26,6 +27,7 @@ class Channel:
 
 
 channel = Channel()
+# --8<-- [end:channel]
 
 
 # --8<-- [start:model]

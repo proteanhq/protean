@@ -12,6 +12,7 @@ logger = logging.getLogger(__name__)
 domain = Domain(name="Shipping", config={"command_processing": "sync"})
 
 
+# --8<-- [start:elements]
 class Shipment(Aggregate):
     order_id: str
     items: list[str] = field(default_factory=list)
@@ -24,6 +25,9 @@ class ProcessedMessage(Aggregate):
 class CreateShipment(Command, part_of=Shipment):
     order_id: str
     items: list[str] = field(default_factory=list)
+
+
+# --8<-- [end:elements]
 
 
 class ShipmentCommandHandler(CommandHandler, part_of=Shipment):

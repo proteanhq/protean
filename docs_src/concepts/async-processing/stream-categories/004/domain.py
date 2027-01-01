@@ -14,14 +14,18 @@ domain = Domain(name="ecommerce")
 
 
 # --8<-- [start:model]
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     product_id: str
     quantity: int
 
     def ship(self):
         self.raise_(
             OrderShipped(
-                order_id=self.id,
+                order_id=self.order_id,
                 product_id=self.product_id,
                 quantity=self.quantity,
             )
@@ -29,7 +33,7 @@ class Order(Aggregate):
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     product_id: str
     quantity: int
 
@@ -37,7 +41,7 @@ class OrderShipped(Event, part_of=Order):
 class Inventory(Aggregate):
     product_id: str = auto(identifier=True)
     in_stock: int
-    applied_order_ids: list[str] = field(default_factory=list)
+    applied_order_ids: list[OrderId] = field(default_factory=list)
 
     def reduce_stock(self, order_id, quantity):
         self.in_stock -= quantity
@@ -45,7 +49,7 @@ class Inventory(Aggregate):
 
 
 class ReduceStock(Command, part_of=Inventory):
-    order_id: str
+    order_id: OrderId
     product_id: str
     quantity: int
 

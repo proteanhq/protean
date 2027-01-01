@@ -28,7 +28,11 @@ class OrderItem(Entity, part_of="Order"):
     quantity: int = field(min_value=1, default=1)
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     status: str = "draft"
     total: float | None = None
@@ -41,7 +45,7 @@ class Order(Aggregate):
         self.status = "placed"
         self.raise_(
             OrderPlaced(
-                order_id=self.id,
+                order_id=self.order_id,
                 customer_id=self.customer_id,
                 total=self.total,
                 item_count=len(self.items),
@@ -90,7 +94,7 @@ async def create_order(payload: dict):
 
 # --8<-- [start:event]
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     total: float | None = None
     item_count: int | None = None
@@ -102,7 +106,7 @@ class OrderPlaced(Event, part_of=Order):
 # --8<-- [start:projection]
 # Define a read model
 class OrderSummary(Projection):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str | None = None
     total: float | None = None
     status: str | None = None

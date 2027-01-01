@@ -8,8 +8,8 @@ domain = Domain(name="EncapsulateStateChangesRestructure")
 
 class OrderItem(Entity, part_of="Order"):
     product_id: str
-    quantity: int | None = field(min_value=1, default=None)
-    unit_price: float | None = None
+    quantity: int = field(min_value=1)
+    unit_price: float
 
     @property
     def line_total(self) -> float:

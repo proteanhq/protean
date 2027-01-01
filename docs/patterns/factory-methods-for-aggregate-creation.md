@@ -286,6 +286,7 @@ A standalone factory is just a class in the domain layer. It needs no framework
 registration; it is plain Python:
 
 ```python
+--8<-- "patterns/factory-methods-for-aggregate-creation/001/domain.py:cart_and_customer"
 --8<-- "patterns/factory-methods-for-aggregate-creation/001/domain.py:standalone_factory"
 ```
 
@@ -308,6 +309,7 @@ Subscribers receive raw dicts from outside systems. A standalone factory turns
 that payload into a domain aggregate:
 
 ```python
+--8<-- "patterns/factory-methods-for-aggregate-creation/002/domain.py:payment"
 --8<-- "patterns/factory-methods-for-aggregate-creation/002/domain.py:factory"
 ```
 
@@ -339,6 +341,7 @@ stops being enough.
 You can test a factory classmethod on its own, with no infrastructure:
 
 ```python
+--8<-- "patterns/factory-methods-for-aggregate-creation/001/domain.py:test_imports"
 --8<-- "patterns/factory-methods-for-aggregate-creation/001/domain.py:tests"
 ```
 

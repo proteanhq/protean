@@ -1,6 +1,6 @@
 # --8<-- [start:notification_imports]
 import datetime
-from typing import Any
+from typing import Any, cast
 
 # --8<-- [end:notification_imports]
 from protean import Aggregate, Domain, Entity, Event, EventHandler, Repository, handle
@@ -179,7 +179,7 @@ class NotificationRepository(Repository, part_of=Notification):
 class NotificationEventHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def send_confirmation(self, event: OrderPlaced):
-        repo = current_domain.repository_for(Notification)
+        repo = cast(NotificationRepository, current_domain.repository_for(Notification))
 
         # Use event ID as the deduplication key
         event_id = event._metadata.headers.id
@@ -211,7 +211,7 @@ def send_email(recipient_id: str, template: str) -> None:
 
 
 def send_pending_notifications() -> None:
-    repo = current_domain.repository_for(Notification)
+    repo = cast(NotificationRepository, current_domain.repository_for(Notification))
     for notification in repo.pending():
         send_email(notification.recipient_id, notification.type)
         # Marked as sent, so the next run and a redelivered event both skip it

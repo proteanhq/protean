@@ -81,7 +81,7 @@ def test_the_alice_fixture_seeds_a_customer_an_order_can_reference():
 
         example.test_place_order(client, alice)
 
-        stored = example.domain.repository_for(example.Customer).get(alice.id)
+        stored = example.domain.repository_for(example.Customer).get(alice.customer_id)
         assert stored.email == "alice@example.com"
 
 

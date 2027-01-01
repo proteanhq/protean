@@ -1,10 +1,14 @@
 from protean import Aggregate, ApplicationService, Domain, current_domain, use_case
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(name="Auth")
 
 
+type UserId = str
+
+
 class User(Aggregate):
+    user_id: UserId = auto(identifier=True)
     # A second user with the same email fails to save with a ValidationError.
     email: str = field(max_length=255, unique=True)
     name: str | None = None
@@ -20,10 +24,10 @@ from protean.exceptions import ValidationError
 
 class UserApplicationServices(ApplicationService, part_of=User):
     @use_case
-    def register_user(self, email: str, name: str) -> str:
+    def register_user(self, email: str, name: str) -> UserId:
         user = User.register(email, name)
         current_domain.repository_for(User).add(user)
-        return user.id
+        return user.user_id
 
 
 # In the API layer

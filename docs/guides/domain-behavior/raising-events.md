@@ -43,7 +43,7 @@ Call `self.raise_()` in the entity's method. Protean collects the event on the
 aggregate. Read the aggregate from `self._root`, for example to put its identifier
 on the event:
 
-```python hl_lines="16-19 40"
+```python hl_lines="20-23 45"
 --8<-- "guides/domain-behavior/010/domain.py:full"
 ```
 
@@ -114,7 +114,7 @@ Set `fact_events=True` on the aggregate. The repository then raises a
 [fact event](../../concepts/building-blocks/events.md#fact-events), which holds the
 full state, when it saves a change:
 
-```python hl_lines="9 46-47"
+```python hl_lines="11 49-50"
 --8<-- "guides/domain-definition/events/003/domain.py:full"
 ```
 

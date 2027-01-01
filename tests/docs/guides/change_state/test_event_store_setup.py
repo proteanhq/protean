@@ -118,7 +118,7 @@ def test_the_account_replays_from_its_events(example):
 
     account = example.domain.repository_for(example.Account).get("acc-001")
 
-    assert account.id == "acc-001"
+    assert account.account_id == "acc-001"
     assert account.balance == sum(DEPOSITS)
     assert account._version == 6
 

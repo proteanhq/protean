@@ -15,6 +15,7 @@ class OrderItem(Entity, part_of="Order"):
 type OrderId = str
 
 
+# --8<-- [start:order_placed]
 class OrderPlaced(Event, part_of="Order"):
     order_id: OrderId
     customer_id: str
@@ -22,6 +23,9 @@ class OrderPlaced(Event, part_of="Order"):
     items: list[Any]
     total: float
     placed_at: datetime.datetime
+
+
+# --8<-- [end:order_placed]
 
 
 # --8<-- [start:combined]

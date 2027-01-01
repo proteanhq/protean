@@ -10,7 +10,7 @@ from protean import (
     ValueObject,
     handle,
 )
-from protean.fields import field
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 # --8<-- [end:domain-imports]
@@ -48,8 +48,12 @@ from fastapi.testclient import TestClient
 # --8<-- [start:domain]
 domain = Domain(name="Bookstore")
 
+type CustomerId = str
+type OrderId = str
+
 
 class Customer(Aggregate):
+    customer_id: CustomerId = auto(identifier=True)
     name: str = field(max_length=100)
     email: str | None = field(max_length=254, default=None)
 
@@ -60,18 +64,19 @@ class OrderItemVO(ValueObject):
 
 
 class Order(Aggregate):
-    customer_id: str
+    order_id: OrderId = auto(identifier=True)
+    customer_id: CustomerId
     items: list[OrderItemVO] = field(default_factory=list)
     status: str = "PENDING"
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     items: list[OrderItemVO] = field(default_factory=list)
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_id: str
+    customer_id: CustomerId
     items: list[OrderItemVO] = field(default_factory=list)
 
 
@@ -82,9 +87,9 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
         current_domain.repository_for(Customer).get(command.customer_id)
 
         order = Order(customer_id=command.customer_id, items=command.items)
-        order.raise_(OrderPlaced(order_id=order.id, items=command.items))
+        order.raise_(OrderPlaced(order_id=order.order_id, items=command.items))
         current_domain.repository_for(Order).add(order)
-        return order.id
+        return order.order_id
 
 
 class Inventory(Aggregate):
@@ -139,7 +144,7 @@ def place_order(payload: PlaceOrderRequest):
 def get_customer(customer_id: str):
     customer = current_domain.repository_for(Customer).get(customer_id)
     return {
-        "id": customer.id,
+        "id": customer.customer_id,
         "name": customer.name,
         "email": customer.email,
     }
@@ -199,7 +204,7 @@ def test_place_order_returns_201(client):
     response = client.post(
         "/orders",
         json={
-            "customer_id": customer.id,
+            "customer_id": customer.customer_id,
             "items": [{"book_id": "book-1", "quantity": 2}],
         },
     )
@@ -219,14 +224,14 @@ def test_place_order_creates_order(client):
     response = client.post(
         "/orders",
         json={
-            "customer_id": customer.id,
+            "customer_id": customer.customer_id,
             "items": [{"book_id": "book-1", "quantity": 3}],
         },
     )
 
     order_id = response.json()["order_id"]
     order = domain.repository_for(Order).get(order_id)
-    assert order.customer_id == customer.id
+    assert order.customer_id == customer.customer_id
     assert order.status == "PENDING"
 
 
@@ -267,7 +272,7 @@ def test_get_customer_returns_200(client):
     customer = Customer(name="Alice", email="alice@example.com")
     domain.repository_for(Customer).add(customer)
 
-    response = client.get(f"/customers/{customer.id}")
+    response = client.get(f"/customers/{customer.customer_id}")
 
     assert response.status_code == 200
     data = response.json()
@@ -295,13 +300,13 @@ def test_placing_order_updates_inventory(client):
     client.post(
         "/orders",
         json={
-            "customer_id": customer.id,
+            "customer_id": customer.customer_id,
             "items": [{"book_id": "book-1", "quantity": 3}],
         },
     )
 
     # The OrderPlaced event handler has already run (sync processing)
-    updated = domain.repository_for(Inventory).get(inventory.id)
+    updated = domain.repository_for(Inventory).find_by(book_id="book-1")
     assert updated.quantity == 7
 
 
@@ -313,7 +318,7 @@ def test_place_order(client, alice):
     response = client.post(
         "/orders",
         json={
-            "customer_id": alice.id,
+            "customer_id": alice.customer_id,
             "items": [{"book_id": "book-1", "quantity": 1}],
         },
     )

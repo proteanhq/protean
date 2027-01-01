@@ -30,9 +30,9 @@ def test_projector_writes_the_product_added_values_to_the_projection(catalog):
     )
     catalog.domain.repository_for(catalog.Product).add(product)
 
-    record = catalog.domain.view_for(catalog.ProductInventory).get(product.id)
+    record = catalog.domain.view_for(catalog.ProductInventory).get(product.product_id)
 
-    assert record.product_id == product.id
+    assert record.product_id == product.product_id
     assert record.name == "Laptop"
     assert record.description == "High-performance laptop"
     assert record.price == 999.99
@@ -53,7 +53,7 @@ def test_projector_updates_the_stock_after_stock_adjusted(catalog):
     product.adjust_stock(-30)
     repo.add(product)
 
-    record = catalog.domain.view_for(catalog.ProductInventory).get(product.id)
+    record = catalog.domain.view_for(catalog.ProductInventory).get(product.product_id)
     assert record.stock_quantity == 20
 
 

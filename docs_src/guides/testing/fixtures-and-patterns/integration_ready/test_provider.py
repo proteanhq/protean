@@ -27,7 +27,7 @@ def test_a_user_round_trips():
     assert repo.query.all().total == 0
     user = User(name="Alice")
     repo.add(user)
-    assert repo.get(user.id).name == "Alice"
+    assert repo.get(user.user_id).name == "Alice"
 
 
 def test_another_user_round_trips():
@@ -35,4 +35,4 @@ def test_another_user_round_trips():
     assert repo.query.all().total == 0
     user = User(name="Bob")
     repo.add(user)
-    assert repo.get(user.id).name == "Bob"
+    assert repo.get(user.user_id).name == "Bob"

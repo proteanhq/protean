@@ -11,7 +11,7 @@ class OrderSummary(Projection):
     total_amount: float | None = None
 
 
-class GetOrderById(Query[OrderSummary], Query, part_of=OrderSummary):
+class GetOrderById(Query[OrderSummary], part_of=OrderSummary):
     order_id: str
 
 

@@ -9,7 +9,7 @@ domain.config["brokers"]["notifications"] = {"provider": "inline"}
 # Deliver to subscribers as soon as a message is published
 domain.config["message_processing"] = "sync"
 
-welcomed = []
+welcomed: list[str] = []
 
 
 class UserEventSubscriber(Subscriber, stream="user-events"):

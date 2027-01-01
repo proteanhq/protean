@@ -181,6 +181,7 @@ once, so deduplicate alerts by message id.
 For transient errors, the best action in `handle_error` is minimal logging:
 
 ```python
+--8<-- "patterns/classify-async-processing-errors/001/domain.py:alerts"
 --8<-- "patterns/classify-async-processing-errors/001/domain.py:transient"
 ```
 
@@ -228,12 +229,13 @@ To avoid repeating the classification logic in every handler, extract it
 into a mixin:
 
 ```python
---8<-- "patterns/classify-async-processing-errors/001/domain.py:mixin"
+--8<-- "patterns/classify-async-processing-errors/002/domain.py:mixin"
 ```
 
 Use it in handlers:
 
 ```python
+--8<-- "patterns/classify-async-processing-errors/002/domain.py:pagerduty"
 --8<-- "patterns/classify-async-processing-errors/002/domain.py:handler"
 ```
 
@@ -250,6 +252,7 @@ Subscribers that consume messages from external brokers also have
 
 ```python
 --8<-- "patterns/classify-async-processing-errors/002/domain.py:subscriber_import"
+--8<-- "patterns/classify-async-processing-errors/002/domain.py:mark_order_paid"
 --8<-- "patterns/classify-async-processing-errors/002/domain.py:subscriber"
 ```
 

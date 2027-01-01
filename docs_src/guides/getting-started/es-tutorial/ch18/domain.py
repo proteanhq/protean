@@ -580,10 +580,10 @@ class FundsTransferPM(
     ProcessManager,
     stream_categories=["fidelis::transfer", "fidelis::account"],
 ):
-    transfer_id: TransferId | None = None
-    source_account_id: AccountId | None = None
-    destination_account_id: AccountId | None = None
-    amount: float | None = None
+    transfer_id: TransferId
+    source_account_id: AccountId
+    destination_account_id: AccountId
+    amount: float
     status: str = "new"
 
     @handle(TransferInitiated, start=True, correlate="transfer_id")
@@ -675,6 +675,7 @@ if __name__ == "__main__":
                 opening_deposit=10000.00,
             )
         )
+        assert alice_id is not None
         bob_id = domain.process(
             OpenAccount(
                 account_number="ACC-002",
@@ -682,6 +683,7 @@ if __name__ == "__main__":
                 opening_deposit=5000.00,
             )
         )
+        assert bob_id is not None
         print(f"Alice's account: {alice_id}")
         print(f"Bob's account: {bob_id}")
 
@@ -713,10 +715,10 @@ if __name__ == "__main__":
         fact_stream = f"{Account.meta_.stream_category}-fact-{alice_id}"
         fact_messages = list(domain.event_store.read_all(fact_stream))
         print(f"\nFact events for Alice: {len(fact_messages)}")
-        last_fact = fact_messages[-1].to_domain_object()
+        last_fact = fact_messages[-1].data
         print(
-            f"Alice report  - Balance: ${last_fact.balance:.2f}, "
-            f"Status: {last_fact.status}"
+            f"Alice report  - Balance: ${last_fact['balance']:.2f}, "
+            f"Status: {last_fact['status']}"
         )
 
         # Transfer funds. FundsTransferPM runs the withdrawal, the deposit
@@ -742,7 +744,7 @@ if __name__ == "__main__":
         assert bob.balance == 5000.00
         assert alice_summary.balance == 12000.00
         assert alice_summary.transaction_count == 2  # open + deposit
-        assert last_fact.balance == 12000.00
+        assert last_fact["balance"] == 12000.00
         assert len(fact_messages) == 2  # one per state change (open + deposit)
         assert transfer.status == "COMPLETED"
         assert alice_after.balance == 9000.00

@@ -16,6 +16,10 @@ the fifth:
 --8<-- "guides/change-state/temporal-queries/001/domain.py:history"
 ```
 
+`repository_for()` declares `Repository` as its return type. The `cast()` tells a type
+checker that this repository is an `EventSourcedRepository`, whose `get()` takes a
+version or a time.
+
 ## Load an aggregate at a version
 
 Pass `at_version` to `get()`. Count from 0: version 0 is the state after the

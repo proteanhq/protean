@@ -137,7 +137,6 @@ Each lifecycle transition is a named method. The method validates the
 current state, performs the transition, and raises a domain event.
 
 ```python
-# fragment
 --8<-- "patterns/aggregate-state-machines/001/domain.py:aggregate"
 ```
 
@@ -153,7 +152,6 @@ current state, performs the transition, and raises a domain event.
 With the state machine inside the aggregate, handlers become orchestrators:
 
 ```python
-# fragment
 --8<-- "patterns/aggregate-state-machines/001/domain.py:handlers"
 ```
 

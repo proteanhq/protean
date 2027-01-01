@@ -170,13 +170,13 @@ if __name__ == "__main__":
         fact_messages = list(domain.event_store.read_all(fact_stream))
         print(f"\nFact events in stream: {len(fact_messages)}")
         for msg in fact_messages:
-            event = msg.to_domain_object()
-            print(f"  Title: {event.title}, Price: ${event.price.amount}")
+            state = msg.data
+            print(f"  Title: {state['title']}, Price: ${state['price']['amount']}")
 
         assert len(fact_messages) == 2  # One per state change
-        last_fact = fact_messages[-1].to_domain_object()
-        assert last_fact.price.amount == 15.99
-        assert last_fact.title == "The Great Gatsby"
+        last_fact = fact_messages[-1].data
+        assert last_fact["price"]["amount"] == 15.99
+        assert last_fact["title"] == "The Great Gatsby"
 
         print("\nAll checks passed!")
 # --8<-- [end:usage]

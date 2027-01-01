@@ -145,7 +145,10 @@ def test_store_rejects_a_flattened_name(name):
     with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
         example.Store(name="Downtown", **{name: "Springfield"})
 
-    assert exc.value.messages == {name: ["Pass address=Address(...) instead"]}
+    assert exc.value.messages == {
+        name: ["Pass address=Address(...) instead"],
+        "address": ["is required"],
+    }
 
 
 def test_from_dict_converts_a_balance_dict_into_a_value_object():
@@ -232,7 +235,7 @@ def test_replace_rejects_an_unknown_field(capsys):
 def test_replace_with_none_clears_the_field():
     example = load_example("guides/domain-definition/value-objects/007/domain.py")
 
-    assert example.updated == example.Profile(name="Alice")
+    assert example.cleared == example.Profile(name="Alice")
     assert example.profile.nickname == "Ali"
     with pytest.raises(ValidationError) as exc:
         example.profile.replace(name=None)

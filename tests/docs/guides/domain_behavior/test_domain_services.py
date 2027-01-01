@@ -136,9 +136,9 @@ def test_the_handler_confirms_the_order_and_saves_only_the_order(
     provider.add_span_processor(export.SimpleSpanProcessor(exporter))
     monkeypatch.setattr(domain, "_otel_tracer_provider", provider, raising=False)
     monkeypatch.setattr(domain, "_otel_init_attempted", True)
-    domain.process(example.PlaceOrder(order_id=order.id))
+    domain.process(example.PlaceOrder(order_id=order.order_id))
 
-    stored = domain.repository_for(example.Order).get(order.id)
+    stored = domain.repository_for(example.Order).get(order.order_id)
     assert stored.status is example.OrderStatus.CONFIRMED
     [inventory] = (
         domain.repository_for(example.Inventory).query.filter(product_id="P").all()
@@ -159,10 +159,10 @@ def test_the_handler_leaves_an_out_of_stock_order_pending(handler_example):
     order = _store_order(example, stock=2)
 
     with pytest.raises(ValidationError) as exc:
-        example.domain.process(example.PlaceOrder(order_id=order.id))
+        example.domain.process(example.PlaceOrder(order_id=order.order_id))
 
     assert exc.value.messages == {"_service": ["Product is out of stock"]}
-    stored = example.domain.repository_for(example.Order).get(order.id)
+    stored = example.domain.repository_for(example.Order).get(order.order_id)
     assert stored.status is example.OrderStatus.PENDING
 
 
@@ -171,10 +171,10 @@ def test_the_handler_rejects_a_product_with_no_stock_record(handler_example):
     order = _store_order(example, stock=4, product_id="missing")
 
     with pytest.raises(ValidationError) as exc:
-        example.domain.process(example.PlaceOrder(order_id=order.id))
+        example.domain.process(example.PlaceOrder(order_id=order.order_id))
 
     assert exc.value.messages == {"_service": ["Product is out of stock"]}
-    stored = example.domain.repository_for(example.Order).get(order.id)
+    stored = example.domain.repository_for(example.Order).get(order.order_id)
     assert stored.status is example.OrderStatus.PENDING
 
 
@@ -183,8 +183,8 @@ def test_a_repeated_command_confirms_the_order_once(handler_example):
     domain = example.domain
     order = _store_order(example, stock=4)
 
-    domain.process(example.PlaceOrder(order_id=order.id))
-    domain.process(example.PlaceOrder(order_id=order.id))
+    domain.process(example.PlaceOrder(order_id=order.order_id))
+    domain.process(example.PlaceOrder(order_id=order.order_id))
 
     confirmed = [
         m

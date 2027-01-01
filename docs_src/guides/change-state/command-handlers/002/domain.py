@@ -1,15 +1,14 @@
-from types import SimpleNamespace
-
 from protean import Aggregate, Command, CommandHandler, Domain, handle
 
 domain = Domain(name="Payments")
 
 
-class _PaymentIntents:
-    """A stand-in for the Stripe SDK, so the example runs without a network.
+# --8<-- [start:stripe]
+from types import SimpleNamespace
 
-    It records the keyword arguments of every ``create`` call.
-    """
+
+class PaymentIntents:
+    """A stand-in for the Stripe SDK that records each ``create`` call."""
 
     def __init__(self):
         self.created = []
@@ -18,7 +17,10 @@ class _PaymentIntents:
         self.created.append(kwargs)
 
 
-stripe = SimpleNamespace(PaymentIntent=_PaymentIntents())
+stripe = SimpleNamespace(PaymentIntent=PaymentIntents())
+
+
+# --8<-- [end:stripe]
 
 
 class Account(Aggregate):

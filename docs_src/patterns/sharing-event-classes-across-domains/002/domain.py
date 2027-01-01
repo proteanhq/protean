@@ -6,6 +6,7 @@ from protean.fields import auto, field
 domain = Domain(name="Ordering")
 
 
+# --8<-- [start:publisher]
 type OrderId = str
 
 
@@ -39,6 +40,9 @@ class Order(Aggregate):
                 total=self.total,
             )
         )
+
+
+# --8<-- [end:publisher]
 
 
 # --8<-- [start:publisher_test]

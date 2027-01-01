@@ -9,7 +9,6 @@ from protean import (
     Projection,
     handle,
 )
-from protean.exceptions import ValidationError
 from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
@@ -50,12 +49,15 @@ class PlaceOrder(Command, part_of=Order):
 # --8<-- [end:command]
 
 
+# --8<-- [start:read_model]
+from protean.exceptions import ValidationError
+
+
 class CustomerCreditView(Projection):
     customer_id: str = auto(identifier=True)
     credit_status: str = "active"
 
 
-# --8<-- [start:read_model]
 class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder):

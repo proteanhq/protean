@@ -14,11 +14,11 @@ class Order(Aggregate, indexes=[Index("status")]):
 class OrderRepository(Repository, part_of=Order):
     def by_reference(self, reference):
         # filters `reference`, which no index covers -> UNINDEXED_FILTER_PATH
-        return self._dao.filter(reference=reference)
+        return self.query.filter(reference=reference)
 
     def open(self):
         # filters `status`, the leading column of Index("status") -> no finding
-        return self._dao.filter(status="open")
+        return self.query.filter(status="open")
 
 
 # --8<-- [end:flagged]

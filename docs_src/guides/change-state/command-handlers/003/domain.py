@@ -1,10 +1,6 @@
-import logging
-
 from protean import Aggregate, Command, CommandHandler, Domain, handle
 
 domain = Domain(name="Accounts")
-
-logger = logging.getLogger(__name__)
 
 
 class Account(Aggregate):
@@ -18,6 +14,11 @@ class RegisterCommand(Command, part_of=Account):
 
 
 # --8<-- [start:handler]
+import logging
+
+logger = logging.getLogger(__name__)
+
+
 class AccountCommandHandler(CommandHandler, part_of=Account):
     @handle(RegisterCommand)
     def register(self, command: RegisterCommand):

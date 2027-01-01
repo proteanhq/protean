@@ -1,10 +1,14 @@
 from protean import Aggregate, Domain, Repository
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 
 
+type PersonId = str
+
+
 class Person(Aggregate):
+    person_id: PersonId = auto(identifier=True)
     name: str = field(max_length=50)
     email: str = field(max_length=254)
     age: int = 21
@@ -33,7 +37,7 @@ class PersonRepository(Repository, part_of=Person):
 from protean.exceptions import ObjectNotFoundError, TooManyObjectsError
 
 
-def get_person(person_id: str) -> Person | None:
+def get_person(person_id: PersonId) -> Person | None:
     repo = domain.repository_for(Person)
 
     # Raises ObjectNotFoundError if no aggregate matches the identity
