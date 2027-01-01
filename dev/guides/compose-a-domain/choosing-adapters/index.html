@@ -1292,10 +1292,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#start-in-memory-switch-later" class="md-nav__link">
+  <a href="#start-with-the-memory-adapters" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Start in memory, switch later
+        Start with the memory adapters
       
     </span>
   </a>
@@ -1303,10 +1303,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#database" class="md-nav__link">
+  <a href="#pick-a-database" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Database
+        Pick a database
       
     </span>
   </a>
@@ -1314,10 +1314,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#broker" class="md-nav__link">
+  <a href="#pick-a-broker" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Broker
+        Pick a broker
       
     </span>
   </a>
@@ -1325,10 +1325,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#event-store" class="md-nav__link">
+  <a href="#pick-an-event-store" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Event Store
+        Pick an event store
       
     </span>
   </a>
@@ -1336,10 +1336,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#cache" class="md-nav__link">
+  <a href="#pick-a-cache" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Cache
+        Pick a cache
       
     </span>
   </a>
@@ -1347,10 +1347,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#typical-stacks" class="md-nav__link">
+  <a href="#switch-adapters-in-domaintoml" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Typical stacks
+        Switch adapters in domain.toml
       
     </span>
   </a>
@@ -1358,10 +1358,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#switching-adapters-without-code-changes" class="md-nav__link">
+  <a href="#fix-a-switch-that-needs-code-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Switching adapters without code changes
+        Fix a switch that needs code changes
       
     </span>
   </a>
@@ -4872,10 +4872,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#start-in-memory-switch-later" class="md-nav__link">
+  <a href="#start-with-the-memory-adapters" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Start in memory, switch later
+        Start with the memory adapters
       
     </span>
   </a>
@@ -4883,10 +4883,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#database" class="md-nav__link">
+  <a href="#pick-a-database" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Database
+        Pick a database
       
     </span>
   </a>
@@ -4894,10 +4894,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#broker" class="md-nav__link">
+  <a href="#pick-a-broker" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Broker
+        Pick a broker
       
     </span>
   </a>
@@ -4905,10 +4905,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#event-store" class="md-nav__link">
+  <a href="#pick-an-event-store" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Event Store
+        Pick an event store
       
     </span>
   </a>
@@ -4916,10 +4916,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#cache" class="md-nav__link">
+  <a href="#pick-a-cache" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Cache
+        Pick a cache
       
     </span>
   </a>
@@ -4927,10 +4927,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#typical-stacks" class="md-nav__link">
+  <a href="#switch-adapters-in-domaintoml" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Typical stacks
+        Switch adapters in domain.toml
       
     </span>
   </a>
@@ -4938,10 +4938,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#switching-adapters-without-code-changes" class="md-nav__link">
+  <a href="#fix-a-switch-that-needs-code-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Switching adapters without code changes
+        Fix a switch that needs code changes
       
     </span>
   </a>
@@ -5030,70 +5030,49 @@
 
 <h1 id="choosing-adapters">Choosing Adapters</h1>
 <p><span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span></p>
-<p>Protean has four infrastructure ports (<strong>Database</strong>, <strong>Broker</strong>, <strong>Event
-Store</strong>, <strong>Cache</strong>) each with a pluggable adapter. Picking the right adapter
-for each port is the main infrastructure decision you make when moving from
-prototype to production.</p>
-<p>This guide is decision-oriented: for each port, what's the default,
-what are your options, and which one should you use for which workload.
-For the TOML you paste into <code>domain.toml</code> to wire them up, see
-<a href="../production-configuration/">Configure for Production</a>. For the full
-capability matrix of each adapter, see the
-<a href="../../../reference/adapters/">Adapters Reference</a>.</p>
-<h2 id="start-in-memory-switch-later">Start in memory, switch later</h2>
-<p>Protean's <strong>memory adapters are complete implementations</strong>. Every port has
-one, and each memory adapter implements its port and the capabilities it
-declares. The memory database, for example, does not declare <code>TRANSACTIONS</code>,
-<code>NATIVE_JSON</code> or <code>NATIVE_CLAIM</code>. Its
-<a href="../../../reference/adapters/database/memory/#capabilities">capabilities</a> list
-what it supports. The right workflow is:</p>
+<p>Here is how to pick a database, a broker, an event store and a cache for your
+domain, and how to switch from one to another. To learn what decides the choice
+for each port, see
+<a href="../../../concepts/ports-and-adapters/#choice-of-adapter">Choice of adapter</a>.</p>
+<p>The <a href="../../../reference/adapters/">Adapters Reference</a> lists every built-in
+adapter. <a href="../production-configuration/">Configure for Production</a> shows how to
+structure <code>domain.toml</code>.</p>
+<h2 id="start-with-the-memory-adapters">Start with the memory adapters</h2>
 <ol>
-<li>Build your domain against memory adapters (no Docker, no setup).</li>
-<li>Write your test suite against memory adapters (fast feedback).</li>
-<li>Switch to production adapters via <code>domain.toml</code> when you deploy.</li>
+<li>Build your domain on the memory adapters. A new domain uses them without any
+   configuration.</li>
+<li>
+<p>Run handlers and subscribers in the process that holds the data:</p>
+<div class="highlight"><pre><span></span><code><span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+<span class="n">message_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+</code></pre></div>
+<p>Each setting defaults to <code>"async"</code>, which leaves the work to <code>protean server</code>. A
+separate server process cannot read the memory adapters of your application.</p>
+</li>
+<li>
+<p>Write your test suite against the memory adapters.</p>
+</li>
+<li>Name the production adapters in <code>domain.toml</code> when you deploy.</li>
 </ol>
-<p>No domain code changes. The only diff is the overlay in
-<code>domain.toml</code>. This is also how <a href="../../../patterns/dual-mode-testing/">dual-mode testing</a>
-runs the same tests against both memory and real infrastructure in CI.</p>
-<hr />
-<h2 id="database">Database</h2>
-<p>The database persists aggregate state. A domain always has a <code>default</code> database.
-When your configuration does not name one, it uses the memory provider. You can
-register additional named databases for aggregates that you want to store in a
-different database (search indices, reporting stores).</p>
-<table>
-<thead>
-<tr>
-<th>Provider</th>
-<th>Best for</th>
-<th>Trade-offs</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>memory</code></td>
-<td>Development, unit tests, prototyping</td>
-<td>Simulated transactions that hold within one process. Data is lost on process exit.</td>
-</tr>
-<tr>
-<td><code>sqlite</code></td>
-<td>Local development with real SQL semantics; single-process CLIs</td>
-<td>No JSON/array native columns; single-writer only. Good for reproducing schema behavior without running a server.</td>
-</tr>
-<tr>
-<td><code>postgresql</code></td>
-<td>Production</td>
-<td>Full relational feature set including <code>JSON</code> and <code>ARRAY</code>. The default recommendation for most applications.</td>
-</tr>
-<tr>
-<td><code>elasticsearch</code></td>
-<td>Search, read-heavy analytics, document-store workloads</td>
-<td>No transactions. Use it for read models, not aggregates whose invariants depend on atomic writes.</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Typical production pick: PostgreSQL</strong> for the write side, optionally
-Elasticsearch as a named database for search-optimized projections:</p>
+<p><a href="../../../patterns/dual-mode-testing/">Dual-Mode Testing</a> shows how to run the
+same tests on the memory adapters and on real infrastructure.</p>
+<h2 id="pick-a-database">Pick a database</h2>
+<ul>
+<li>When one process uses the database, and you can lose the data at exit, stay on
+  <code>memory</code>.</li>
+<li>When one process uses the database, and the data must survive a restart, you can set
+  <code>provider = "sqlite"</code> and name a file in
+  <a href="../../../reference/adapters/database/sqlite/#configuration"><code>database_uri</code></a>. SQLite
+  needs no database server.</li>
+<li>When more than one process uses the database, set <code>provider = "postgresql"</code>. If you
+  already run MySQL, MariaDB or Microsoft SQL Server, use its provider from the
+  <a href="../../../reference/adapters/database/#available-providers">database reference</a>.</li>
+<li>When you need full-text search, add Elasticsearch as a second, named database
+  for projections. Keep your aggregates in a database with transactions.</li>
+</ul>
+<p>This configuration uses PostgreSQL as the <code>default</code> database and Elasticsearch as
+a database named <code>search</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[databases.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql"</span>
 <span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${DATABASE_URL}"</span>
@@ -5102,106 +5081,49 @@ Elasticsearch as a named database for search-optimized projections:</p>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"elasticsearch"</span>
 <span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">hosts</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"${ES_HOST}"</span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
 </code></pre></div>
-<p>Then route specific aggregates or projections to the named database:</p>
+<p>Name the database on each element that you want to store there:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ProductSearchIndex</span><span class="p">(</span><span class="n">Projection</span><span class="p">,</span> <span class="n">database</span><span class="o">=</span><span class="s2">"search"</span><span class="p">):</span>
     <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 </code></pre></div>
-<p>See the <a href="../../../reference/adapters/database/#provider-capability-matrix">Database capability matrix</a>
-for the exhaustive per-feature breakdown.</p>
-<hr />
-<h2 id="broker">Broker</h2>
-<p>The broker carries messages between publishers and subscribers, typically
-domain events flowing through the outbox to consumers, or external integration
-messages consumed by subscribers.</p>
-<table>
-<thead>
-<tr>
-<th>Provider</th>
-<th>Best for</th>
-<th>Trade-offs</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>inline</code></td>
-<td>Tests, single-process apps, synchronous processing</td>
-<td>No durability, no consumer groups, no cross-process fan-out. Perfect for domain + application tests.</td>
-</tr>
-<tr>
-<td><code>redis</code> (Redis Streams)</td>
-<td>Production event/command delivery</td>
-<td>Durable, ordered per stream, consumer groups, acknowledgment + DLQ support. The default production pick.</td>
-</tr>
-<tr>
-<td><code>redis_pubsub</code></td>
-<td>Simple notification fan-out</td>
-<td>List-backed queuing without consumer groups. Use when you need best-effort pub/sub without the operational complexity of streams.</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Typical production pick: Redis Streams</strong> for the default broker, and
-<code>redis_pubsub</code> for auxiliary notification channels if needed:</p>
+<p>The <a href="../../../reference/adapters/database/#provider-capability-matrix">provider capability matrix</a>
+shows what each provider supports.</p>
+<h2 id="pick-a-broker">Pick a broker</h2>
+<ul>
+<li>When publishers and subscribers run in one process, and you can lose messages at
+  exit, stay on <code>inline</code>. Set <code>message_processing = "sync"</code>, so that subscribers run
+  in that process.</li>
+<li>When messages cross processes, or must survive a restart, set
+  <code>provider = "redis"</code>. This broker uses Redis Streams.</li>
+<li>When you can lose a message, such as a notification, you can add a named broker
+  with <code>provider = "redis_pubsub"</code>. It delivers each message
+  <a href="../../../reference/guarantees/#broker-exceptions">at most once</a>.</li>
+</ul>
 <div class="highlight"><pre><span></span><code><span class="k">[brokers.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis"</span>
 <span class="n">URI</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${REDIS_URL}"</span>
 </code></pre></div>
-<p>The <a href="../../server/outbox/">outbox pattern</a> is the supported way to publish
-domain events to brokers. StreamSubscription reads from the outbox via the
-broker, so Redis Streams (with DLQ support) is the standard choice.</p>
-<div class="admonition note">
-<p class="admonition-title">Brokers vs. event stores</p>
-<p>Protean uses an <strong>event store</strong> (not a broker) for intra-domain
-event distribution when event sourcing is enabled. The broker is
-primarily for <strong>integration</strong>, publishing to partner systems, fan-out to
-downstream services, consuming external webhooks. See <a href="../../../reference/server/subscription-types/">Subscription
-Types</a> for how the two fit
-together.</p>
-</div>
-<hr />
-<h2 id="event-store">Event Store</h2>
-<p>The event store durably records domain events in append-only streams.
-It's only needed when you're using <a href="../../pathways/event-sourcing/">event
-sourcing</a>, CQRS-only and pure DDD applications
-don't require one.</p>
-<table>
-<thead>
-<tr>
-<th>Provider</th>
-<th>Best for</th>
-<th>Trade-offs</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>memory</code></td>
-<td>Development, testing, event-sourcing prototypes</td>
-<td>In-memory only; events vanish on restart.</td>
-</tr>
-<tr>
-<td><code>message_db</code></td>
-<td>Production event sourcing</td>
-<td>Requires PostgreSQL with the <a href="https://github.com/message-db/message-db">Message DB</a> extension installed. Durable, ordered, replayable streams.</td>
-</tr>
-<tr>
-<td><code>sql</code></td>
-<td>Production event sourcing without a database extension</td>
-<td>Runs on a SQLite file or PostgreSQL through SQLAlchemy. No consumer groups. On SQLite, one write runs at a time. See <a href="../../../reference/adapters/eventstore/sql/">SQL event store</a>.</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Typical production pick: Message DB</strong> co-located with your
-PostgreSQL write database, in a separate database on the same server:</p>
-<div class="highlight"><pre><span></span><code><span class="k">[event_store]</span>
-<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"message_db"</span>
-<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql://message_store@localhost:5433/message_store"</span>
-</code></pre></div>
-<p><strong>Pick <code>sql</code> to keep events in your application's database.</strong> Choose it when
-you run SQLite or PostgreSQL, want durable events, and need no consumer groups.
-Without a <code>database_uri</code>, the store shares the <code>default</code> database. Its writes
-inside a Unit of Work commit with the Unit of Work, and a write outside one
-commits at once:</p>
+<p>To send domain events through the broker, <a href="../../server/outbox/#enable-the-outbox">enable the outbox</a>.</p>
+<p>The <a href="../../../reference/adapters/broker/#broker-capabilities">broker reference</a>
+shows what each broker supports.</p>
+<h2 id="pick-an-event-store">Pick an event store</h2>
+<p>When you save an aggregate with its repository's <code>add()</code>, the commit of the Unit of Work
+writes the events you raised on it to the event store. This includes the events of
+aggregates that are not event-sourced. Stay on <code>memory</code> when one process runs the
+whole application and you can lose the events at exit. Set <code>event_processing</code> and
+<code>command_processing</code> to <code>"sync"</code>, so that handlers run in that process.</p>
+<p>Pick a durable event store when any of these is true:</p>
+<ul>
+<li>The domain has an event-sourced aggregate or a process manager.</li>
+<li><code>protean server</code> runs as a separate process and reads from the event store, as it
+  does with the default
+  <a href="../../../reference/server/subscription-types/">subscription type</a>.</li>
+<li>You want to <a href="../../consume-state/rebuild-projections/">rebuild projections</a> from
+  past events.</li>
+</ul>
+<p>When your <code>default</code> database is SQLite or PostgreSQL, set <code>provider = "sql"</code> to
+keep the events in that database:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[databases.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql"</span>
 <span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${DATABASE_URL}"</span>
@@ -5209,98 +5131,98 @@ commits at once:</p>
 <span class="k">[event_store]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sql"</span>
 </code></pre></div>
-<p>See <a href="../../change-state/event-store-setup/#sql-sqlite-or-postgresql">Event Store Setup</a>
-for its two modes and for creating its tables in production.</p>
-<p>If you're not event-sourcing any aggregates, leave the event store on <code>memory</code>.
-Protean still uses it internally for event-handler delivery in sync mode, but
-no persistence is needed.</p>
-<hr />
-<h2 id="cache">Cache</h2>
-<p>The cache speeds up projection reads. It's optional (projections work fine
-without a cache) and is most valuable for cache-backed projections that avoid a
-database round-trip entirely.</p>
-<table>
-<thead>
-<tr>
-<th>Provider</th>
-<th>Best for</th>
-<th>Trade-offs</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>memory</code></td>
-<td>Development, single-process apps</td>
-<td>Not shared across processes; bounded by process memory.</td>
-</tr>
-<tr>
-<td><code>redis</code></td>
-<td>Production, distributed caches</td>
-<td>TTL support, cross-process sharing, persistence optional. The default production pick.</td>
-</tr>
-</tbody>
-</table>
+<p><a href="../../change-state/event-store-setup/#sql-sqlite-or-postgresql">Event Store Setup</a>
+shows how to create its tables, and how to give it a database of its own.</p>
+<p>When your <code>default</code> database is another one, such as MySQL, MariaDB or Microsoft SQL
+Server, give the <code>sql</code> store its own <code>database_uri</code>. The URI names a SQLite file or a
+PostgreSQL database.</p>
+<p>When you can install the <a href="https://github.com/message-db/message-db">Message DB</a>
+extension in PostgreSQL, you can set <code>provider = "message_db"</code> instead. Pick it when
+your own code splits a category between the members of a consumer group, because
+the <code>sql</code> store has no consumer groups. Message DB can run in a separate database
+on the server that holds your application's database:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[event_store]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"message_db"</span>
+<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql://message_store@localhost:5433/message_store"</span>
+</code></pre></div>
+<p>The <a href="../../../reference/adapters/eventstore/#what-each-event-store-guarantees">event store reference</a>
+shows what each store guarantees.</p>
+<h2 id="pick-a-cache">Pick a cache</h2>
+<p>Pick a cache when a <a href="../../consume-state/projections/">projection</a> names one with
+<code>cache=</code>. Protean keeps every other projection in a database.</p>
+<ul>
+<li>When one process writes and reads the projection, stay on <code>memory</code>.</li>
+<li>When more than one process uses the projection, set <code>provider = "redis"</code>, so that
+  every process sees the same entries. Several web workers are separate processes, and
+  so are a web application and <code>protean server</code>.</li>
+</ul>
 <div class="highlight"><pre><span></span><code><span class="k">[caches.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis"</span>
-<span class="n">URI</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${REDIS_URL}"</span>
+<span class="n">URI</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${REDIS_CACHE_URL}"</span>
 <span class="n">TTL</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">300</span>
 </code></pre></div>
-<p>The same Redis instance can host the broker (on DB 0) and cache
-(on DB 2) in small deployments; isolate them when traffic grows.</p>
-<hr />
-<h2 id="typical-stacks">Typical stacks</h2>
-<p>A few combinations cover most real-world Protean deployments:</p>
-<p><strong>Local development (framework default):</strong> all memory, no external
-services. Boot time is instant, the test suite runs in seconds, and
-everything behaves like production for domain logic.</p>
-<p><strong>Small production (single server):</strong> PostgreSQL + Redis + memory
-cache. Fits on a single VM, no orchestration needed. Add a cache
-adapter later when projection load demands it.</p>
-<p><strong>Event-sourced production:</strong> PostgreSQL (aggregates) + Message DB
-(event store, separate PostgreSQL database) + Redis Streams (outbox to
-integration consumers) + Redis cache.</p>
-<p><strong>Search-heavy read side:</strong> PostgreSQL (write side) + Elasticsearch
-(named <code>search</code> database for read models) + Redis Streams +
-Redis cache.</p>
-<p>For the TOML that wires these together (including environment variable
-substitution and overlays) see <a href="../production-configuration/#adapter-selection">Configure for Production: Adapter
-selection</a>.</p>
-<hr />
-<h2 id="switching-adapters-without-code-changes">Switching adapters without code changes</h2>
-<p>The main purpose of the port-and-adapter architecture is to make adapter choice
-a deployment decision that needs no code change. When you switch from <code>memory</code>
-to <code>postgresql</code>, you should change exactly one thing: the overlay in
-<code>domain.toml</code>.</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Base: memory for dev</span>
+<p>A projection in a cache has no copy in a database. Its record is gone when the <code>TTL</code>
+ends, 300 seconds after the write in this example. The memory cache also has a <code>TTL</code> of
+300 seconds by default.</p>
+<p>One Redis server can hold both the broker and the cache. Give each its own
+database number in the <code>URI</code>, such as <code>redis://localhost:6379/0</code> for the broker and
+<code>redis://localhost:6379/2</code> for the cache. Clearing the cache removes every key in
+its Redis database. When traffic grows, give the broker and the cache separate Redis
+servers.</p>
+<p>The <a href="../../../reference/adapters/cache/">cache reference</a> lists the options and
+what each cache supports.</p>
+<h2 id="switch-adapters-in-domaintoml">Switch adapters in <code>domain.toml</code></h2>
+<ol>
+<li>
+<p>Add an overlay that names the new adapter:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Base: memory for development</span>
 <span class="k">[databases.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
 
-<span class="c1"># Production overlay: swap in PostgreSQL</span>
+<span class="c1"># Production overlay: PostgreSQL</span>
 <span class="k">[production.databases.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql"</span>
 <span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${DATABASE_URL}"</span>
 </code></pre></div>
-<p>If the switch requires code changes, one of three things is probably
-happening:</p>
+</li>
+<li>
+<p>When you run <code>protean server</code> with the overlay, set <code>event_processing</code>,
+   <code>command_processing</code> and <code>message_processing</code> to <code>"async"</code> under <code>[production]</code>.</p>
+</li>
+<li>Set <code>PROTEAN_ENV</code> to the name of the overlay, here <code>production</code>.</li>
+<li>In development and tests, run
+   <a href="../../../reference/cli/data/database/#protean-db-setup"><code>protean db setup</code></a>. It
+   creates the missing tables of each managed SQL database and of the <code>sql</code> event
+   store. It also creates the missing indexes of each managed Elasticsearch database.
+   Every database is managed unless its configuration sets <code>managed = false</code>.</li>
+<li>In production, apply <a href="../schema-migrations/">schema migrations</a> to every
+   managed SQL database.</li>
+<li>In production, when the <code>sql</code> event store has its own <code>database_uri</code>, create its
+   tables as
+   <a href="../../change-state/event-store-setup/#sql-sqlite-or-postgresql">Event Store Setup</a>
+   shows.</li>
+<li>In production, when you use Elasticsearch, run <code>protean db setup</code> last to create the
+   indexes of each managed Elasticsearch database. The command also creates every
+   missing table in a managed SQL database, so the migrations must run first.</li>
+</ol>
+<h2 id="fix-a-switch-that-needs-code-changes">Fix a switch that needs code changes</h2>
 <ul>
-<li><strong>You used an adapter-specific capability</strong> (e.g. a raw SQL query).
-  Check with <code>DatabaseCapabilities.RAW_QUERIES in provider.capabilities</code>
-  and guard capability-dependent code, or choose adapters that share the
-  capability you need.</li>
-<li><strong>Your tests depend on implementation details</strong> of the memory adapter.
-  Run them against a real adapter (<code>pytest</code> without
-  <code>--protean-env=memory</code>) to catch this early.</li>
-<li><strong>You skipped <code>protean db setup</code></strong> after switching. Memory adapters
-  don't need schema setup; relational ones do.</li>
+<li>When your code calls a feature that the new adapter lacks, such as a raw SQL
+  query, check for the capability first. For raw queries, the check is
+  <code>DatabaseCapabilities.RAW_QUERIES in provider.capabilities</code>. You can also pick
+  an adapter that
+  <a href="../../../reference/adapters/database/#provider-capability-matrix">declares the capability</a>.</li>
+<li>When a test passes only on the memory adapter, run it against the real one. Name
+  an overlay that configures the real adapter, as in
+  <code>pytest --protean-env=&lt;overlay&gt;</code>. Without the option, pytest uses the
+  <code>PROTEAN_ENV</code> set in your shell, or the <code>test</code> overlay.</li>
 </ul>
-<p>To catch drift between memory and real adapters continuously, add <code>pytest</code> in
-dual-mode to your CI. See
-<a href="../../../patterns/dual-mode-testing/">Dual-Mode Testing</a>.</p>
-<hr />
+<p>To find these differences before a deployment, run the test suite in both modes
+<a href="../../../patterns/dual-mode-testing/#step-4-add-a-ci-fast-lane">in CI</a>.</p>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="../production-configuration/">Configure for Production</a>: TOML patterns, environment overlays, secrets.</li>
-<li><a href="../../../reference/adapters/">Adapters Reference</a>: Complete capability matrices and provider-specific options.</li>
+<li><a href="../../../reference/adapters/">Adapters Reference</a>: Every built-in adapter, with its capabilities and options.</li>
 <li><a href="../../../concepts/ports-and-adapters/">Ports &amp; Adapters</a>: Why Protean is structured this way.</li>
 <li><a href="../../../patterns/dual-mode-testing/">Dual-Mode Testing</a>: Running the same suite against memory and real adapters.</li>
 <li><a href="../../server/outbox/">Using the Outbox</a>: Reliable event publishing over the broker port.</li>

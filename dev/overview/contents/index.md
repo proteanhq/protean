@@ -105,7 +105,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Register Elements](https://docs.proteanhq.com/dev/guides/compose-a-domain/register-elements/index.md): How elements register themselves with the domain.
 - [Initialize the Domain](https://docs.proteanhq.com/dev/guides/compose-a-domain/initialize-domain/index.md): Call `init()` to wire everything together.
 - [Activate the Domain](https://docs.proteanhq.com/dev/guides/compose-a-domain/activate-domain/index.md): Bind the domain to a context for use.
-- [When to Compose](https://docs.proteanhq.com/dev/guides/compose-a-domain/when-to-compose/index.md): Lifecycle and timing of domain composition.
+- [When to Compose](https://docs.proteanhq.com/dev/guides/compose-a-domain/when-to-compose/index.md): Where to initialize the domain and push its context in FastAPI, Flask, a script, and the Protean server.
 - [Configure for Production](https://docs.proteanhq.com/dev/guides/compose-a-domain/production-configuration/index.md): Environment overlays, env var substitution, adapter selection.
 - [Run Schema Migrations](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-migrations/index.md): Change tables with migrations from the dev box, through CI, to production.
 - [Choosing Adapters](https://docs.proteanhq.com/dev/guides/compose-a-domain/choosing-adapters/index.md): Pick the right database, broker, event store, and cache for each workload.

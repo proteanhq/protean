@@ -5388,7 +5388,8 @@ it has no such sub-field.</p>
 <ul>
 <li><strong>No Real Transactions</strong>: Elasticsearch does not support ACID transactions.
   The session object provides no-op <code>commit()</code> and <code>rollback()</code> methods. Data
-  is indexed immediately on write.</li>
+  is indexed immediately on write. Use it for projections, and keep an aggregate
+  whose changes must commit together on a provider with transactions.</li>
 <li><strong>Eventual Consistency</strong>: Newly indexed documents may not be immediately
   searchable. Elasticsearch refreshes indices periodically (default: 1 second).</li>
 <li><strong>No Whole-Collection Filters</strong>: On a list or set field, <code>exact</code> and <code>in</code> raise

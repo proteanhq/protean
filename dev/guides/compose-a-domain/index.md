@@ -63,7 +63,7 @@ Change tables with migrations from the dev box, through CI, to production.
 
 ### [Choosing Adapters](https://docs.proteanhq.com/dev/guides/compose-a-domain/choosing-adapters/index.md)
 
-Decide which database, broker, event store, and cache to use for each workload. Compares the built-in options by use case and trade-offs.
+Pick a database, broker, event store, and cache, and switch from one adapter to another in `domain.toml`.
 
 ### [Inspecting the IR](https://docs.proteanhq.com/dev/guides/compose-a-domain/inspecting-the-ir/index.md)
 

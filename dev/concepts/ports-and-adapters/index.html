@@ -3036,10 +3036,32 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#choice-of-adapter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choice of adapter
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#adapter-registry" class="md-nav__link">
     <span class="md-ellipsis">
       
         Adapter registry
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#composition-root" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Composition root
       
     </span>
   </a>
@@ -3404,6 +3426,62 @@ capabilities it declares. The suites live in the Protean repository under
 <code>protean test test-adapter --port &lt;port&gt; --provider &lt;name&gt;</code> runs one from a
 source checkout. <a href="../../reference/testing/conformance/">Adapter Conformance Testing</a>
 describes the suites and the command's options.</p>
+<h2 id="choice-of-adapter">Choice of adapter</h2>
+<p>These questions decide which adapter fits a port:</p>
+<ul>
+<li><strong>Restart:</strong> must the data still be there after the process exits? An in-memory
+  adapter keeps its data in the process and loses it at exit.</li>
+<li><strong>Sharing:</strong> does more than one process use the data? A web application and
+  <code>protean server</code> are two processes, and each has its own copy of an in-memory
+  adapter.</li>
+<li><strong>Transactions:</strong> must several writes succeed or fail together?</li>
+<li><strong>Operations:</strong> can you run and maintain another service? If you cannot, pick an
+  adapter that keeps its data in memory, in a file or in a database you already run.</li>
+</ul>
+<p><strong>Database:</strong> transactions come first. An aggregate and its entities are saved
+together, so they need a database that commits all the rows or none. A projection
+can use a database without transactions, because you can rebuild it from events.
+Sharing comes next: some databases let only one process write at a time.</p>
+<p><strong>Broker:</strong> sharing comes first, because a message often leaves the process that
+published it. The next question is whether you can lose a message. A broker with
+acknowledgement keeps a message until a consumer confirms it, and delivers the
+message again after a failure. A broker without acknowledgement can lose a message
+when a consumer crashes.</p>
+<p><strong>Event store:</strong> restart and sharing both matter, and for more than event-sourced
+aggregates. When the Unit of Work commits, it appends the events raised on each aggregate
+saved with its repository's <code>add()</code>, whatever way the aggregate is stored. Event-sourced
+aggregates and process managers load their state from the event store. A projection
+rebuild reads the events again. With the default
+<a href="../../reference/server/subscription-types/">subscription type</a>, <code>protean server</code>
+also reads new events and commands from the event store. A server in its own process
+therefore needs a store that the web application shares.</p>
+<p><strong>Cache:</strong> sharing decides. Protean caches a projection only when the projection names
+a cache. When <code>protean server</code> writes that projection and a web application reads it,
+both need the same cache.</p>
+<p>These combinations answer the questions for common deployments:</p>
+<ul>
+<li><strong>Local development:</strong> the in-memory adapter on every port. Set <code>event_processing</code>,
+  <code>command_processing</code> and <code>message_processing</code> to <code>"sync"</code>, so that handlers and
+  subscribers run in the process that holds the data.</li>
+<li><strong>Single server:</strong> PostgreSQL for the database, Redis Streams for the
+  broker, and the SQL event store in the same PostgreSQL database. Keep projections in
+  PostgreSQL. With the memory cache, each process has its own cache entries, so move
+  to the Redis cache before you cache a projection that two processes use.</li>
+<li><strong>Event-sourced aggregates:</strong> PostgreSQL for projections and for the aggregates that
+  store their current state, Message DB in a separate PostgreSQL database, Redis
+  Streams, and the Redis cache.</li>
+<li><strong>Search-heavy reads:</strong> PostgreSQL for aggregates, Elasticsearch for the projections
+  you search, the SQL event store in the same PostgreSQL database, Redis Streams, and
+  the Redis cache.</li>
+</ul>
+<p>In the combinations with Redis Streams, the broker carries the messages that your code
+publishes to it. It carries domain events only after you
+<a href="../../guides/server/outbox/#enable-the-outbox">enable the outbox</a>. To send events to
+other systems, also
+<a href="../../guides/server/external-event-dispatch/">dispatch them to an external broker</a>.</p>
+<p><a href="../../guides/compose-a-domain/choosing-adapters/">Choosing Adapters</a> gives the
+configuration for each pick. <a href="../../reference/adapters/">Adapters</a> lists every
+built-in adapter.</p>
 <h2 id="adapter-registry">Adapter registry</h2>
 <p>Protean finds adapters through Python
 <a href="https://packaging.python.org/en/latest/specifications/entry-points/">entry points</a>.
@@ -3423,6 +3501,33 @@ Port leaves a member abstract. It does not check that the class subclasses the
 Port.
 <a href="../../guides/write-an-adapter/">Write an Adapter</a> describes the error
 it raises and the steps to register an adapter.</p>
+<h2 id="composition-root">Composition root</h2>
+<p>The <code>Domain</code> is the composition root of an application: the one place that connects
+each port to an adapter. It reads the configuration and creates the adapters that the
+configuration names. Aggregates, entities and handlers name no adapter, so a change of
+adapter stays in the configuration.</p>
+<p>An application composes its domain once, at startup, before it handles a request or a
+task:</p>
+<ol>
+<li>It creates the <code>Domain</code> and declares the domain's elements.</li>
+<li>It calls <code>domain.init()</code>, which registers and checks the elements and creates the
+   adapters.</li>
+<li>It pushes a domain context for each request or task.</li>
+</ol>
+<p>The first two steps run once because each call to <code>init()</code> creates the database, event
+store and cache adapters anew. A second call connects to each database again. An
+in-memory database, event store or cache starts empty after it, so the data saved before
+the call is gone. <code>init()</code> keeps a broker whose configuration is unchanged.</p>
+<p>The third step repeats because a domain context belongs to one request or task. While
+the context is active, <code>current_domain</code> returns the domain, and <code>g</code> holds data that
+lasts as long as the context. The context opens no transaction. The
+<a href="../foundations/changing-state/#a-unit-of-work-commits-the-changes-together">Unit of Work</a>
+does that.</p>
+<p>Prefer the integration for your web framework, such as the FastAPI middleware or Flask's
+request hooks, over pushing the context by hand in each view. The integration pops the
+context even when a request fails.</p>
+<p><a href="../../guides/compose-a-domain/when-to-compose/">When to Compose</a> shows these steps in
+FastAPI, Flask, a script and the Protean server.</p>
 <h2 id="initialization">Initialization</h2>
 <p>Adapters are initialized as part of Domain initialization. Protean creates
 the adapters and establishes connections with the underlying infrastructure.</p>

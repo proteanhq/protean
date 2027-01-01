@@ -89,7 +89,7 @@ Each adapter reference page has the TOML for its providers and the options they 
 - [Event store](https://docs.proteanhq.com/dev/reference/adapters/eventstore/#configuration): Memory, Message DB and SQL.
 - [Cache](https://docs.proteanhq.com/dev/reference/adapters/cache/#configuration): Memory and Redis.
 
-[Choose Adapters](https://docs.proteanhq.com/dev/guides/compose-a-domain/choosing-adapters/index.md) compares the providers.
+[Choosing Adapters](https://docs.proteanhq.com/dev/guides/compose-a-domain/choosing-adapters/index.md) shows how to pick one for each port.
 
 ______________________________________________________________________
 

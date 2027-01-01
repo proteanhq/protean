@@ -1208,10 +1208,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#fastapi-recommended" class="md-nav__link">
+  <a href="#compose-in-a-fastapi-app" class="md-nav__link">
     <span class="md-ellipsis">
       
-        FastAPI (recommended)
+        Compose in a FastAPI app
       
     </span>
   </a>
@@ -1219,10 +1219,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#flask" class="md-nav__link">
+  <a href="#compose-in-a-flask-app" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Flask
+        Compose in a Flask app
       
     </span>
   </a>
@@ -1230,10 +1230,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#console-applications-and-scripts" class="md-nav__link">
+  <a href="#compose-in-a-script" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Console applications and scripts
+        Compose in a script
       
     </span>
   </a>
@@ -1241,21 +1241,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#background-workers-and-the-protean-server" class="md-nav__link">
+  <a href="#point-the-protean-server-at-your-domain" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Background workers and the Protean server
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#key-principles" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Key principles
+        Point the Protean server at your domain
       
     </span>
   </a>
@@ -4839,10 +4828,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#fastapi-recommended" class="md-nav__link">
+  <a href="#compose-in-a-fastapi-app" class="md-nav__link">
     <span class="md-ellipsis">
       
-        FastAPI (recommended)
+        Compose in a FastAPI app
       
     </span>
   </a>
@@ -4850,10 +4839,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#flask" class="md-nav__link">
+  <a href="#compose-in-a-flask-app" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Flask
+        Compose in a Flask app
       
     </span>
   </a>
@@ -4861,10 +4850,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#console-applications-and-scripts" class="md-nav__link">
+  <a href="#compose-in-a-script" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Console applications and scripts
+        Compose in a script
       
     </span>
   </a>
@@ -4872,21 +4861,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#background-workers-and-the-protean-server" class="md-nav__link">
+  <a href="#point-the-protean-server-at-your-domain" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Background workers and the Protean server
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#key-principles" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Key principles
+        Point the Protean server at your domain
       
     </span>
   </a>
@@ -4964,24 +4942,18 @@
 
 <h1 id="when-to-compose">When to compose</h1>
 <p><span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span></p>
-<p>The <code>Domain</code> class in Protean acts as a composition root. It manages external
-dependencies and injects them into objects during application startup.</p>
-<p>Your domain should be composed at the start of the application lifecycle, once,
-before any request or task is handled. This means:</p>
-<ol>
-<li><strong>Instantiate</strong> the <code>Domain</code> and declare its elements as classes on their
-   bases.</li>
-<li><strong>Initialize</strong> the domain with <code>domain.init()</code> to activate adapters,
-   validate element registration, and resolve dependencies.</li>
-<li><strong>Push a domain context</strong> before processing requests, so that
-   <code>current_domain</code> is available throughout the call stack.</li>
-</ol>
-<p>The exact integration point depends on your application framework.</p>
-<h2 id="fastapi-recommended">FastAPI (recommended)</h2>
-<p>Protean provides built-in middleware for FastAPI that pushes and pops the
-domain context for each request automatically. This example defines the domain
-in the same file. In a larger app you would import it from its own module
-instead:</p>
+<p>Here is where to call <code>domain.init()</code> and push the domain context in a FastAPI app, a
+Flask app, a script and the Protean server. To learn why an application composes its
+domain once, at startup, see
+<a href="../../../concepts/ports-and-adapters/#composition-root">Composition root</a>.</p>
+<p><a href="../initialize-domain/">Initialize the domain</a> and
+<a href="../activate-domain/">Activate the domain</a> describe the two calls.</p>
+<h2 id="compose-in-a-fastapi-app">Compose in a FastAPI app</h2>
+<p>FastAPI is the recommended framework, because Protean provides its middleware and
+exception handlers.</p>
+<p>Call <code>domain.init()</code> when the module loads, and add <code>DomainContextMiddleware</code> to the
+app. This example defines the domain in the same file. In a larger app, import it
+from its own module:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">FastAPI</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
@@ -5012,14 +4984,14 @@ instead:</p>
 <span class="c1"># Map domain exceptions to HTTP status codes</span>
 <span class="n">register_exception_handlers</span><span class="p">(</span><span class="n">app</span><span class="p">)</span>
 </code></pre></div>
-<p>The middleware runs every request inside a domain context. The exception
-handlers translate <code>ValidationError</code>, <code>ObjectNotFoundError</code>, etc. into
-appropriate HTTP responses.</p>
+<p>The middleware pushes a domain context for each request. It pops the context when the
+app returns the response, or when the request fails. The exception handlers turn
+exceptions such as <code>ValidationError</code> and <code>ObjectNotFoundError</code> into HTTP responses.</p>
 <p>See <a href="../../fastapi/">FastAPI Integration</a> for the full guide.</p>
-<h2 id="flask">Flask</h2>
-<p>For Flask, use <code>before_request</code> and <code>teardown_request</code> hooks to manage the
-domain context. Keep the context you push on Flask's <code>g</code>, so the teardown hook
-pops that same context:</p>
+<h2 id="compose-in-a-flask-app">Compose in a Flask app</h2>
+<p>Call <code>domain.init()</code> once in <code>create_app()</code>. Push the context in a <code>before_request</code>
+hook and pop it in a <code>teardown_request</code> hook. Keep the context you push on Flask's
+<code>g</code>, so the teardown hook pops that same context:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">flask</span><span class="w"> </span><span class="kn">import</span> <span class="n">Flask</span><span class="p">,</span> <span class="n">g</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
@@ -5058,11 +5030,9 @@ pops that same context:</p>
 </span>
     <span class="k">return</span> <span class="n">app</span>
 </code></pre></div>
-<p>The domain is initialized once during <code>create_app()</code>. The context is pushed
-before each request and popped when the request ends, even if it fails.</p>
-<h2 id="console-applications-and-scripts">Console applications and scripts</h2>
-<p>In simple console applications, compose the domain in a <code>main</code> function and use
-a <code>with</code> block for the domain context:</p>
+<p>Flask runs the teardown hook when the request ends, even if the request fails.</p>
+<h2 id="compose-in-a-script">Compose in a script</h2>
+<p>Call <code>domain.init()</code> in a <code>main</code> function, and do the work in a <code>with</code> block:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
@@ -5084,25 +5054,14 @@ a <code>with</code> block for the domain context:</p>
 <span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
     <span class="n">main</span><span class="p">()</span>
 </code></pre></div>
-<h2 id="background-workers-and-the-protean-server">Background workers and the Protean server</h2>
-<p>The Protean server (<code>protean server</code>) composes the domain internally. You only
-need to point it at your domain module:</p>
+<p>The block pops the context when it ends, even if the code inside it raises.</p>
+<h2 id="point-the-protean-server-at-your-domain">Point the Protean server at your domain</h2>
+<p>Pass the module that holds your domain to <code>protean server</code>:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="w"> </span>my_app.domain
 </code></pre></div>
-<p>The server initializes the domain, pushes a context, and runs the event
-processing loop. See <a href="../../server/">Running the Server</a> for details.</p>
-<h2 id="key-principles">Key principles</h2>
-<ul>
-<li><strong>Compose once, early</strong>: Call <code>domain.init()</code> at startup, not per-request.
-  Initialization activates database connections, validates element
-  registration, and is not designed to be called repeatedly.</li>
-<li><strong>Context per request</strong>: Each request or task should run inside its own
-  domain context (<code>domain.domain_context()</code>). The context makes
-  <code>current_domain</code> available and manages the Unit of Work lifecycle.</li>
-<li><strong>Let the framework manage it</strong>: Prefer framework-provided integration
-  (FastAPI middleware, Flask hooks) over manual context management. The
-  framework integration cleans up each context, even when an exception occurs.</li>
-</ul>
+<p>The server initializes the domain and pushes a context for each message, so your module
+needs neither call. It pops the context when the handler finishes or fails.</p>
+<p>See <a href="../../server/">Run the Server</a> for the other ways to name the domain.</p>
 
 
 

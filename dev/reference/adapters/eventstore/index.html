@@ -4701,6 +4701,8 @@ and prototyping.</p>
 <ul>
 <li><strong>No external dependencies</strong></li>
 <li>All data is lost on process restart</li>
+<li>Each process has its own store, so <code>protean server</code> cannot read events that a
+  separate web process wrote</li>
 <li>Full interface compliance, same API as production event stores</li>
 </ul>
 <h3 id="message-db">Message DB</h3>

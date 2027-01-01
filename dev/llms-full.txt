@@ -482,7 +482,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Register Elements](https://docs.proteanhq.com/dev/guides/compose-a-domain/register-elements/index.md): How elements register themselves with the domain.
 - [Initialize the Domain](https://docs.proteanhq.com/dev/guides/compose-a-domain/initialize-domain/index.md): Call `init()` to wire everything together.
 - [Activate the Domain](https://docs.proteanhq.com/dev/guides/compose-a-domain/activate-domain/index.md): Bind the domain to a context for use.
-- [When to Compose](https://docs.proteanhq.com/dev/guides/compose-a-domain/when-to-compose/index.md): Lifecycle and timing of domain composition.
+- [When to Compose](https://docs.proteanhq.com/dev/guides/compose-a-domain/when-to-compose/index.md): Where to initialize the domain and push its context in FastAPI, Flask, a script, and the Protean server.
 - [Configure for Production](https://docs.proteanhq.com/dev/guides/compose-a-domain/production-configuration/index.md): Environment overlays, env var substitution, adapter selection.
 - [Run Schema Migrations](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-migrations/index.md): Change tables with migrations from the dev box, through CI, to production.
 - [Choosing Adapters](https://docs.proteanhq.com/dev/guides/compose-a-domain/choosing-adapters/index.md): Pick the right database, broker, event store, and cache for each workload.
@@ -22757,7 +22757,7 @@ Change tables with migrations from the dev box, through CI, to production.
 
 ### [Choosing Adapters](https://docs.proteanhq.com/dev/guides/compose-a-domain/choosing-adapters/index.md)
 
-Decide which database, broker, event store, and cache to use for each workload. Compares the built-in options by use case and trade-offs.
+Pick a database, broker, event store, and cache, and switch from one adapter to another in `domain.toml`.
 
 ### [Inspecting the IR](https://docs.proteanhq.com/dev/guides/compose-a-domain/inspecting-the-ir/index.md)
 
@@ -22908,34 +22908,38 @@ Now, every call to `get_log()` during the domain call returns the same file obje
 
 DDD CQRS ES
 
-Protean has four infrastructure ports (**Database**, **Broker**, **Event Store**, **Cache**) each with a pluggable adapter. Picking the right adapter for each port is the main infrastructure decision you make when moving from prototype to production.
+Here is how to pick a database, a broker, an event store and a cache for your domain, and how to switch from one to another. To learn what decides the choice for each port, see [Choice of adapter](https://docs.proteanhq.com/dev/concepts/ports-and-adapters/#choice-of-adapter).
 
-This guide is decision-oriented: for each port, what's the default, what are your options, and which one should you use for which workload. For the TOML you paste into `domain.toml` to wire them up, see [Configure for Production](https://docs.proteanhq.com/dev/guides/compose-a-domain/production-configuration/index.md). For the full capability matrix of each adapter, see the [Adapters Reference](https://docs.proteanhq.com/dev/reference/adapters/index.md).
+The [Adapters Reference](https://docs.proteanhq.com/dev/reference/adapters/index.md) lists every built-in adapter. [Configure for Production](https://docs.proteanhq.com/dev/guides/compose-a-domain/production-configuration/index.md) shows how to structure `domain.toml`.
 
-## Start in memory, switch later
+## Start with the memory adapters
 
-Protean's **memory adapters are complete implementations**. Every port has one, and each memory adapter implements its port and the capabilities it declares. The memory database, for example, does not declare `TRANSACTIONS`, `NATIVE_JSON` or `NATIVE_CLAIM`. Its [capabilities](https://docs.proteanhq.com/dev/reference/adapters/database/memory/#capabilities) list what it supports. The right workflow is:
+1. Build your domain on the memory adapters. A new domain uses them without any configuration.
 
-1. Build your domain against memory adapters (no Docker, no setup).
-1. Write your test suite against memory adapters (fast feedback).
-1. Switch to production adapters via `domain.toml` when you deploy.
+1. Run handlers and subscribers in the process that holds the data:
 
-No domain code changes. The only diff is the overlay in `domain.toml`. This is also how [dual-mode testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) runs the same tests against both memory and real infrastructure in CI.
+   ```
+   event_processing = "sync"
+   command_processing = "sync"
+   message_processing = "sync"
+   ```
 
-______________________________________________________________________
+   Each setting defaults to `"async"`, which leaves the work to `protean server`. A separate server process cannot read the memory adapters of your application.
 
-## Database
+1. Write your test suite against the memory adapters.
 
-The database persists aggregate state. A domain always has a `default` database. When your configuration does not name one, it uses the memory provider. You can register additional named databases for aggregates that you want to store in a different database (search indices, reporting stores).
+1. Name the production adapters in `domain.toml` when you deploy.
 
-| Provider        | Best for                                                       | Trade-offs                                                                                                       |
-| --------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `memory`        | Development, unit tests, prototyping                           | Simulated transactions that hold within one process. Data is lost on process exit.                               |
-| `sqlite`        | Local development with real SQL semantics; single-process CLIs | No JSON/array native columns; single-writer only. Good for reproducing schema behavior without running a server. |
-| `postgresql`    | Production                                                     | Full relational feature set including `JSON` and `ARRAY`. The default recommendation for most applications.      |
-| `elasticsearch` | Search, read-heavy analytics, document-store workloads         | No transactions. Use it for read models, not aggregates whose invariants depend on atomic writes.                |
+[Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) shows how to run the same tests on the memory adapters and on real infrastructure.
 
-**Typical production pick: PostgreSQL** for the write side, optionally Elasticsearch as a named database for search-optimized projections:
+## Pick a database
+
+- When one process uses the database, and you can lose the data at exit, stay on `memory`.
+- When one process uses the database, and the data must survive a restart, you can set `provider = "sqlite"` and name a file in [`database_uri`](https://docs.proteanhq.com/dev/reference/adapters/database/sqlite/#configuration). SQLite needs no database server.
+- When more than one process uses the database, set `provider = "postgresql"`. If you already run MySQL, MariaDB or Microsoft SQL Server, use its provider from the [database reference](https://docs.proteanhq.com/dev/reference/adapters/database/#available-providers).
+- When you need full-text search, add Elasticsearch as a second, named database for projections. Keep your aggregates in a database with transactions.
+
+This configuration uses PostgreSQL as the `default` database and Elasticsearch as a database named `search`:
 
 ```
 [databases.default]
@@ -22947,7 +22951,7 @@ provider = "elasticsearch"
 database_uri = { hosts = ["${ES_HOST}"] }
 ```
 
-Then route specific aggregates or projections to the named database:
+Name the database on each element that you want to store there:
 
 ```
 class ProductSearchIndex(Projection, database="search"):
@@ -22956,21 +22960,13 @@ class ProductSearchIndex(Projection, database="search"):
     description: str | None = None
 ```
 
-See the [Database capability matrix](https://docs.proteanhq.com/dev/reference/adapters/database/#provider-capability-matrix) for the exhaustive per-feature breakdown.
+The [provider capability matrix](https://docs.proteanhq.com/dev/reference/adapters/database/#provider-capability-matrix) shows what each provider supports.
 
-______________________________________________________________________
+## Pick a broker
 
-## Broker
-
-The broker carries messages between publishers and subscribers, typically domain events flowing through the outbox to consumers, or external integration messages consumed by subscribers.
-
-| Provider                | Best for                                           | Trade-offs                                                                                                                        |
-| ----------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `inline`                | Tests, single-process apps, synchronous processing | No durability, no consumer groups, no cross-process fan-out. Perfect for domain + application tests.                              |
-| `redis` (Redis Streams) | Production event/command delivery                  | Durable, ordered per stream, consumer groups, acknowledgment + DLQ support. The default production pick.                          |
-| `redis_pubsub`          | Simple notification fan-out                        | List-backed queuing without consumer groups. Use when you need best-effort pub/sub without the operational complexity of streams. |
-
-**Typical production pick: Redis Streams** for the default broker, and `redis_pubsub` for auxiliary notification channels if needed:
+- When publishers and subscribers run in one process, and you can lose messages at exit, stay on `inline`. Set `message_processing = "sync"`, so that subscribers run in that process.
+- When messages cross processes, or must survive a restart, set `provider = "redis"`. This broker uses Redis Streams.
+- When you can lose a message, such as a notification, you can add a named broker with `provider = "redis_pubsub"`. It delivers each message [at most once](https://docs.proteanhq.com/dev/reference/guarantees/#broker-exceptions).
 
 ```
 [brokers.default]
@@ -22978,33 +22974,21 @@ provider = "redis"
 URI = "${REDIS_URL}"
 ```
 
-The [outbox pattern](https://docs.proteanhq.com/dev/guides/server/outbox/index.md) is the supported way to publish domain events to brokers. StreamSubscription reads from the outbox via the broker, so Redis Streams (with DLQ support) is the standard choice.
+To send domain events through the broker, [enable the outbox](https://docs.proteanhq.com/dev/guides/server/outbox/#enable-the-outbox).
 
-Brokers vs. event stores
+The [broker reference](https://docs.proteanhq.com/dev/reference/adapters/broker/#broker-capabilities) shows what each broker supports.
 
-Protean uses an **event store** (not a broker) for intra-domain event distribution when event sourcing is enabled. The broker is primarily for **integration**, publishing to partner systems, fan-out to downstream services, consuming external webhooks. See [Subscription Types](https://docs.proteanhq.com/dev/reference/server/subscription-types/index.md) for how the two fit together.
+## Pick an event store
 
-______________________________________________________________________
+When you save an aggregate with its repository's `add()`, the commit of the Unit of Work writes the events you raised on it to the event store. This includes the events of aggregates that are not event-sourced. Stay on `memory` when one process runs the whole application and you can lose the events at exit. Set `event_processing` and `command_processing` to `"sync"`, so that handlers run in that process.
 
-## Event Store
+Pick a durable event store when any of these is true:
 
-The event store durably records domain events in append-only streams. It's only needed when you're using [event sourcing](https://docs.proteanhq.com/dev/guides/pathways/event-sourcing/index.md), CQRS-only and pure DDD applications don't require one.
+- The domain has an event-sourced aggregate or a process manager.
+- `protean server` runs as a separate process and reads from the event store, as it does with the default [subscription type](https://docs.proteanhq.com/dev/reference/server/subscription-types/index.md).
+- You want to [rebuild projections](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/index.md) from past events.
 
-| Provider     | Best for                                               | Trade-offs                                                                                                                                                                                                         |
-| ------------ | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `memory`     | Development, testing, event-sourcing prototypes        | In-memory only; events vanish on restart.                                                                                                                                                                          |
-| `message_db` | Production event sourcing                              | Requires PostgreSQL with the [Message DB](https://github.com/message-db/message-db) extension installed. Durable, ordered, replayable streams.                                                                     |
-| `sql`        | Production event sourcing without a database extension | Runs on a SQLite file or PostgreSQL through SQLAlchemy. No consumer groups. On SQLite, one write runs at a time. See [SQL event store](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/index.md). |
-
-**Typical production pick: Message DB** co-located with your PostgreSQL write database, in a separate database on the same server:
-
-```
-[event_store]
-provider = "message_db"
-database_uri = "postgresql://message_store@localhost:5433/message_store"
-```
-
-**Pick `sql` to keep events in your application's database.** Choose it when you run SQLite or PostgreSQL, want durable events, and need no consumer groups. Without a `database_uri`, the store shares the `default` database. Its writes inside a Unit of Work commit with the Unit of Work, and a write outside one commits at once:
+When your `default` database is SQLite or PostgreSQL, set `provider = "sql"` to keep the events in that database:
 
 ```
 [databases.default]
@@ -23015,77 +22999,78 @@ database_uri = "${DATABASE_URL}"
 provider = "sql"
 ```
 
-See [Event Store Setup](https://docs.proteanhq.com/dev/guides/change-state/event-store-setup/#sql-sqlite-or-postgresql) for its two modes and for creating its tables in production.
+[Event Store Setup](https://docs.proteanhq.com/dev/guides/change-state/event-store-setup/#sql-sqlite-or-postgresql) shows how to create its tables, and how to give it a database of its own.
 
-If you're not event-sourcing any aggregates, leave the event store on `memory`. Protean still uses it internally for event-handler delivery in sync mode, but no persistence is needed.
+When your `default` database is another one, such as MySQL, MariaDB or Microsoft SQL Server, give the `sql` store its own `database_uri`. The URI names a SQLite file or a PostgreSQL database.
 
-______________________________________________________________________
+When you can install the [Message DB](https://github.com/message-db/message-db) extension in PostgreSQL, you can set `provider = "message_db"` instead. Pick it when your own code splits a category between the members of a consumer group, because the `sql` store has no consumer groups. Message DB can run in a separate database on the server that holds your application's database:
 
-## Cache
+```
+[event_store]
+provider = "message_db"
+database_uri = "postgresql://message_store@localhost:5433/message_store"
+```
 
-The cache speeds up projection reads. It's optional (projections work fine without a cache) and is most valuable for cache-backed projections that avoid a database round-trip entirely.
+The [event store reference](https://docs.proteanhq.com/dev/reference/adapters/eventstore/#what-each-event-store-guarantees) shows what each store guarantees.
 
-| Provider | Best for                         | Trade-offs                                                                             |
-| -------- | -------------------------------- | -------------------------------------------------------------------------------------- |
-| `memory` | Development, single-process apps | Not shared across processes; bounded by process memory.                                |
-| `redis`  | Production, distributed caches   | TTL support, cross-process sharing, persistence optional. The default production pick. |
+## Pick a cache
+
+Pick a cache when a [projection](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md) names one with `cache=`. Protean keeps every other projection in a database.
+
+- When one process writes and reads the projection, stay on `memory`.
+- When more than one process uses the projection, set `provider = "redis"`, so that every process sees the same entries. Several web workers are separate processes, and so are a web application and `protean server`.
 
 ```
 [caches.default]
 provider = "redis"
-URI = "${REDIS_URL}"
+URI = "${REDIS_CACHE_URL}"
 TTL = 300
 ```
 
-The same Redis instance can host the broker (on DB 0) and cache (on DB 2) in small deployments; isolate them when traffic grows.
+A projection in a cache has no copy in a database. Its record is gone when the `TTL` ends, 300 seconds after the write in this example. The memory cache also has a `TTL` of 300 seconds by default.
 
-______________________________________________________________________
+One Redis server can hold both the broker and the cache. Give each its own database number in the `URI`, such as `redis://localhost:6379/0` for the broker and `redis://localhost:6379/2` for the cache. Clearing the cache removes every key in its Redis database. When traffic grows, give the broker and the cache separate Redis servers.
 
-## Typical stacks
+The [cache reference](https://docs.proteanhq.com/dev/reference/adapters/cache/index.md) lists the options and what each cache supports.
 
-A few combinations cover most real-world Protean deployments:
+## Switch adapters in `domain.toml`
 
-**Local development (framework default):** all memory, no external services. Boot time is instant, the test suite runs in seconds, and everything behaves like production for domain logic.
+1. Add an overlay that names the new adapter:
 
-**Small production (single server):** PostgreSQL + Redis + memory cache. Fits on a single VM, no orchestration needed. Add a cache adapter later when projection load demands it.
+   ```
+   # Base: memory for development
+   [databases.default]
+   provider = "memory"
 
-**Event-sourced production:** PostgreSQL (aggregates) + Message DB (event store, separate PostgreSQL database) + Redis Streams (outbox to integration consumers) + Redis cache.
+   # Production overlay: PostgreSQL
+   [production.databases.default]
+   provider = "postgresql"
+   database_uri = "${DATABASE_URL}"
+   ```
 
-**Search-heavy read side:** PostgreSQL (write side) + Elasticsearch (named `search` database for read models) + Redis Streams + Redis cache.
+1. When you run `protean server` with the overlay, set `event_processing`, `command_processing` and `message_processing` to `"async"` under `[production]`.
 
-For the TOML that wires these together (including environment variable substitution and overlays) see [Configure for Production: Adapter selection](https://docs.proteanhq.com/dev/guides/compose-a-domain/production-configuration/#adapter-selection).
+1. Set `PROTEAN_ENV` to the name of the overlay, here `production`.
 
-______________________________________________________________________
+1. In development and tests, run [`protean db setup`](https://docs.proteanhq.com/dev/reference/cli/data/database/#protean-db-setup). It creates the missing tables of each managed SQL database and of the `sql` event store. It also creates the missing indexes of each managed Elasticsearch database. Every database is managed unless its configuration sets `managed = false`.
 
-## Switching adapters without code changes
+1. In production, apply [schema migrations](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-migrations/index.md) to every managed SQL database.
 
-The main purpose of the port-and-adapter architecture is to make adapter choice a deployment decision that needs no code change. When you switch from `memory` to `postgresql`, you should change exactly one thing: the overlay in `domain.toml`.
+1. In production, when the `sql` event store has its own `database_uri`, create its tables as [Event Store Setup](https://docs.proteanhq.com/dev/guides/change-state/event-store-setup/#sql-sqlite-or-postgresql) shows.
 
-```
-# Base: memory for dev
-[databases.default]
-provider = "memory"
+1. In production, when you use Elasticsearch, run `protean db setup` last to create the indexes of each managed Elasticsearch database. The command also creates every missing table in a managed SQL database, so the migrations must run first.
 
-# Production overlay: swap in PostgreSQL
-[production.databases.default]
-provider = "postgresql"
-database_uri = "${DATABASE_URL}"
-```
+## Fix a switch that needs code changes
 
-If the switch requires code changes, one of three things is probably happening:
+- When your code calls a feature that the new adapter lacks, such as a raw SQL query, check for the capability first. For raw queries, the check is `DatabaseCapabilities.RAW_QUERIES in provider.capabilities`. You can also pick an adapter that [declares the capability](https://docs.proteanhq.com/dev/reference/adapters/database/#provider-capability-matrix).
+- When a test passes only on the memory adapter, run it against the real one. Name an overlay that configures the real adapter, as in `pytest --protean-env=<overlay>`. Without the option, pytest uses the `PROTEAN_ENV` set in your shell, or the `test` overlay.
 
-- **You used an adapter-specific capability** (e.g. a raw SQL query). Check with `DatabaseCapabilities.RAW_QUERIES in provider.capabilities` and guard capability-dependent code, or choose adapters that share the capability you need.
-- **Your tests depend on implementation details** of the memory adapter. Run them against a real adapter (`pytest` without `--protean-env=memory`) to catch this early.
-- **You skipped `protean db setup`** after switching. Memory adapters don't need schema setup; relational ones do.
-
-To catch drift between memory and real adapters continuously, add `pytest` in dual-mode to your CI. See [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md).
-
-______________________________________________________________________
+To find these differences before a deployment, run the test suite in both modes [in CI](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/#step-4-add-a-ci-fast-lane).
 
 ## See also
 
 - [Configure for Production](https://docs.proteanhq.com/dev/guides/compose-a-domain/production-configuration/index.md): TOML patterns, environment overlays, secrets.
-- [Adapters Reference](https://docs.proteanhq.com/dev/reference/adapters/index.md): Complete capability matrices and provider-specific options.
+- [Adapters Reference](https://docs.proteanhq.com/dev/reference/adapters/index.md): Every built-in adapter, with its capabilities and options.
 - [Ports & Adapters](https://docs.proteanhq.com/dev/concepts/ports-and-adapters/index.md): Why Protean is structured this way.
 - [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md): Running the same suite against memory and real adapters.
 - [Using the Outbox](https://docs.proteanhq.com/dev/guides/server/outbox/index.md): Reliable event publishing over the broker port.
@@ -23463,7 +23448,7 @@ Each adapter reference page has the TOML for its providers and the options they 
 - [Event store](https://docs.proteanhq.com/dev/reference/adapters/eventstore/#configuration): Memory, Message DB and SQL.
 - [Cache](https://docs.proteanhq.com/dev/reference/adapters/cache/#configuration): Memory and Redis.
 
-[Choose Adapters](https://docs.proteanhq.com/dev/guides/compose-a-domain/choosing-adapters/index.md) compares the providers.
+[Choosing Adapters](https://docs.proteanhq.com/dev/guides/compose-a-domain/choosing-adapters/index.md) shows how to pick one for each port.
 
 ______________________________________________________________________
 
@@ -24143,19 +24128,15 @@ See also
 
 DDD CQRS ES
 
-The `Domain` class in Protean acts as a composition root. It manages external dependencies and injects them into objects during application startup.
+Here is where to call `domain.init()` and push the domain context in a FastAPI app, a Flask app, a script and the Protean server. To learn why an application composes its domain once, at startup, see [Composition root](https://docs.proteanhq.com/dev/concepts/ports-and-adapters/#composition-root).
 
-Your domain should be composed at the start of the application lifecycle, once, before any request or task is handled. This means:
+[Initialize the domain](https://docs.proteanhq.com/dev/guides/compose-a-domain/initialize-domain/index.md) and [Activate the domain](https://docs.proteanhq.com/dev/guides/compose-a-domain/activate-domain/index.md) describe the two calls.
 
-1. **Instantiate** the `Domain` and declare its elements as classes on their bases.
-1. **Initialize** the domain with `domain.init()` to activate adapters, validate element registration, and resolve dependencies.
-1. **Push a domain context** before processing requests, so that `current_domain` is available throughout the call stack.
+## Compose in a FastAPI app
 
-The exact integration point depends on your application framework.
+FastAPI is the recommended framework, because Protean provides its middleware and exception handlers.
 
-## FastAPI (recommended)
-
-Protean provides built-in middleware for FastAPI that pushes and pops the domain context for each request automatically. This example defines the domain in the same file. In a larger app you would import it from its own module instead:
+Call `domain.init()` when the module loads, and add `DomainContextMiddleware` to the app. This example defines the domain in the same file. In a larger app, import it from its own module:
 
 ```
 from fastapi import FastAPI
@@ -24189,13 +24170,13 @@ app.add_middleware(
 register_exception_handlers(app)
 ```
 
-The middleware runs every request inside a domain context. The exception handlers translate `ValidationError`, `ObjectNotFoundError`, etc. into appropriate HTTP responses.
+The middleware pushes a domain context for each request. It pops the context when the app returns the response, or when the request fails. The exception handlers turn exceptions such as `ValidationError` and `ObjectNotFoundError` into HTTP responses.
 
 See [FastAPI Integration](https://docs.proteanhq.com/dev/guides/fastapi/index.md) for the full guide.
 
-## Flask
+## Compose in a Flask app
 
-For Flask, use `before_request` and `teardown_request` hooks to manage the domain context. Keep the context you push on Flask's `g`, so the teardown hook pops that same context:
+Call `domain.init()` once in `create_app()`. Push the context in a `before_request` hook and pop it in a `teardown_request` hook. Keep the context you push on Flask's `g`, so the teardown hook pops that same context:
 
 ```
 from flask import Flask, g
@@ -24237,11 +24218,11 @@ def create_app(config):
     return app
 ```
 
-The domain is initialized once during `create_app()`. The context is pushed before each request and popped when the request ends, even if it fails.
+Flask runs the teardown hook when the request ends, even if the request fails.
 
-## Console applications and scripts
+## Compose in a script
 
-In simple console applications, compose the domain in a `main` function and use a `with` block for the domain context:
+Call `domain.init()` in a `main` function, and do the work in a `with` block:
 
 ```
 from protean import Aggregate, Domain
@@ -24266,21 +24247,19 @@ if __name__ == "__main__":
     main()
 ```
 
-## Background workers and the Protean server
+The block pops the context when it ends, even if the code inside it raises.
 
-The Protean server (`protean server`) composes the domain internally. You only need to point it at your domain module:
+## Point the Protean server at your domain
+
+Pass the module that holds your domain to `protean server`:
 
 ```
 $ protean server --domain my_app.domain
 ```
 
-The server initializes the domain, pushes a context, and runs the event processing loop. See [Running the Server](https://docs.proteanhq.com/dev/guides/server/index.md) for details.
+The server initializes the domain and pushes a context for each message, so your module needs neither call. It pops the context when the handler finishes or fails.
 
-## Key principles
-
-- **Compose once, early**: Call `domain.init()` at startup, not per-request. Initialization activates database connections, validates element registration, and is not designed to be called repeatedly.
-- **Context per request**: Each request or task should run inside its own domain context (`domain.domain_context()`). The context makes `current_domain` available and manages the Unit of Work lifecycle.
-- **Let the framework manage it**: Prefer framework-provided integration (FastAPI middleware, Flask hooks) over manual context management. The framework integration cleans up each context, even when an exception occurs.
+See [Run the Server](https://docs.proteanhq.com/dev/guides/server/index.md) for the other ways to name the domain.
 
 # React to Changes
 
@@ -59477,6 +59456,34 @@ A database adapter can declare any combination of the database flags. `DatabaseC
 
 Each port has a conformance suite that checks an adapter against the capabilities it declares. The suites live in the Protean repository under `tests/conformance/<port>/`, and they do not ship in the wheel. `protean test test-adapter --port <port> --provider <name>` runs one from a source checkout. [Adapter Conformance Testing](https://docs.proteanhq.com/dev/reference/testing/conformance/index.md) describes the suites and the command's options.
 
+## Choice of adapter
+
+These questions decide which adapter fits a port:
+
+- **Restart:** must the data still be there after the process exits? An in-memory adapter keeps its data in the process and loses it at exit.
+- **Sharing:** does more than one process use the data? A web application and `protean server` are two processes, and each has its own copy of an in-memory adapter.
+- **Transactions:** must several writes succeed or fail together?
+- **Operations:** can you run and maintain another service? If you cannot, pick an adapter that keeps its data in memory, in a file or in a database you already run.
+
+**Database:** transactions come first. An aggregate and its entities are saved together, so they need a database that commits all the rows or none. A projection can use a database without transactions, because you can rebuild it from events. Sharing comes next: some databases let only one process write at a time.
+
+**Broker:** sharing comes first, because a message often leaves the process that published it. The next question is whether you can lose a message. A broker with acknowledgement keeps a message until a consumer confirms it, and delivers the message again after a failure. A broker without acknowledgement can lose a message when a consumer crashes.
+
+**Event store:** restart and sharing both matter, and for more than event-sourced aggregates. When the Unit of Work commits, it appends the events raised on each aggregate saved with its repository's `add()`, whatever way the aggregate is stored. Event-sourced aggregates and process managers load their state from the event store. A projection rebuild reads the events again. With the default [subscription type](https://docs.proteanhq.com/dev/reference/server/subscription-types/index.md), `protean server` also reads new events and commands from the event store. A server in its own process therefore needs a store that the web application shares.
+
+**Cache:** sharing decides. Protean caches a projection only when the projection names a cache. When `protean server` writes that projection and a web application reads it, both need the same cache.
+
+These combinations answer the questions for common deployments:
+
+- **Local development:** the in-memory adapter on every port. Set `event_processing`, `command_processing` and `message_processing` to `"sync"`, so that handlers and subscribers run in the process that holds the data.
+- **Single server:** PostgreSQL for the database, Redis Streams for the broker, and the SQL event store in the same PostgreSQL database. Keep projections in PostgreSQL. With the memory cache, each process has its own cache entries, so move to the Redis cache before you cache a projection that two processes use.
+- **Event-sourced aggregates:** PostgreSQL for projections and for the aggregates that store their current state, Message DB in a separate PostgreSQL database, Redis Streams, and the Redis cache.
+- **Search-heavy reads:** PostgreSQL for aggregates, Elasticsearch for the projections you search, the SQL event store in the same PostgreSQL database, Redis Streams, and the Redis cache.
+
+In the combinations with Redis Streams, the broker carries the messages that your code publishes to it. It carries domain events only after you [enable the outbox](https://docs.proteanhq.com/dev/guides/server/outbox/#enable-the-outbox). To send events to other systems, also [dispatch them to an external broker](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/index.md).
+
+[Choosing Adapters](https://docs.proteanhq.com/dev/guides/compose-a-domain/choosing-adapters/index.md) gives the configuration for each pick. [Adapters](https://docs.proteanhq.com/dev/reference/adapters/index.md) lists every built-in adapter.
+
 ## Adapter registry
 
 Protean finds adapters through Python [entry points](https://packaging.python.org/en/latest/specifications/entry-points/). Built-in adapters register under one entry-point group per port:
@@ -59487,6 +59494,24 @@ Protean finds adapters through Python [entry points](https://packaging.python.or
 - `protean.caches` for cache adapters
 
 `protean.infra.registry` holds one instance of the `AdapterRegistry` class per group, and each instance reads its own group. A third-party adapter package registers in the same way, so its adapters are available after `pip install`, with no change to Protean's source code. Each time the registry loads an adapter class, it raises `ConfigurationError` when a class that subclasses the Port leaves a member abstract. It does not check that the class subclasses the Port. [Write an Adapter](https://docs.proteanhq.com/dev/guides/write-an-adapter/index.md) describes the error it raises and the steps to register an adapter.
+
+## Composition root
+
+The `Domain` is the composition root of an application: the one place that connects each port to an adapter. It reads the configuration and creates the adapters that the configuration names. Aggregates, entities and handlers name no adapter, so a change of adapter stays in the configuration.
+
+An application composes its domain once, at startup, before it handles a request or a task:
+
+1. It creates the `Domain` and declares the domain's elements.
+1. It calls `domain.init()`, which registers and checks the elements and creates the adapters.
+1. It pushes a domain context for each request or task.
+
+The first two steps run once because each call to `init()` creates the database, event store and cache adapters anew. A second call connects to each database again. An in-memory database, event store or cache starts empty after it, so the data saved before the call is gone. `init()` keeps a broker whose configuration is unchanged.
+
+The third step repeats because a domain context belongs to one request or task. While the context is active, `current_domain` returns the domain, and `g` holds data that lasts as long as the context. The context opens no transaction. The [Unit of Work](https://docs.proteanhq.com/dev/concepts/foundations/changing-state/#a-unit-of-work-commits-the-changes-together) does that.
+
+Prefer the integration for your web framework, such as the FastAPI middleware or Flask's request hooks, over pushing the context by hand in each view. The integration pops the context even when a request fails.
+
+[When to Compose](https://docs.proteanhq.com/dev/guides/compose-a-domain/when-to-compose/index.md) shows these steps in FastAPI, Flask, a script and the Protean server.
 
 ## Initialization
 
@@ -86286,7 +86311,7 @@ On a list or set of `Decimal`, `any`, `overlap` and `contains` read the `.keywor
 
 ## Limitations
 
-- **No Real Transactions**: Elasticsearch does not support ACID transactions. The session object provides no-op `commit()` and `rollback()` methods. Data is indexed immediately on write.
+- **No Real Transactions**: Elasticsearch does not support ACID transactions. The session object provides no-op `commit()` and `rollback()` methods. Data is indexed immediately on write. Use it for projections, and keep an aggregate whose changes must commit together on a provider with transactions.
 - **Eventual Consistency**: Newly indexed documents may not be immediately searchable. Elasticsearch refreshes indices periodically (default: 1 second).
 - **No Whole-Collection Filters**: On a list or set field, `exact` and `in` raise `IncorrectUsageError` for a single item and `NotImplementedError` for any other value, `None` included. Elasticsearch indexes the items of an array and keeps neither their order nor their duplicates. On a field that holds single values of a declared type, such as `list[str]`, use `contains` to match items.
 - **No Raw Queries**: The `raw()` method is not supported. Use the Elasticsearch DSL directly if you need advanced query features.
@@ -87365,6 +87390,7 @@ The `memory` event store is the default. It stores events in Python data structu
 
 - **No external dependencies**
 - All data is lost on process restart
+- Each process has its own store, so `protean server` cannot read events that a separate web process wrote
 - Full interface compliance, same API as production event stores
 
 ### Message DB
