@@ -29,7 +29,9 @@ stops with an error that lists every match. Pass `--domain` to choose one.
 `--domain .` uses the same order.
 
 When nothing matches and no path is given at all, not even `.`, the command
-also tries to import a module named `domain` from the import path.
+also tries to import a module named `domain` from the import path. A command
+whose `--domain` option defaults to `.`, such as `protean check` or
+`protean ir show`, skips that import when you leave the option out.
 
 **`--domain auth`**
 

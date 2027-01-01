@@ -246,3 +246,131 @@ class TestIRShowBadLintConfig:
         assert result.stderr.startswith(
             "Error: Error generating IR from Protean domain: [lint].rules must be a list"
         ), result.stderr
+
+
+_SRC_LAYOUT_MODULES = {"irbare", "irbare_a", "irbare_b", "explicit_ir", "irempty"}
+
+
+@pytest.mark.no_test_domain
+class TestIRCommandsWithoutDomainOption:
+    """``ir show`` and ``ir check`` in the layout that ``protean new`` creates."""
+
+    @pytest.fixture(autouse=True)
+    def project_dir(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.delenv("PROTEAN_DOMAIN", raising=False)
+        monkeypatch.setattr(sys, "path", [*sys.path])
+        self._forget_modules()
+        yield tmp_path
+        self._forget_modules()
+
+    @staticmethod
+    def _forget_modules() -> None:
+        for module_name in list(sys.modules):
+            if module_name.split(".")[0] in _SRC_LAYOUT_MODULES:
+                del sys.modules[module_name]
+
+    @staticmethod
+    def _write_package(root: Path, package: str) -> None:
+        package_dir = root / "src" / package
+        package_dir.mkdir(parents=True)
+        (package_dir / "__init__.py").write_text("")
+        shutil.copyfile(DOMAINS / "src_layout_ir_domain.py", package_dir / "domain.py")
+
+    @staticmethod
+    def _write_baseline(root: Path, *show_args: str) -> Path:
+        result = runner.invoke(app, ["ir", "show", "--canonical", *show_args])
+        assert result.exit_code == 0, result.output
+        ir_file = root / ".protean" / "ir.json"
+        ir_file.parent.mkdir(exist_ok=True)
+        ir_file.write_text(result.stdout, encoding="utf-8")
+        return ir_file
+
+    def test_show_finds_the_domain_under_src(self, project_dir):
+        self._write_package(project_dir, "irbare")
+
+        result = runner.invoke(app, ["ir", "show"])
+
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.stdout)["domain"]["name"] == "SrcLayoutIR"
+
+    def test_check_is_fresh_against_the_domain_under_src(self, project_dir):
+        self._write_package(project_dir, "irbare")
+        self._write_baseline(project_dir)
+
+        result = runner.invoke(app, ["ir", "check"])
+
+        assert result.exit_code == 0, result.output
+        assert "IR is fresh" in result.output
+
+    def test_check_is_stale_when_the_stored_checksum_differs(self, project_dir):
+        self._write_package(project_dir, "irbare")
+        ir_file = self._write_baseline(project_dir)
+        stored = json.loads(ir_file.read_text(encoding="utf-8"))
+        stored["checksum"] = "sha256:other"
+        ir_file.write_text(json.dumps(stored), encoding="utf-8")
+
+        result = runner.invoke(app, ["ir", "check"])
+
+        assert result.exit_code == 1, result.output
+        assert "IR is stale" in result.output
+
+    def test_an_explicit_domain_wins_over_the_one_under_src(self, project_dir):
+        self._write_package(project_dir, "irbare")
+        # An open domain claims its folder, so this one gets a folder beside `src`.
+        explicit_path = "other/explicit_ir.py"
+        (project_dir / "other").mkdir()
+        shutil.copyfile(DOMAINS / "explicit_ir_domain.py", project_dir / explicit_path)
+
+        shown = runner.invoke(app, ["ir", "show", "-d", explicit_path])
+
+        assert shown.exit_code == 0, shown.output
+        assert json.loads(shown.stdout)["domain"]["name"] == "ExplicitIR"
+
+        self._write_baseline(project_dir, "-d", explicit_path)
+        explicit = runner.invoke(app, ["ir", "check", "-d", explicit_path])
+        bare = runner.invoke(app, ["ir", "check"])
+
+        assert explicit.exit_code == 0, explicit.output
+        assert "IR is fresh" in explicit.output
+        assert bare.exit_code == 1, bare.output
+        assert "IR is stale" in bare.output
+
+    @pytest.mark.parametrize(("command", "exit_code"), [("show", 1), ("check", 2)])
+    def test_more_than_one_domain_under_src_is_an_error(
+        self, project_dir, command, exit_code
+    ):
+        self._write_package(project_dir, "irbare_a")
+        self._write_package(project_dir, "irbare_b")
+        # Without a stored IR, `ir check` exits before it looks for the domain.
+        self._write_baseline(project_dir, "-d", "src/irbare_a/domain.py")
+
+        result = runner.invoke(app, ["ir", command])
+
+        assert result.exit_code == exit_code, result.output
+        listed = ", ".join(
+            os.path.join("src", package, "domain.py")
+            for package in ("irbare_a", "irbare_b")
+        )
+        assert (
+            f"Found more than one domain under 'src': {listed}."
+            " Pass --domain to choose one."
+        ) in " ".join(result.output.split())
+
+    @pytest.mark.parametrize(("command", "exit_code"), [("show", 1), ("check", 2)])
+    def test_a_folder_without_a_domain_is_an_error(
+        self, project_dir, monkeypatch, command, exit_code
+    ):
+        self._write_package(project_dir, "irbare")
+        empty_dir = project_dir / "irempty"
+        empty_dir.mkdir()
+        # Without a stored IR, `ir check` exits before it looks for the domain.
+        self._write_baseline(empty_dir, "-d", "src/irbare/domain.py")
+        monkeypatch.chdir(empty_dir)
+
+        result = runner.invoke(app, ["ir", command])
+
+        assert result.exit_code == exit_code, result.output
+        assert "Failed to find Protean domain in module 'irempty'" in " ".join(
+            result.output.split()
+        )
