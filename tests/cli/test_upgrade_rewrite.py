@@ -1348,6 +1348,33 @@ class TestUnsafeRewrites:
             ) in result.stdout
         assert path.read_bytes() == before
 
+    def test_option_that_reads_a_name_only_some_class_bodies_have_is_left(
+        self, tmp_path
+    ):
+        path = self._module(tmp_path, "class_body_conditional_names")
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        for name, cls in (("__type_params__", "Order"), ("__annotations__", "Payment")):
+            assert (
+                f"the options name `{name}`, which the class statement of {cls} cannot"
+            ) in result.stdout
+        assert path.read_bytes() == before
+
+    def test_option_that_reads_the_annotations_of_the_module_moves(self, tmp_path):
+        path = self._module(tmp_path, "class_body_without_annotations")
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert (
+            'class Order(Aggregate, stream_category=__annotations__["field"]):' in text
+        )
+        assert "domain.aggregate(" not in text
+
     def test_option_whose_lambda_or_comprehension_skips_the_class_body_moves(
         self, tmp_path
     ):

@@ -696,6 +696,12 @@ def _names_at_start(cls: ast.ClassDef) -> set[str]:
     names = {"__module__", "__qualname__", "__firstlineno__"}
     if ast.get_docstring(cls, clean=False) is not None:
         names.add("__doc__")
+    if cls.type_params:
+        names.add("__type_params__")
+    # Python 3.14 binds ``__annotations__`` here only under ``from __future__ import
+    # annotations``. Python 3.12 and 3.13 bind it in every annotated class body.
+    if any(isinstance(s, ast.AnnAssign) for s, _ in class_bindings(cls)):
+        names.add("__annotations__")
     return names
 
 
