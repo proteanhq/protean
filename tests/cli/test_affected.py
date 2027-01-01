@@ -1365,14 +1365,18 @@ class TestCommand:
         assert result.output == "No core test is affected by the changes since HEAD.\n"
         assert capfd.readouterr().out == ""
 
+    @staticmethod
+    def _put_ignored_pytest_ini(project: Project, setting: str) -> None:
+        # Git ignores the file, so the change does not select the full suite.
+        with (project.root / ".git/info/exclude").open("a", encoding="utf-8") as file:
+            file.write("pytest.ini\n")
+        project.put_file("pytest.ini", f"[pytest]\n{setting}\n")
+
     @pytest.mark.parametrize("workers", ["0", "2"])
     def test_a_selection_pytest_does_not_collect_exits_5(
         self, project: Project, workers: str
     ):
-        # Git ignores the file, so the change does not select the full suite.
-        with (project.root / ".git/info/exclude").open("a", encoding="utf-8") as file:
-            file.write("pytest.ini\n")
-        project.put_file("pytest.ini", "[pytest]\npython_files = nothing_*.py\n")
+        self._put_ignored_pytest_ini(project, "python_files = nothing_*.py")
         project.edit_file(SHOP, "price - 1", "price - 1 + 0")
 
         result = CliRunner().invoke(app, ["test", "-n", workers, "--affected", "HEAD"])
@@ -1381,6 +1385,37 @@ class TestCommand:
         assert result.output == (
             "Running 1 affected core tests…\nNo selected test was collected.\n"
         )
+
+    @pytest.mark.parametrize("workers", ["0", "2"])
+    def test_a_selected_test_missing_from_its_file_exits_5(
+        self, project: Project, monkeypatch: pytest.MonkeyPatch, workers: str
+    ):
+        with (project.root / TESTS).open("a", encoding="utf-8") as file:
+            file.write(
+                '\n\nif "WITHOUT_DISCOUNT" in __import__("os").environ:\n'
+                "    del test_discount\n"
+            )
+        project.commit()
+        project.write_maps()
+        monkeypatch.setenv("WITHOUT_DISCOUNT", "1")
+        project.edit_file(SHOP, "price - 1", "price - 1 + 0")
+
+        result = CliRunner().invoke(app, ["test", "-n", workers, "--affected", "HEAD"])
+
+        assert result.exit_code == 5
+        assert result.output == (
+            "Running 1 affected core tests…\nNo selected test was collected.\n"
+        )
+
+    def test_a_pytest_usage_error_keeps_its_exit_code(self, project: Project, capfd):
+        self._put_ignored_pytest_ini(project, "addopts = --no-such-option")
+        project.edit_file(SHOP, "price - 1", "price - 1 + 0")
+
+        result = self._run("HEAD")
+
+        assert result.exit_code == 4
+        assert result.output == "Running 1 affected core tests…\n"
+        assert "--no-such-option" in capfd.readouterr().err
 
     def test_a_test_file_that_does_not_import_fails_the_command(self, project: Project):
         project.edit_file(TESTS, "import shop", "import missing_module")
