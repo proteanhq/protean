@@ -208,9 +208,18 @@ class SourceFile:
         """
         first = lineno
         if not self.line(end_lineno + 1).strip():
-            while first > 1 and not self.line(first - 1).strip():
-                first -= 1
+            first = self._first_blank_above(lineno)
         return Edit(self.line_start(first), self.line_start(end_lineno + 1), "")
+
+    def _first_blank_above(self, lineno: int) -> int:
+        """Return the first of the blank lines directly above ``lineno``, or ``lineno``."""
+        first = lineno
+        while first > 1 and not self.line(first - 1).strip():
+            # An empty line after a backslash ends the statement above it.
+            if self.line(first - 2).rstrip("\r\n").endswith("\\"):
+                break
+            first -= 1
+        return first
 
     def rewrite(self, edits: list[Edit]) -> str:
         """Return the text with ``edits`` applied and the blank lines around them settled.
@@ -220,25 +229,27 @@ class SourceFile:
         Raises:
             ValueError: When edits overlap.
         """
+        edits = self._join_deletions(edits)
         edits = self.keep_lines_before_insertions(edits)
-        edits = self._close_import_gaps(edits)
         text = self.apply(self._set_groups_apart(edits))
         return text if _opens_blank(self.text) else _LEADING_BLANKS_RE.sub("", text)
 
     def keep_lines_before_insertions(self, edits: list[Edit]) -> list[Edit]:
-        """Return ``edits`` with each deletion cut back to keep the blank lines above an insertion.
+        """Return ``edits`` with the blank lines above each insertion settled.
 
         Only an insertion of text at the start of a line counts.
 
         - A deletion with blank text alone before an insertion inside it starts at
           that insertion, or at the first one when it holds several.
         - A deletion of code that ends where an insertion starts begins at its
-          first line of code, unless the inserted text opens with a blank line.
+          first line of code. When the inserted text opens with a blank line, a
+          deletion of whole lines takes the blank lines above it instead.
         """
         inserted = self._inserted_lines(edits)
         kept: list[Edit] = []
         for edit in edits:
             if not edit.text:
+                edit = self._make_room(inserted, edit)
                 first = min(
                     (i for i in inserted if edit.start < i < edit.end), default=None
                 )
@@ -253,11 +264,7 @@ class SourceFile:
         """Return the first text that ``edits`` insert at the start of each line, by offset."""
         inserted: dict[int, str] = {}
         for edit in edits:
-            if (
-                edit.start == edit.end
-                and edit.text
-                and self.line_start(self.lineno_of(edit.start)) == edit.start
-            ):
+            if edit.start == edit.end and edit.text and self._starts_line(edit.start):
                 inserted.setdefault(edit.start, edit.text)
         return inserted
 
@@ -274,40 +281,58 @@ class SourceFile:
             offset += len(line)
         return None
 
-    def _close_import_gaps(self, edits: list[Edit]) -> list[Edit]:
-        """Return ``edits`` with the deletions of adjacent imports treated as one deletion.
+    def _make_room(self, inserted: dict[int, str], edit: Edit) -> Edit:
+        """Return deletion ``edit`` with the blank lines above it when the text that follows brings its own."""
+        code = self._deleted_code(edit)
+        if code is None or not _opens_blank(inserted.get(edit.end, "")):
+            return edit
+        first = self._first_blank_above(self.lineno_of(code))
+        return Edit(self.line_start(first), edit.end, "")
 
-        :meth:`delete_lines` reads the line after one import, and that line can be
-        an import that another edit deletes.
+    def _join_deletions(self, edits: list[Edit]) -> list[Edit]:
+        """Return ``edits`` with the whole-line deletions that touch joined into one.
+
+        :meth:`delete_lines` reads the line after one statement, and that line can
+        be a statement that another edit deletes.
         """
-        imports = {
-            self.line_start(statement.lineno)
-            for statement in self.tree.body
-            if isinstance(statement, (ast.Import, ast.ImportFrom))
-        }
         inserted = self._inserted_lines(edits)
-        ends = {
-            edit.start: edit.end
-            for edit in edits
-            if not edit.text
-            and self._first_code_line(edit) in imports
-            and self.line_start(self.lineno_of(edit.end)) == edit.end
-        }
-        closed: list[Edit] = []
-        for edit in edits:
-            if not edit.text and edit.start in imports and edit.start in ends:
-                end = edit.end
-                while end in ends and end not in inserted:
-                    end = ends[end]
-                lines = self.lineno_of(edit.start), self.lineno_of(end - 1)
-                start = self.delete_lines(*lines).start
-                if not (
-                    self._takes_the_place(inserted, end)
-                    or any(start < i <= edit.start for i in inserted)
-                ):
-                    edit = Edit(start, edit.end, "")
-            closed.append(edit)
-        return closed
+        joined: list[Edit] = []
+        run: list[Edit] = []
+        for edit in sorted(edits, key=lambda e: (e.start, e.end)):
+            code = self._deleted_code(edit)
+            if code is None:
+                joined.append(edit)
+                continue
+            if run and (
+                run[-1].end != edit.start
+                or any(edit.start <= offset <= code for offset in inserted)
+            ):
+                joined.append(self._one_deletion(run))
+                run = []
+            run.append(edit)
+        if run:
+            joined.append(self._one_deletion(run))
+        return joined
+
+    def _one_deletion(self, run: list[Edit]) -> Edit:
+        """Return the edit that deletes the lines of every deletion in ``run``."""
+        if len(run) == 1:
+            return run[0]
+        code = self._first_code_line(run[0])
+        assert code is not None
+        return self.delete_lines(self.lineno_of(code), self.lineno_of(run[-1].end - 1))
+
+    def _deleted_code(self, edit: Edit) -> int | None:
+        """Return where the code starts that ``edit`` deletes as whole lines, or ``None``."""
+        if edit.text or not (
+            self._starts_line(edit.start) and self._starts_line(edit.end)
+        ):
+            return None
+        return self._first_code_line(edit)
+
+    def _starts_line(self, offset: int) -> bool:
+        """Return whether a line starts at ``offset``, or the text ends there."""
+        return self.line_start(self.lineno_of(offset)) == offset
 
     def _set_groups_apart(self, edits: list[Edit]) -> list[Edit]:
         """Return ``edits`` with a blank line after each new import group that needs one."""
@@ -316,7 +341,7 @@ class SourceFile:
             if edit.opens_group:
                 others = [e for e in edits if e is not edit]
                 below = self.apply(others, start=edit.start)
-                if below and not _opens_blank(below):
+                if not _opens_blank(below):
                     edit = replace(edit, text=edit.text + self.newline)
             apart.append(edit)
         return apart

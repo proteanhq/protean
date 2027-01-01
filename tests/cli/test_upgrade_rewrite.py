@@ -569,7 +569,7 @@ class TestBaseImportInItsOwnGroup:
 
 
 class TestImportSpacing:
-    """A deleted or added import leaves the blank lines around it as they were (#3212)."""
+    """The command never leaves three blank lines around an import it adds or deletes (#3212)."""
 
     ORDERS = (
         '"""Doc."""\n'
@@ -710,10 +710,130 @@ class TestImportSpacing:
                 f"from protean import Aggregate\n\n\n{NEW_NAMED}",
                 id="a deleted import that shares its line",
             ),
+            pytest.param(
+                "import protean.fields.simple; from protean.fields import String\n"
+                "from protean import Aggregate\n\n\n"
+                "class Order(Aggregate):\n    name = String()\n",
+                f"from protean import Aggregate\n\n\n{NEW_NAMED}",
+                id="a deleted module import that shares a line with a deleted import",
+            ),
+            pytest.param(
+                "from protean.fields import String; from protean.fields import Integer\n"
+                "from protean import Aggregate\n\n\n"
+                "class Order(Aggregate):\n    name = String()\n    size = Integer()\n",
+                f"from protean import Aggregate\n\n\n{NEW_NAMED}"
+                "    size: int | None = None\n",
+                id="two deleted imports on one line",
+            ),
+            pytest.param(
+                "import zeta; from protean.fields import String; "
+                "from protean.fields import Integer\n"
+                "from protean import Aggregate\n\n\n"
+                "class Order(Aggregate):\n    name = String()\n    size = Integer()\n",
+                f"import zeta\nfrom protean import Aggregate\n\n\n{NEW_NAMED}"
+                "    size: int | None = None\n",
+                id="two deleted imports after a statement on their line",
+            ),
+            pytest.param(
+                f"import os\n{BASE}from protean.fields import DateTime\n\n\n{DATED}",
+                "import datetime\nimport os\nfrom protean import Aggregate\n\n\n"
+                f"{NEW_DATED}",
+                id="a new standard import that joins a group",
+            ),
+            pytest.param(
+                f"{BASE}from protean.fields import DateTime\n\n\n{DATED}".replace(
+                    "\n", "\r\n"
+                ),
+                "import datetime\n\nfrom protean import Aggregate\n\n\n"
+                f"{NEW_DATED}".replace("\n", "\r\n"),
+                id="a new group in a CRLF file",
+            ),
+            pytest.param(
+                "from protean.fields import String\n  \n"
+                "from protean import Aggregate\n\n\n"
+                "class Order(Aggregate):\n    name = String()\n",
+                f"from protean import Aggregate\n\n\n{NEW_NAMED}",
+                id="a line of spaces below the deleted first import",
+            ),
+            pytest.param(
+                "from protean import Aggregate\n\n\n"
+                "class Order(Aggregate):\n    name = String()\n\n\n"
+                "x = 1 \\\n\nfrom protean.fields import String\n",
+                f"from protean import Aggregate\n\n\n{NEW_NAMED}\n\nx = 1 \\\n\n",
+                id="an empty line that ends a continued statement",
+            ),
         ],
     )
     def test_blank_lines_around_the_imports(self, app, old, new):
         assert self._rewritten(app / "module.py", old) == new
+
+    @pytest.mark.parametrize(
+        "deleted",
+        [
+            "shop.register(Order)\nfrom protean.fields import String\n",
+            "from protean.fields import String\nshop.register(Order)\n",
+            (
+                "shop.register(Order)\nshop.register(Item)\n\n\n"
+                "from protean.fields import String\n"
+            ),
+        ],
+        ids=["call then import", "import then call", "call then call"],
+    )
+    def test_deleted_statements_on_consecutive_lines_count_as_one(
+        self, tmp_path, deleted
+    ):
+        tree = _tree("import_spacing", tmp_path)
+        (tree / "app" / "domain.py").write_text(
+            "from protean import Domain\n\nshop = Domain()\n"
+        )
+        classes = (
+            "class Order(Aggregate):\n    pass\n\n\n"
+            "class Item(Aggregate):\n    pass\n\n\n"
+        )
+        last = "class Last(Aggregate):\n    name = String()\n"
+        new_last = "class Last(Aggregate):\n    name: str | None = None\n"
+        head = "from protean import Aggregate\n"
+        old = f"{head}from app.domain import shop\n\n\n{classes}{deleted}\n\n{last}"
+
+        rewritten = self._rewritten(tree / "app" / "module.py", old)
+
+        assert rewritten == f"{head}\n\n{classes}{new_last}"
+
+    def test_written_class_below_a_deleted_import_has_two_blank_lines_above(
+        self, tmp_path
+    ):
+        tree = _tree("value_object_from_entity/folder", tmp_path)
+        path = tree / "shop" / "commands.py"
+
+        rewritten = self._rewritten(
+            path,
+            "from shop.domain import shop\n"
+            "from shop.items import Order, OrderItem\n"
+            "from protean.fields import ValueObjectFromEntity\n\n"
+            "from protean.core.command import BaseCommand\n"
+            "class PlaceOrder(BaseCommand):\n"
+            "    item = ValueObjectFromEntity(OrderItem)\n\n\n"
+            "shop.register(PlaceOrder, part_of=Order)\n",
+        )
+
+        head, _, _ = rewritten.partition("    id: str")
+        assert head == (
+            "from protean import Command, ValueObject\n"
+            "from shop.items import Order, OrderItem\n\n\n"
+            "class OrderItemValueObject(ValueObject):\n"
+        )
+
+    def test_deletions_on_each_side_of_an_insertion_stay_apart(self):
+        text = "import attrs\n\nimport old\nshop.register(Order)\n\nx = 1\n"
+        source = SourceFile(Path("m.py"), text, ast.parse(text))
+        offset = source.line_start(4)
+        edits = [
+            source.delete_lines(3, 3),
+            source.delete_lines(4, 4),
+            Edit(offset, offset, "import new\n"),
+        ]
+
+        assert source.rewrite(edits) == "import attrs\n\nimport new\n\nx = 1\n"
 
     def test_project_import_keeps_the_blank_line_above_the_deleted_one(self):
         text = "import attrs\n\nfrom protean.fields import String\n\n\nx = 1\n"

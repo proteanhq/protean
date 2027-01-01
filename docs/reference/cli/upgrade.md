@@ -119,8 +119,8 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
   `Domain(...)`, the rewrite removed the last use of the name, and the module's
   `__all__` does not list it. An import of a name that the module re-exports
   from another module stays. Run your import sorter and formatter on the
-  rewritten files, because the command does not sort or group the imports
-  that the module already has.
+  rewritten files, because the command does not reorder or group the import
+  statements that the module already has.
 - **The `ValueObject` field:** the rewrite adds the `ValueObject` base to a
   module that also imports the `ValueObject` field. When a use of the field
   stays, or `__all__` lists the name, the import binds the field to another name,
@@ -137,9 +137,10 @@ these changes to blank lines, comments and statements around a rewrite:
 - It removes the blank lines before a deleted call when a blank line or the
   end of the file follows the call.
 - It removes the blank lines before a deleted import when a blank line or the end of
-  the file follows the import. Deleted module-level imports on consecutive lines
-  count as one import. The blank lines before the import stay when a new import
-  takes its place.
+  the file follows the import. The blank lines before the import stay when a new
+  import takes its place.
+- It deletes the comment at the end of a line that it deletes.
+- It treats deleted calls and imports on consecutive lines as one deletion.
 - It removes the blank lines that a deleted import on the first line would leave at
   the top of the file.
 - It puts one blank line after a new standard-library import that opens its own
@@ -160,8 +161,10 @@ these changes to blank lines, comments and statements around a rewrite:
   `register()` line of a value object class that it writes follows that line with no
   blank line between them.
 - It adds blank lines above a [value object class that it writes](#value-objects-made-from-an-entity)
-  until there are two. It does the same below a class that replaces a
-  `value_object_from_entity()` assignment, unless the file ends there.
+  until there are two. When the class takes the place of a deleted import or call,
+  the blank lines before the deleted line go first. It adds blank lines in the same
+  way below a class that replaces a `value_object_from_entity()` assignment, unless
+  the file ends there.
 - It moves a comment at the end of such an assignment to the first line of the class.
 
 ## Field declarations
