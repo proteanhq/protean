@@ -13,13 +13,11 @@ and nav labels.
 
 `check` lists each fault on the pages in `PAGES` and on their nav labels. It reports
 a lowercase word marked `keep` only when the word follows a colon. `apply` fixes the
-faults a script can fix and lists the rest. `words` adds a row to
-`scripts/heading_words.csv` for each heading word that sentence case could lower and
-that has no mark.
-`compare-text` reports a heading or nav label that changed in more than letter case
-since the branch left a git ref. `compare-ids` reports a page whose heading ids
-differ between two built sites. Each command exits 1 when it reports something,
-except `words`.
+faults a script can fix and lists the rest. `words` adds the missing rows to
+`scripts/heading_words.csv`. `compare-text` reports the headings and nav labels that
+changed in more than letter case, and the pages added or removed, since the branch
+left a git ref. `compare-ids` reports a page whose heading ids differ between two
+built sites. Each command exits 1 when it reports something, except `words`.
 
 A mark in `heading_words.csv` is `keep` or `lower`. To change how headings write a
 word, edit its mark and run `apply`. `apply` gives a capital only to a word after
@@ -247,8 +245,8 @@ def _blocks(text: str) -> Iterator[tuple[Line, str]]:
             yield opener, "\n".join(body)
 
 
-# A tag is the first word after the fence, or the first class of an attribute list.
-# An option such as `title="x"` is no tag.
+# A tag is the first word after the fence, or a class that opens an attribute list.
+# Only an id can come before the class. An option such as `title="x"` is no tag.
 _TAG = re.compile(r"\s*(?:\.?[\w#.+-]+(?!\S)|\{\s*(?:#\S+\s+)?\.\w)")
 
 
@@ -269,10 +267,11 @@ def _tag_fault(opener: Line, body: str) -> Fault | None:
 
 
 def untagged_fences(text: str) -> list[Fault]:
-    """Report each fence with no language tag, or on the line of a list marker.
+    """Report each fence that `_TAG` finds no tag on, or that follows a list marker.
 
     The fix tags a fence `text`. A person fixes a fence whose body looks like code,
-    one that sets only options, one in a block quote and one after a list marker.
+    one with other text after its opening run, one in a block quote and one after a
+    list marker.
     """
     faults = (_tag_fault(opener, body) for opener, body in _blocks(text))
     return [fault for fault in faults if fault]
@@ -322,7 +321,8 @@ def _body_fault(marker: Line, following: Iterable[Line]) -> Fault | None:
 
     The rule takes a line that follows with no blank line as meant for the body,
     although Python-Markdown renders it outside the box when its indent is too
-    small. After a blank line, a line at the marker's indent ends the body.
+    small. After a blank line, a line indented no deeper than the marker ends the
+    body. Lines inside a fence are not checked.
     """
     previous, first = marker, True
     for line in following:
@@ -342,7 +342,10 @@ def _body_fault(marker: Line, following: Iterable[Line]) -> Fault | None:
 
 
 def admonition_bodies(text: str) -> list[Fault]:
-    """Report each admonition whose body is indented other than 4 spaces."""
+    """Report the first line at the wrong indent in each admonition body.
+
+    The first line of a body needs 4 spaces, and a later line needs 4 or more.
+    """
     lines = page_lines(text)
     faults = [
         _body_fault(line, lines[position + 1 :])
@@ -356,7 +359,7 @@ _QUOTED_NOTE = re.compile(r"^\s*> ?\*\*Note:?\*\*")
 
 
 def quoted_notes(text: str) -> list[Fault]:
-    """Report each quoted line that opens with a bold `**Note**` or `**Note:**`."""
+    """Report each line that opens with `> **Note**` or `> **Note:**`."""
     return [
         Fault(line.number, "write the note as a `!!! note` admonition")
         for line in _text_lines(text)
@@ -370,7 +373,7 @@ _PATHWAY_CLASS = re.compile(r"(?<=[\"'\s])pathway-(?=(?:cqrs|es|ddd)[\"'\s])")
 
 
 def pathway_classes(text: str) -> list[Fault]:
-    """Report each pathway tag whose class lacks the `pathway-tag-` prefix."""
+    """Report each line with the class `pathway-cqrs`, `pathway-es` or `pathway-ddd`."""
     return [
         Fault(
             line.number,
@@ -388,7 +391,7 @@ _HEADING = re.compile(r"^(#{1,6})(\s+)(\S.*)$")
 
 
 def headings(text: str) -> list[tuple[Line, int, str]]:
-    """Return each heading of a page as its line, level and title."""
+    """Return each heading written as `# Title`, as its line, level and title."""
     return [
         (line, len(found[1]), found[3])
         for line in _text_lines(text)
@@ -397,9 +400,9 @@ def headings(text: str) -> list[tuple[Line, int, str]]:
 
 
 def heading_levels(text: str) -> list[Fault]:
-    """Report each heading more than one level below its parent.
+    """Report each heading that skips a level, and every heading nested under it.
 
-    The fix raises the heading, and its siblings with it.
+    The fix raises each one to one level below its corrected parent.
     """
     faults = []
     parents: list[tuple[int, int]] = []
@@ -455,14 +458,15 @@ def _is_candidate(word: str) -> bool:
         return False
     if len(word) == 1:
         return word == "A"
-    return word[0].isupper() and word[1:] == word[1:].lower()
+    return word[0].isupper() and not word.isupper() and word[1:] == word[1:].lower()
 
 
 def _words(title: str) -> Iterator[tuple[int, str, str]]:
     """Return the column of each word, the word, and what it opens.
 
-    A word opens the `title`, the text after a `colon`, or nothing. A code span, a
-    number or a kept phrase also takes the opening place.
+    A word opens the `title`, the text after a `colon`, or nothing. Any token except
+    a `prefix` or a `skip` takes the opening place, so no word opens a title that
+    starts with a code span.
     """
     opens = "title"
     for token in _TOKEN.finditer(title):
@@ -482,13 +486,13 @@ def _is_label(title: str, column: int) -> bool:
 
 
 def sentence_case(title: str, marks: Mapping[str, str]) -> tuple[str, list[str]]:
-    """Return `title` in sentence case, and its capitalised words with no mark.
+    """Return `title` in sentence case, and the words it could lower with no mark.
 
     `marks` maps a word to `keep` or `lower`. An all-lowercase word right after a
     colon takes a capital whatever its mark, unless it is in `LOWERCASE_NAMES`. Any
-    other word with no mark stays as it is. A code span or a number at the start of
-    the title counts as its first word. An "A" before a colon or an attribute list,
-    or at the end of the title, is a label and keeps its capital.
+    other word with no mark stays as it is. What `_words` takes as the opening of the
+    title counts as its first word, a code span included. An "A" before a colon or an
+    attribute list, or at the end of the title, is a label and keeps its capital.
     """
     letters = list(title)
     unmarked = []
@@ -520,7 +524,7 @@ def _case_faults(
 
 
 def heading_case(text: str, marks: Mapping[str, str]) -> list[Fault]:
-    """Report each heading that `sentence_case` changes, and each word with no mark."""
+    """Report each heading that `sentence_case` changes, and each word it returns."""
     return [
         fault
         for line, _, title in headings(text)
@@ -561,11 +565,9 @@ def nav_case(
     *,
     sections: bool = False,
 ) -> list[Fault]:
-    """Report each nav label of `pages` that `sentence_case` changes.
+    """Report each nav label that `sentence_case` changes, and each word it returns.
 
-    A capitalised word with no mark is a fault too.
-
-    With `sections`, report the label of every section too.
+    The labels are those of `pages`, and with `sections` those of every section.
     """
     pages = set(pages)
     return [
@@ -613,7 +615,8 @@ def read_marks(path: Path) -> dict[str, str]:
     """Return the mark of each word in the word list.
 
     Raises:
-        ValueError: A mark is neither `keep` nor `lower`.
+        ValueError: `read_rows` refuses the file, or a mark is neither `keep` nor
+            `lower`.
     """
     marks = {word: row["mark"] for word, row in read_rows(path).items()}
     wrong = sorted(
@@ -658,12 +661,11 @@ def _paragraphs(text: str) -> Iterator[str]:
 
 
 def prose_uses(text: str) -> Counter[str]:
-    """Count each word that a paragraph of `text` writes inside a sentence.
+    """Estimate how often the prose of `text` writes each word inside a sentence.
 
-    A placeholder stands for each code span, link and tag. Table cells, the bold
-    lead-in of a list item and the first word of a sentence are left out. As an
-    exception, the first word after such a lead-in is counted when only a space
-    separates the two.
+    A word counts only when one space comes before it, and a word, a comma or a
+    semicolon comes before the space. The placeholder `x` stands for a code span, a
+    link, a URL, a tag, a kept phrase, and a list marker with its bold lead-in.
     """
     phrases = re.compile("|".join(map(re.escape, KEEP_PHRASES)))
     uses: Counter[str] = Counter()
@@ -683,13 +685,12 @@ def _naming(path: Path) -> Iterator[None]:
 
 
 def missing_rows(existing: Mapping[str, object]) -> list[dict[str, str]]:
-    """Return a row for each heading word that sentence case could lower and has none.
+    """Return a row for each heading word that `existing` does not hold.
 
-    A word gets no row when it only opens a title or follows a colon, or when it is
-    in all capitals, has an inner capital or belongs to a seed name.
-
-    The proposed mark is `keep` when the prose of the docs writes the word with a
-    capital more often than without one.
+    The words are those `sentence_case` returns, given no marks, for the headings of
+    `_listed_pages` and for the nav labels that name no page under `adr/`. The
+    proposed mark is `keep` when `prose_uses` counts the word more often with a
+    capital than without.
     """
     titles: list[str] = []
     uses: Counter[str] = Counter()
@@ -781,7 +782,7 @@ def apply() -> list[str]:
     """Fix every fault in scope that has a fix, and return the faults left.
 
     Raises:
-        ValueError: A page cannot be read. No file has changed.
+        ValueError: The word list or a page cannot be read. No file has changed.
     """
     fixed = {}
     for path, rules in _scope():
@@ -811,7 +812,10 @@ def _titles(path: str, text: str) -> list[str]:
 
 
 def changed_titles(path: str, before: str, after: str) -> list[str]:
-    """Report each heading or nav label that changed in more than letter case."""
+    """Report each heading or nav label that changed in more than letter case.
+
+    When the number of titles differs, the report gives only the two numbers.
+    """
     old, new = _titles(path, before), _titles(path, after)
     if len(old) != len(new):
         return [f"{path}: {len(old)} titles before and {len(new)} after"]
@@ -848,7 +852,11 @@ def _changed_files(fork: str) -> list[tuple[str, str]]:
 
 
 def compare_text(base: str) -> list[str]:
-    """Report the changed titles in `docs/` and `mkdocs.yml` since the branch left `base`."""
+    """Report what changed in the docs titles since the branch left `base`.
+
+    The report holds the `changed_titles` of each page in `docs/` and of
+    `mkdocs.yml`, and each page that was added or removed.
+    """
     fork = _git("merge-base", base, "HEAD").strip()
     changed = _changed_files(fork)
     problems = []

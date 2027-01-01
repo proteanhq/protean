@@ -405,6 +405,7 @@ def test_a_step_back_and_a_code_comment_are_accepted():
         ("StreamSubscription Pages", "StreamSubscription pages"),
         ("The StreamSubscription Page", "The StreamSubscription page"),
         ("Enable DLQ Pages", "Enable DLQ pages"),
+        ("Test V2 Pages", "Test V2 pages"),
         ("On Protean's Page", "On Protean's page"),
         ("The Tenant's Page", "The tenant's page"),
         ("The Observatory Page", "The Observatory page"),
