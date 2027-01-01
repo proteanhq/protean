@@ -89,19 +89,30 @@ jobs:
           cat "$RUNNER_TEMP/change.txt"
           cat "$RUNNER_TEMP/change.txt" >> "$GITHUB_OUTPUT"
 
+      # When this step or the next one fails, `run` keeps its default of `true`
+      # and the tests run. A failed job here would end the run as a failure with
+      # no test run, and later runs would take the commit as tested.
       - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
 
+      # The passed runs are listed on their own too, because a long series of
+      # failures can push the last one that passed off the recent list.
       - name: Look for a new commit on main
         id: plan
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=100" > "$RUNNER_TEMP/runs.json"
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&per_page=100"
+          gh api "$runs&status=completed" > "$RUNNER_TEMP/recent.json"
+          gh api "$runs&status=success" > "$RUNNER_TEMP/passed.json"
+          jq --slurp '{workflow_runs: map(.workflow_runs) | add}' \
+            "$RUNNER_TEMP/recent.json" "$RUNNER_TEMP/passed.json" > "$RUNNER_TEMP/runs.json"
           python3 scripts/plan_main_run.py --sha "$GITHUB_SHA" --event "$EVENT" < "$RUNNER_TEMP/runs.json" | tee -a "$GITHUB_OUTPUT"
 
   # An idle scheduled run ends with the result of the last finished run.

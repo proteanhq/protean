@@ -1,8 +1,9 @@
 """Decide whether a CI run on `main` has anything new to test.
 
-Reads the workflow's completed runs on `main` from stdin, newest first, as the
-JSON that GitHub's "list workflow runs" endpoint returns. Prints three lines for
-the `changes` job in ci.yml:
+Reads the workflow's runs on `main` from stdin, as the JSON that GitHub's "list
+workflow runs" endpoint returns: the recent completed runs, newest first, then
+the runs that passed, newest first. Prints three lines for the `changes` job in
+ci.yml:
 
 - `run`: `false` when a scheduled run finds its commit already tested, else `true`
 - `previous`: the result of the last finished run, `success` or `failure`, or empty

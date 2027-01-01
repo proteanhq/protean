@@ -1,6 +1,8 @@
 """The CI run on `main`: a schedule that runs the tests only on a new commit."""
 
 import json
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -107,3 +109,59 @@ def test_an_idle_run_repeats_a_failed_result():
 
     assert "needs.changes.outputs.run == 'false'" in job["if"]
     assert "needs.changes.outputs.previous == 'failure'" in job["if"]
+
+
+def _main_steps() -> list[dict]:
+    """Return the steps of the `changes` job that run only on `main`."""
+    return [
+        step
+        for step in _ci()["jobs"]["changes"]["steps"]
+        if "refs/heads/main" in step.get("if", "")
+    ]
+
+
+def test_a_failed_lookup_runs_the_tests():
+    checkout, lookup = _main_steps()
+
+    assert checkout["continue-on-error"] is True
+    assert lookup["continue-on-error"] is True
+    assert _ci()["jobs"]["changes"]["outputs"]["run"] == (
+        "${{ steps.plan.outputs.run || 'true' }}"
+    )
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="the lookup step needs jq")
+def test_lookup_finds_a_pass_older_than_the_recent_runs(tmp_path):
+    def page(conclusion: str, sha: str, count: int) -> str:
+        run = {"event": "schedule", "conclusion": conclusion, "head_sha": sha}
+        return json.dumps({"workflow_runs": [run] * count})
+
+    (tmp_path / "completed").write_text(page("failure", "b", 100), encoding="utf-8")
+    (tmp_path / "success").write_text(page("success", "a", 1), encoding="utf-8")
+    gh = tmp_path / "gh"
+    gh.write_text(
+        '#!/usr/bin/env bash\ncat "$RUNNER_TEMP/${2##*status=}"\n', encoding="utf-8"
+    )
+    gh.chmod(0o755)
+    output = tmp_path / "output"
+
+    subprocess.run(
+        ["bash", "-e", "-c", _main_steps()[-1]["run"]],
+        check=True,
+        cwd=ROOT,
+        env=os.environ
+        | {
+            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+            "GITHUB_REPOSITORY": "owner/repo",
+            "GITHUB_SHA": "b",
+            "GITHUB_OUTPUT": str(output),
+            "RUNNER_TEMP": str(tmp_path),
+            "EVENT": "schedule",
+        },
+    )
+
+    assert output.read_text(encoding="utf-8").splitlines() == [
+        "run=false",
+        "previous=failure",
+        "passing-sha=a",
+    ]
