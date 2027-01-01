@@ -48,12 +48,18 @@
 #
 # Pushes to main and the nightly run still run every adapter (`-c FULL`).
 
-# A change to any of these runs every leg that is not "off".
+# A change to any of these runs every leg that is not "off". Pytest reads a root
+# pytest.toml, .pytest.toml, pytest.ini or .pytest.ini in place of its settings
+# in pyproject.toml, so the list names all four. None of them has to exist.
 [triggers]
 all = [
     ".github/actions/test-suite/",
     ".github/workflows/ci.yml",
+    ".pytest.ini",
+    ".pytest.toml",
     "pyproject.toml",
+    "pytest.ini",
+    "pytest.toml",
     "src/protean/cli/test.py",
     "tests/adapters.toml",
     "tests/conformance/__init__.py",

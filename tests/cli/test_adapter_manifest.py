@@ -52,6 +52,9 @@ ADAPTER_NAME = re.compile(rf"\b(?:{'|'.join(sorted(ADAPTER_MARKERS))})\b")
 # The pytest options in a suite's command that take the next argument.
 VALUE_OPTIONS = {"-m", "--port", "--adapter", "--adapter-config"}
 
+# The manifest names these so that adding one runs every leg. They need not exist.
+ROOT_PYTEST_CONFIGS = ("pytest.toml", ".pytest.toml", "pytest.ini", ".pytest.ini")
+
 # The tests that carry two adapter markers, as of the change that let one leg
 # run them. The guard checks that collection still finds them.
 DUAL_MARKED_FILES = {
@@ -80,6 +83,16 @@ def _entry(name: str, lane: str = "touched", **kwargs) -> AdapterEntry:
         ConformanceRun(*pair.split(":")) for pair in kwargs.get("conformance", [])
     ]
     return AdapterEntry(name=name, lane=lane, **fields)
+
+
+def _missing_paths(manifest: AdapterManifest) -> list[str]:
+    """Return the manifest's absent paths, leaving out ``ROOT_PYTEST_CONFIGS``."""
+    paths = [p for e in manifest.adapters for p in e.paths] + manifest.trigger_all
+    return [
+        p
+        for p in paths
+        if p not in ROOT_PYTEST_CONFIGS and not (REPO_ROOT / p).exists()
+    ]
 
 
 def _is_test_file(path: Path) -> bool:
@@ -369,9 +382,23 @@ class TestManifestIsCurrent:
         )
 
     def test_every_path_exists(self, manifest):
-        paths = [p for e in manifest.adapters for p in e.paths] + manifest.trigger_all
-        missing = [p for p in paths if not (REPO_ROOT / p).exists()]
+        missing = _missing_paths(manifest)
         assert not missing, f"{ADAPTER_MANIFEST.name} names missing paths: {missing}"
+
+    def test_a_root_pytest_config_need_not_exist(self):
+        manifest = AdapterManifest(adapters=[], trigger_all=list(ROOT_PYTEST_CONFIGS))
+        assert _missing_paths(manifest) == []
+
+    def test_any_other_absent_path_is_missing(self):
+        manifest = AdapterManifest(
+            adapters=[_entry("redis", paths=["tests/absent/", "tests/conftest.py"])],
+            trigger_all=["absent.toml", "tests/pytest.ini", "pytest.ini"],
+        )
+        assert _missing_paths(manifest) == [
+            "tests/absent/",
+            "absent.toml",
+            "tests/pytest.ini",
+        ]
 
     def test_every_conformance_suite_is_in_its_adapters_paths(self, manifest):
         # A "touched" leg runs only when the PR changes one of its paths, so a
@@ -1337,6 +1364,17 @@ class TestSelectAdaptersCli:
         )
         assert list(legs) == ["postgresql", "redis", "sqlite", "message-db"]
         assert legs["message-db"] == "message-db postgres redis"
+
+    @pytest.mark.parametrize("config", ROOT_PYTEST_CONFIGS)
+    def test_a_root_pytest_config_runs_the_legs_pyproject_runs(
+        self, tmp_path: Path, config: str
+    ):
+        legs = self.select(tmp_path, config)
+        assert legs == self.select(tmp_path, "pyproject.toml")
+        assert len(legs) > len(self.select(tmp_path))
+
+    def test_a_pytest_config_below_the_root_runs_only_the_pr_lane(self, tmp_path: Path):
+        assert self.select(tmp_path, "tests/pytest.ini") == self.select(tmp_path)
 
     def test_runs_without_pytest_installed(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
