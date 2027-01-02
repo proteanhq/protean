@@ -11,7 +11,16 @@ from contextlib import contextmanager
 import pytest
 from sqlalchemy import event
 
-from protean import Aggregate, DatabaseModel, Entity, Event, apply, invariant
+from protean import (
+    Aggregate,
+    DatabaseModel,
+    Entity,
+    Event,
+    Projection,
+    ValueObject,
+    apply,
+    invariant,
+)
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import field
@@ -367,6 +376,31 @@ class EventedLedger(Aggregate, event_sourced=True):
         self.claims += 1
 
 
+class RowStatus(ValueObject):
+    name: str = field(max_length=20)
+    note: str | None = field(max_length=20, default=None)
+
+    @invariant.post
+    def a_claimed_row_runs_the_action_of_its_note(self):
+        if self.name == "claimed" and self.note in CLAIM_ACTIONS:
+            CLAIM_ACTIONS[self.note]()
+
+    @invariant.post
+    def a_claimed_row_is_not_blocked(self):
+        if self.name == "claimed" and self.note == "blocked":
+            raise ValidationError({"note": ["is blocked"]})
+
+
+class ClaimRow(Projection):
+    id: str = field(identifier=True, max_length=20)
+    seq: int
+    status: RowStatus
+
+
+class ClaimRowModel(DatabaseModel, part_of=ClaimRow, schema_name="pg_claim_row"):
+    pass
+
+
 def _note_ledger(*entries, clear=False):
     ledgers = current_domain.repository_for(NotedLedger)
     ledger = ledgers.get("L")
@@ -501,6 +535,9 @@ def jobs(test_domain):
         FactLedgerModel,
         EventedLedger,
         ClaimCounted,
+        RowStatus,
+        ClaimRow,
+        ClaimRowModel,
     ):
         test_domain.register(element)
     test_domain.init(traverse=False)
@@ -515,6 +552,7 @@ def jobs(test_domain):
             LedgerSeal,
             NotedLedger,
             FactLedger,
+            ClaimRow,
         )
     ]
     provider = provider_adapter(test_domain, "default")
@@ -1500,6 +1538,121 @@ class TestARefusedClaimRestoresASavedAggregate:
 
         name, _, version, _ = _stored_ledger()
         assert (name, version) == ("mine", 1)
+
+    def test_a_refused_claim_of_a_projection_restores_the_ledger(
+        self, test_domain, jobs, ledgers
+    ):
+        rows = test_domain.repository_for(ClaimRow)
+        rows.add(ClaimRow(id="a", seq=0, status=RowStatus(name="ready", note="noted")))
+        rows.add(
+            ClaimRow(id="b", seq=1, status=RowStatus(name="ready", note="blocked"))
+        )
+
+        with UnitOfWork():
+            ledger = ledgers.get("L")
+            ledger.name = "mine"
+            ledgers.add(ledger)
+            before = _ledger_state(ledger)
+
+            with pytest.raises(ValidationError):
+                rows._dao.claim(
+                    Q(status__name="ready"),
+                    {"status__name": "claimed"},
+                    limit=5,
+                    order_by="seq",
+                )
+
+            assert _ledger_state(ledger) == before
+
+        assert _stored_ledger() == ("mine", 0, 1, ["e1"])
+        assert _stored_events(NotedLedger) == []
+
+    @pytest.fixture
+    def attach(self, ledgers, monkeypatch):
+        """Return children of the caller, and make the note ``attach`` save them in the ledger."""
+        seal = LedgerSeal(id="s1")
+        entry = LedgerEntry(id="e2", marks=[EntryMark(id="m2")])
+        owners = []
+
+        def attach():
+            ledger = ledgers.get("L")
+            owners.append(ledger)
+            ledger.seal = seal
+            ledger.entries.append(entry)
+            ledgers.add(ledger)
+
+        monkeypatch.setitem(CLAIM_ACTIONS, "attach", attach)
+        return seal, entry, owners
+
+    @pytest.mark.parametrize("rolled_back", [False, True])
+    def test_a_child_of_the_caller_can_be_attached_again(
+        self, jobs, ledgers, refused, attach, rolled_back
+    ):
+        refused("attach")
+        seal, entry, _ = attach
+
+        uow = UnitOfWork()
+        uow.start()
+        ledger = ledgers.get("L")
+        _refuse_claim(jobs)
+        for child in (seal, entry, entry.marks[0]):
+            assert child.state_.is_new
+            assert child.state_.last_save == 0
+        if rolled_back:
+            uow.rollback()
+        ledger.seal = seal
+        ledger.entries.append(entry)
+        ledgers.add(ledger)
+        if not rolled_back:
+            uow.commit()
+
+        assert _stored_ids(LedgerSeal) == ["s1"]
+        assert _stored_ids(LedgerEntry) == ["e1", "e2"]
+        assert _stored_ids(EntryMark) == ["m2"]
+
+    def test_a_child_of_the_caller_in_an_unheld_ledger_is_new_again(
+        self, jobs, ledgers, refused, attach
+    ):
+        refused("attach")
+        seal, entry, owners = attach
+
+        with _rolled_back_uow():
+            _refuse_claim(jobs)
+            for child in (seal, entry, entry.marks[0]):
+                assert child.state_.is_new
+
+        (ledger,) = owners
+        ledgers.add(ledger)
+
+        assert _stored_ids(LedgerSeal) == ["s1"]
+        assert _stored_ids(LedgerEntry) == ["e1", "e2"]
+        assert _stored_ids(EntryMark) == ["m2"]
+
+    def test_a_child_removed_and_saved_before_the_claim_stays_deleted(
+        self, jobs, ledgers, refused, monkeypatch
+    ):
+        def attach():
+            ledger = ledgers.get("L")
+            ledger.entries.append(entry)
+            ledgers.add(ledger)
+
+        monkeypatch.setitem(CLAIM_ACTIONS, "attach", attach)
+        refused("attach")
+
+        with UnitOfWork():
+            ledger = ledgers.get("L")
+            entry = ledger.entries[0]
+            ledger.entries.remove(entry)
+            ledgers.add(ledger)
+            last_save = entry.state_.last_save
+
+            _refuse_claim(jobs)
+
+            assert entry.state_.is_destroyed
+            assert entry.state_.last_save == last_save
+            attach()
+
+        assert _stored_ids(LedgerEntry) == ["e1"]
 
     def test_a_claim_that_no_invariant_refuses_commits_the_save(self, jobs, ledgers):
         jobs.add(GuardedClaimJob(id="a", seq=0, note="noted-entry"))

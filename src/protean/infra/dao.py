@@ -480,11 +480,6 @@ class _HeldBefore(NamedTuple):
             aggregate._event_mark(),
         )
 
-    def entities(self) -> list[Entity]:
-        """Return each entity of the aggregate, from before the claim and from now."""
-        before = [snapshot.entity for snapshot in self.snapshots]
-        return [*before, *_tree_with_removed_children(self.aggregate)]
-
     def restore(self) -> None:
         _restore_entities(self.snapshots)
         for snapshot, save_mark in zip(self.snapshots, self.save_marks, strict=True):
@@ -501,8 +496,9 @@ class _HeldBefore(NamedTuple):
 def _undo_written_on_failure(provider_name: str) -> Iterator[None]:
     """Restore each held aggregate of ``provider_name`` that the block saved or claimed when it raises.
 
-    The records that the Unit of Work keeps for its own rollback go back too. An
-    aggregate that the Unit of Work did not hold before the block keeps its records.
+    Every other object that the block saved on ``provider_name`` goes back as a
+    rollback of the Unit of Work puts it back. The records that the Unit of Work
+    keeps for its own rollback go back too.
     """
     undo = current_uow._state_undo
     written = current_uow._written_aggregates[provider_name]
@@ -521,8 +517,10 @@ def _undo_written_on_failure(provider_name: str) -> Iterator[None]:
         # An enclosing claim must not count these undone writes as its own.
         del written[start:]
         undone = [held for held in before if id(held.aggregate) in ids]
-        # A restore removes the children added since, so their records go first.
-        undo.return_to(mark, [entity for held in undone for entity in held.entities()])
+        restored = {
+            id(snapshot.entity) for held in undone for snapshot in held.snapshots
+        }
+        undo.return_to(mark, provider_name, restored)
         for held in undone:
             held.restore()
         raise
@@ -596,16 +594,17 @@ def _claim_in_savepoint(
             Work tracks no aggregate of that database that it did not hold
             before.
     """
-    if dao.entity_cls.element_type != DomainObjects.AGGREGATE:
-        with savepoint:
-            return run_claim(stored_criteria)
-
-    guarded = stored_criteria & dao._stored_criteria(_held_versions_match(dao))
     with (
         current_uow._undo_tracking_on_failure(dao.provider.name),
         _undo_written_on_failure(dao.provider.name),
         savepoint,
     ):
+        if dao.entity_cls.element_type != DomainObjects.AGGREGATE:
+            # An invariant of a value object can save an aggregate while the claim
+            # builds its rows.
+            return run_claim(stored_criteria)
+
+        guarded = stored_criteria & dao._stored_criteria(_held_versions_match(dao))
         with _post_invariants_off(dao.entity_cls):
             rows = run_claim(guarded)
         claimed = [_take_claim(dao, row, claim_fields) for row in rows]

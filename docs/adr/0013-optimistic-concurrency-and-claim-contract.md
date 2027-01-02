@@ -397,7 +397,11 @@ Work holds.
   claim: fields, loaded children, change flags, versions and events. A child
   removed before the claim stays removed, and the next save deletes its row. The
   rule covers event-sourced aggregates too. Changes, saves and events from
-  before the claim stay.
+  before the claim stay. The rule also covers a claim on a projection or a child
+  entity, where an invariant of a value object can save an aggregate.
+- Any other object saved on the same database during the claim, such as a child
+  that the caller created, takes back the change flags it had before that save. A
+  later save then inserts a child whose row the refusal removed.
 - A held aggregate that the claim did not take, and that an invariant changed
   without a save, keeps the change and the events that the invariant raised on
   it. The commit stores those events when the caller saved the aggregate before

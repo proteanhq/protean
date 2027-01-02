@@ -4,6 +4,8 @@ import pytest
 
 from protean import UnitOfWork
 from protean.core.aggregate import Aggregate
+from protean.core.unit_of_work import _StateUndo
+from protean.fields.tempdata import HasManyChanges
 
 
 class Parcel(Aggregate):
@@ -68,3 +70,42 @@ def test_reading_the_written_classes_adds_no_entry(uow):
     assert uow._written_classes("default") == frozenset()
 
     assert dict(uow._written) == {}
+
+
+def test_a_return_to_a_mark_drops_the_later_trackers_of_one_provider(uow):
+    undo = _StateUndo()
+    early, late, other = (Parcel(label=name) for name in ("early", "late", "other"))
+    undo.record_tracker("default", early, "items", HasManyChanges())
+    undo.record_tracker("other", other, "items", HasManyChanges())
+    mark = undo.mark()
+    for provider_name, entity in (
+        ("default", early),
+        ("default", late),
+        ("other", other),
+    ):
+        undo.record_tracker(provider_name, entity, "items", HasManyChanges())
+
+    undo.return_to(mark, "default", {id(early), id(late)})
+
+    counts = {key: len(copies) for key, (_, _, copies) in undo._trackers.items()}
+    assert counts == {(id(early), "items"): 1, (id(other), "items"): 2}
+
+
+def test_an_earlier_saved_object_takes_back_its_flags_from_the_mark(uow):
+    parcel = Parcel(label="first")
+    undo = uow._state_undo
+    undo.record_flags("default", parcel)
+    parcel.state_.mark_saved()
+    parcel.state_.number_save()
+    last_save = parcel.state_.last_save
+    mark = undo.mark()
+    parcel.label = "second"
+    undo.record_flags("default", parcel)
+    parcel.state_.mark_saved()
+    parcel.state_.number_save()
+
+    undo.return_to(mark, "default", ())
+
+    assert parcel.state_.is_persisted
+    assert parcel.state_.is_changed
+    assert parcel.state_.last_save == last_save
