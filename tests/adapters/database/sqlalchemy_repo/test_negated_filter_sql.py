@@ -1,7 +1,17 @@
 """The SQL that a comparison renders inside a negation, and outside one."""
 
 import pytest
-from sqlalchemy import JSON, Column, Integer, String, orm
+from sqlalchemy import (
+    JSON,
+    Column,
+    Integer,
+    String,
+    create_engine,
+    insert,
+    null,
+    orm,
+    select,
+)
 from sqlalchemy.dialects import mssql, mysql, postgresql, sqlite
 from sqlalchemy.orm import DeclarativeBase
 
@@ -43,6 +53,7 @@ class Person(Base):
     tags = Column(postgresql.ARRAY(String))
     labels = Column(postgresql.ARRAY(String), nullable=False)
     settings = Column(JSON)
+    options = Column(JSON(none_as_null=True))
 
 
 def _sql(criteria, provider=SqliteDatabase, model=Person):
@@ -106,7 +117,7 @@ def test_a_filter_outside_a_negation_has_no_check(provider, criteria):
 class TestTheCheckInsideANegation:
     def test_a_nullable_column_gets_one_check(self):
         assert _sql(~Q(country="US")) == (
-            "NOT (person.country = ? AND person.country IS NOT NULL)"
+            "NOT (person.country IS NOT NULL AND person.country = ?)"
         )
 
     @pytest.mark.parametrize("provider", DIALECTS)
@@ -123,20 +134,20 @@ class TestTheCheckInsideANegation:
         criteria = ~(Q(country="US") | (Q(region="West") & Q(name="Ann")))
 
         assert _sql(criteria) == (
-            "NOT (person.country = ? AND person.country IS NOT NULL"
-            " OR person.region = ? AND person.region IS NOT NULL"
+            "NOT (person.country IS NOT NULL AND person.country = ?"
+            " OR person.region IS NOT NULL AND person.region = ?"
             " AND person.name = ?)"
         )
 
     def test_a_comparison_beside_a_negated_node_gets_none(self):
         assert _sql(Q(region="West") & ~Q(country="US")) == (
             "person.region = ? AND "
-            "NOT (person.country = ? AND person.country IS NOT NULL)"
+            "NOT (person.country IS NOT NULL AND person.country = ?)"
         )
 
     def test_a_double_negation_gets_its_check(self):
         assert _sql(~~Q(country="US")) == (
-            "NOT (NOT (person.country = ? AND person.country IS NOT NULL))"
+            "NOT (NOT (person.country IS NOT NULL AND person.country = ?))"
         )
 
     @pytest.mark.parametrize(
@@ -145,6 +156,7 @@ class TestTheCheckInsideANegation:
             (~Q(country__isnull=True), "person.country IS NOT NULL"),
             (~Q(country__isnull=False), "person.country IS NULL"),
             (~Q(country=None), "person.country IS NOT NULL"),
+            (~Q(country=null()), "person.country IS NOT NULL"),
         ],
     )
     def test_a_null_test_gets_none(self, criteria, expected):
@@ -154,12 +166,12 @@ class TestTheCheckInsideANegation:
         other = orm.aliased(Person, name="other")
 
         assert _sql(~Q(country="US"), model=other) == (
-            "NOT (other.country = ? AND other.country IS NOT NULL)"
+            "NOT (other.country IS NOT NULL AND other.country = ?)"
         )
 
     def test_the_check_has_no_collation_on_sql_server(self):
-        assert _sql(~Q(country="US"), MssqlDatabase).endswith(
-            " AND person.country IS NOT NULL)"
+        assert _sql(~Q(country="US"), MssqlDatabase).startswith(
+            "NOT (person.country IS NOT NULL AND "
         )
 
 
@@ -178,6 +190,13 @@ class TestAFieldReference:
         assert sql.count("IS NOT NULL") == len(checked)
         for name in checked:
             assert f"person.{name} IS NOT NULL" in sql
+
+    def test_the_check_of_the_target_names_the_column_of_an_alias(self):
+        other = orm.aliased(Person, name="other")
+
+        assert _sql(~Q(name=F("country")), model=other) == (
+            "NOT (other.country IS NOT NULL AND other.name = other.country)"
+        )
 
 
 class TestInWithNone:
@@ -213,7 +232,7 @@ class TestACustomLookup:
         custom_lookup("resembles")
 
         assert _sql(~Q(country__resembles="US")) == (
-            "NOT ((person.country ~~ ?) AND person.country IS NOT NULL)"
+            "NOT (person.country IS NOT NULL AND (person.country ~~ ?))"
         )
 
     def test_a_null_safe_one_gets_none(self, custom_lookup):
@@ -221,14 +240,72 @@ class TestACustomLookup:
 
         assert "IS NOT NULL" not in _sql(~Q(country__resembles="US"))
 
+    @pytest.mark.parametrize(
+        ("null_safe", "excluded"), [(True, {"Ann"}), (False, {"Ann", "Cy"})]
+    )
+    def test_one_that_matches_null_needs_null_safe(
+        self, custom_lookup, null_safe, excluded
+    ):
+        """Without ``null_safe``, the filter and its negation both return Cy."""
+
+        def as_expression(self):
+            column = getattr(self.database_model_cls, self.source)
+            return column.is_distinct_from(self.target)
+
+        custom_lookup("differs", null_safe=null_safe, as_expression=as_expression)
+
+        class RowBase(DeclarativeBase):
+            pass
+
+        class Traveller(RowBase):
+            __tablename__ = "traveller"
+
+            name = Column(String(50), primary_key=True)
+            country = Column(String(50))
+
+        dao = object.__new__(SADAO)
+        dao.provider = object.__new__(SqliteDatabase)
+        dao.database_model_cls = Traveller
+        criteria = Q(country__differs="US")
+        engine = create_engine("sqlite://")
+        try:
+            with engine.begin() as connection:
+                RowBase.metadata.create_all(connection)
+                connection.execute(
+                    insert(Traveller),
+                    [
+                        {"name": "Ann", "country": "US"},
+                        {"name": "Bob", "country": "CA"},
+                        {"name": "Cy", "country": None},
+                    ],
+                )
+
+                def names(condition):
+                    query = select(Traveller.name).where(dao._build_filters(condition))
+                    return set(connection.scalars(query))
+
+                assert names(criteria) == {"Bob", "Cy"}
+                assert names(~criteria) == excluded
+        finally:
+            engine.dispose()
+
 
 class TestJSONNull:
     """A JSON column can hold JSON ``null``, which ``IS NOT NULL`` counts as a value."""
 
     def test_a_comparison_with_a_value_gets_no_json_check(self):
         assert _sql(~Q(settings={"k": 1})) == (
-            "NOT (person.settings = ? AND person.settings IS NOT NULL)"
+            "NOT (person.settings IS NOT NULL AND person.settings = ?)"
         )
+
+    def test_an_ordering_lookup_with_a_value_gets_the_json_check(self):
+        assert "person.settings !=" in _sql(~Q(settings__gt={"k": 1}))
+
+    def test_a_column_that_stores_sql_null_gets_no_json_check(self):
+        sql = _sql(~Q(options__gt={"k": 1}))
+
+        assert "person.options IS NOT NULL" in sql
+        assert "person.options !=" not in sql
 
     def test_a_postgresql_json_column_gets_no_json_check(self):
         class PgBase(DeclarativeBase):

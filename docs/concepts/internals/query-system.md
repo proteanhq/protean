@@ -240,7 +240,7 @@ SQLAlchemy adapter therefore adds `IS NOT NULL` to each comparison inside a
 negation, when the column can be null:
 
 ```sql
-NOT (country = 'US' AND country IS NOT NULL)
+NOT (country IS NOT NULL AND country = 'US')
 ```
 
 The comparison is then false for a row with no `country`, and the row matches.
@@ -350,7 +350,8 @@ where a field *is* `None`, the predicate has to run against a `None` source.
 The memory and SQLAlchemy adapters mark such lookups with a `null_safe = True`
 class attribute. The memory adapter then evaluates the lookup when the source
 value is `None`, and the SQLAlchemy adapter adds no null check to it inside a
-negation. SQLAlchemy and Elasticsearch
+negation. When an `F` target is unset, the memory adapter counts the comparison as
+false and does not evaluate the lookup, `null_safe` or not. SQLAlchemy and Elasticsearch
 translate `isnull` to `IS NULL` / `IS NOT NULL` and the `exists` query
 respectively. `isnull` is one of the required lookups every adapter must
 register, since core framework machinery such as the outbox poll path

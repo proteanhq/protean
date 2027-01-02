@@ -13,8 +13,37 @@ from protean.adapters.database.memory import (
     In,
     LessThan,
     LessThanOrEqual,
+    MemoryDatabase,
+    MemoryLookup,
     Startswith,
 )
+from protean.utils.query import F
+
+
+def test_a_null_safe_lookup_is_false_for_an_unset_f_target(request):
+    class Differs(MemoryLookup):
+        lookup_name = "differs"
+        null_safe = True
+
+        def evaluate(self):
+            return self.source != self.target
+
+    MemoryDatabase.register_lookup(Differs)
+    request.addfinalizer(MemoryDatabase._clear_cached_lookups)
+    request.addfinalizer(lambda: MemoryDatabase._delist_lookup(Differs))
+    provider = object.__new__(MemoryDatabase)
+    rows = {
+        "unset": {"country": "US", "home": None},
+        "other": {"country": "US", "home": "CA"},
+    }
+
+    def matched(negated):
+        return set(
+            provider._evaluate_lookup("country__differs", F("home"), negated, rows)
+        )
+
+    assert matched(negated=False) == {"other"}
+    assert matched(negated=True) == {"unset"}
 
 
 class TestLookup:

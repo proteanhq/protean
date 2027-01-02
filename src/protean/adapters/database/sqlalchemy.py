@@ -69,7 +69,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.pool import QueuePool
 from sqlalchemy.schema import CreateIndex
 from sqlalchemy.sql.compiler import SQLCompiler
-from sqlalchemy.sql.elements import ClauseElement, Grouping
+from sqlalchemy.sql.elements import ClauseElement, Grouping, Null
 from sqlalchemy.sql.functions import FunctionElement
 from sqlalchemy.sql.schema import NULL_UNSPECIFIED
 from sqlalchemy.types import CHAR, TypeDecorator
@@ -3829,8 +3829,9 @@ class SADAO(
     ) -> typing.Any:
         """Build the expression for one comparison of a ``Q``.
 
-        With ``in_negation``, the expression is false for a row whose compared
-        field is unset, so its negation matches that row.
+        With ``in_negation``, a comparison that is unknown for a row with an
+        unset field is false instead, so its negation matches that row. A test
+        for ``None`` and a ``null_safe`` lookup give their own answer.
         """
         key, value = condition
         stored, lookup_name = split_lookup_key(key)
@@ -3838,8 +3839,9 @@ class SADAO(
         lookup.as_key = as_key
         lookup.in_negation = in_negation
         expression = lookup.as_expression()
+        tests_for_none = value is None or isinstance(value, Null)
         # A custom lookup may subclass ``LookupPort`` directly.
-        if not in_negation or value is None or getattr(lookup, "null_safe", False):
+        if not in_negation or tests_for_none or getattr(lookup, "null_safe", False):
             return expression
 
         # JSON ``null`` equals no bound collection, so these two are already false.
@@ -3847,7 +3849,10 @@ class SADAO(
         checks = _holds_value(model, stored, skip_json_null=skip_json_null)
         if isinstance(value, F):
             checks += _holds_value(model, value.name)
-        return and_(expression, *checks) if checks else expression
+        # A bulk write also evaluates the condition on the loaded models. Some
+        # SQLAlchemy releases stop at the first unknown term, so the checks come
+        # first.
+        return and_(*checks, expression) if checks else expression
 
     @override
     def filter(
@@ -5978,7 +5983,7 @@ class In(DefaultLookup):
         """
         assert isinstance(self.target, (list, tuple))
         target = super().process_target()
-        # One ``NULL`` in the list makes every negated ``IN`` unknown.
+        # A negated ``IN`` with ``NULL`` in the list matches no row.
         if self.in_negation or self._source_holds_collection():
             return [item for item in target if item is not None]
         return target

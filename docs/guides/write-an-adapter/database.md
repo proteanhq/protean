@@ -141,8 +141,14 @@ class applies this rule to each negated node of the criteria, at every depth:
 - `isnull` compares with the unset field itself, so its negation is the opposite
   test.
 
-A store with three-valued logic, such as a SQL database, needs a null check on
-each comparison inside a negation.
+A store with three-valued logic, such as a SQL database, needs a null check on a
+comparison inside a negation. Three kinds of condition take no check, because they
+test the unset field itself: `isnull`, `exact` with `None`, and a lookup that matches
+an unset field. A null check on the field does not cover a `None` item:
+
+- **In the filter value**: leave `None` out of an `in` list inside a negation.
+- **In a stored list**: count an unknown result of a negated `any` as false.
+
 [Negated conditions](../../reference/api/queryset.md#negated-conditions) lists
 the cases, and [ADR-0056](../../adr/0056-keep-records-with-an-unset-field-in-a-negated-filter.md)
 gives the reasons.
@@ -150,6 +156,25 @@ gives the reasons.
 The [`DatabasePort` reference](../../reference/api/ports/database.md) lists each
 member's signature and what it returns or raises, for the four Ports and
 their sub-protocols.
+
+### Lookups that match an unset field {#lookups-that-match-an-unset-field}
+
+On the SQL adapters, a lookup class that matches an unset field sets `null_safe = True`.
+The adapter then adds no null check to it inside a negation:
+
+```python
+# fragment
+@SADatabase.register_lookup
+class Differs(DefaultLookup):
+    lookup_name = "differs"
+    null_safe = True
+
+    def as_expression(self):
+        return self.process_source().is_distinct_from(self.process_target())
+```
+
+Without the attribute, `filter(country__differs="US")` and
+`exclude(country__differs="US")` both return a record with no `country`.
 
 ## Declare capabilities
 

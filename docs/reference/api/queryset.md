@@ -185,10 +185,22 @@ on every database, so its negation is true:
 - **`None` in an `in` list**: On the memory adapter and the SQL databases, `None` matches
   no record. `exclude(country__in=["US", None])` returns the same records as
   `exclude(country__in=["US"])`.
+- **`None` in a stored list**: On the memory adapter and PostgreSQL, a `None` item matches
+  no value. `exclude(tags__any="x")` returns a record whose `tags` is `["a", None]`.
 - **`isnull`**: `exclude(country__isnull=True)` returns the records that have a `country`.
 
 `exclude(country="US").filter(country__isnull=False)` returns only records with a
 `country`.
+
+Two results differ on a `dict` or list field that
+[stores `None` as JSON `null`](../fields/container-fields.md#none-in-a-json-list):
+
+- **Tests for `None`**: `filter(settings__isnull=False)` and `exclude(settings=None)` also
+  return the records with no `settings`.
+- **`F` comparisons of two such fields**: On SQLite, MySQL and MariaDB, a record in which
+  both fields hold `None` matches `filter(settings=F("defaults"))`, because the database
+  finds the two JSON values equal. `exclude(settings=F("defaults"))` returns the record
+  too.
 
 `exclude()` with two conditions drops a record that matches either one.
 `exclude(country="US", age=30)` drops every US record and every record with age 30. To

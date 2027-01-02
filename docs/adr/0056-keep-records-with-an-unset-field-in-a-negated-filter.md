@@ -40,13 +40,17 @@ The author of a domain had to know which database ran a query to know what
 4. The rule leaves out a filter whose value is `None`, and `isnull`. Both ask
    about the unset field itself. `exclude(country=None)` and
    `exclude(country__isnull=True)` return the records that have a country.
+   Elasticsearch has no comparison with `None`, so there only `isnull` applies.
 5. `None` inside an `in` list matches no record and has no effect on the
-   negation. `exclude(country__in=["US", None])` returns Bob and Cy. A `None`
-   item in a stored list counts as no match for `any`.
+   negation. On the memory and SQL adapters, `exclude(country__in=["US", None])`
+   returns Bob and Cy. A `None` item in a stored list counts as no match for
+   `any`.
 6. The SQL adapters add a null check to a comparison only inside a negation, and
-   only on a column that can be null. Every other query keeps its SQL, so its
-   query plan stays the same. A lookup class that answers for an unset field
-   itself declares `null_safe = True` and gets no check.
+   only on a column that can hold SQL `NULL` or JSON `null`. A negated `any`
+   counts an unknown result as false on every list column, because an item can be
+   `NULL` in a column that cannot. Every other query keeps its SQL, so its query
+   plan stays the same. A lookup class that answers for an unset field itself
+   declares `null_safe = True` and gets no check.
 7. An `Index(where=...)` predicate keeps SQL's own logic. The predicate is part
    of the schema, so the rule would change the schema of a deployed database.
 8. The change has no flag and no warning period. Section 6 of
@@ -58,11 +62,12 @@ The author of a domain had to know which database ran a query to know what
 
 **Positive:**
 
-- A negated filter treats an unset field the same way on every database, so a
-  test on the memory adapter shows what the production database returns.
-- `exclude` on an aggregate's own field agrees with `exclude` on a child field.
-  Under [ADR-0055](0055-filter-an-aggregate-by-its-childs-fields.md), both keep an
-  aggregate that has nothing to compare.
+- A negated comparison with a value keeps a record whose field is unset on every
+  database, so a test on the memory adapter shows that result.
+- `exclude` on an aggregate's own field follows the rule that
+  [ADR-0055](0055-filter-an-aggregate-by-its-childs-fields.md) sets for a child
+  field. In both, `exclude` with a value keeps an aggregate that has nothing to
+  compare.
 
 **Negative:**
 
@@ -70,6 +75,15 @@ The author of a domain had to know which database ran a query to know what
   logic left alone. The migration guide opens its entry with these two calls.
 - An author who wants only the records with a value adds
   `.filter(country__isnull=False)`.
+- `isnull` and a filter by `None` do not find JSON `null`. On a field that stores
+  `None` as JSON `null`, `.filter(settings__isnull=False)` and
+  `exclude(settings=None)` return the records with no value too.
+- A database finds two JSON `null` values equal. `filter(settings=F("defaults"))`
+  therefore returns a record in which both fields hold JSON `null`, and
+  `exclude(settings=F("defaults"))` returns it too. A check in the filter would
+  change the SQL that decision 6 keeps.
+- The author of a SQL lookup that matches `NULL` has to declare `null_safe`.
+  Without it, a filter and its negation return the same record.
 - A negated comparison on a nullable column has a longer SQL condition.
 - A negated partial index predicate and the same negated query can select
   different rows, because only the query follows the rule.

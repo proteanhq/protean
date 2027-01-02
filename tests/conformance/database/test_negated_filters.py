@@ -33,6 +33,7 @@ class Plan(Aggregate):
     name: str = field(max_length=20)
     sizes: dict[str, int]
     limits: Limits | None = None
+    ceilings: Limits | None = None
 
 
 class Note(Aggregate):
@@ -399,7 +400,15 @@ class TestAnUnsetFieldReference:
             Person(name="both"),
         )
 
-        assert _names(_query(test_domain).exclude(settings=F("defaults"))) == {
+        query = _query(test_domain)
+        # These databases store both ``None`` values as JSON ``null``, which is
+        # equal to itself.
+        stores_json_null = _provider(test_domain) in ("sqlite", "mysql", "mariadb")
+
+        assert _names(query.filter(settings=F("defaults"))) == (
+            {"same", "both"} if stores_json_null else {"same"}
+        )
+        assert _names(query.exclude(settings=F("defaults"))) == {
             "other",
             "left",
             "right",
@@ -411,12 +420,19 @@ class TestAnUnsetFieldReference:
             pytest.skip("PostgreSQL has no equality operator for `JSON`")
         _add(
             test_domain,
-            Plan(name="same", sizes={"k": 1}, limits=Limits(sizes={"k": 1})),
+            Plan(
+                name="same",
+                sizes={"k": 1},
+                limits=Limits(sizes={"k": 1}),
+                ceilings=Limits(sizes={"k": 1}),
+            ),
             Plan(name="unset", sizes={"k": 1}),
         )
 
         query = _query(test_domain, Plan)
         assert _names(query.exclude(limits__sizes=F("sizes"))) == {"unset"}
+        both_unset = query.exclude(limits__sizes=F("ceilings__sizes"))
+        assert _names(both_unset) == {"unset"}
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
