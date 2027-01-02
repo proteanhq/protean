@@ -21,7 +21,7 @@ from protean.utils.reflection import (
     id_field,
 )
 
-from .base import _Field, _FieldBase, dict_refusal_message
+from .base import EMPTY_VALUES, _Field, _FieldBase, dict_refusal_message
 from .mixins import FieldCacheMixin, FieldDescriptorMixin, refuse_referenced_as
 from .tempdata import (
     HasManyChanges,
@@ -93,7 +93,7 @@ def is_linked_now(element: Any) -> bool:
 
 def _holds_identifier(value: Any) -> bool:
     # ``0`` is an identifier.
-    return value is not None and value != ""
+    return value not in EMPTY_VALUES
 
 
 def _is_still_first(held: str, before: list[Any], after: list[Any]) -> bool:
@@ -127,12 +127,12 @@ class _ReferenceField(_Field):
             # Another field of the parent reads this link. The reference's own
             # link stays as it is.
             before = self.reference.link_identifiers(instance)
-            if value:
+            if _holds_identifier(value):
                 instance.__dict__[self.field_name] = value
             else:
                 instance.__dict__.pop(self.field_name, None)
             self.reference.drop_parent_if_moved(instance, before)
-        elif value:
+        elif _holds_identifier(value):
             self.reference.drop_stale_link(instance, value)
             instance.__dict__[self.field_name] = value
         else:
