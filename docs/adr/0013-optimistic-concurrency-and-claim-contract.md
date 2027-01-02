@@ -392,6 +392,23 @@ Work holds.
   every held instance that the claim changed, and stops tracking each aggregate
   of the same database loaded during the claim. Writes that an invariant made
   to another database stay, and so do their events.
+- A refusal also restores each held aggregate of the same database that was
+  saved during the claim. The aggregate goes back to its state from before the
+  claim: fields, loaded children, change flags, versions and events. A child
+  removed before the claim stays removed, and the next save deletes its row. The
+  rule covers event-sourced aggregates too. Changes, saves and events from
+  before the claim stay. The rule also covers a claim on a projection or a child
+  entity, where an invariant of a value object can save an aggregate.
+- Any other object saved on the same database during the claim, such as a child
+  that the caller created, takes back the change flags it had before that save. A
+  later save then inserts a child whose row the refusal removed.
+- A held aggregate that the claim did not take, and that an invariant changed
+  without a save, keeps the change and the events that the invariant raised on
+  it. The commit stores those events when the caller saved the aggregate before
+  the claim.
+- The Unit of Work forgets the writes that the savepoint undid. An
+  event-sourced aggregate whose event store has its own connection refuses to
+  commit beside other database writes. A refused claim does not count as one.
 - The claim builds an aggregate that the Unit of Work does not hold from its
   row. The Unit of Work then tracks it, so a later load returns the same
   instance.
@@ -419,3 +436,10 @@ Work holds.
   savepoint:** rejected. A rollback would restore the version, but the claim
   would still return a second instance of a held aggregate. ADR-0046 forbids
   that.
+- **Resetting only the versions and flags of an aggregate that an invariant
+  saved:** rejected. An aggregate saved before the claim would still commit the
+  event of the refused claim without the change that the event records.
+- **Making a refusal roll back the whole Unit of Work:** rejected. A caller can
+  catch the error and commit, and the commit then writes none of the claim.
+- **Refusing a save inside an invariant of a claim:** rejected. The save works
+  when the claim succeeds.

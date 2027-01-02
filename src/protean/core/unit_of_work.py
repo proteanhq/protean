@@ -2,7 +2,7 @@
 
 import logging
 from collections import defaultdict
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, Self, cast
@@ -98,6 +98,21 @@ class _Flags(NamedTuple):
     changed_links: frozenset[str]
 
 
+class _UndoMark(NamedTuple):
+    """The records a ``_StateUndo`` held at one point of a transaction."""
+
+    flags: dict[int, tuple[str, Any, _Flags]]
+    last_saves: dict[int, tuple[str, Any, int]]
+    versions: dict[int, tuple[str, Any, int]]
+    # The flags and the last save number that each entity in ``flags`` had at the
+    # mark. Its record has those from before its first save.
+    states: dict[int, tuple[_Flags, int]]
+    # Until the commit, every record before these lengths stays in its list.
+    trackers: dict[tuple[int, str], int]
+    fact_events: int
+    loaded: int
+
+
 class _StateUndo:
     """The state that the saves and claims in one transaction changed on the objects they wrote.
 
@@ -129,14 +144,9 @@ class _StateUndo:
         self._last_saves.setdefault(
             id(entity), (provider_name, entity, state.last_save)
         )
-        now = _Flags(
-            state._new,
-            state._changed,
-            state._destroyed,
-            state.fact_event_due,
-            state.changed_links,
+        _, _, kept = self._flags.setdefault(
+            id(entity), (provider_name, entity, _flags_of(state))
         )
-        _, _, kept = self._flags.setdefault(id(entity), (provider_name, entity, now))
         self._flags[id(entity)] = (provider_name, entity, _with_edits(kept, state))
 
     def record_version(self, provider_name: str, aggregate: Any, version: int) -> None:
@@ -171,6 +181,104 @@ class _StateUndo:
     ) -> None:
         """Keep the ``children`` that ``take_loaded`` took out of a field."""
         self._loaded.append((provider_name, entity, field_name, children))
+
+    def mark(self) -> _UndoMark:
+        """Return a mark of the records, which ``return_to`` takes back."""
+        return _UndoMark(
+            dict(self._flags),
+            dict(self._last_saves),
+            dict(self._versions),
+            {
+                key: (_flags_of(entity.state_), entity.state_.last_save)
+                for key, (_, entity, _) in self._flags.items()
+            },
+            {key: len(copies) for key, (_, _, copies) in self._trackers.items()},
+            len(self._fact_events),
+            len(self._loaded),
+        )
+
+    def return_to(
+        self, mark: _UndoMark, provider_name: str, restored: Collection[int]
+    ) -> None:
+        """Undo on each object what the saves on ``provider_name`` since ``mark`` changed.
+
+        The records of ``provider_name`` go back to ``mark``. ``restored`` holds
+        the ``id()`` of each entity that the caller restores itself.
+        """
+        self._since(mark, restored).restore(lambda name: name == provider_name)
+
+        self._flags = _returned(self._flags, mark.flags, provider_name)
+        self._last_saves = _returned(self._last_saves, mark.last_saves, provider_name)
+        self._versions = _returned(self._versions, mark.versions, provider_name)
+        for key, (name, _, copies) in list(self._trackers.items()):
+            if name == provider_name:
+                del copies[mark.trackers.get(key, 0) :]
+                if not copies:
+                    del self._trackers[key]
+        self._fact_events[mark.fact_events :] = [
+            record
+            for record in self._fact_events[mark.fact_events :]
+            if record[0] != provider_name
+        ]
+        self._loaded[mark.loaded :] = [
+            record
+            for record in self._loaded[mark.loaded :]
+            if record[0] != provider_name
+        ]
+
+    def _since(self, mark: _UndoMark, left_out: Collection[int]) -> "_StateUndo":
+        """Return the records made since ``mark``, without the entities in ``left_out``.
+
+        ``left_out`` holds the ``id()`` of each entity.
+        """
+        since = _StateUndo()
+        for key, record in self._flags.items():
+            # ``record_flags`` always stores a new tuple. An entity with the tuple of
+            # the mark had no save here since, and a save outside the Unit of Work
+            # can have committed its row.
+            if key not in left_out and record is not mark.flags.get(key):
+                provider_name, entity, _ = record
+                flags, last_save = self._state_before_saves_since(mark, key)
+                since._flags[key] = (provider_name, entity, flags)
+                since._last_saves[key] = (provider_name, entity, last_save)
+        # A repeat save leaves the version as it is, so an earlier record has
+        # nothing to put back.
+        since._versions = {
+            key: record
+            for key, record in self._versions.items()
+            if key not in mark.versions and key not in left_out
+        }
+        for tracker_key, (provider_name, entity, copies) in self._trackers.items():
+            newer = copies[mark.trackers.get(tracker_key, 0) :]
+            if newer and id(entity) not in left_out:
+                since._trackers[tracker_key] = (provider_name, entity, newer)
+        since._fact_events = [
+            record
+            for record in self._fact_events[mark.fact_events :]
+            if id(record[1]) not in left_out
+        ]
+        since._loaded = [
+            record
+            for record in self._loaded[mark.loaded :]
+            if id(record[1]) not in left_out
+        ]
+        return since
+
+    def _state_before_saves_since(
+        self, mark: _UndoMark, key: int
+    ) -> tuple[_Flags, int]:
+        """Return the flags and the last save number to put back on the entity ``key``."""
+        _, entity, flags = self._flags[key]
+        if key not in mark.states:
+            return flags, self._last_saves[key][2]
+        flags, last_save = mark.states[key]
+        if entity.state_.last_save != last_save:
+            # The entity can hold values that the undone save wrote. A destroyed
+            # entity has no changed flag.
+            flags = flags._replace(
+                changed=not flags.destroyed, changed_links=frozenset()
+            )
+        return flags, last_save
 
     def drop(self, provider_name: str) -> None:
         """Forget the records of ``provider_name``, whose writes are committed."""
@@ -242,6 +350,24 @@ def _without_provider[K, R: tuple[Any, ...]](
     return {
         key: record for key, record in records.items() if record[0] != provider_name
     }
+
+
+def _returned[K, R: tuple[Any, ...]](
+    records: dict[K, R], marked: dict[K, R], provider_name: str
+) -> dict[K, R]:
+    """Return ``records`` with those of ``provider_name`` taken from ``marked``."""
+    back = {key: record for key, record in marked.items() if record[0] == provider_name}
+    return _without_provider(records, provider_name) | back
+
+
+def _flags_of(state: Any) -> _Flags:
+    return _Flags(
+        state._new,
+        state._changed,
+        state._destroyed,
+        state.fact_event_due,
+        state.changed_links,
+    )
 
 
 def _with_edits(flags: _Flags, state: Any) -> _Flags:
@@ -360,6 +486,11 @@ class UnitOfWork:
         )
         # The identity-map entries that were saved, by provider, class and id.
         self._saved: set[tuple[str, type, Any]] = set()
+        # Each aggregate that a save wrote, and each one already held that a native
+        # claim took, by provider, in the order of the writes. Of the ones listed
+        # since it started, a refused native claim restores those that the Unit of
+        # Work already held at the start.
+        self._written_aggregates: defaultdict[str, list[Aggregate]] = defaultdict(list)
         # The entity classes written through a DAO in this transaction, by
         # provider. A read opens the same session as a write, so the sessions
         # alone do not show whether the transaction changed a database.
@@ -500,6 +631,7 @@ class UnitOfWork:
         self._identity_map[provider_name][key] = aggregate
         if saved:
             self._saved.add((provider_name, *key))
+            self._written_aggregates[provider_name].append(aggregate)
             # An event-sourced aggregate moves its version with each event.
             if not aggregate.meta_.is_event_sourced:
                 # A save leaves ``_next_version`` as it is until the commit.
@@ -513,8 +645,7 @@ class UnitOfWork:
 
         A later load then reads an aggregate that the block loaded from the
         store again. Another provider keeps its writes, so its aggregates stay
-        tracked and saved. A rollback of this UnitOfWork still puts back the
-        versions of an aggregate that the block saved.
+        tracked and saved.
         """
         tracked = dict(self._identity_map[provider_name])
         saved = {key for key in self._saved if key[0] == provider_name}
@@ -530,6 +661,28 @@ class UnitOfWork:
     def _record_write(self, provider_name: str, entity_cls: type) -> None:
         """Record that a DAO wrote an ``entity_cls`` row on this transaction's ``provider_name`` session."""
         self._written[provider_name].add(entity_cls)
+
+    def _written_classes(self, provider_name: str) -> frozenset[type]:
+        """Return the entity classes that DAOs wrote on ``provider_name`` in this transaction."""
+        return frozenset(self._written.get(provider_name, ()))
+
+    @contextmanager
+    def _undo_write_records_on_failure(
+        self, provider_name: str, before: Collection[type]
+    ) -> Iterator[None]:
+        """Put the recorded writes of ``provider_name`` back to ``before`` when the block raises.
+
+        Use it around a block whose savepoint undoes every write since ``before``.
+        """
+        try:
+            yield
+        except BaseException:
+            # The outbox row of a queued command can go to any provider that has an
+            # entry here, even an empty one.
+            self._written.pop(provider_name, None)
+            if before:
+                self._written[provider_name] = set(before)
+            raise
 
     def _items_to_commit(self) -> list[tuple[str, Any]]:
         """Return the instances whose events this transaction commits, with their providers.
@@ -1151,6 +1304,7 @@ class UnitOfWork:
         self._messages_to_dispatch = []
         self._identity_map = defaultdict(dict)
         self._saved = set()
+        self._written_aggregates = defaultdict(list)
         self._written = defaultdict(set)
         self._after_commit = []
         self._after_publish = []

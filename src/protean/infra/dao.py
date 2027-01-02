@@ -17,6 +17,7 @@ from protean.core.entity import (
     _EventMark,
     _post_invariants_off,
     _restore_entities,
+    _snapshot_entity,
     _snapshot_entity_trees,
     _WriteUndo,
     raise_post_invariants,
@@ -25,6 +26,7 @@ from protean.core.entity import (
 from protean.core.projection import Projection
 from protean.core.queryset import QuerySet, ResultSet
 from protean.exceptions import ConfigurationError
+from protean.fields.association import _loaded_children
 from protean.fields.embedded import _ShadowField
 from protean.fields.tracked import bind
 from protean.infra import dao_read, dao_tracking, dao_write
@@ -41,11 +43,16 @@ from protean.port.database import DatabaseCapabilities, DatabaseModelPort
 from protean.utils import DomainObjects
 from protean.utils.globals import current_uow
 from protean.utils.query import Q
-from protean.utils.reflection import id_field, reference_fields, value_object_fields
+from protean.utils.reflection import (
+    association_fields,
+    id_field,
+    reference_fields,
+    value_object_fields,
+)
 
 if TYPE_CHECKING:
     from protean.domain import Domain
-    from protean.fields.association import _Reference
+    from protean.fields.association import Association, _Reference
     from protean.infra.database import Database
     from protean.port.database import SessionProtocol
 
@@ -425,17 +432,59 @@ def _entity_id_name(dao: DAO) -> str:
     return entity_id_field.field_name
 
 
+def _tree_with_removed_children(aggregate: Aggregate) -> list[Entity]:
+    """Return ``aggregate`` and every loaded entity below it, each once.
+
+    The children removed or replaced since the last save count too, with the
+    entities below them. The walk never loads from the database.
+    """
+    seen: dict[int, Entity] = {}
+    pending: list[Entity] = [aggregate]
+    while pending:
+        entity = pending.pop()
+        if id(entity) in seen:
+            continue
+        seen[id(entity)] = entity
+        for association in association_fields(entity).values():
+            pending.extend(_loaded_children(cast("Association", association), entity))
+    return list(seen.values())
+
+
 class _HeldBefore(NamedTuple):
     """The state of an aggregate the Unit of Work holds, from before a claim."""
 
     aggregate: Aggregate
     snapshots: list[_EntitySnapshot]
+    # The ``fact_event_due`` and ``last_save`` of each entity in ``snapshots``,
+    # which a snapshot leaves out.
+    save_marks: list[tuple[bool, int]]
     version: int
     next_version: int
     event_mark: _EventMark
 
+    @classmethod
+    def capture(cls, aggregate: Aggregate) -> _HeldBefore:
+        # The next save deletes a child removed before the claim, unless the child
+        # is marked destroyed. An invariant's save sets that mark.
+        snapshots = [
+            _snapshot_entity(entity)
+            for entity in _tree_with_removed_children(aggregate)
+        ]
+        states = [snapshot.entity.state_ for snapshot in snapshots]
+        return cls(
+            aggregate,
+            snapshots,
+            [(state.fact_event_due, state.last_save) for state in states],
+            aggregate._version,
+            aggregate._next_version,
+            aggregate._event_mark(),
+        )
+
     def restore(self) -> None:
         _restore_entities(self.snapshots)
+        for snapshot, save_mark in zip(self.snapshots, self.save_marks, strict=True):
+            state = snapshot.entity.state_
+            state.fact_event_due, state.last_save = save_mark
         # The savepoint undoes a save that an invariant made, so every event
         # raised since the mark goes.
         self.aggregate._rewind_events(self.event_mark)
@@ -444,13 +493,35 @@ class _HeldBefore(NamedTuple):
 
 
 @contextmanager
-def _undo_held_on_failure() -> Iterator[list[_HeldBefore]]:
-    """Yield a list, and restore each aggregate in it when the block raises."""
-    before: list[_HeldBefore] = []
+def _undo_written_on_failure(provider_name: str) -> Iterator[None]:
+    """Restore each held aggregate of ``provider_name`` that the block saved or claimed when it raises.
+
+    Every other object that the block saved on ``provider_name`` goes back as a
+    rollback of the Unit of Work puts it back. The records that the Unit of Work
+    keeps for its own rollback go back too.
+    """
+    undo = current_uow._state_undo
+    written = current_uow._written_aggregates[provider_name]
+    start = len(written)
+    # An invariant changes an aggregate before it saves it, so the state is
+    # captured before any invariant runs.
+    before = [
+        _HeldBefore.capture(aggregate)
+        for aggregate in current_uow._identity_map[provider_name].values()
+    ]
+    mark = undo.mark()
     try:
-        yield before
+        yield
     except BaseException:
-        for held in before:
+        ids = {id(aggregate) for aggregate in written[start:]}
+        # An enclosing claim must not count these undone writes as its own.
+        del written[start:]
+        undone = [held for held in before if id(held.aggregate) in ids]
+        restored = {
+            id(snapshot.entity) for held in undone for snapshot in held.snapshots
+        }
+        undo.return_to(mark, provider_name, restored)
+        for held in undone:
             held.restore()
         raise
 
@@ -475,13 +546,12 @@ def _take_claim(
     dao: DAO,
     loaded: Aggregate,
     claim_fields: Mapping[str, Any],
-    before: list[_HeldBefore],
 ) -> Aggregate:
     """Return the instance the Unit of Work holds for the claimed row ``loaded``.
 
-    A held aggregate takes ``claim_fields`` and the claimed version, and its
-    earlier state goes into ``before``. The Unit of Work tracks ``loaded`` when
-    it holds no instance of the aggregate. The post invariants have not run.
+    A held aggregate takes ``claim_fields`` and the claimed version, and the Unit
+    of Work lists it as written. The Unit of Work tracks ``loaded`` when it holds
+    no instance of the aggregate. The post invariants have not run.
 
     Raises:
         ValidationError: A value object of the held aggregate refuses its new
@@ -492,15 +562,7 @@ def _take_claim(
         # The claim added one to the version of the row.
         _keep_version_for_rollback(dao, loaded, loaded._version - 1)
         return cast(Aggregate, dao.track(loaded))
-    before.append(
-        _HeldBefore(
-            held,
-            _snapshot_entity_trees([held]),
-            held._version,
-            held._next_version,
-            held._event_mark(),
-        )
-    )
+    current_uow._written_aggregates[dao.provider.name].append(held)
     _keep_version_for_rollback(dao, held, held._next_version - 1)
     # The copy comes from ``held``. ``loaded`` misses the unsaved attributes of
     # a value object that the claim writes in part.
@@ -527,23 +589,25 @@ def _claim_in_savepoint(
 
     Raises:
         ValidationError: An instance refuses ``claim_fields``. No row is
-            claimed, and each held instance that the claim took is as it was
-            before. The Unit of Work tracks no aggregate of the claim's
-            database that it did not hold before.
+            claimed. Each held aggregate of the claim's database that the claim
+            took, or that an invariant saved, is as it was before. The Unit of
+            Work tracks no aggregate of that database that it did not hold
+            before.
     """
-    if dao.entity_cls.element_type != DomainObjects.AGGREGATE:
-        with savepoint:
-            return run_claim(stored_criteria)
-
-    guarded = stored_criteria & dao._stored_criteria(_held_versions_match(dao))
     with (
         current_uow._undo_tracking_on_failure(dao.provider.name),
-        _undo_held_on_failure() as before,
+        _undo_written_on_failure(dao.provider.name),
         savepoint,
     ):
+        if dao.entity_cls.element_type != DomainObjects.AGGREGATE:
+            # An invariant of a value object can save an aggregate while the claim
+            # builds its rows.
+            return run_claim(stored_criteria)
+
+        guarded = stored_criteria & dao._stored_criteria(_held_versions_match(dao))
         with _post_invariants_off(dao.entity_cls):
             rows = run_claim(guarded)
-        claimed = [_take_claim(dao, row, claim_fields, before) for row in rows]
+        claimed = [_take_claim(dao, row, claim_fields) for row in rows]
         # An invariant can load any of these aggregates, so the invariants run
         # once the Unit of Work holds every claimed instance.
         for aggregate in claimed:
@@ -960,7 +1024,11 @@ class DAO:
             ValidationError: A row's entity refuses ``claim_fields``, such as
                 a value object that misses a required attribute. That row is
                 unchanged. With the native claim no row is claimed. The
-                portable claim keeps the rows it claimed before.
+                portable claim keeps the rows it claimed before. Inside a Unit
+                of Work, a native claim with a savepoint also undoes each save
+                that an invariant made on the same database during the claim. A
+                saved aggregate that the Unit of Work held before the claim goes
+                back to its state from before the claim.
         """
         names = self.query_names
         order = _order_keys(order_by)
@@ -980,6 +1048,12 @@ class DAO:
             # iterator gives its items once.
             fields = {name: _materialized(v) for name, v in claim_fields.items()}
             values = names.stored_values(self.query._stored_form_values(fields))
+            # ``_write_scope`` records the claim as a write of the Unit of Work.
+            written = (
+                frozenset()
+                if self.is_standalone
+                else current_uow._written_classes(self.provider.name)
+            )
             with self._write_scope() as session:
 
                 def run_claim(rows: Q) -> list[Any]:
@@ -992,9 +1066,12 @@ class DAO:
                 )
                 if savepoint is None:
                     return run_claim(stored_criteria)
-                return _claim_in_savepoint(
-                    self, savepoint, run_claim, stored_criteria, fields
-                )
+                with current_uow._undo_write_records_on_failure(
+                    self.provider.name, written
+                ):
+                    return _claim_in_savepoint(
+                        self, savepoint, run_claim, stored_criteria, fields
+                    )
         # The portable claim queries through this DAO, which translates again, so
         # it takes the domain names. It converts ``claim_fields`` when it
         # writes them.
