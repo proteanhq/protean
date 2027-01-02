@@ -506,6 +506,28 @@ class TestInitRaises:
             initialize(shared.Address, trips.Moved)
         assert_clash(exc, names=("shop.Address", "middle.Address"))
 
+    def test_for_an_abstract_class_that_gives_the_dict_value(self, modules, initialize):
+        shared = modules("shop", 'type Places = dict[str, "Address"]', SHARED)
+        base = modules(
+            "base",
+            "class Base(Event, abstract=True):\n    stops: Places",
+            Places=shared.Places,
+        )
+        middle = modules(
+            "middle",
+            "class Middle(Base, abstract=True):\n    pass",
+            Base=base.Base,
+            Address=str,
+        )
+        trips = modules(
+            "trips",
+            "class Moved(Middle, part_of=Voyage):\n    pass",
+            Middle=middle.Middle,
+        )
+        with pytest.raises(IncorrectUsageError) as exc:
+            initialize(shared.Address, trips.Moved)
+        assert_clash(exc, names=("shop.Address", "builtins.str"))
+
     def test_for_a_computed_method_of_a_mixin(self, modules, initialize):
         shared = modules("shop", PLACES, SHARED)
         mixin = modules("mixins", COMPUTED_MIXIN, Places=shared.Places)
@@ -705,6 +727,21 @@ class TestTheFieldTakesTheClassOfTheStatement:
         ):
             initialize(trips.Trip)
 
+    @pytest.mark.parametrize("position", ["above", "below"])
+    @pytest.mark.parametrize(
+        "annotation", ['ClassVar["Address"]', 'list[ClassVar["Address"]]']
+    )
+    def test_a_computed_method_that_returns_a_class_variable_is_refused(
+        self, modules, initialize, annotation, position
+    ):
+        trip = COMPUTED_TRIP.replace("Places", annotation)
+        parts = [SHARED, trip] if position == "above" else [trip, SHARED]
+        trips = modules("trips", "from typing import ClassVar", *parts)
+        with pytest.raises(
+            IncorrectUsageError, match="ClassVar.*does not evaluate to a type"
+        ):
+            initialize(trips.Trip)
+
     def test_when_only_its_class_is_registered(self, modules, initialize):
         shared = modules("shop", PLACES, SHARED)
         trips = modules("trips", MOVED, Places=shared.Places)
@@ -804,6 +841,34 @@ class TestNoClash:
         domain.init(traverse=False)
 
         assert item_type(trips.Left) is shared.Address
+
+    @pytest.mark.parametrize(
+        "statement",
+        [
+            'type Places = dict[str, "Address"]',
+            'type Places = "dict[str, Address]"',
+            'type Places = dict[str, "Address"] | None',
+        ],
+    )
+    def test_for_a_subclass_that_binds_the_name_to_the_dict_key_type(
+        self, modules, initialize, statement
+    ):
+        shared = modules("shop", statement, SHARED)
+        base = modules(
+            "base",
+            "from shop import Address, Places",
+            "class Base(Event, abstract=True):\n    stops: Places",
+        )
+        trips = modules(
+            "trips",
+            "class Moved(Base, part_of=Voyage):\n    pass",
+            Base=base.Base,
+            Address=str,
+        )
+        initialize(shared.Address, trips.Moved)
+
+        address = shared.Address(street="Main")
+        assert trips.Moved(stops={"a": address}).stops == {"a": address}
 
     def test_for_a_field_that_replaces_an_inherited_one(self, modules, initialize):
         shared = modules("shop", PLACES, SHARED)

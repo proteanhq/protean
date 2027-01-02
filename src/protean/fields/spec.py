@@ -4034,20 +4034,26 @@ def _settle_declared_names(
 
 
 def _gives_class(cls: type, quoted: tuple[QuotedName, ...], annotation: Any) -> bool:
-    """Return whether the resolved ``annotation`` holds a class that ``cls`` binds to one of the quoted names."""
-    held = _classes_in(annotation)
+    """Return whether ``cls`` binds one of the quoted names to the value type of the resolved ``annotation``."""
+    held = _value_type(annotation)
     scope = class_scope(cls, enclosing_names(cls))
     return any(
-        item.name in place and any(place[item.name] is found for found in held)
+        item.name in place and place[item.name] is held
         for item in quoted
         for place in (*scope.names, scope.enclosing)
     )
 
 
-def _classes_in(annotation: Any) -> list[type]:
-    if isinstance(annotation, type):
-        return [annotation]
-    return [cls for arg in get_args(annotation) for cls in _classes_in(arg)]
+def _value_type(annotation: Any) -> Any:
+    """Return the type of the value, or of each item of a ``list``, a ``set`` or a ``dict`` value, without ``None``."""
+    base, _ = _split_optional(annotation)
+    origin = get_origin(base)
+    if origin is Annotated:
+        return _value_type(get_args(base)[0])
+    if origin in (list, set, dict):
+        # A legal dict key is ``str``, so a quoted name there names no other class.
+        return _value_type(get_args(base)[-1])
+    return base
 
 
 def enclosing_names(cls: type) -> Mapping[str, Any]:

@@ -7,7 +7,7 @@ import inspect
 import logging
 import sys
 from collections.abc import Callable, Container, Mapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, get_args
 
 from pydantic.errors import PydanticSchemaGenerationError, PydanticUndefinedAnnotation
 
@@ -46,7 +46,6 @@ from protean.fields.legal_types import (
 from protean.fields.resolved import ResolvedField
 from protean.fields.shared_names import _names_in, is_same_class, quoted_texts
 from protean.fields.spec import (
-    _classes_in,
     add_late_value_checks,
     associated_field_message,
     build_deferred_field,
@@ -1137,7 +1136,9 @@ def _resolve_return_annotation(
     passes = 0
     while field.unresolved:
         texts.update(quoted_texts(field._python_type))
-        if passes == len(texts):
+        # An illegal form such as ``ClassVar["Address"]`` gives no text. One pass
+        # lets the evaluation refuse it by name.
+        if passes == max(len(texts), 1):
             return
         _resolve_known_names(cls, field, lookup)
         passes += 1
@@ -1239,6 +1240,12 @@ def _is_value_object(cls: Any) -> bool:
         and issubclass(cls, ValueObject)
         and cls is not ValueObject
     )
+
+
+def _classes_in(annotation: Any) -> list[type]:
+    if isinstance(annotation, type):
+        return [annotation]
+    return [cls for arg in get_args(annotation) for cls in _classes_in(arg)]
 
 
 def _unknown_names(annotation: Any, known: Container[str]) -> list[str]:
