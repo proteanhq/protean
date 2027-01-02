@@ -496,7 +496,7 @@ def _restore_flags(snapshot: _EntitySnapshot) -> None:
         state.changed_links = snapshot.changed_links
     elif (was_saved or snapshot.flags[1]) and not state._changed:
         # The save cleared the flag, and its row holds values that the restore undoes.
-        state.mark_changed()
+        state._mark_changed()
 
 
 @contextmanager

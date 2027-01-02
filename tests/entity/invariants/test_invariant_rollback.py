@@ -2050,7 +2050,7 @@ class TestSaveOfAShallowCopyInsideAnOpenChange:
         def save_copy(machine):
             shallow = copy.copy(machine)
             shallow.__dict__["touched"] = 7
-            shallow.state_.mark_changed()
+            shallow.state_._mark_changed()
             with pytest.raises(IncorrectUsageError):
                 repository.add(shallow)
 

@@ -481,10 +481,12 @@ class _HeldBefore(NamedTuple):
         )
 
     def restore(self) -> None:
-        _restore_entities(self.snapshots)
+        # ``_restore_entities`` marks an entity with a higher save number as changed,
+        # and the savepoint undid that save, so the number goes back first.
         for snapshot, save_mark in zip(self.snapshots, self.save_marks, strict=True):
             state = snapshot.entity.state_
             state.fact_event_due, state.last_save = save_mark
+        _restore_entities(self.snapshots)
         # The savepoint undoes a save that an invariant made, so every event
         # raised since the mark goes.
         self.aggregate._rewind_events(self.event_mark)
