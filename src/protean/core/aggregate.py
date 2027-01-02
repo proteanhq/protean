@@ -566,8 +566,8 @@ class Aggregate(Entity):
                 time, or the event has no ``@apply`` handler. Also raised when
                 a ``post`` invariant saves the aggregate after the handler ran.
                 For the first event, the ``post`` invariants run first on a
-                copy that holds no events. A save of that copy stores nothing
-                and does not raise.
+                copy that holds no events. A save of that copy does not raise,
+                and stores only the events that the invariant raised on it.
             InvalidOperationError: The handler assigns an identifier other than
                 the one the aggregate holds.
             ValidationError: The first event leaves such a field unset or gives

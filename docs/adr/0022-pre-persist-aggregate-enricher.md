@@ -204,7 +204,8 @@ failed exit check rewound only the in-memory events (#1813).
   or event is written. It applies with or without a Unit of Work.
   `UnitOfWork.commit()` raises it too when an aggregate the transaction saved
   has a block open. Code saves the aggregate, and commits, after the block
-  exits.
+  exits. The same calls raise inside a `post` invariant that runs when the
+  block ends, because a later invariant can still refuse the change.
 
 **Alternatives considered:**
 

@@ -97,6 +97,8 @@ saved, and the Unit of Work stays in progress.
 A change is open in these places:
 
 - Inside an `atomic_change` block. Protean runs aggregate enrichers inside one.
+  It also refreshes the `timestamp(on="save")` fields of the aggregate, and of its child
+  entities, inside one.
   When an aggregate raises an event, `raise_()` runs the `@apply` method inside
   one too. A replay, such as the load of an event-sourced aggregate, opens no block.
 - Inside an `@invariant.pre` method that a field assignment, or a list call on a
@@ -106,7 +108,8 @@ A change is open in these places:
 - Inside an `@invariant.post` method that runs when an `atomic_change` block ends. On an
   event-sourced aggregate, `raise_()` runs these methods after the `@apply` method.
   For the first event, `raise_()` runs them first on a copy that holds no events. A
-  save of that copy stores nothing and does not raise.
+  save of that copy does not raise. It stores only the events that the invariant
+  raised on the copy. A refusal by the invariant does not remove those events.
 
 ### No double claim
 

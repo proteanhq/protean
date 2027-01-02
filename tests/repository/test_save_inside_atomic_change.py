@@ -7,6 +7,7 @@ the change.
 """
 
 import copy
+from datetime import datetime
 
 import pytest
 
@@ -20,7 +21,7 @@ from protean.exceptions import (
     ObjectNotFoundError,
     ValidationError,
 )
-from protean.fields import auto, field
+from protean.fields import auto, field, timestamp
 from protean.port.database import DatabaseCapabilities
 
 
@@ -424,9 +425,12 @@ class TestSavesOutsideABlock:
         assert repo.get("ledger-1").reviewer == "bob"
 
 
-# Each item is a function that every ``post`` invariant run of an ``Order`` or a
-# ``Purse`` calls with the aggregate.
+# Each item is a function that every ``post`` invariant run of an ``Order``, a
+# ``Parcel`` or a ``Purse`` calls with the aggregate.
 exit_hooks = []
+# Each item is a function that every ``post`` invariant run of an ``Item`` calls
+# with the item.
+child_exit_hooks = []
 # Each item is a function that every ``pre`` invariant run of an ``Order`` calls.
 entry_hooks = []
 
@@ -434,15 +438,21 @@ entry_hooks = []
 @pytest.fixture
 def hook_runs():
     """Empty the hooks around the test, and return the list of their runs."""
-    exit_hooks.clear()
-    entry_hooks.clear()
+    hook_lists = (exit_hooks, child_exit_hooks, entry_hooks)
+    for hooks in hook_lists:
+        hooks.clear()
     yield []
-    exit_hooks.clear()
-    entry_hooks.clear()
+    for hooks in hook_lists:
+        hooks.clear()
 
 
 class Item(Entity, part_of="Order"):
     qty: int = 1
+
+    @invariant.post
+    def run_child_exit_hooks(self):
+        for hook in child_exit_hooks:
+            hook(self)
 
 
 class Order(Aggregate):
@@ -460,11 +470,26 @@ class Order(Aggregate):
             hook(self)
 
 
+class Parcel(Aggregate):
+    note: str | None = field(max_length=50, default=None)
+    updated_at: datetime = timestamp(on="save")
+
+    @invariant.post
+    def run_exit_hooks(self):
+        for hook in exit_hooks:
+            hook(self)
+
+
 class PurseOpened(Event, part_of="Purse"):
     purse_id: str
 
 
 class PurseFilled(Event, part_of="Purse"):
+    purse_id: str
+    amount: int
+
+
+class PurseGifted(Event, part_of="Purse"):
     purse_id: str
     amount: int
 
@@ -494,11 +519,24 @@ class Purse(Aggregate, event_sourced=True):
     def filled(self, event: PurseFilled) -> None:
         self.balance += event.amount
 
+    @apply
+    def gifted(self, event: PurseGifted) -> None:
+        self.id = event.purse_id
+        self.balance += event.amount
+
 
 class TestSaveInsideAPostInvariantOfTheBlockExit:
     @pytest.fixture(autouse=True)
     def register_exit_elements(self, test_domain, register_elements, hook_runs):
-        for element in (Order, Item, Purse, PurseOpened, PurseFilled):
+        for element in (
+            Order,
+            Item,
+            Parcel,
+            Purse,
+            PurseOpened,
+            PurseFilled,
+            PurseGifted,
+        ):
             test_domain.register(element)
         test_domain.init(traverse=False)
 
@@ -677,6 +715,74 @@ class TestSaveInsideAPostInvariantOfTheBlockExit:
         assert len(purse._events) == (0 if refuses else 1)
         assert self._messages(test_domain, purse) == []
 
+    @pytest.mark.parametrize("refuses", [False, True])
+    def test_a_save_of_the_first_event_copy_stores_an_event_raised_on_the_copy(
+        self, test_domain, hook_runs, refuses
+    ):
+        def raise_and_save(aggregate):
+            exit_hooks.clear()
+            assert aggregate is not purse
+            aggregate.raise_(PurseGifted(purse_id=aggregate.id, amount=5))
+            test_domain.repository_for(Purse).add(aggregate)
+            hook_runs.append("accepted")
+            if refuses:
+                raise ValidationError({"_entity": ["refused"]})
+
+        purse = Purse()
+        exit_hooks.append(raise_and_save)
+        if refuses:
+            with pytest.raises(ValidationError, match="refused"):
+                purse.raise_(PurseOpened(purse_id=purse.id))
+        else:
+            purse.raise_(PurseOpened(purse_id=purse.id))
+
+        assert hook_runs == ["accepted"]
+        assert len(purse._events) == (0 if refuses else 1)
+        assert [
+            message.metadata.headers.type
+            for message in self._messages(test_domain, purse)
+        ] == [PurseGifted.__type__]
+
+    def test_a_save_in_the_exit_check_of_a_child_raises(
+        self, test_domain, order, hook_runs
+    ):
+        def save_root(item):
+            hook_runs.append("save")
+            test_domain.repository_for(Order).add(item._root)
+
+        child_exit_hooks.append(save_root)
+        with pytest.raises(IncorrectUsageError, match="`Order`.*an invariant"):
+            with atomic_change(order):
+                order.note = "x"
+                order.items[0].qty = 5
+        child_exit_hooks.clear()
+
+        assert hook_runs == ["save"]
+        assert order.note is None
+        assert order.items[0].qty == 1
+        self._assert_stored(test_domain, order, None, 1)
+
+    def test_the_rejection_from_a_nested_block_replaces_the_outer_exit_error(
+        self, test_domain, order, hook_runs
+    ):
+        def save_then_refuse(aggregate):
+            if not hook_runs:
+                hook_runs.append("save")
+                test_domain.repository_for(Order).add(aggregate)
+            hook_runs.append("refuse")
+            raise ValidationError({"_entity": ["refused"]})
+
+        exit_hooks.append(save_then_refuse)
+        with pytest.raises(IncorrectUsageError, match="`Order`.*an invariant"):
+            with atomic_change(order):
+                order.note = "outer"
+                with atomic_change(order):
+                    order.note = "inner"
+
+        assert hook_runs == ["save", "refuse"]
+        assert order.note is None
+        self._assert_stored(test_domain, order, None, 1)
+
     def test_a_nested_block_refuses_the_save_and_the_outer_block_continues(
         self, test_domain, order, hook_runs
     ):
@@ -747,6 +853,28 @@ class TestSaveInsideAPostInvariantOfTheBlockExit:
         assert order.note is None
         with pytest.raises(ObjectNotFoundError):
             test_domain.repository_for(Order).get(order.id)
+
+    def test_a_save_in_the_exit_check_of_the_timestamp_refresh_raises(
+        self, test_domain, hook_runs
+    ):
+        def save(aggregate):
+            hook_runs.append("save")
+            test_domain.repository_for(Parcel).add(aggregate)
+
+        repo = test_domain.repository_for(Parcel)
+        parcel = Parcel()
+        repo.add(parcel)
+        stored_at = parcel.updated_at
+
+        parcel.note = "x"
+        exit_hooks.append(save)
+        with pytest.raises(IncorrectUsageError, match="`Parcel`.*an invariant"):
+            repo.add(parcel)
+        exit_hooks.clear()
+
+        assert hook_runs == ["save"]
+        assert parcel.updated_at == stored_at
+        assert repo.get(parcel.id).note is None
 
     def test_the_rejection_replaces_the_error_of_the_body(
         self, test_domain, order, hook_runs
@@ -851,6 +979,7 @@ class TestSaveInsideAPostInvariantOfTheBlockExit:
                 order.note = "x"
         exit_hooks.clear()
         assert hook_runs == ["failed"]
+        assert order.note is None
 
         order.note = "y"
         test_domain.repository_for(Order).add(order)
