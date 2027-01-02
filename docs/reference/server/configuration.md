@@ -189,8 +189,8 @@ keyword. See [Configuration Methods](#configuration-methods).
 
 The command handlers of one stream category share a subscription. It takes its
 settings, such as `subscription_type`, from the first handler registered. A
-`[server.subscriptions.<HandlerName>]` block has no effect for a command
-handler.
+`[server.subscriptions.<HandlerName>]` block named after a command handler does
+not change that subscription.
 
 See [Server Hardening → Circuit breaker](./hardening.md#circuit-breaker) for
 the state machine, the metric, and the trace events. See
@@ -391,7 +391,7 @@ error names the settings that the domain can use.
 A process manager with `sequential_by` reads streams only when the default broker
 partitions them. `init()` checks such a process manager after it connects the brokers.
 `protean check` connects no broker, so it reports the process manager only when its
-own settings choose `stream`.
+own options or the server configuration choose `stream`.
 
 ### Outbox with no reader
 

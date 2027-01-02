@@ -50,8 +50,9 @@ def planned_subscriptions(
     Args:
         domain: The domain whose handlers to list.
         brokers_connected: Whether the domain's brokers are initialized. Without
-            them, a ``sequential_by`` process manager that does not choose a
-            stream subscription itself has no ``subscription_type``.
+            them, the ``subscription_type`` of a ``sequential_by`` process
+            manager is ``None`` unless its options or the server configuration
+            choose a stream subscription.
 
     Raises:
         ConfigurationError: A handler or ``[server]`` names an unknown profile, or

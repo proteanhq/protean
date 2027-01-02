@@ -63,8 +63,9 @@ subscription_type = "stream"
 
 The server then reads the other handlers' messages from the event store.
 
-The command handlers of one stream category share one subscription, so a section named
-after a command handler has no effect. Name the section after the stream category:
+The command handlers of one stream category share one subscription. A section named
+after a command handler does not set the type of that subscription. Name the section
+after the stream category:
 
 ```toml
 # domain.toml

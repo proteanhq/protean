@@ -191,10 +191,11 @@ Default: `async`
 
 The `asynchronous` argument of `domain.process()` changes the result as follows:
 
-- With `asynchronous=True` in either mode, `process` raises `ConfigurationError` and
-  stores nothing when a stream subscription reads the command's stream category and the
-  [outbox](#outbox) is off. The first command handler registered for the category
-  chooses the subscription.
+- A command is asynchronous when you pass `asynchronous=True`, or when you omit the
+  argument and the mode is `async`. For an asynchronous command, `process` raises
+  `ConfigurationError` and stores nothing when a stream subscription reads the command's
+  stream category and the [outbox](#outbox) is off. The first command handler registered
+  for the category chooses the subscription.
 - With `sync`, Protean itself handles every other command that has a registered handler,
   also one submitted with `asynchronous=True`. Inside a Unit of Work, a command
   submitted with `asynchronous=True` runs after the commit and `process` returns

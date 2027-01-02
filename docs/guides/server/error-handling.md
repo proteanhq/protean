@@ -34,8 +34,8 @@ underlying transport, but all share the same configuration model.
 ### StreamSubscription
 
 Used with Redis Streams for an event or command handler whose subscription type
-is `stream`. The type comes from the handler, or from
-`default_subscription_type`.
+is `stream`. The type comes from the handler's options or from the
+[server configuration](../../reference/server/configuration.md#configuration-methods).
 
 **Flow**: Handler fails &rarr; NACK + retry &rarr; DLQ after exhaustion
 

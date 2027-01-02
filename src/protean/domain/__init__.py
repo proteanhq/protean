@@ -433,8 +433,10 @@ class Domain:
         """Whether the outbox is active.
 
         ``[outbox] enabled`` decides. When it is not set, the outbox is active
-        if ``enable_outbox`` is ``True`` or ``server.default_subscription_type``
-        is ``"stream"``. Both of those switches are deprecated.
+        if ``enable_outbox`` is on or ``server.default_subscription_type`` is
+        ``"stream"``. Both of those switches are deprecated. ``enable_outbox`` is
+        on for a string that spells true and for any other truthy value that is
+        not a string.
 
         Raises:
             ConfigurationError: ``[outbox] enabled`` is not a boolean or an
