@@ -137,10 +137,11 @@ class _DomainRegistry:
     ) -> None:
         """Register an element class under its fully qualified name.
 
-        The registry replaces an existing class of the same name with the new
-        class. It logs the replacement as a warning, or at DEBUG when the
-        framework generated both classes. ``internal`` marks an element for the
-        framework's own use, which the element-type properties leave out.
+        The registry replaces an existing class of the same name, and its
+        ``internal`` and ``auto_generated`` marks, with the new ones. It logs the
+        replacement as a warning, or at DEBUG when the framework generated both
+        classes. ``internal`` marks an element for the framework's own use,
+        which the element-type properties leave out.
         ``auto_generated`` marks an element that the framework generated.
         """
         if self._is_invalid_element_cls(element_cls):
@@ -157,8 +158,8 @@ class _DomainRegistry:
         if element_name in element_dict:
             existing = element_dict[element_name]
             if existing.cls is not element_cls:
-                # Every ``init()`` generates the framework's classes again, so a
-                # later one always replaces them.
+                # The framework can generate the same class again, for example in
+                # a second ``init()``, so this replacement is expected.
                 expected = existing.auto_generated and auto_generated
                 logger.log(
                     logging.DEBUG if expected else logging.WARNING,
@@ -166,6 +167,8 @@ class _DomainRegistry:
                     f"with a different class object",
                 )
                 existing.cls = element_cls
+                existing.internal = internal
+                existing.auto_generated = auto_generated
             else:
                 logger.debug(f"Element {element_name} was already in the registry")
         else:

@@ -367,6 +367,36 @@ def test_a_replacement_warns_unless_the_framework_generated_both_classes(
     assert record.cls is ConflictingUser
 
 
+@pytest.mark.parametrize(
+    ("generated", "levels"),
+    [
+        ((True, False, True), [logging.WARNING, logging.WARNING]),
+        ((False, True, True), [logging.WARNING, logging.DEBUG]),
+    ],
+    ids=["generated, user, generated", "user, generated, generated"],
+)
+def test_a_replacement_takes_the_marks_of_the_new_class(caplog, generated, levels):
+    def user_class() -> type[Aggregate]:
+        class Shelf(Aggregate):
+            label: str | None = None
+
+        return Shelf
+
+    register = _DomainRegistry()
+    classes = [user_class() for _ in generated]
+
+    with caplog.at_level(logging.DEBUG, logger="protean.domain.registry"):
+        for cls, mark in zip(classes, generated, strict=True):
+            register.register_element(cls, internal=mark, auto_generated=mark)
+            (record,) = register._elements[DomainObjects.AGGREGATE.value].values()
+            assert record.cls is cls
+            assert (record.internal, record.auto_generated) == (mark, mark)
+
+    assert [
+        r.levelno for r in caplog.records if "Replacing Element" in r.getMessage()
+    ] == levels
+
+
 def test_domain_record_default_internal_value():
     from protean.domain.registry import DomainRecord
 

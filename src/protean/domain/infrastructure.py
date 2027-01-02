@@ -52,7 +52,8 @@ class InfrastructureManager:
     ) -> None:
         """Clone and register a framework aggregate and repository per managed provider.
 
-        Stores each repository in ``target`` by provider name. With no providers
+        Stores each repository in ``target`` by provider name. Logs a warning when
+        two managed providers generate the same class name. With no providers
         configured yet, it returns and the repositories are created later, on
         first use.
 
@@ -73,13 +74,24 @@ class InfrastructureManager:
             )
             return
 
+        provider_by_class_name: dict[str, str] = {}
         for provider_name, provider in domain.databases._databases.items():
             if not provider._managed:
                 continue
-            try:
-                new_cls = clone_class(
-                    base_cls, f"{camelize(provider_name)}{base_cls.__name__}"
+            class_name = f"{camelize(provider_name)}{base_cls.__name__}"
+            if class_name in provider_by_class_name:
+                logger.warning(
+                    "Databases `%s` and `%s` both generate the class name `%s`, so "
+                    "the registry keeps only the class of `%s`. Rename one of the "
+                    "databases.",
+                    provider_by_class_name[class_name],
+                    provider_name,
+                    class_name,
+                    provider_name,
                 )
+            provider_by_class_name[class_name] = provider_name
+            try:
+                new_cls = clone_class(base_cls, class_name)
                 new_cls = domain._register_framework_element(
                     new_cls,
                     internal=True,

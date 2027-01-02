@@ -1,4 +1,4 @@
-"""A second ``init()`` replaces the classes Protean generates without a warning."""
+"""The log records and the behaviour when ``init()`` replaces generated classes."""
 
 import asyncio
 import logging
@@ -159,6 +159,12 @@ class TestOutbox:
                 return await processor.process_batch(rows)
 
             assert asyncio.run(process()) == 1
+            published = domain.brokers["default"].read(
+                Book.meta_.stream_category, "readers", 10
+            )
+            assert [message["data"] for _, message in published] == [
+                {"book_id": book.id, "title": "Dune"}
+            ]
             assert outbox_repo.get(rows[0].id).status == OutboxStatus.PUBLISHED.value
 
     def test_each_repository_uses_the_provider_of_the_second_init(self, domain, caplog):
@@ -213,6 +219,9 @@ class TestProcessedMessages:
         }
 
         with domain.domain_context():
+            marker_repo = domain._get_processed_message_repo("default")
+            assert marker_repo._provider is domain.databases["default"]
+
             for _ in range(2):
                 engine = Engine(domain=domain, test_mode=True)
                 assert asyncio.run(
@@ -223,6 +232,52 @@ class TestProcessedMessages:
 
             deliveries = domain.repository_for(Delivery)._dao.query.all().items
             assert [d.reference for d in deliveries] == ["r-1"]
+
+
+def _name_collision_logs(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == "protean.domain.infrastructure" and r.levelno == logging.WARNING
+    ]
+
+
+class TestDatabasesThatGenerateTheSameClassName:
+    def test_one_init_logs_a_warning_that_names_both_databases(self, domain, caplog):
+        domain.config["databases"]["my_db"] = {"provider": "memory"}
+        domain.config["databases"]["MyDb"] = {"provider": "memory"}
+        _enable_outbox(domain)
+        _register(domain, Book, BookAdded, BookHandler)
+
+        domain.init(traverse=False)
+
+        assert _name_collision_logs(caplog) == [
+            (
+                "Databases `my_db` and `MyDb` both generate the class name `MyDbOutbox`, "
+                "so the registry keeps only the class of `MyDb`. Rename one of the "
+                "databases."
+            )
+        ]
+
+    @pytest.mark.parametrize(
+        "other",
+        [
+            {"other": {"provider": "memory"}},
+            {"MyDb": {"provider": "memory", "managed": False}},
+        ],
+        ids=["different class name", "unmanaged database"],
+    )
+    def test_no_warning_without_a_collision(self, domain, caplog, other):
+        domain.config["databases"]["my_db"] = {"provider": "memory"}
+        domain.config["databases"].update(other)
+        _enable_outbox(domain)
+        _register(domain, Book, BookAdded, BookHandler)
+
+        domain.init(traverse=False)
+        domain.init(traverse=False)
+
+        assert "my_db" in domain._infrastructure.outbox_repos
+        assert _name_collision_logs(caplog) == []
 
 
 def test_generated_events_are_replaced_without_a_warning(domain, caplog):
