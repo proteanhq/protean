@@ -1,9 +1,11 @@
 """``[outbox] enabled`` turns the outbox on, and ``init()`` checks it against the handlers."""
 
 import logging
+import shutil
 import subprocess
 import sys
 import warnings
+from pathlib import Path
 
 import pytest
 
@@ -28,6 +30,7 @@ from protean.utils.mixins import handle
 
 pytestmark = pytest.mark.no_test_domain
 
+CLI_DOMAINS = Path(__file__).parents[1] / "cli" / "domains"
 SYNC = {"event_processing": "sync", "command_processing": "sync"}
 STREAM = {"default_subscription_type": "stream"}
 
@@ -449,13 +452,7 @@ class TestEntryPoints:
         ids=["unset", "on"],
     )
     def test_the_server_command(self, tmp_path, setting, exit_code, text):
-        (tmp_path / "desk.py").write_text(
-            "from protean import Aggregate, Domain, EventHandler\n"
-            'domain = Domain(name="Desk")\n'
-            "class Note(Aggregate):\n"
-            "    body: str | None = None\n"
-            "class Mailer(EventHandler, part_of=Note, subscription_type='stream'): ...\n"
-        )
+        shutil.copyfile(CLI_DOMAINS / "stream_handler.py", tmp_path / "desk.py")
         (tmp_path / "domain.toml").write_text(setting)
 
         result = subprocess.run(
