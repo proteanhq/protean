@@ -903,6 +903,166 @@ class TestDiffRefusesRemovalVersionWrittenAsANumber:
         assert json.loads(result.output)["summary"]["has_changes"] is True
 
 
+_DUE = {"since": "2.0", "removal": "2.3"}
+
+# Each file names the release that the removal is due in.
+_VERSION_SOURCES = {
+    "pyproject.toml": '[project]\nname = "shop"\nversion = "2.3"\n',
+    ".protean/config.toml": (
+        'current_version = "2.3"\ncurrent-version = "2.3"\n'
+        '[compatibility]\ncurrent_version = "2.3"\ncurrent-version = "2.3"\n'
+    ),
+}
+
+_CHILD_SECTIONS = {
+    "entity": "entities",
+    "value object": "value_objects",
+    "command": "commands",
+    "database model": "database_models",
+}
+
+
+def _deprecated_removal(kind):
+    """Return an IR with one deprecated entry, and the same IR without it."""
+    event = {
+        "__type__": "Test.OrderPlaced.v1",
+        "__version__": 1,
+        "element_type": "EVENT",
+        "fields": {},
+        "fqn": "app.OrderPlaced",
+        "name": "OrderPlaced",
+    }
+    contract = {"fqn": "app.OrderPlaced", "type": "Test.OrderPlaced.v1", "fields": {}}
+    legacy = {"legacy": {"kind": "standard", "type": "String", "deprecated": _DUE}}
+
+    def ir(fields=None, events=None, contracts=()):
+        return _minimal_ir(
+            clusters={"app.Order": _make_cluster("Order", fields, events)},
+            contracts={"events": list(contracts)},
+        )
+
+    if kind == "field":
+        return ir(legacy), ir()
+    if kind in _CHILD_SECTIONS:
+        entry = {"element_type": "ELEMENT", "fields": {}, "deprecated": _DUE}
+        left = ir()
+        left["clusters"]["app.Order"][_CHILD_SECTIONS[kind]] = {"app.Old": entry}
+        return left, ir()
+    if kind == "aggregate":
+        left = ir()
+        left["clusters"]["app.Order"]["aggregate"]["deprecated"] = _DUE
+        return left, _minimal_ir()
+    if kind == "projection":
+        view = {"element_type": "PROJECTION", "fields": {}, "deprecated": _DUE}
+        left = ir()
+        left["projections"] = {"app.View": {"projection": view}}
+        return left, ir()
+    deprecated = {"app.OrderPlaced": {**event, "deprecated": _DUE}}
+    if kind == "event":
+        return ir(events=deprecated), ir()
+    if kind == "published event":
+        return ir(events=deprecated, contracts=[{**contract, "deprecated": _DUE}]), ir()
+    assert kind == "published event field"
+    return (
+        ir(
+            events={"app.OrderPlaced": {**event, "fields": legacy}},
+            contracts=[{**contract, "fields": legacy}],
+        ),
+        ir(events={"app.OrderPlaced": event}, contracts=[contract]),
+    )
+
+
+@pytest.mark.no_test_domain
+@pytest.mark.parametrize(
+    "kind",
+    [
+        *("field", "event", "published event", "published event field"),
+        *("aggregate", "projection", *_CHILD_SECTIONS),
+    ],
+)
+class TestDiffCurrentVersion:
+    @staticmethod
+    def _diff(tmp_path, kind, *options):
+        left, right = _deprecated_removal(kind)
+        return runner.invoke(
+            app,
+            [
+                *("ir", "diff"),
+                *("-l", _write_ir(tmp_path, "left.json", left)),
+                *("-r", _write_ir(tmp_path, "right.json", right)),
+                *options,
+            ],
+            env={"COLUMNS": "400"},
+        )
+
+    @pytest.mark.parametrize("version", ["2.3", "2.3.0", "2.4"])
+    def test_a_removal_that_is_due_is_not_breaking(self, tmp_path, kind, version):
+        result = self._diff(tmp_path, kind, "--current-version", version)
+        assert result.exit_code == 3
+        assert "Breaking Changes" not in result.output
+
+    def test_an_earlier_version_is_breaking(self, tmp_path, kind):
+        result = self._diff(tmp_path, kind, "--current-version", "2.2")
+        assert result.exit_code == 1
+        assert "scheduled for removal in v2.3" in result.output
+        assert "--current-version" not in result.output
+
+    @pytest.mark.parametrize(
+        "options", [(), ("--current-version", ""), ("--current-version", " ")]
+    )
+    def test_no_version_is_breaking_and_names_the_option(self, tmp_path, kind, options):
+        result = self._diff(tmp_path, kind, *options)
+        assert result.exit_code == 1
+        assert "--current-version" in result.output
+
+    def test_json_rates_both_lists_by_the_version(self, tmp_path, kind):
+        result = self._diff(tmp_path, kind, "--current-version", "2.3", "-f", "json")
+        assert result.exit_code == 3
+        parsed = json.loads(result.output)
+        assert parsed["summary"]["has_breaking_changes"] is False
+        assert parsed["compatibility"]["breaking_changes"] == []
+        assert len(parsed["compatibility"]["safe_changes"]) == 1
+        expected = parsed["contracts"].get("expected_removals", [])
+        assert len(expected) == (1 if kind.startswith("published") else 0)
+
+
+@pytest.mark.no_test_domain
+class TestDiffReadsTheVersionFromTheOptionOnly:
+    @pytest.mark.parametrize("source", list(_VERSION_SOURCES))
+    def test_a_version_in_a_file_is_ignored(self, tmp_path, monkeypatch, source):
+        monkeypatch.chdir(tmp_path)
+        path = tmp_path / source
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(_VERSION_SOURCES[source], encoding="utf-8")
+        left, right = _deprecated_removal("field")
+        args = [
+            *("ir", "diff"),
+            *("-l", _write_ir(tmp_path, "left.json", left)),
+            *("-r", _write_ir(tmp_path, "right.json", right)),
+        ]
+        assert runner.invoke(app, args).exit_code == 1
+        assert runner.invoke(app, [*args, "--current-version", "2.3"]).exit_code == 3
+
+
+@pytest.mark.no_test_domain
+@pytest.mark.parametrize("entry", ["x", []])
+def test_a_removed_entry_that_is_not_an_object_exits_2(tmp_path, entry):
+    left, right = _deprecated_removal("field")
+    left["clusters"]["app.Order"]["commands"] = {"app.Old": entry}
+    result = runner.invoke(
+        app,
+        [
+            *("ir", "diff"),
+            *("-l", _write_ir(tmp_path, "left.json", left)),
+            *("-r", _write_ir(tmp_path, "right.json", right)),
+        ],
+    )
+    assert result.exit_code == 2
+    assert "The entry of COMMAND 'app.Old' in the left IR" in (
+        " ".join(result.stderr.split())
+    )
+
+
 @pytest.mark.no_test_domain
 class TestDiffAutoBaseline:
     @pytest.fixture(autouse=True)
@@ -1093,6 +1253,26 @@ class TestDiffGitBaseline:
         commit_ir(self._repo, self._live_ir())
         result = self._diff("-f", "json")
         assert result.exit_code == 0
+
+    @pytest.mark.parametrize(
+        ("options", "exit_code"),
+        [
+            (("--current-version", "2.3"), 3),
+            (("--current-version", "2.2"), 1),
+            ((), 1),
+        ],
+    )
+    def test_base_rates_a_deprecated_removal_by_the_version(self, options, exit_code):
+        baseline = self._live_ir()
+        assert len(baseline["clusters"]) > 0
+        cluster = next(iter(baseline["clusters"].values()))
+        cluster["aggregate"]["fields"]["legacy"] = {
+            "kind": "standard",
+            "type": "String",
+            "deprecated": _DUE,
+        }
+        commit_ir(self._repo, baseline)
+        assert self._diff(*options).exit_code == exit_code
 
     def test_base_custom_dir(self):
         """--dir names the directory inside the commit that holds ir.json."""

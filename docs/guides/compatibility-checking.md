@@ -166,7 +166,8 @@ the failure, the diagnostic omits the field and you follow the prose fix.
 ### `protean-check-compat`
 
 Blocks the commit if breaking IR changes are detected against the baseline
-in `HEAD`.
+in `HEAD`. To let it pass the removal of a deprecated element, see
+[Remove a deprecated element or field](#remove-a-deprecated-element-or-field).
 
 ### Multi-domain support
 
@@ -218,6 +219,90 @@ If safe changes should pass, allow exit code 3.
 
 To turn Protean deprecation warnings into test failures, add the filter in
 [Enforce it in CI](../reference/versioning-policy.md#enforce-it-in-ci).
+
+---
+
+## Remove a deprecated element or field
+
+An element or field declared with
+`deprecated={"since": "2.0", "removal": "2.3"}` may be removed in release 2.3.
+The checks use `deprecated` to rate the removal as safe only when you tell them which
+version you are releasing. To remove the element or field:
+
+1. Delete the element or field. When you delete an aggregate or a projection,
+   check that each entity, value object, command, event and database model you
+   delete with it has its own `deprecated`. When you delete a child entity, check
+   that the field that holds it has its own `deprecated` too.
+2. Add `--current-version` to the hook's `entry` in `.pre-commit-config.yaml`:
+
+    ```yaml
+    - id: protean-check-compat
+      name: Check IR compatibility
+      entry: uv run protean-check-compat --domain=myapp.domain --current-version=2.3
+      language: system
+      pass_filenames: false
+      always_run: true
+    ```
+
+    When the project has a `[domains]` table, leave `--domain` out of the `entry`.
+    The hook then checks every domain in the table with this version.
+
+3. Add the same option to the CI step. A safe removal exits 3, so the step has to
+   accept that code:
+
+    ```yaml
+    - name: Check IR compatibility
+      run: |
+        protean ir diff --domain myapp.domain --base origin/main \
+          --current-version 2.3 || [ $? -eq 3 ]
+    ```
+
+4. Update the version in both places when you start work on the next release.
+
+To check the removal on the command line first:
+
+```bash
+protean ir diff --domain myapp.domain --base HEAD --current-version 2.3
+```
+
+The reference describes
+[how the two versions are compared](../reference/compatibility/index.md#evolution-aware-classification).
+
+### Removals that stay breaking
+
+After the version is reached, these changes are still breaking:
+
+- **An event field that moves a Protobuf number**: The check reports
+  `field_number_changed` when a field that sorts after the removed one gets another
+  number. Bump the event's `__version__` and register an upcaster.
+- **A field that holds a value object you keep**: When the value object has no
+  `part_of` and no other field places it in the cluster, it moves to another section
+  of the IR. The check reports `element_removed` for the value object.
+- **A deprecated element that you move**: The check reports `element_removed` when
+  the element moves to another aggregate or projection.
+- **A database model that sets a stored name**: The check reports
+  `stored_name_changed` when the table or a column gets another name without the
+  model, such as when the model's `schema_name` differs from the default table name.
+  Set the same name in another database model of the element, or rename the
+  table or column in a database migration.
+- **A child with no `deprecated` of its own**: The check reports `element_removed`
+  for each one you delete with its aggregate or projection.
+- **A field that holds a deleted child entity**: The entity's `deprecated` does not
+  cover the field. The check reports `field_removed` for a field with no
+  `deprecated` of its own, unless the field is declared on an event-sourced
+  aggregate that lists it in `reserved`.
+
+To ship one of them, see
+[Landing a deliberate breaking change](#landing-a-deliberate-breaking-change).
+
+### Stored events of a removed event class
+
+The check rates the removal of a deprecated event as safe without looking at the
+event store. A load of an event-sourced aggregate raises `DeserializationError` when
+it reads a stored event of the deleted class. A load that starts from a snapshot reads
+only the events after the snapshot. Any other load of the latest version reads the
+whole stream. Keep the class and its `@apply` handler while any stream holds such an
+event.
 
 ---
 
@@ -276,6 +361,9 @@ protean ir diff --domain myapp.domain --base HEAD
 
 # Compare two explicit files
 protean ir diff --left baseline.json --right current.json
+
+# Rate the removal of deprecated elements and fields for release 2.3
+protean ir diff --domain myapp.domain --base HEAD --current-version 2.3
 ```
 
 The CLI reference lists the [exit codes](../reference/cli/ir.md#protean-ir-diff),

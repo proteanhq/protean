@@ -5,8 +5,9 @@ from enum import Enum
 
 import pytest
 
-from protean import Aggregate, invariant
-from protean.fields import auto, field
+from protean import Aggregate, DatabaseModel, Entity, ValueObject, invariant
+from protean.exceptions import ConfigurationError
+from protean.fields import auto, computed, field
 from protean.ir.diff import (
     CompatibilityChange,
     CompatibilityReport,
@@ -15,6 +16,7 @@ from protean.ir.diff import (
 )
 from protean.utils.upcasting import missing_upcaster_source_versions
 from tests.ir.support import shared_types as shared
+from tests.ir.support.type_namespace import field_namespace
 
 # These helpers follow the conventions of test_diff.py.
 
@@ -1102,6 +1104,602 @@ class TestInternalEventDeprecationGrace:
         report = classify_changes(diff_ir(left, right), left, right)
         assert report.is_breaking is True
         assert report.breaking_changes[0].change_type == "field_removed"
+
+
+_DUE = {"since": "2.0", "removal": "2.3"}
+
+
+def _removed(element_type: str, deprecated: dict | None) -> tuple[dict, dict]:
+    """Return an IR holding ``app.Old`` of *element_type*, and the same IR without it."""
+    entry = {"element_type": element_type, "fields": {}, "fqn": "app.Old"}
+    if deprecated is not None:
+        entry["deprecated"] = deprecated
+    old = {"app.Old": entry}
+    if element_type == "AGGREGATE":
+        return _minimal_ir(clusters={"app.Old": {"aggregate": entry}}), _minimal_ir()
+    if element_type == "PROJECTION":
+        return _minimal_ir(projections={"app.Old": {"projection": entry}}), (
+            _minimal_ir()
+        )
+    if element_type == "UNPLACED_VALUE_OBJECT":
+        entry["element_type"] = "VALUE_OBJECT"
+        return _minimal_ir(value_objects=old), _minimal_ir()
+    if element_type == "PROJECTION_DATABASE_MODEL":
+        entry["element_type"] = "DATABASE_MODEL"
+        return (
+            _minimal_ir(
+                projections={
+                    "app.View": _make_projection_group("View", database_models=old)
+                }
+            ),
+            _minimal_ir(projections={"app.View": _make_projection_group("View")}),
+        )
+    section = {
+        "ENTITY": "entities",
+        "VALUE_OBJECT": "value_objects",
+        "COMMAND": "commands",
+        "EVENT": "events",
+        "DATABASE_MODEL": "database_models",
+    }[element_type]
+    return (
+        _minimal_ir(clusters={"app.Order": _make_cluster("Order", **{section: old})}),
+        _minimal_ir(clusters={"app.Order": _make_cluster("Order")}),
+    )
+
+
+def _rated(report: CompatibilityReport) -> dict[str, str]:
+    """Return the severity of each entry, keyed by its element."""
+    changes = [*report.breaking_changes, *report.safe_changes]
+    rated = {c.element_fqn: c.severity for c in changes}
+    assert len(rated) == len(changes)
+    return rated
+
+
+class TestRemovedElementDeprecationGrace:
+    @pytest.mark.parametrize(
+        "element_type",
+        [
+            "AGGREGATE",
+            "ENTITY",
+            "VALUE_OBJECT",
+            "UNPLACED_VALUE_OBJECT",
+            "COMMAND",
+            "EVENT",
+            "DATABASE_MODEL",
+            "PROJECTION",
+            "PROJECTION_DATABASE_MODEL",
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("deprecated", "current_version", "severity"),
+        [
+            pytest.param(_DUE, "2.3", "safe", id="at_removal"),
+            pytest.param(_DUE, "2.2", "breaking", id="before_removal"),
+            pytest.param(_DUE, None, "breaking", id="no_current_version"),
+            pytest.param({"since": "2.0"}, "9.0", "breaking", id="no_removal_version"),
+            pytest.param(None, "9.0", "breaking", id="not_deprecated"),
+        ],
+    )
+    def test_removal_follows_the_deprecation(
+        self, element_type, deprecated, current_version, severity
+    ):
+        left, right = _removed(element_type, deprecated)
+        report = _run(left, right, current_version)
+        assert _rated(report) == {"app.Old": severity}
+        (change,) = [*report.breaking_changes, *report.safe_changes]
+        assert change.change_type == "element_removed"
+        assert ("expected removal, deprecated since v2.0" in change.message) == (
+            severity == "safe"
+        )
+
+    @pytest.mark.parametrize(
+        ("section", "element_type"),
+        [
+            ("entities", "ENTITY"),
+            ("value_objects", "VALUE_OBJECT"),
+            ("commands", "COMMAND"),
+            ("events", "EVENT"),
+            ("database_models", "DATABASE_MODEL"),
+        ],
+    )
+    def test_removed_entry_that_is_not_an_object_is_refused(
+        self, section, element_type
+    ):
+        cluster = _make_cluster("Order", **{section: {"app.Old": "x"}})
+        left = _minimal_ir(clusters={"app.Order": cluster})
+        right = _minimal_ir(clusters={"app.Order": _make_cluster("Order")})
+        with pytest.raises(
+            ConfigurationError, match=f"The entry of {element_type} 'app.Old'"
+        ):
+            _run(left, right, "2.3")
+
+    def test_removed_projection_model_that_is_not_an_object_is_refused(self):
+        group = _make_projection_group("View", database_models={"app.Old": "x"})
+        left = _minimal_ir(projections={"app.View": group})
+        right = _minimal_ir(projections={"app.View": _make_projection_group("View")})
+        with pytest.raises(
+            ConfigurationError, match="The entry of DATABASE_MODEL 'app.Old'"
+        ):
+            _run(left, right, "2.3")
+
+    @pytest.mark.parametrize("placed", [True, False], ids=["in_cluster", "unplaced"])
+    def test_removed_value_object_that_a_saved_field_names_is_refused(self, placed):
+        fields = {"old": {"kind": "value_object", "target": "app.Old"}}
+        entry = {"app.Old": "x"}
+        cluster = _make_cluster(
+            "Order", fields=fields, value_objects=entry if placed else None
+        )
+        left = _minimal_ir(clusters={"app.Order": cluster})
+        if not placed:
+            left["value_objects"] = entry
+        right = _minimal_ir(clusters={"app.Order": _make_cluster("Order", fields)})
+        left["ir_version"] = right["ir_version"] = "0.5.0"
+        with pytest.raises(
+            ConfigurationError, match="The entry of VALUE_OBJECT 'app.Old'"
+        ):
+            _run(left, right, "2.3")
+
+    @pytest.mark.parametrize(
+        ("section", "key", "element_type"),
+        [
+            ("clusters", "aggregate", "AGGREGATE"),
+            ("projections", "projection", "PROJECTION"),
+        ],
+    )
+    def test_removed_parent_that_is_not_an_object_is_refused(
+        self, section, key, element_type
+    ):
+        left = _minimal_ir(**{section: {"app.Old": {key: "x"}}})
+        diff = {section: {"removed": {"app.Old": {}}}}
+        with pytest.raises(
+            ConfigurationError, match=f"The entry of {element_type} 'app.Old'"
+        ):
+            classify_changes(diff, left, _minimal_ir(), "2.3")
+
+    @pytest.mark.parametrize("current_version", [None, "2.2", "2.3"])
+    def test_removing_a_deprecated_handler_is_never_breaking(self, current_version):
+        handler = {"element_type": "EVENT_HANDLER", "deprecated": _DUE}
+        cluster = _make_cluster("Order")
+        left = _minimal_ir(
+            clusters={"app.Order": {**cluster, "event_handlers": {"app.H": handler}}}
+        )
+        right = _minimal_ir(clusters={"app.Order": cluster})
+        assert _rated(_run(left, right, current_version)) == {}
+
+
+class TestRemovedFieldDeprecationGrace:
+    @pytest.mark.parametrize(
+        "section",
+        ["aggregate", "entities", "value_objects", "commands", "events", "projection"],
+    )
+    @pytest.mark.parametrize("event_sourced", [False, True])
+    @pytest.mark.parametrize(
+        ("deprecated", "current_version", "severity"),
+        [
+            pytest.param(_DUE, "2.3", "safe", id="at_removal"),
+            pytest.param(_DUE, "2.2", "breaking", id="before_removal"),
+            pytest.param(_DUE, None, "breaking", id="no_current_version"),
+            pytest.param({"since": "2.0"}, "9.0", "breaking", id="no_removal_version"),
+            pytest.param(None, "9.0", "breaking", id="not_deprecated"),
+        ],
+    )
+    def test_removal_follows_the_deprecation(
+        self, section, event_sourced, deprecated, current_version, severity
+    ):
+        def ir(fields: dict) -> dict:
+            if section == "projection":
+                group = _make_projection_group("View")
+                group["projection"]["fields"] = fields
+                return _minimal_ir(projections={"app.View": group})
+            options = {"is_event_sourced": event_sourced}
+            if section == "aggregate":
+                cluster = _make_cluster("Order", fields=fields, options=options)
+            else:
+                entry = {
+                    "element_type": "ELEMENT",
+                    "fqn": "app.Holder",
+                    "fields": fields,
+                }
+                cluster = _make_cluster(
+                    "Order", options=options, **{section: {"app.Holder": entry}}
+                )
+            return _minimal_ir(clusters={"app.Order": cluster})
+
+        legacy = _std(deprecated=deprecated) if deprecated else _std()
+        report = _run(ir({"legacy": legacy}), ir({}), current_version)
+        changes = [*report.breaking_changes, *report.safe_changes]
+        assert [(c.change_type, c.field_name, c.severity) for c in changes] == [
+            ("field_removed", "legacy", severity)
+        ]
+
+
+class TestElementsThatMove:
+    @staticmethod
+    def _ir(holder: str | None, section: str, **entry: object) -> dict:
+        """Return an IR with two aggregates, and ``app.Moved`` in *holder*.
+
+        With no *holder*, no cluster places it.
+        """
+        moved = {"app.Moved": {"element_type": "ELEMENT", "fields": {}, **entry}}
+        names = ("Cart", "Order")
+        return _minimal_ir(
+            clusters={
+                f"app.{name}": _make_cluster(
+                    name, **({section: moved} if name == holder else {})
+                )
+                for name in names
+            },
+            value_objects=moved if holder is None else {},
+        )
+
+    @pytest.mark.parametrize(
+        "section", ["entities", "value_objects", "commands", "events"]
+    )
+    @pytest.mark.parametrize("current_version", ["2.3", None])
+    def test_a_move_to_another_cluster_is_breaking(self, section, current_version):
+        left = self._ir("Cart", section, deprecated=_DUE)
+        right = self._ir("Order", section, deprecated=_DUE)
+        report = _run(left, right, current_version)
+        (change,) = report.breaking_changes
+        assert (change.element_fqn, change.change_type) == (
+            "app.Moved",
+            "element_removed",
+        )
+        assert change.message.endswith("the new IR holds it in another place")
+        assert [c.change_type for c in report.safe_changes] == ["element_added"]
+
+    def test_a_value_object_that_leaves_every_cluster_is_breaking(self):
+        left = self._ir("Cart", "value_objects", deprecated=_DUE)
+        right = self._ir(None, "value_objects", deprecated=_DUE)
+        (change,) = _run(left, right, "2.3").breaking_changes
+        assert change.element_fqn == "app.Moved"
+
+    def test_a_child_that_moves_when_its_aggregate_goes_is_breaking(self):
+        left = self._ir("Cart", "events", deprecated=_DUE)
+        left["clusters"]["app.Cart"]["aggregate"]["deprecated"] = _DUE
+        right = self._ir("Order", "events", deprecated=_DUE)
+        del right["clusters"]["app.Cart"]
+        report = _run(left, right, "2.3")
+        assert [c.element_fqn for c in report.breaking_changes] == ["app.Moved"]
+        assert "app.Cart" in {c.element_fqn for c in report.safe_changes}
+
+    def test_a_database_model_that_moves_to_another_projection_is_breaking(self):
+        model = {"app.M": {"element_type": "DATABASE_MODEL", "deprecated": _DUE}}
+
+        def ir(holder: str) -> dict:
+            return _minimal_ir(
+                projections={
+                    f"app.{name}": _make_projection_group(
+                        name, database_models=model if name == holder else {}
+                    )
+                    for name in ("Open", "Closed")
+                }
+            )
+
+        (change,) = _run(ir("Open"), ir("Closed"), "2.3").breaking_changes
+        assert change.element_fqn == "app.M"
+
+
+class TestElementsRemovedWithTheirParent:
+    @staticmethod
+    def _order(**aggregate: object) -> dict:
+        cluster = _make_cluster(
+            "Order",
+            events={
+                "app.Placed": _make_event("Placed", "app.Placed"),
+                "app.Shipped": _make_event("Shipped", "app.Shipped", deprecated=_DUE),
+                "app.OrderFactEvent": _make_event(
+                    "OrderFactEvent",
+                    "app.OrderFactEvent",
+                    is_fact_event=True,
+                    auto_generated=True,
+                ),
+            },
+            entities={"app.Item": _make_entity("Item", "app.Item")},
+        )
+        cluster["aggregate"].update(aggregate)
+        return _minimal_ir(clusters={"app.Order": cluster})
+
+    def test_each_child_of_an_expected_removal_needs_its_own_deprecation(self):
+        report = _run(self._order(deprecated=_DUE), _minimal_ir(), "2.3")
+        assert _rated(report) == {
+            "app.Order": "safe",
+            "app.Shipped": "safe",
+            "app.Placed": "breaking",
+            "app.Item": "breaking",
+        }
+
+    @pytest.mark.parametrize("event_sourced", [False, True])
+    @pytest.mark.parametrize(
+        "section",
+        ["entities", "value_objects", "commands", "events", "database_models"],
+    )
+    def test_every_child_type_is_rated(self, section, event_sourced):
+        children = {
+            "app.Old": {"element_type": "ELEMENT", "fields": {}, "deprecated": _DUE},
+            "app.New": {"element_type": "ELEMENT", "fields": {}},
+        }
+        cluster = _make_cluster(
+            "Order",
+            options={"is_event_sourced": event_sourced},
+            **{section: children},
+        )
+        cluster["aggregate"]["deprecated"] = _DUE
+        left = _minimal_ir(clusters={"app.Order": cluster})
+        assert _rated(_run(left, _minimal_ir(), "2.3")) == {
+            "app.Order": "safe",
+            "app.Old": "safe",
+            "app.New": "breaking",
+        }
+
+    def test_an_event_removed_with_its_handler_gives_one_safe_entry(self):
+        options = {"is_event_sourced": True}
+        left_cluster = _make_cluster(
+            "Order",
+            events={"app.Old": _make_event("Old", "app.Old", deprecated=_DUE)},
+            options=options,
+        )
+        left_cluster["aggregate"]["apply_handlers"] = {"app.Old": "on_old"}
+        right_cluster = _make_cluster("Order", options=options)
+        report = _run(
+            _minimal_ir(clusters={"app.Order": left_cluster}),
+            _minimal_ir(clusters={"app.Order": right_cluster}),
+            "2.3",
+        )
+        assert _rated(report) == {"app.Old": "safe"}
+
+    def test_a_breaking_aggregate_removal_gives_one_entry(self):
+        report = _run(self._order(deprecated=_DUE), _minimal_ir(), "2.2")
+        assert _rated(report) == {"app.Order": "breaking"}
+
+    @pytest.mark.parametrize(
+        ("current_version", "rated"),
+        [
+            ("2.3", {"app.View": "safe", "app.Old": "safe", "app.New": "breaking"}),
+            ("2.2", {"app.View": "breaking"}),
+        ],
+    )
+    def test_database_models_of_a_projection(self, current_version, rated):
+        model = {"element_type": "DATABASE_MODEL"}
+        group = _make_projection_group(
+            "View",
+            database_models={
+                "app.Old": {**model, "deprecated": _DUE},
+                "app.New": model,
+            },
+        )
+        group["projection"]["deprecated"] = _DUE
+        left = _minimal_ir(projections={"app.View": group})
+        assert _rated(_run(left, _minimal_ir(), current_version)) == rated
+
+    @pytest.mark.parametrize(
+        ("options", "columns", "breaking"),
+        [
+            ({}, {}, []),
+            (
+                {"schema_name": "legacy_orders"},
+                {},
+                ["Table name changes from 'legacy_orders' to 'order'"],
+            ),
+            (
+                {"database_type": "memory"},
+                {"name": "full_name"},
+                ["Field 'name' changes its stored name from 'full_name' to 'name'"],
+            ),
+        ],
+    )
+    def test_an_expected_database_model_removal_keeps_a_stored_name_change_breaking(
+        self, options, columns, breaking
+    ):
+        def ir(*, with_model: bool) -> dict:
+            order = type(
+                "Order",
+                (Aggregate,),
+                {"__module__": "shop", **field_namespace({"name": str})},
+            )
+            if not with_model:
+                return shared.build_ir(order)
+            model = type(
+                "OrderModel",
+                (DatabaseModel,),
+                {"__module__": "shop", **columns},
+                part_of=order,
+                deprecated=_DUE,
+                **options,
+            )
+            return shared.build_ir(order, model)
+
+        report = _run(ir(with_model=True), ir(with_model=False), "2.3")
+        assert [c.change_type for c in report.safe_changes] == ["element_removed"]
+        assert [
+            (c.change_type, c.message.split(" in ")[0]) for c in report.breaking_changes
+        ] == [("stored_name_changed", message) for message in breaking]
+
+
+class TestDeprecatedFieldOfAnAggregateWithFactEvents:
+    @staticmethod
+    def _build(*, fact_events: bool = True, **declared: object) -> dict:
+        order = type(
+            "Order",
+            (Aggregate,),
+            {
+                "__module__": "shop",
+                "__annotations__": {"name": str, **dict.fromkeys(declared, str | None)},
+                **declared,
+            },
+            fact_events=fact_events,
+        )
+        return shared.build_ir(order)
+
+    @staticmethod
+    def _removals(report: CompatibilityReport) -> list[tuple[str, str, str]]:
+        return sorted(
+            (c.element_fqn.rsplit(".", 1)[-1], c.field_name or "", c.severity)
+            for c in [*report.breaking_changes, *report.safe_changes]
+        )
+
+    @pytest.mark.parametrize(
+        ("current_version", "severity"),
+        [("2.3", "safe"), ("2.2", "breaking"), (None, "breaking")],
+    )
+    def test_the_fact_event_field_follows_the_aggregate_field(
+        self, current_version, severity
+    ):
+        left = self._build(fax=field(default=None, deprecated=_DUE))
+        report = _run(left, self._build(), current_version)
+        assert self._removals(report) == [
+            ("Order", "fax", severity),
+            ("OrderFactEvent", "fax", severity),
+        ]
+
+    @pytest.mark.parametrize("holds_many", [True, False])
+    @pytest.mark.parametrize(
+        ("options", "severity"), [({"deprecated": _DUE}, "safe"), ({}, "breaking")]
+    )
+    def test_the_field_that_holds_a_child_entity_needs_its_own_deprecation(
+        self, holds_many, options, severity
+    ):
+        item = type(
+            "Item",
+            (Entity,),
+            {"__module__": "shop", **field_namespace({"code": (str | None, None)})},
+            part_of="Order",
+            deprecated=_DUE,
+        )
+        held = (
+            (list[item], field(default_factory=list, **options))
+            if holds_many
+            else (item | None, field(default=None, **options))
+        )
+        order = type(
+            "Order",
+            (Aggregate,),
+            {"__module__": "shop", **field_namespace({"name": str, "held": held})},
+            fact_events=True,
+        )
+        report = _run(shared.build_ir(order, item), self._build(), "2.3")
+        assert self._removals(report) == [
+            ("Item", "", "safe"),
+            ("Order", "held", severity),
+            ("OrderFactEvent", "held", severity),
+        ]
+
+    @staticmethod
+    def _order_with_parts(*, deprecated: bool, event_sourced: bool) -> dict:
+        """Return the IR of ``Order``, its ``Item`` list and each item's ``Part`` list."""
+
+        def entity(name: str, part_of: str, **declared: tuple) -> type:
+            if deprecated:
+                legacy = field(default=None, deprecated=_DUE)
+                declared["legacy"] = (str | None, legacy)
+            return type(
+                name,
+                (Entity,),
+                {"__module__": "shop", **field_namespace(declared)},
+                part_of=part_of,
+            )
+
+        part = entity("Part", "Item", code=(str | None, None))
+        item = entity("Item", "Order", parts=(list[part], field(default_factory=list)))
+        order = type(
+            "Order",
+            (Aggregate,),
+            {
+                "__module__": "shop",
+                **field_namespace({"items": (list[item], field(default_factory=list))}),
+            },
+            fact_events=True,
+            event_sourced=event_sourced,
+        )
+        return shared.build_ir(order, item, part)
+
+    @pytest.mark.parametrize("event_sourced", [False, True])
+    @pytest.mark.parametrize(
+        ("current_version", "severity"),
+        [("2.3", "safe"), ("2.2", "breaking"), (None, "breaking")],
+    )
+    def test_the_fact_event_field_follows_the_child_entity_field(
+        self, event_sourced, current_version, severity
+    ):
+        left = self._order_with_parts(deprecated=True, event_sourced=event_sourced)
+        right = self._order_with_parts(deprecated=False, event_sourced=event_sourced)
+        report = _run(left, right, current_version)
+        assert self._removals(report) == [
+            ("Item", "legacy", severity),
+            ("OrderFactEvent", "items.legacy", severity),
+            ("OrderFactEvent", "items.parts.legacy", severity),
+            ("Part", "legacy", severity),
+        ]
+        for change in report.breaking_changes:
+            names_option = "--current-version" in change.message
+            assert names_option == (current_version is None)
+
+    def test_the_fact_event_field_follows_a_value_object_with_a_computed_method(self):
+        def ir(**declared: object) -> dict:
+            @computed
+            def label(self) -> str:
+                return self.city
+
+            address = type(
+                "Address",
+                (ValueObject,),
+                {
+                    "__module__": "shop",
+                    "label": label,
+                    **field_namespace({"city": str, **declared}),
+                },
+            )
+            order = type(
+                "Order",
+                (Aggregate,),
+                {
+                    "__module__": "shop",
+                    **field_namespace({"ship_to": (address | None, None)}),
+                },
+                fact_events=True,
+            )
+            return shared.build_ir(address, order)
+
+        left = ir(legacy=(str | None, field(default=None, deprecated=_DUE)))
+        assert self._removals(_run(left, ir(), "2.3")) == [
+            ("Address", "legacy", "safe"),
+            ("OrderFactEvent", "ship_to.legacy", "safe"),
+        ]
+
+    def test_a_field_with_no_deprecation_stays_breaking_beside_a_deprecated_one(self):
+        left = self._build(
+            fax=field(default=None, deprecated=_DUE), phone=field(default=None)
+        )
+        assert self._removals(_run(left, self._build(), "2.3")) == [
+            ("Order", "fax", "safe"),
+            ("Order", "phone", "breaking"),
+            ("OrderFactEvent", "fax", "safe"),
+            ("OrderFactEvent", "phone", "breaking"),
+        ]
+
+    def test_turning_fact_events_off_stays_breaking(self):
+        left = self._build(fax=field(default=None, deprecated=_DUE))
+        right = self._build(fact_events=False, fax=field(default=None, deprecated=_DUE))
+        assert self._removals(_run(left, right, "2.3")) == [
+            ("OrderFactEvent", "", "breaking")
+        ]
+
+    def test_an_event_declared_by_hand_keeps_its_own_deprecation(self):
+        def ir(fields: dict) -> dict:
+            event = _make_event("State", "app.State", fields, is_fact_event=True)
+            return _minimal_ir(
+                clusters={
+                    "app.Order": _make_cluster(
+                        "Order",
+                        fields={"fax": _std(deprecated=_DUE)},
+                        events={"app.State": event},
+                    )
+                }
+            )
+
+        assert _rated(_run(ir({"fax": _std()}), ir({}), "2.3")) == {
+            "app.State": "breaking"
+        }
 
 
 class TestUpcasterMitigation:
