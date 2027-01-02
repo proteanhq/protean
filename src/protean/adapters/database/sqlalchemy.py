@@ -40,6 +40,7 @@ from sqlalchemy import (
     create_engine,
     delete,
     event,
+    false,
     func,
     inspect,
     literal,
@@ -68,7 +69,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.pool import QueuePool
 from sqlalchemy.schema import CreateIndex
 from sqlalchemy.sql.compiler import SQLCompiler
-from sqlalchemy.sql.elements import ClauseElement, Grouping
+from sqlalchemy.sql.elements import ClauseElement, Grouping, Null
 from sqlalchemy.sql.functions import FunctionElement
 from sqlalchemy.sql.schema import NULL_UNSPECIFIED
 from sqlalchemy.types import CHAR, TypeDecorator
@@ -97,6 +98,7 @@ from protean.fields.embedded import (
 )
 from protean.fields.resolved import (
     ResolvedField,
+    accepts_none,
     enum_value_type,
     generated_uuid_text_length,
     holds_json_items,
@@ -1057,6 +1059,51 @@ def _mapped_attribute(model: typing.Any, stored: str) -> typing.Any:
     """
     name = _query_name(model, stored)
     return getattr(model, stored if name is None else name.attribute)
+
+
+def _stored_field(model: typing.Any, stored: str) -> typing.Any:
+    """Return the field ``model`` stores as ``stored``, or ``None`` when it has none."""
+    name = _query_name(model, stored)
+    field_obj: typing.Any = None if name is None else name.field
+    return field_obj.field_obj if isinstance(field_obj, _ShadowField) else field_obj
+
+
+def _holds_value(
+    model: typing.Any, stored: str, *, skip_json_null: bool = False
+) -> list[typing.Any]:
+    """Return the conditions that the column stored as ``stored`` holds a value.
+
+    The list is empty for a column that always holds one. ``skip_json_null``
+    leaves out the condition for JSON ``null``.
+    """
+    column = _mapped_attribute(model, stored)
+    conditions = []
+    if getattr(column, "nullable", True):
+        conditions.append(column.isnot(None))
+    if not skip_json_null and _may_hold_json_null(model, stored, column):
+        conditions.append(column != _ServerJSON(None, column))
+    return conditions
+
+
+def _may_hold_json_null(model: typing.Any, stored: str, column: typing.Any) -> bool:
+    """Return whether ``column`` can hold JSON ``null`` and the database can compare it."""
+    dialect = _dialect_of(model)
+    column_type = _database_type(getattr(column, "type", None), dialect)
+    if not isinstance(column_type, sa_types.JSON) or column_type.none_as_null:
+        return False
+    # PostgreSQL has no equality operator for ``JSON``.
+    if getattr(dialect, "name", None) == "postgresql" and not isinstance(
+        column_type, psql.JSONB
+    ):
+        return False
+    name = _query_name(model, stored)
+    field_obj: typing.Any = None if name is None else name.field
+    if isinstance(field_obj, _ShadowField):
+        # An unset value object stores ``None`` for a required attribute too.
+        if not field_obj.stored_required:
+            return True
+        field_obj = field_obj.field_obj
+    return not isinstance(field_obj, ResolvedField) or accepts_none(field_obj)
 
 
 def _dialect_of(model: typing.Any) -> typing.Any:
@@ -3735,7 +3782,12 @@ class SADAO(
         return f"SQLAlchemyDAO <{self.entity_cls.__name__}>"
 
     def _build_filters(
-        self, criteria: Q, model: typing.Any = None, *, as_key: bool = False
+        self,
+        criteria: Q,
+        model: typing.Any = None,
+        *,
+        as_key: bool = False,
+        in_negation: bool = False,
     ) -> typing.Any:
         """Build a SQLAlchemy filter expression from ``criteria``.
 
@@ -3743,32 +3795,68 @@ class SADAO(
         columns the filters read. It defaults to the DAO's own model. The
         ``hold_back`` queries pass an alias to filter a second copy of the
         table. With ``as_key``, an ``exact`` filter compares two values as a
-        unique index does.
+        unique index does. ``in_negation`` says that a node around ``criteria``
+        is negated.
         """
         model = self.database_model_cls if model is None else model
+        in_negation = in_negation or criteria.negated
         func = and_ if criteria.connector == criteria.AND else or_
         params = []
         for child in criteria.children:
-            if isinstance(child, Q):
-                # A negated node negates a nested node as a whole.
-                nested = self._build_filters(child, model, as_key=as_key)
-                params.append(~nested if criteria.negated else nested)
-            else:
-                stripped_key, lookup_name = split_lookup_key(child[0])
-                lookup = _sql_lookup(
-                    self.provider, lookup_name, stripped_key, child[1], model
+            # A negated node negates a nested node as a whole.
+            expression = (
+                self._build_filters(
+                    child, model, as_key=as_key, in_negation=in_negation
                 )
-                lookup.as_key = as_key
-                if criteria.negated:
-                    expression = lookup.as_expression()
-                    assert expression is not None
-                    params.append(~expression)
-                else:
-                    params.append(lookup.as_expression())
+                if isinstance(child, Q)
+                else self._build_condition(
+                    child, model, as_key=as_key, in_negation=in_negation
+                )
+            )
+            params.append(~expression if criteria.negated else expression)
 
         if not params:
             return true()
         return func(*params)
+
+    def _build_condition(
+        self,
+        condition: tuple[str, typing.Any],
+        model: typing.Any,
+        *,
+        as_key: bool,
+        in_negation: bool,
+    ) -> typing.Any:
+        """Build the expression for one comparison of a ``Q``.
+
+        With ``in_negation``, a comparison that is unknown for a row with an
+        unset field is false instead, so its negation matches that row. A test
+        for ``None`` gives its own answer. A ``null_safe`` lookup gives its own
+        answer for an unset source field, and an unset ``F`` target still makes
+        it false.
+        """
+        key, value = condition
+        stored, lookup_name = split_lookup_key(key)
+        lookup = _sql_lookup(self.provider, lookup_name, stored, value, model)
+        lookup.as_key = as_key
+        lookup.in_negation = in_negation
+        expression = lookup.as_expression()
+        tests_for_none = value is None or isinstance(value, Null)
+        if not in_negation or tests_for_none:
+            return expression
+
+        checks = []
+        # A custom lookup may subclass ``LookupPort`` directly.
+        if not getattr(lookup, "null_safe", False):
+            # JSON ``null`` equals no bound collection, so these two are already false.
+            skip_json_null = lookup_name in ("exact", "in") and not isinstance(value, F)
+            checks += _holds_value(model, stored, skip_json_null=skip_json_null)
+        if isinstance(value, F):
+            checks += _holds_value(model, value.name)
+        # A bulk write also evaluates the condition on the loaded models. Some
+        # SQLAlchemy releases stop at the first unknown term, so the checks come
+        # first.
+        return and_(*checks, expression) if checks else expression
 
     @override
     def filter(
@@ -5720,6 +5808,10 @@ class DefaultLookup(LookupPort):
 
     # Whether ``exact`` compares two values as a unique index does.
     as_key = False
+    # Whether the comparison is inside a negation, at any depth.
+    in_negation = False
+    # Whether the lookup gives its own answer for an unset source field.
+    null_safe = False
 
     def __init__(
         self,
@@ -5773,20 +5865,6 @@ class DefaultLookup(LookupPort):
             _dialect_of(self.database_model_cls),
         )
 
-    def _leave_out_json_null(self, condition: typing.Any) -> typing.Any:
-        """Return ``condition``, made unknown for a row that holds JSON ``null``.
-
-        The row then matches neither the filter nor its negation, as a row that
-        holds SQL ``NULL`` does. A column that stores ``None`` as SQL ``NULL``
-        gets ``condition`` back unchanged.
-        """
-        source_type = self._source_type()
-        if not isinstance(source_type, sa_types.JSON) or source_type.none_as_null:
-            return condition
-        column = self._column()
-        holds_json_null = column == _ServerJSON(None, column)
-        return or_(condition, and_(holds_json_null, _unknown()))
-
     def as_expression(self) -> typing.Any:
         """Return the SQLAlchemy expression for this comparison."""
         lookup_func = getattr(self.process_source(), operators[self.lookup_name])
@@ -5799,10 +5877,7 @@ class DefaultLookup(LookupPort):
         text, SQL Server included. An element lookup on that text would match a
         substring or fail, so it is refused.
         """
-        name = _query_name(self.database_model_cls, self.source)
-        field_obj: typing.Any = None if name is None else name.field
-        if isinstance(field_obj, _ShadowField):
-            field_obj = field_obj.field_obj
+        field_obj = _stored_field(self.database_model_cls, self.source)
         column = self._column()
         if is_list_or_set_field(field_obj) and not isinstance(
             column.type, sa_types.ARRAY
@@ -5820,21 +5895,6 @@ class Exact(DefaultLookup):
     """An exact match."""
 
     lookup_name = "exact"
-
-    @override
-    def as_expression(self) -> typing.Any:
-        condition = super().as_expression()
-        return (
-            self._leave_out_json_null(condition) if self._binds_value() else condition
-        )
-
-    def _binds_value(self) -> bool:
-        """Return whether the target is a value, in place of ``None`` or SQL."""
-        return (
-            self.target is not None
-            and not isinstance(self.target, F)
-            and not _is_sql_expression(self.target)
-        )
 
 
 @SADatabase.register_lookup
@@ -5922,12 +5982,13 @@ class In(DefaultLookup):
     def process_target(self) -> typing.Any:
         """Return the values to match.
 
-        On a JSON or array column the list leaves out ``None``, because ``None``
-        there matches no row.
+        The list leaves out ``None`` on a JSON or array column and inside a
+        negation, because ``None`` matches no row.
         """
         assert isinstance(self.target, (list, tuple))
         target = super().process_target()
-        if self._source_holds_collection():
+        # A negated ``IN`` with ``NULL`` in the list matches no row.
+        if self.in_negation or self._source_holds_collection():
             return [item for item in target if item is not None]
         return target
 
@@ -5935,30 +5996,12 @@ class In(DefaultLookup):
     def as_expression(self) -> typing.Any:
         if not self._source_holds_collection():
             return super().as_expression()
-        column = self._column()
         values = self.process_target()
-        condition = (
-            self._matches_a_value(values) if values else _matches_no_value(column)
-        )
-        return self._leave_out_json_null(condition)
+        return self._matches_a_value(values) if values else false()
 
     def _matches_a_value(self, values: list[typing.Any]) -> typing.Any:
         """Compare a JSON or array column with a non-empty list of collections."""
         return self.process_source().in_(values)
-
-
-def _unknown() -> typing.Any:
-    # A bare ``NULL`` is no valid condition on SQL Server.
-    return literal_column("1") == literal_column("NULL")
-
-
-def _matches_no_value(column: typing.Any) -> typing.Any:
-    """Return a condition that is unknown for a NULL row and false for any other.
-
-    The condition matches no row. Its negation matches every row except a NULL
-    one, as the negation of any other comparison does.
-    """
-    return and_(column.is_(None), _unknown())
 
 
 def _is_sql_expression(value: typing.Any) -> bool:
@@ -6037,7 +6080,11 @@ class Any(DefaultLookup):
     @override
     def as_expression(self) -> typing.Any:
         self._refuse_list_on_json()
-        return super().as_expression()
+        expression = super().as_expression()
+        if not self.in_negation or self.target is None:
+            return expression
+        # ``ANY`` is unknown when no item matches and the array holds ``NULL``.
+        return func.coalesce(expression, false())
 
 
 @SADatabase.register_lookup
@@ -6061,6 +6108,7 @@ class IsNull(DefaultLookup):
     """
 
     lookup_name = "isnull"
+    null_safe = True
 
     @override
     def as_expression(self) -> typing.Any:
@@ -6077,7 +6125,7 @@ class MySQLExact(Exact):
     @override
     def as_expression(self) -> typing.Any:
         if self._binds_json() and not _has_json_text(super().process_target()):
-            return self._leave_out_json_null(_matches_no_value(self.process_source()))
+            return false()
         return super().as_expression()
 
     @override
@@ -6090,7 +6138,12 @@ class MySQLExact(Exact):
 
     def _binds_json(self) -> bool:
         """Return whether the comparison is between a JSON column and a bound value."""
-        return self._binds_value() and isinstance(self._source_type(), sa_types.JSON)
+        return (
+            self.target is not None
+            and not isinstance(self.target, F)
+            and not _is_sql_expression(self.target)
+            and isinstance(self._source_type(), sa_types.JSON)
+        )
 
 
 @MysqlDatabase.register_lookup
@@ -6346,8 +6399,8 @@ class MSSQLIn(MSSQLStringLookupMixin, In):
             and_(source.in_(same_length), _mssql_has_length(source, length))
             for length, same_length in by_length.items()
         ]
-        # ``None`` in the list makes a negated ``in`` match no row, as it does on
-        # the other databases.
+        # ``others`` holds ``None`` outside a negation. An empty list still needs
+        # a condition that matches no row.
         if others or not conditions:
             conditions.append(source.in_(others))
         return or_(*conditions)

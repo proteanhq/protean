@@ -814,3 +814,4 @@ nav:
       - "0053 · Sync handlers run under their event": adr/0053-run-each-sync-event-handler-under-its-event.md
       - "0054 · Refuse field changes outside @apply on event-sourced aggregates": adr/0054-refuse-field-changes-outside-apply-on-event-sourced-aggregates.md
       - "0055 · Filter an aggregate by its child's fields": adr/0055-filter-an-aggregate-by-its-childs-fields.md
+      - "0056 · Keep records with an unset field in a negated filter": adr/0056-keep-records-with-an-unset-field-in-a-negated-filter.md

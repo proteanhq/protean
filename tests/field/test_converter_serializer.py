@@ -1029,7 +1029,7 @@ class TestSerialization:
         [
             (Q(coupon=CouponCode("SAVE10")), ["1"]),
             (Q(coupon=CouponCode("SAVE10")) | Q(number="2"), ["1", "2"]),
-            (~Q(coupon__in=[CouponCode("SAVE20")]), ["1"]),
+            (~Q(coupon__in=[CouponCode("SAVE20")]), ["1", "2"]),
         ],
     )
     def test_a_q_predicate_matches(self, orders, predicate, numbers):

@@ -157,13 +157,12 @@ class TestMySQL:
 
     @pytest.mark.parametrize("number", [float("nan"), float("inf"), float("-inf")])
     def test_a_number_json_cannot_write_matches_no_row(self, number):
-        no_row = "article.tags IS NULL AND 1 = NULL"
         exact = _expression(MySQLExact, "tags", [number])
         within = _expression(MySQLIn, "tags", [[number]])
         mixed = _expression(MySQLIn, "tags", [[number], [1.5]])
 
-        assert _sql(exact, mysql.dialect()) == no_row
-        assert _sql(within, mysql.dialect()) == no_row
+        assert _sql(exact, mysql.dialect()) == "false"
+        assert _sql(within, mysql.dialect()) == "false"
         assert _sql(mixed, mysql.dialect()) == "(article.tags = CAST(%s AS JSON))"
 
     def test_exact_none_matches_a_null_column(self):
@@ -303,10 +302,10 @@ class TestSQLServer:
 class TestInWithNoValueToMatch:
     @pytest.mark.parametrize("name", ["tags", "labels", "marks"])
     @pytest.mark.parametrize("value", [[], [None]])
-    def test_the_condition_is_unknown_for_a_null_column(self, name, value):
+    def test_the_condition_matches_no_row(self, name, value):
         expression = _expression(In, name, value)
 
-        assert str(expression) == f"article.{name} IS NULL AND 1 = NULL"
+        assert str(expression) == "false"
 
     def test_a_text_column_keeps_its_none_member(self):
         lookup = In("name", ["a", None], database_model_cls=Row)
@@ -315,42 +314,20 @@ class TestInWithNoValueToMatch:
 
 
 class TestAColumnThatStoresJSONNull:
-    """The condition is unknown for a row that holds JSON ``null``."""
-
     @pytest.mark.parametrize(
         ("lookup_cls", "value", "condition"),
         [
             (Exact, ["a"], "article.settings = ?"),
             (In, [["a"]], "article.settings IN (__[POSTCOMPILE_settings_1])"),
             (In, [None, ["a"]], "article.settings IN (__[POSTCOMPILE_settings_1])"),
-            (In, [], "article.settings IS NULL AND 1 = NULL"),
-            (In, [None], "article.settings IS NULL AND 1 = NULL"),
+            (In, [], "0"),
+            (In, [None], "0"),
         ],
     )
-    def test_any_value_adds_the_json_null_condition(self, lookup_cls, value, condition):
-        compiled = _expression(lookup_cls, "settings", value).compile(
-            dialect=sqlite.dialect()
-        )
-
-        assert str(compiled) == f"{condition} OR article.settings = ? AND 1 = NULL"
-        assert compiled.params["param_1"] is None
-
-    @pytest.mark.parametrize(
-        ("lookup_cls", "value", "condition"),
-        [
-            (MySQLExact, ["a"], "article.settings = CAST(%s AS JSON)"),
-            (MySQLExact, [float("nan")], "article.settings IS NULL AND 1 = NULL"),
-            (MySQLIn, [["a"]], "(article.settings = CAST(%s AS JSON)) = 1"),
-            (MySQLIn, [None, ["a"]], "(article.settings = CAST(%s AS JSON)) = 1"),
-            (MySQLIn, [], "article.settings IS NULL AND 1 = NULL"),
-        ],
-    )
-    def test_mysql_casts_the_json_null(self, lookup_cls, value, condition):
+    def test_a_value_adds_no_condition(self, lookup_cls, value, condition):
         expression = _expression(lookup_cls, "settings", value)
 
-        assert _sql(expression, mysql.dialect()) == (
-            f"{condition} OR article.settings = CAST(%s AS JSON) AND 1 = NULL"
-        )
+        assert _sql(expression, sqlite.dialect()) == condition
 
     @pytest.mark.parametrize(
         ("value", "expected"),

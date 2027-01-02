@@ -216,14 +216,14 @@ class TestAnOptionalList:
             ({"notes__in": []}, set()),
         ],
     )
-    def test_a_filter_and_its_negation_leave_out_the_none_row(
+    def test_a_filter_leaves_out_the_none_row_and_its_negation_keeps_it(
         self, matched, criteria, expected
     ):
-        rows_with_a_list = {"a_none", "a", "empty"}
+        everything = {"a_none", "a", "empty", "none"}
 
         assert matched(**criteria) == expected
-        assert matched(exclude=True, **criteria) == rows_with_a_list - expected
-        assert matched(~Q(**criteria)) == rows_with_a_list - expected
+        assert matched(exclude=True, **criteria) == everything - expected
+        assert matched(~Q(**criteria)) == everything - expected
 
 
 @pytest.mark.usefixtures("db", "compares_collections")
@@ -288,7 +288,7 @@ def test_a_dict_filter_matches_the_equal_dict(test_domain, name, value, other):
     [(Tariff, "counts", {"k": 1}, {"k": 2}), (Ledger, "history", ["a"], ["b"])],
     ids=["dict", "required-optional-list"],
 )
-def test_a_filter_and_its_negation_leave_out_a_none_row_stored_as_json_null(
+def test_a_filter_leaves_out_a_json_null_row_and_its_negation_keeps_it(
     test_domain, aggregate_cls, name, one, two
 ):
     provider = _provider(test_domain)
@@ -314,7 +314,7 @@ def test_a_filter_and_its_negation_leave_out_a_none_row_stored_as_json_null(
         ({f"{name}__in": [None]}, set()),
         ({f"{name}__in": []}, set()),
     ):
-        rest = {"one", "two"} - expected
+        rest = {"one", "two", "none"} - expected
         assert matched(query.filter(**criteria)) == expected
         assert matched(query.exclude(**criteria)) == rest
         assert matched(query.filter(~Q(**criteria))) == rest

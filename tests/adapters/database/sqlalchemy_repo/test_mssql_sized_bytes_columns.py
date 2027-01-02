@@ -142,12 +142,12 @@ def test_a_filter_on_a_plain_column_returns_only_the_equal_value(repo):
     assert digests(repo, note__in=[b"hi\x00", b"absent"]) == [b"2"]
 
 
-def test_a_negated_in_with_none_returns_no_row(repo):
-    """SQL counts no value as different from NULL."""
+def test_none_in_the_list_does_not_change_a_negated_in(repo):
     repo.add(SizedBlob(digest=b"1", label=b"1", note=b"hi"))
 
     assert digests(repo, ~Q(note__in=[b"absent"])) == [b"1"]
-    assert digests(repo, ~Q(note__in=[b"absent", None])) == []
+    assert digests(repo, ~Q(note__in=[b"absent", None])) == [b"1"]
+    assert digests(repo, ~Q(note__in=[b"hi", None])) == []
 
 
 def test_a_filter_on_a_key_column_ignores_trailing_zero_bytes(repo):

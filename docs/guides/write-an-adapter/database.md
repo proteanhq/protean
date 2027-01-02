@@ -133,9 +133,56 @@ lookups](../../reference/adapters/database/index.md#required-lookups). The
 database registry raises `ConfigurationError` for a provider class that
 lacks one of them.
 
+A comparison with an unset field is false, so its negation is true. Your DAO
+class applies this rule to each negated node of the criteria, at every depth:
+
+- `~Q(country="US")` matches a record with no `country`.
+- `~Q(country=F("home"))` matches a record in which either field is unset.
+- `isnull` compares with the unset field itself, so its negation is the opposite
+  test.
+
+A store with three-valued logic, such as a SQL database, needs a null check on a
+comparison inside a negation. Three kinds of condition take no check, because they
+test the unset field itself: `isnull`, `exact` with `None`, and a lookup that matches
+an unset field. When such a lookup compares with an `F` field, that second field still
+needs the check. A null check on the field does not cover a `None` item:
+
+- **In the filter value**: leave `None` out of an `in` list inside a negation.
+- **In a stored list**: count an unknown result of a negated `any` as false.
+
+[Negated conditions](../../reference/api/queryset.md#negated-conditions) lists
+the cases, and [ADR-0056](../../adr/0056-keep-records-with-an-unset-field-in-a-negated-filter.md)
+gives the reasons.
+
 The [`DatabasePort` reference](../../reference/api/ports/database.md) lists each
 member's signature and what it returns or raises, for the four Ports and
 their sub-protocols.
+
+### Lookups that match an unset field {#lookups-that-match-an-unset-field}
+
+On the SQL adapters, a lookup class that matches an unset field sets `null_safe = True`.
+The adapter then adds no null check on that field inside a negation:
+
+```python
+# fragment
+@SADatabase.register_lookup
+class Differs(DefaultLookup):
+    lookup_name = "differs"
+    null_safe = True
+
+    def as_expression(self):
+        return self.process_source().is_distinct_from(self.process_target())
+```
+
+Without the attribute, `filter(country__differs="US")` and
+`exclude(country__differs="US")` both return a record with no `country`.
+
+The attribute covers only the field on the left. Inside a negation, the adapter still
+checks an `F` field, so `exclude(country__differs=F("home"))` returns a record with no
+`home`. A filter outside a negation gets no check, so
+`filter(country__differs=F("home"))` also returns that record when it has a
+`country`. To leave it out of the filter, add `IS NOT NULL` on the `F` field in
+`as_expression()`.
 
 ## Declare capabilities
 
