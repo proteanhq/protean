@@ -331,6 +331,72 @@ def test_conflicting_duplicate_registration_replaces_with_warning(
     assert record.cls is ConflictingUser
 
 
+@pytest.mark.parametrize(
+    ("existing_generated", "new_generated", "level"),
+    [
+        (True, True, logging.DEBUG),
+        (True, False, logging.WARNING),
+        (False, True, logging.WARNING),
+    ],
+)
+def test_a_replacement_warns_unless_the_framework_generated_both_classes(
+    caplog, set_class_attribute, existing_generated, new_generated, level
+):
+    register = _DomainRegistry()
+    register.register_element(User, auto_generated=existing_generated)
+
+    set_class_attribute(ConflictingUser, "__name__", User.__name__)
+    set_class_attribute(ConflictingUser, "__qualname__", User.__qualname__)
+    set_class_attribute(ConflictingUser, "__module__", User.__module__)
+
+    with caplog.at_level(logging.DEBUG, logger="protean.domain.registry"):
+        register.register_element(ConflictingUser, auto_generated=new_generated)
+
+    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [
+        (
+            level,
+            (
+                "Replacing Element `tests.test_registry.User` in the registry "
+                "with a different class object"
+            ),
+        )
+    ]
+    record = register._elements[DomainObjects.AGGREGATE.value][
+        "tests.test_registry.User"
+    ]
+    assert record.cls is ConflictingUser
+
+
+@pytest.mark.parametrize(
+    ("generated", "levels"),
+    [
+        ((True, False, True), [logging.WARNING, logging.WARNING]),
+        ((False, True, True), [logging.WARNING, logging.DEBUG]),
+    ],
+    ids=["generated, user, generated", "user, generated, generated"],
+)
+def test_a_replacement_takes_the_marks_of_the_new_class(caplog, generated, levels):
+    def user_class() -> type[Aggregate]:
+        class Shelf(Aggregate):
+            label: str | None = None
+
+        return Shelf
+
+    register = _DomainRegistry()
+    classes = [user_class() for _ in generated]
+
+    with caplog.at_level(logging.DEBUG, logger="protean.domain.registry"):
+        for cls, mark in zip(classes, generated, strict=True):
+            register.register_element(cls, internal=mark, auto_generated=mark)
+            (record,) = register._elements[DomainObjects.AGGREGATE.value].values()
+            assert record.cls is cls
+            assert (record.internal, record.auto_generated) == (mark, mark)
+
+    assert [
+        r.levelno for r in caplog.records if "Replacing Element" in r.getMessage()
+    ] == levels
+
+
 def test_domain_record_default_internal_value():
     from protean.domain.registry import DomainRecord
 
