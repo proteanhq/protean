@@ -103,6 +103,7 @@ from protean.fields.tempdata import (
     AssociationCache,
     HasManyChanges,
     HasOneChanges,
+    rebuild_changes,
     record_row_changes,
     stored_children,
 )
@@ -294,6 +295,8 @@ class _EntitySnapshot(NamedTuple):
     owner: Any
     has_joined: bool
     flags: tuple[bool, bool, bool]
+    rollbacks: int
+    last_save: int
     changed_links: frozenset[str]
     cache: dict[str, Any]
     cache_items: dict[str, list[Any]]
@@ -339,8 +342,8 @@ def _snapshot_entity(entity: Any, copy_containers: bool = True) -> _EntitySnapsh
 
     Pass ``copy_containers=False`` for a snapshot that undoes one assignment.
     Restoring it puts back the field's old container. It keeps an in-place
-    change made to another field's list, dict or set after the snapshot, such as
-    one a validator or a ``post`` invariant makes. Copying every container on
+    change made to another list, dict or set field of ``entity`` after the snapshot,
+    such as one a validator or a ``post`` invariant makes. Copying every container on
     each assignment would slow the assignments of every entity. A snapshot that
     has to outlast arbitrary code, such as an ``atomic_change`` block, needs the
     copies.
@@ -361,6 +364,8 @@ def _snapshot_entity(entity: Any, copy_containers: bool = True) -> _EntitySnapsh
         owner=entity._owner,
         has_joined=entity._has_joined,
         flags=(state._new, state._changed, state._destroyed),
+        rollbacks=state.rollbacks,
+        last_save=state.last_save,
         changed_links=state.changed_links,
         cache=dict(cache),
         cache_items={
@@ -410,7 +415,22 @@ def _restore_entities(snapshots: list[_EntitySnapshot]) -> None:
     validation replaces the ``__dict__`` object. Copies again on the way back,
     because one snapshot can sit in nested ``atomic_change`` blocks and be
     restored by each. Runs no validation and no invariants.
+
+    An entity that a save wrote, or a Unit of Work rollback put back, after its
+    snapshot keeps the flags that say whether its row exists. An entity that a save
+    wrote is also marked changed, because the row holds the undone values. The
+    trackers then record what the next save has to write for the restored children.
     """
+    saved = {id(each.entity) for each in snapshots if _was_saved(each)}
+    # The flags and trackers show which rows exist only until the restore.
+    outdated = [
+        (snapshot.entity, _stored_in_loaded_fields(snapshot))
+        for snapshot in snapshots
+        if _was_saved(snapshot)
+        or _was_rolled_back(snapshot)
+        # A save can write a child and leave its unchanged parent out.
+        or any(id(child) in saved for child in _children_in(snapshot))
+    ]
     for snapshot in snapshots:
         entity = snapshot.entity
         entity.__dict__.clear()
@@ -424,9 +444,8 @@ def _restore_entities(snapshots: list[_EntitySnapshot]) -> None:
         entity._owner = snapshot.owner
         entity._has_joined = snapshot.has_joined
 
+        _restore_flags(snapshot)
         state = entity._state
-        state._new, state._changed, state._destroyed = snapshot.flags
-        state.changed_links = snapshot.changed_links
 
         cache = state.fields_cache
         cache.clear()
@@ -439,6 +458,45 @@ def _restore_entities(snapshots: list[_EntitySnapshot]) -> None:
         entity._temp_cache.update(
             {name: changes.copy() for name, changes in snapshot.changes.items()}
         )
+
+    # The flags of every child are back, and the records depend on them.
+    for entity, rows in outdated:
+        for name, children in rows.items():
+            rebuild_changes(entity, name, children)
+
+
+def _was_rolled_back(snapshot: _EntitySnapshot) -> bool:
+    """Return whether a Unit of Work rollback put the entity back after ``snapshot``."""
+    rollbacks: int = snapshot.entity._state.rollbacks
+    return rollbacks != snapshot.rollbacks
+
+
+def _was_saved(snapshot: _EntitySnapshot) -> bool:
+    """Return whether a save that was not rolled back wrote the entity after ``snapshot``."""
+    last_save: int = snapshot.entity._state.last_save
+    # A rollback puts back the number of an earlier save, which is not higher.
+    return last_save > snapshot.last_save
+
+
+def _children_in(snapshot: _EntitySnapshot) -> Iterator[Any]:
+    """Yield each child entity that the loaded association fields in ``snapshot`` hold."""
+    for name in association_fields(snapshot.entity):
+        if name in snapshot.cache_items:
+            yield from snapshot.cache_items[name]
+        elif snapshot.cache.get(name) is not None:
+            yield snapshot.cache[name]
+
+
+def _restore_flags(snapshot: _EntitySnapshot) -> None:
+    """Put back the flags in ``snapshot``, unless a save or a rollback has set them since."""
+    state = snapshot.entity._state
+    was_saved = _was_saved(snapshot)
+    if not was_saved and not _was_rolled_back(snapshot):
+        state._new, state._changed, state._destroyed = snapshot.flags
+        state.changed_links = snapshot.changed_links
+    elif (was_saved or snapshot.flags[1]) and not state._changed:
+        # The save cleared the flag, and its row holds values that the restore undoes.
+        state._mark_changed()
 
 
 @contextmanager
@@ -567,11 +625,17 @@ def _keep_save(captured: _SuppliedChild) -> _EntitySnapshot:
         id_name = getattr(type(entity), _ID_FIELD_NAME)
         snapshot = snapshot._replace(
             flags=(False, True, False),
+            rollbacks=state.rollbacks,
+            last_save=state.last_save,
             values={**snapshot.values, id_name: getattr(entity, id_name)},
             fields_set=snapshot.fields_set | {id_name},
         )
     if state._destroyed:
-        return snapshot._replace(flags=(False, False, True))
+        return snapshot._replace(
+            flags=(False, False, True),
+            rollbacks=state.rollbacks,
+            last_save=state.last_save,
+        )
     return snapshot
 
 
@@ -656,7 +720,9 @@ class _WriteUndo:
     Create it before the ``pre`` invariants run. It then also drops the events
     raised during the write, because they can describe the undone changes. It keeps
     them when the aggregate was saved during the write and that save was not rolled
-    back before the write failed.
+    back before the write failed. A field validator can make such a save, and so can
+    a ``post`` invariant that ``DAO.claim()`` runs. An invariant that an assignment or
+    a change to a child list runs cannot.
     """
 
     def __init__(self, target: Any) -> None:
@@ -708,9 +774,10 @@ class _WriteUndo:
         """Put back what the write changed, and drop the events raised during it."""
         _restore_entities(self.snapshots)
         mark = self._event_mark
-        # A ``post`` invariant can save the aggregate. The events then belong to
-        # that save, and dropping them would leave its row without them. A
-        # rollback puts back the number of an earlier save, which is not higher.
+        # A field validator can save the aggregate, and so can a ``post`` invariant
+        # that ``DAO.claim()`` runs. The events then belong to that save, and
+        # dropping them would leave its row without them. A rollback puts back the
+        # number of an earlier save, which is not higher.
         if mark is not None and self._target._state.last_save <= self._last_save:
             self._target._rewind_events(mark)
 
@@ -743,6 +810,9 @@ class _EntityState:
         # repeat save in one Unit of Work leaves the version of an aggregate as it
         # is, so the version cannot show such a save.
         self.last_save = 0
+        # How many times a rollback put this state back. A snapshot taken before a
+        # rollback holds flags that no longer say whether the row exists.
+        self.rollbacks = 0
         # The links to a parent that a child list or a ``_HasOne`` wrote on this object,
         # while nothing else changed it since the last save. Empty after any other
         # change. The save then writes these links and the timestamps it sets
@@ -811,6 +881,7 @@ class _EntityState:
         other._destroyed = self._destroyed
         other.fact_event_due = self.fact_event_due
         other.last_save = self.last_save
+        other.rollbacks = self.rollbacks
         other.changed_links = self.changed_links
         cache = self.fields_cache
         assert isinstance(cache, dict)
@@ -957,12 +1028,11 @@ class Entity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
     # association change inside a block adds the children it links, so the
     # block can undo the link when it fails.
     _atomic_snapshots: list[list["_EntitySnapshot"]] = PrivateAttr(default_factory=list)
-    # One snapshot list per open write. A write is open while its ``pre`` invariants
-    # run. A ``_HasOne`` assignment is open until it returns, and a change to a child
-    # list is open while its ``post`` invariants run too. An ``atomic_change`` block
-    # adds its list while the ``post`` invariants run on its exit, after its status
-    # check. Until then the lists stay apart from the blocks, because a block also
-    # reads its snapshots as the starting status of each entity.
+    # One snapshot list per open write. A write is open while its ``pre`` and ``post``
+    # invariants run. A ``_HasOne`` assignment is open until it returns. An
+    # ``atomic_change`` block adds its list while the ``post`` invariants run on its
+    # exit, after its status check. Until then the lists stay apart from the blocks,
+    # because a block also reads its snapshots as the starting status of each entity.
     _open_writes: list[list["_EntitySnapshot"]] = PrivateAttr(default_factory=list)
     # Set True only for the duration of an ``@apply`` handler during event
     # replay (by ``Aggregate._apply``). While set, ``__setattr__`` drops an
@@ -1654,9 +1724,10 @@ class Entity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
             # The snapshot holds the link, so a failed post-check restores it.
             _drop_stale_links(self, name, before, self.__dict__[name])
 
-            # A failed post-check undoes this assignment and the changes of its
-            # ``pre`` invariants.
-            with undo.on_failure():
+            # A failed post-check undoes this assignment and the changes that its
+            # invariants made to the same aggregate. An in-place change to another
+            # list, dict or set field of this entity can stay.
+            with undo.on_failure(), undo.collect_changes():
                 check_after(target)
 
             self._state._mark_changed()
@@ -2703,9 +2774,11 @@ def _set_descriptor_field(
 ) -> None:
     """Write a descriptor field through the descriptor protocol, with checks.
 
-    The write, and what the ``pre`` invariants changed in the same aggregate, is
-    undone when the write or the post-check raises. Assigning a ``_HasMany`` field the list it holds
-    changes nothing, so ``items += [item]`` records one add.
+    The write, and what its invariants changed in the same aggregate, is undone when
+    the write or the post-check raises. After a ``_Reference`` write, an in-place
+    change that a ``post`` invariant made to a list, dict or set field of ``entity`` can
+    stay. Assigning a ``_HasMany`` field the list it holds changes nothing, so
+    ``items += [item]`` records one add.
     """
     refuse_frozen_child_change(entity, name)
     if isinstance(descriptor, _HasMany):
@@ -2736,7 +2809,8 @@ def _set_descriptor_field(
                 object.__setattr__(entity, name, value)
         else:
             object.__setattr__(entity, name, value)
-            check_after(target)
+            with undo.collect_changes():
+                check_after(target)
     entity._state._mark_changed()
 
 

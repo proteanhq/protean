@@ -326,6 +326,7 @@ class _StateUndo:
                 )
                 state._new, state._destroyed = merged.new, merged.destroyed
                 state.fact_event_due = merged.fact_event_due
+                state.rollbacks += 1
         for provider_name, entity, last_save in self._last_saves.values():
             if undone(provider_name):
                 entity.state_.last_save = last_save
@@ -336,6 +337,7 @@ class _StateUndo:
         for (_, field_name), (provider_name, entity, copies) in self._trackers.items():
             if undone(provider_name):
                 _restore_tracker(entity, field_name, copies)
+                entity.state_.rollbacks += 1
 
         for (_, field_name), (provider_name, entity, _) in self._trackers.items():
             changes = entity._temp_cache.get(field_name)
@@ -911,10 +913,10 @@ class UnitOfWork:
                 one did. The transaction is rolled back first.
             IncorrectUsageError: An aggregate saved in this transaction is
                 inside an open ``atomic_change`` block. Also raised inside a
-                ``pre`` invariant that a write to that aggregate runs, and
-                inside a ``post`` invariant that assigning
-                one child, changing a child list or ending an
-                ``atomic_change`` block runs. Also raised when
+                ``pre`` or ``post`` invariant that a field assignment or a
+                change to a child list of that aggregate runs, and inside a
+                ``post`` invariant that runs when an ``atomic_change`` block
+                ends. Also raised when
                 an event-sourced aggregate's events would be appended to a store
                 that commits on its own connection while another database write
                 ran in this transaction, or beside a state-based aggregate's

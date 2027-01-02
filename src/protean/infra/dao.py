@@ -481,10 +481,12 @@ class _HeldBefore(NamedTuple):
         )
 
     def restore(self) -> None:
-        _restore_entities(self.snapshots)
+        # ``_restore_entities`` marks an entity with a higher save number as changed,
+        # and the savepoint undid that save, so the number goes back first.
         for snapshot, save_mark in zip(self.snapshots, self.save_marks, strict=True):
             state = snapshot.entity.state_
             state.fact_event_due, state.last_save = save_mark
+        _restore_entities(self.snapshots)
         # The savepoint undoes a save that an invariant made, so every event
         # raised since the mark goes.
         self.aggregate._rewind_events(self.event_mark)
@@ -1194,10 +1196,10 @@ class DAO:
 
         Raises:
             IncorrectUsageError: The entity's aggregate is inside an open
-                ``atomic_change`` block. Also raised inside a ``pre`` invariant that a
-                write to the aggregate runs, and inside a ``post`` invariant that assigning
-                one child, changing a child list or ending an
-                ``atomic_change`` block runs.
+                ``atomic_change`` block. Also raised inside a ``pre`` or ``post``
+                invariant that a field assignment or a change to a child list of the
+                aggregate runs, and inside a ``post`` invariant that runs when an
+                ``atomic_change`` block ends.
                 Nothing is written and no hook runs.
             ValidationError: A field value or a uniqueness constraint fails
                 validation.
@@ -1251,10 +1253,10 @@ class DAO:
 
         Raises:
             IncorrectUsageError: The entity's aggregate is inside an open
-                ``atomic_change`` block. Also raised inside a ``pre`` invariant that a
-                write to the aggregate runs, and inside a ``post`` invariant that assigning
-                one child, changing a child list or ending an
-                ``atomic_change`` block runs.
+                ``atomic_change`` block. Also raised inside a ``pre`` or ``post``
+                invariant that a field assignment or a change to a child list of the
+                aggregate runs, and inside a ``post`` invariant that runs when an
+                ``atomic_change`` block ends.
                 Nothing is written, even when another row holds the unique key.
             ValidationError: ``save`` rejected the entity, and no other row
                 holds the unique key.
@@ -1277,10 +1279,10 @@ class DAO:
 
         Raises:
             IncorrectUsageError: An aggregate is inside an open ``atomic_change`` block.
-                Also raised inside a ``pre`` invariant that a write to the aggregate
-                runs, and inside a ``post`` invariant that assigning
-                one child, changing a child list or ending an
-                ``atomic_change`` block runs.
+                Also raised inside a ``pre`` or ``post`` invariant that a field
+                assignment or a change to a child list of the aggregate runs, and
+                inside a ``post`` invariant that runs when an ``atomic_change``
+                block ends.
         """
         dao_write._save_all_if_absent(self, aggregates)
 
@@ -1332,10 +1334,10 @@ class DAO:
 
         Raises:
             IncorrectUsageError: The entity's aggregate is inside an open
-                ``atomic_change`` block. Also raised inside a ``pre`` invariant that a
-                write to the aggregate runs, and inside a ``post`` invariant that assigning
-                one child, changing a child list or ending an
-                ``atomic_change`` block runs.
+                ``atomic_change`` block. Also raised inside a ``pre`` or ``post``
+                invariant that a field assignment or a change to a child list of the
+                aggregate runs, and inside a ``post`` invariant that runs when an
+                ``atomic_change`` block ends.
                 Nothing is applied or written.
             ObjectNotFoundError: ``entity_obj`` was never persisted.
             TransactionError: The Unit of Work started in another domain than

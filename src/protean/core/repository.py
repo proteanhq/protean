@@ -234,10 +234,12 @@ class Repository(Element, OptionsMixin):
 
         Raises:
             IncorrectUsageError: The aggregate is inside an open ``atomic_change``
-                block. Also raised inside a ``pre`` invariant that a write to the
-                aggregate runs, and inside a ``post`` invariant that assigning
-                one child, changing a child list or ending an
-                ``atomic_change`` block runs. No row is written.
+                block. Also raised inside a ``pre`` or ``post`` invariant that a
+                field assignment or a change to a child list of the aggregate runs,
+                and inside a ``post`` invariant that runs when an ``atomic_change``
+                block ends. Also raised for a shallow copy of such an aggregate when
+                the save would write or delete a child that the two share. No row is
+                written.
             ValidationError: A new object in a single child field has the identity of
                 the stored child, or one in a child list has the identity of a child
                 removed from that list of the same entity, and an invariant fails
@@ -270,6 +272,8 @@ class Repository(Element, OptionsMixin):
         # Reject before a Unit of Work starts, so nothing needs a rollback.
         _reject_add_of(self._domain)
         _reject_save_inside_atomic_change(item)
+        if has_association_fields(item):
+            _reject_children_inside_open_change(item)
 
         # Command and event handlers run inside a Unit of Work, so one in
         # progress is the active session. A call outside one gets its own Unit
@@ -1096,6 +1100,48 @@ def _refuse_partial_replacement(repo: Repository, item: Any) -> None:
                     raise _partial_replacement_error(
                         entity, name, other_name, child_cls, new
                     )
+
+
+def _reject_children_inside_open_change(item: Any) -> None:
+    """Raise ``IncorrectUsageError`` when the save of ``item`` would write or delete a child of another aggregate with an open change.
+
+    A shallow copy holds the children of the aggregate it was copied from. The save
+    of such a child raises too, but only after the row of ``item`` is written.
+    """
+    for entity in _tree_to_save(item):
+        for name, field in association_fields(entity).items():
+            # ``_HasOne`` and ``_HasMany`` are the only association fields.
+            assert isinstance(field, (_HasMany, _HasOne))
+            for child in _children_to_sync(entity, name, field):
+                if child._root is not item:
+                    _reject_save_inside_atomic_change(child)
+
+
+def _children_to_sync(
+    entity: Any, field_name: str, field: _HasMany | _HasOne
+) -> Iterator[Any]:
+    """Yield each child of one field whose own row the save of ``entity`` writes or deletes.
+
+    The stored entities under a deleted child are left out. They have the same root
+    as that child. The field is not loaded.
+    """
+    changes = entity._temp_cache.get(field_name)
+    if isinstance(changes, HasManyChanges):
+        # ``_sync_has_many`` writes a child in ``updated`` only when its flag is set.
+        given = list(changes.added.values())
+        removed = list(changes.removed.values())
+    else:
+        given = given_children(entity, field_name)
+        old_value = changes.old_value if changes is not None else None
+        removed = [old_value] if old_value is not None else []
+
+    given_ids = {id(child) for child in given}
+    for child in _loaded_children(entity, field_name):
+        if id(child) in given_ids or child.state_.is_changed or not has_row(child):
+            yield child
+    for child in removed:
+        if has_row(child) and not _stored_outside_field(entity, field, child):
+            yield child
 
 
 def _tree_to_save(entity: Any, *, replaces: bool = False) -> Iterator[Any]:
