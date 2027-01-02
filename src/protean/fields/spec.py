@@ -3986,10 +3986,10 @@ def _quoted_names_source(cls: type, name: str) -> type | None:
 def settle_shared_names(
     cls: type, name: str, registered: Mapping[str, type]
 ) -> dict[str, type]:
-    """Return the class that each name quoted in the shared types of the field ``name`` has in the module of its statement.
+    """Return what ``settle_names`` returns for the names quoted in the shared types of the field ``name``.
 
-    A name that no place of the using side binds is left out. ``registered`` holds
-    the registered elements by name.
+    The result is empty when no element class declares the field. ``registered``
+    holds the registered elements by name.
 
     Raises:
         IncorrectUsageError: As ``settle_names`` raises. The function that defines

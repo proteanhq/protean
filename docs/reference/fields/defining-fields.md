@@ -411,10 +411,11 @@ searches the body and the module of the class that holds the method, the functio
 that defines that class, then the registered elements. When a plain mixin holds
 the method, the function that defines the element counts instead.
 
-The class statement raises the error when two conditions hold by then: the module
-of the `type` statement binds the name, and the body or module of the element or
-the mixin binds it to another class. `domain.init()` raises the error in every
-other case. It also raises the error for an inherited field, and for a `type`
+For a field, the class statement raises the error when two conditions hold by
+then: the module of the `type` statement binds the name, and the body or module of
+the element or the mixin binds it to another class. For a `@computed` method, the
+second condition reads only the body and module of the class that holds the method.
+`domain.init()` raises the error in every other case. It also raises the error for an inherited field, and for a `type`
 statement that the module imports after the class.
 
 Rename one of the two classes. After a rename, import the class that the `type`

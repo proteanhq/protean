@@ -36,8 +36,9 @@ class QuotedName(NamedTuple):
 class NameScope(NamedTuple):
     """The names that one class on the using side gives a field.
 
-    ``names`` holds the class body, then the module. ``enclosing`` holds the names
-    of the function that defines the class.
+    ``names`` holds the class body, then the module. It is empty in a scope that
+    gives only the names of a function. ``enclosing`` holds the names of the
+    function that defines the class.
     """
 
     module: str
@@ -86,17 +87,24 @@ def settle_names(
     scopes: Sequence[NameScope],
     registered: Mapping[str, type] | None = None,
 ) -> dict[str, type]:
-    """Return the class of each quoted name that a scope binds to the class its statement means.
+    """Return the class that the statement's module binds to each quoted name, for the names that a scope binds to that same class.
 
-    ``registered`` holds the registered elements by name. One counts when no scope
-    binds the name. A name that the statement's module binds to no class is left
-    out, and so is a name whose statement is in the module of every scope. Two
-    classes with one qualified name count as one class. A module that is absent from
-    ``sys.modules`` binds no name.
+    These names are left out of the result:
+
+    - a name that the statement's module binds to no class,
+    - a name whose statement is in the module of every scope,
+    - a name that the enclosing function of a scope binds to anything else.
+
+    A module that is absent from ``sys.modules`` binds no name. ``registered`` holds
+    the registered elements by name, and is read only to find a clash.
 
     Raises:
-        IncorrectUsageError: A scope or ``registered`` gives a name another class
-            than the module of its statement.
+        IncorrectUsageError: A scope binds a name to another class than the module
+            of its statement does, or no scope binds the name and ``registered``
+            holds another class. Two classes with one qualified name give no
+            clash. Neither does a name whose statement is in the module of every
+            scope. What a function in the module of the statement binds is never
+            compared.
     """
     settled: dict[str, type] = {}
     for item in quoted:
@@ -113,7 +121,7 @@ def settle_names(
 
 
 def _class_meant(item: QuotedName, scopes: Sequence[NameScope]) -> type | None:
-    """Return the class that the statement's module binds to the quoted name, or ``None`` when every scope is in that module."""
+    """Return the class that the statement's module binds to the quoted name, or ``None`` when it binds no class or every scope is in that module."""
     if all(scope.module == item.module for scope in scopes):
         return None
     meant = _names_of_module(item.module).get(item.name)

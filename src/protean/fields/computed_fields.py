@@ -431,10 +431,9 @@ class ComputedField(ResolvedField):
 def settle_computed_names(
     cls: type, field: ComputedField, registered: Mapping[str, type]
 ) -> dict[str, type]:
-    """Return the class that each name quoted in the shared types of ``field`` has in the module of its statement.
+    """Return what ``settle_names`` returns for the names quoted in the shared types of ``field``.
 
-    A name that no place of the using side binds is left out. ``registered`` holds
-    the registered elements by name.
+    ``registered`` holds the registered elements by name.
 
     Raises:
         IncorrectUsageError: The body or module of the class that holds the
