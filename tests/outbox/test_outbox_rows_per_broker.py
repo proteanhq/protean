@@ -38,7 +38,7 @@ class ShipmentEventHandler(EventHandler, part_of=Shipment, sequential_by="client
 @pytest.fixture
 def test_domain():
     domain = Domain(name="Test")
-    domain.config["enable_outbox"] = True
+    domain.config["outbox"]["enabled"] = True
     domain.config["server"]["default_subscription_type"] = "stream"
     domain.config["outbox"]["external_brokers"] = ["ext1", "ext2"]
     domain.config["brokers"]["ext1"] = {"provider": "inline"}

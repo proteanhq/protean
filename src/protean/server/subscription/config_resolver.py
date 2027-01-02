@@ -2,7 +2,7 @@
 
 import logging
 import os
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from protean.exceptions import ConfigurationError
 from protean.server.subscription.profiles import (
@@ -20,6 +20,24 @@ if TYPE_CHECKING:
     from protean.utils.mixins import HandlerMixin
 
 logger = logging.getLogger(__name__)
+
+
+class _Layer(NamedTuple):
+    """The settings of one configuration level."""
+
+    type_source: str
+    """Names the setting that gives this level its subscription type."""
+    settings: dict[str, Any]
+
+
+def _parse_subscription_type(value: Any) -> SubscriptionType | None:
+    """Return the subscription type for a value, or ``None`` if it is unknown."""
+    if isinstance(value, SubscriptionType):
+        return value
+    try:
+        return SubscriptionType(str(value).lower())
+    except ValueError:
+        return None
 
 
 class ConfigResolver:
@@ -117,82 +135,10 @@ class ConfigResolver:
             "Resolving subscription configuration for handler '%s'", handler_name
         )
 
-        # Build (and validate) the profile registry up front so an invalid
-        # [server.profiles] section fails fast, even if this handler names no
-        # profile.
-        _ = self.profile_registry
-
-        server_defaults = self._get_server_defaults()
-        handler_server_config = self._get_handler_server_config(handler_name)
-        handler_meta_config = self._get_handler_meta_config(handler_cls)
-
-        server_default_profile = (
-            server_defaults.pop("profile", None) if server_defaults else None
-        )
-        handler_server_profile = (
-            handler_server_config.pop("profile", None)
-            if handler_server_config
-            else None
-        )
-        handler_meta_profile = (
-            handler_meta_config.pop("profile", None) if handler_meta_config else None
-        )
-
-        # Priority 7: hardcoded defaults.
-        resolved: dict[str, Any] = dict(DEFAULT_CONFIG)
-        logger.debug("Starting with hardcoded defaults: %s", resolved)
-
-        # Priority 6: the server default profile, only when no higher level names a
-        # profile.
-        if (
-            server_default_profile
-            and not handler_server_profile
-            and not handler_meta_profile
-        ):
-            profile_defaults = self._profile_defaults(server_default_profile)
-            resolved = self._merge_configs(resolved, profile_defaults)
-            logger.debug(
-                "After applying server default profile '%s': %s",
-                server_default_profile,
-                resolved,
-            )
-
-        # Priority 5: Apply server-level defaults
-        if server_defaults:
-            resolved = self._merge_configs(resolved, server_defaults)
-            logger.debug("After applying server defaults: %s", resolved)
-
-        # Priority 4: server-level handler-specific config. Its profile applies first,
-        # unless the handler class names a profile.
-        if handler_server_profile and not handler_meta_profile:
-            profile_defaults = self._profile_defaults(handler_server_profile)
-            resolved = self._merge_configs(resolved, profile_defaults)
-            logger.debug(
-                "After applying handler server profile '%s': %s",
-                handler_server_profile,
-                resolved,
-            )
-
-        if handler_server_config:
-            resolved = self._merge_configs(resolved, handler_server_config)
-            logger.debug("After applying handler-specific server config: %s", resolved)
-
-        # Priority 3: the profile the handler class names. It overrides server config.
-        if handler_meta_profile:
-            profile_defaults = self._profile_defaults(handler_meta_profile)
-            resolved = self._merge_configs(resolved, profile_defaults)
-            logger.debug(
-                "After applying handler class keyword profile '%s': %s",
-                handler_meta_profile,
-                resolved,
-            )
-
-        # Priorities 1 and 2: the handler's subscription_config and subscription_type.
-        # _get_handler_meta_config has already put subscription_config over
-        # subscription_type.
-        if handler_meta_config:
-            resolved = self._merge_configs(resolved, handler_meta_config)
-            logger.debug("After applying handler class keyword config: %s", resolved)
+        resolved: dict[str, Any] = {}
+        for layer in self._layers(handler_name, getattr(handler_cls, "meta_", None)):
+            resolved = self._merge_configs(resolved, layer.settings)
+            logger.debug("After applying %s: %s", layer.type_source, resolved)
 
         subscription_type = self._resolve_subscription_type(
             resolved.get("subscription_type", DEFAULT_CONFIG["subscription_type"])
@@ -211,6 +157,97 @@ class ConfigResolver:
         )
 
         return config
+
+    def subscription_type_choice(
+        self, handler_name: str, meta: Any
+    ) -> tuple[SubscriptionType, str]:
+        """Return the subscription type ``resolve`` picks, and the setting that chose it.
+
+        Logs nothing.
+
+        Args:
+            handler_name: The name the handler subscribes under.
+            meta: The handler's ``meta_`` options, or ``None`` to apply the
+                server configuration alone.
+
+        Raises:
+            ConfigurationError: A profile is unknown, or ``[server.profiles]``
+                is invalid.
+        """
+        value, source = next(
+            (layer.settings["subscription_type"], layer.type_source)
+            for layer in reversed(self._layers(handler_name, meta))
+            if layer.settings.get("subscription_type") is not None
+        )
+        return _parse_subscription_type(value) or SubscriptionType.EVENT_STORE, source
+
+    def _layers(self, handler_name: str, meta: Any) -> list[_Layer]:
+        """Return the settings that apply to a handler, lowest priority first.
+
+        Raises:
+            ConfigurationError: A profile is unknown, or ``[server.profiles]``
+                is invalid.
+        """
+        # Build (and validate) the profile registry up front so an invalid
+        # [server.profiles] section fails fast, even if this handler names no
+        # profile.
+        _ = self.profile_registry
+
+        # A TOML key that is not a bare word needs quotes.
+        key = handler_name if handler_name.isidentifier() else f'"{handler_name}"'
+        section = f"[server.subscriptions.{key}]"
+        server = self._get_server_defaults()
+        handler_server = self._get_handler_server_config(handler_name)
+        handler_meta = self._get_handler_meta_config(meta)
+
+        server_profile = server.pop("profile", None)
+        handler_server_profile = handler_server.pop("profile", None)
+        handler_meta_profile = handler_meta.pop("profile", None)
+
+        layers = [_Layer("Protean's default", DEFAULT_CONFIG)]
+
+        # A profile named at one level replaces the profile of a lower level.
+        if server_profile and not handler_server_profile and not handler_meta_profile:
+            layers.append(
+                self._profile_layer(
+                    server_profile, "`server.default_subscription_profile`"
+                )
+            )
+        layers.append(_Layer("`server.default_subscription_type`", server))
+
+        if handler_server_profile and not handler_meta_profile:
+            layers.append(
+                self._profile_layer(handler_server_profile, f"`profile` in `{section}`")
+            )
+        layers.append(_Layer(f"`subscription_type` in `{section}`", handler_server))
+
+        options = getattr(meta, "subscription_config", None) or {}
+        if handler_meta_profile:
+            layers.append(
+                self._profile_layer(
+                    handler_meta_profile,
+                    "`profile` in the handler's `subscription_config`"
+                    if "profile" in options
+                    else "the handler's `subscription_profile`",
+                )
+            )
+        layers.append(
+            _Layer(
+                "`subscription_type` in the handler's `subscription_config`"
+                if "subscription_type" in options
+                else "the handler's `subscription_type`",
+                handler_meta,
+            )
+        )
+        return layers
+
+    def _profile_layer(
+        self, profile: str | SubscriptionProfile, setting: str
+    ) -> _Layer:
+        name = profile.value if isinstance(profile, SubscriptionProfile) else profile
+        return _Layer(
+            f"the `{name}` profile, set by {setting}", self._profile_defaults(profile)
+        )
 
     def _get_server_defaults(self) -> dict[str, Any]:
         """Collect the subscription defaults from the server configuration."""
@@ -249,16 +286,29 @@ class ConfigResolver:
         return config
 
     def _get_handler_server_config(self, handler_name: str) -> dict[str, Any]:
-        subscriptions = self.server_config.get("subscriptions", {})
-        return dict(subscriptions.get(handler_name, {}))
+        """Return the handler's own section.
 
-    def _get_handler_meta_config(
-        self, handler_cls: 'type["HandlerMixin"] | "CommandDispatcherProtocol"'
-    ) -> dict[str, Any]:
-        """Collect the subscription settings from the handler's ``meta_`` options."""
+        Raises:
+            ConfigurationError: ``[server.subscriptions]``, or the handler's
+                section in it, is not a table.
+        """
+        subscriptions = self.server_config.get("subscriptions", {})
+        if not isinstance(subscriptions, dict):
+            raise ConfigurationError(
+                f"[server.subscriptions] must be a table, got {subscriptions!r}"
+            )
+        section = subscriptions.get(handler_name, {})
+        if not isinstance(section, dict):
+            raise ConfigurationError(
+                f"[server.subscriptions.{handler_name}] must be a table, "
+                f"got {section!r}"
+            )
+        return dict(section)
+
+    def _get_handler_meta_config(self, meta: Any) -> dict[str, Any]:
+        """Collect the subscription settings from a handler's ``meta_`` options."""
         config: dict[str, Any] = {}
 
-        meta = getattr(handler_cls, "meta_", None)
         if meta is None:
             return config
 
@@ -297,20 +347,14 @@ class ConfigResolver:
         self, sub_type: str | SubscriptionType
     ) -> SubscriptionType:
         """Return the subscription type for a value, or EVENT_STORE if it is unknown."""
-        if isinstance(sub_type, SubscriptionType):
-            return sub_type
-
-        if isinstance(sub_type, str):
-            try:
-                return SubscriptionType(sub_type.lower())
-            except ValueError:
-                logger.warning(
-                    "Unknown subscription type '%s', defaulting to EVENT_STORE",
-                    sub_type,
-                )
-                return SubscriptionType.EVENT_STORE
-
-        return SubscriptionType.EVENT_STORE
+        parsed = _parse_subscription_type(sub_type)
+        if parsed is None:
+            logger.warning(
+                "Unknown subscription type '%s', defaulting to EVENT_STORE",
+                sub_type,
+            )
+            return SubscriptionType.EVENT_STORE
+        return parsed
 
     def _sanitize_for_subscription_type(self, resolved: dict[str, Any]) -> None:
         """Change in place the settings the resolved subscription type cannot use."""

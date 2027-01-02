@@ -145,6 +145,14 @@ time:
 --8<-- "guides/server/hardening/003/domain.py:profile"
 ```
 
+The `production` profile selects a stream subscription. A stream
+subscription reads what the [outbox](./outbox.md) publishes, so turn the
+outbox on:
+
+```python
+--8<-- "guides/server/hardening/003/domain.py:outbox"
+```
+
 Override individual fields without abandoning the profile:
 
 ```python

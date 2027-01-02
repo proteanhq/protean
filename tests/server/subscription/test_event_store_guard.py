@@ -165,6 +165,7 @@ class TestEventStoreSubscriptionHandlers:
         self, test_domain
     ):
         test_domain.config["server"]["default_subscription_type"] = "stream"
+        test_domain.config["outbox"]["enabled"] = True
 
         test_domain.register(EventStoreEventHandler)
         test_domain.register(StreamEventHandler)

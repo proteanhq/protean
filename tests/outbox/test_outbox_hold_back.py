@@ -41,7 +41,7 @@ class Bumped(Event, part_of=Counter):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.config["enable_outbox"] = True
+    test_domain.config["outbox"]["enabled"] = True
     test_domain.config["server"]["default_subscription_type"] = "stream"
     test_domain.config["outbox"]["external_brokers"] = ["external"]
     test_domain.register(Counter)

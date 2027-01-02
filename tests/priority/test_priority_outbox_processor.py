@@ -52,7 +52,7 @@ def _create_outbox_message(msg_id, priority=0, stream_category="customer"):
 
 @pytest.fixture
 def outbox_domain(test_domain):
-    test_domain.config["enable_outbox"] = True
+    test_domain.config["outbox"]["enabled"] = True
     test_domain.config["server"]["default_subscription_type"] = "stream"
 
     test_domain.register(DummyAggregate)
@@ -343,7 +343,7 @@ class TestPriorityLaneRouting:
 
     def test_lanes_config_defaults(self):
         domain = Domain(name="TestLanesDefaults")
-        domain.config["enable_outbox"] = True
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"]["default_subscription_type"] = "stream"
         domain.init(traverse=False)
 

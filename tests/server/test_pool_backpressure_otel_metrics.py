@@ -143,7 +143,7 @@ class OrderEventHandler(EventHandler, part_of=Order):
 def _outbox_domain(rows: dict[str, int]) -> Domain:
     """Return a domain with the outbox enabled and ``rows`` outbox rows per status."""
     domain = Domain(name="Backpressure")
-    domain.config["enable_outbox"] = True
+    domain.config["outbox"]["enabled"] = True
     domain.config["server"] = {"default_subscription_type": "stream"}
     domain.register(Order)
     domain.register(OrderPlaced)

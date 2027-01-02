@@ -265,6 +265,7 @@ class TestAStoredAppendIsTheCommandsSuccess:
         self, test_domain, monkeypatch
     ):
         test_domain.config["server"]["default_subscription_type"] = "stream"
+        test_domain.config["outbox"]["enabled"] = True
         test_domain.init(traverse=False)
         with UnitOfWork():
             test_domain.repository_for(Account).add(Account.open("acc-1"))

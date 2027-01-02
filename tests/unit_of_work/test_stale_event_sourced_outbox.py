@@ -85,7 +85,7 @@ def _make_domain(databases=None, event_store=None, external_brokers=None, outbox
     if event_store is not None:
         domain.config["event_store"] = event_store
     if outbox:
-        domain.config["enable_outbox"] = True
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"]["default_subscription_type"] = "stream"
     if external_brokers:
         domain.config["outbox"]["external_brokers"] = external_brokers

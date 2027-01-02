@@ -1,5 +1,3 @@
-enable_outbox = true
-
 [server]
 default_subscription_type = "stream"
 
@@ -9,4 +7,5 @@ URI = "redis://127.0.0.1:56379/2"
 IS_ASYNC = true
 
 [outbox]
+enabled = true
 broker = "default"

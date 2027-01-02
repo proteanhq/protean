@@ -33,8 +33,9 @@ underlying transport, but all share the same configuration model.
 
 ### StreamSubscription
 
-Used with Redis Streams for event and command handlers when
-`default_subscription_type = "stream"`.
+Used with Redis Streams for an event or command handler whose subscription type
+is `stream`. The type comes from the handler, or from
+`default_subscription_type`.
 
 **Flow**: Handler fails &rarr; NACK + retry &rarr; DLQ after exhaustion
 
@@ -77,8 +78,8 @@ enable_dlq = true
 
 ### EventStoreSubscription
 
-Used with event stores (Memory, MessageDB) for event and command handlers
-when `default_subscription_type = "event_store"` (the default).
+Used with event stores (Memory, MessageDB) for an event or command handler whose
+subscription type is `event_store`, the default.
 
 **Flow**: Handler fails &rarr; position recorded &rarr; recovery pass retries
 

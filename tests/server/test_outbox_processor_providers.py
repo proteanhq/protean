@@ -29,6 +29,7 @@ class Summary(Projection, database="reports"):
 def _domain(**config_overrides) -> Domain:
     domain = Domain(name="OutboxProviders")
     domain.config["server"]["default_subscription_type"] = "stream"
+    domain.config["outbox"]["enabled"] = True
     for key, value in config_overrides.items():
         domain.config[key] = value
     return domain
@@ -55,7 +56,7 @@ def _engine_processor_names(domain: Domain) -> set[str]:
 
 def _with_global_broker(domain: Domain) -> Domain:
     domain.config["brokers"]["global"] = {"provider": "inline"}
-    domain.config["outbox"] = {"external_brokers": ["global"]}
+    domain.config["outbox"]["external_brokers"] = ["global"]
     return domain
 
 

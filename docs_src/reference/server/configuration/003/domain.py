@@ -11,7 +11,7 @@ from protean import (
 )
 from protean.fields import auto
 
-domain = Domain(name="Shop")
+domain = Domain(name="Shop", config={"outbox": {"enabled": True}})
 
 
 class Order(Aggregate):

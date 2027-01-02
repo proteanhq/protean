@@ -70,7 +70,7 @@ def _build_domain(command_processing: str):
     from protean.domain import Domain
 
     domain = Domain(name="Test")
-    domain.config["enable_outbox"] = True
+    domain.config["outbox"]["enabled"] = True
     domain.config["server"]["default_subscription_type"] = "stream"
     domain.config["command_processing"] = command_processing
     domain.config["event_processing"] = "sync"

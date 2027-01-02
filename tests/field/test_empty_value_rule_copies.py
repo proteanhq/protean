@@ -319,7 +319,7 @@ class TestTheEventModelEmitter:
 class TestTheOutbox:
     def test_an_event_with_no_fields_writes_an_empty_data_dict(self):
         domain = Domain(name="Test")
-        domain.config["enable_outbox"] = True
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"]["default_subscription_type"] = "stream"
 
         class Door(Aggregate):

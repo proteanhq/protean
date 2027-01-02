@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 
-> Amended November and December 2026, see the amendments to decision 1 and
+> Amended November and December 2026 and January 2027, see the amendments to decision 1 and
 > [ADR-0048](0048-sql-event-store.md).
 
 **Date:** June 2026
@@ -105,6 +105,29 @@ sequence, and make the relational commit and outbox follow it.
    command's aggregate when the transaction writes none, or when the command
    is partitioned by `sequential_by`. Reconciliation does not rebuild command
    rows, because a stored command with no row can come from a rollback.*
+
+   *Amended (January 2027, #3043): `[outbox] enabled` turns the outbox on, and
+   it has no default value. Before this amendment, a stream
+   `default_subscription_type` turned the outbox on, and a handler that set
+   `stream` itself did not. Such a handler initialized without an error and
+   never ran under asynchronous processing. The outbox also costs tables, a row
+   for each event and a running processor, so the developer states the choice.
+   A stated value takes precedence over every other setting. `enable_outbox`
+   and the effect of a stream default on the outbox are deprecated, and 0.21.0
+   removes both.*
+
+   *`init()` raises `ConfigurationError` when a stream handler has no stated
+   outbox setting, or when the outbox is off and the handler's messages are
+   asynchronous. It also raises when the outbox is on and nothing reads what it
+   publishes. `domain.process()` raises before it stores an asynchronous command
+   that a stream subscription reads while the outbox is off. A domain can mix
+   event-store and stream subscriptions when the outbox is on.*
+
+   *These errors start in 0.19.0 with no release that only warns, which is an
+   exception to the transition steps of
+   [ADR-0004](0004-release-workflow-and-breaking-change-policy.md). The errors
+   replace a handler that never ran, and the fix is the one line that the error
+   gives.*
 
 2. **Idempotent on retry**: Because a commit can be retried after a partial
    failure (the append succeeds, the relational commit fails), the append must be

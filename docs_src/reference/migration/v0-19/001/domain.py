@@ -2,7 +2,10 @@ from protean import Domain
 
 domain = Domain(
     name="Shop",
-    config={"enable_outbox": True, "server": {"default_subscription_type": "stream"}},
+    config={
+        "outbox": {"enabled": True},
+        "server": {"default_subscription_type": "stream"},
+    },
 )
 
 

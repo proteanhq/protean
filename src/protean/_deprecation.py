@@ -504,6 +504,37 @@ DEPRECATIONS: dict[str, Deprecation] = {
                 "is created is the only detector."
             ),
         ),
+        Deprecation(
+            slug="enable_outbox_setting",
+            name="`enable_outbox` in the domain configuration",
+            since="0.19.0",
+            removal="0.21.0",
+            detection="runtime",
+            alternative="Set `[outbox] enabled = true` instead.",
+            reason=(
+                "`protean check` holds no rule for a configuration value; the "
+                "RemovedInProtean021Warning at `domain.init()` is the only "
+                "detector."
+            ),
+        ),
+        Deprecation(
+            slug="stream_default_turns_on_outbox",
+            name=(
+                "Turning on the outbox through "
+                '`server.default_subscription_type = "stream"`'
+            ),
+            since="0.19.0",
+            removal="0.21.0",
+            detection="runtime",
+            alternative=(
+                "Keep the subscription type, and set `[outbox] enabled = true`."
+            ),
+            reason=(
+                "`protean check` holds no rule for a configuration value; the "
+                "RemovedInProtean021Warning at `domain.init()` is the only "
+                "detector."
+            ),
+        ),
     )
 }
 

@@ -4,7 +4,7 @@ order: 30
 ---
 **The server runs async commands under stream subscriptions**
 
-With `default_subscription_type = "stream"`, the server runs the handler of every command submitted for asynchronous processing.
+With the outbox on, the server runs the handler of every command submitted for asynchronous processing.
 In 0.18 a command was stored and never ran when a stream subscription read its stream category.
 `domain.process()` can raise `TransactionError` or `ValidationError` for such a command.
 

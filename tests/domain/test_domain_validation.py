@@ -585,7 +585,7 @@ class TestReset:
         assert test_domain._validator.errors == []
 
 
-class TestValidateOutboxSubscriptionConsistency:
+class TestValidateOutboxSetting:
     @pytest.mark.no_test_domain
     def test_outbox_with_event_store_subscription_raises_error(self):
         domain = Domain(__name__, "TestOutbox")
@@ -595,7 +595,9 @@ class TestValidateOutboxSubscriptionConsistency:
 
             domain.register(Account)
 
-            with pytest.raises(ConfigurationError, match="Configuration conflict"):
+            with pytest.raises(
+                ConfigurationError, match="nothing reads what it publishes"
+            ):
                 domain.init(traverse=False)
         finally:
             domain.close()
@@ -604,7 +606,7 @@ class TestValidateOutboxSubscriptionConsistency:
     def test_outbox_with_stream_subscription_passes(self):
         domain = Domain(__name__, "TestOutbox")
         try:
-            domain.config["enable_outbox"] = True
+            domain.config["outbox"]["enabled"] = True
             domain.config["server"] = {"default_subscription_type": "stream"}
 
             domain.register(Account)
@@ -690,7 +692,7 @@ class TestValidateAll:
         # With no identity function, ``_validate_identity_config`` reports an error.
         domain.config["identity_strategy"] = "function"
         # Outbox with event_store subscriptions makes
-        # ``_validate_outbox_subscription_consistency`` report an error.
+        # ``_validate_outbox_setting`` report an error.
         domain.config["enable_outbox"] = True
         domain.config["server"] = {"default_subscription_type": "event_store"}
 

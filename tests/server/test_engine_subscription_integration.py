@@ -148,6 +148,7 @@ class TestEngineSubscriptionFactoryIntegration:
 class TestEngineSubscriptionCreation:
     def test_event_handler_subscription_reads_the_part_of_stream(self, test_domain):
         test_domain.config["server"]["default_subscription_type"] = "stream"
+        test_domain.config["outbox"]["enabled"] = True
         _register_user_event_handler(test_domain)
 
         engine = Engine(test_domain, test_mode=True)
@@ -195,6 +196,7 @@ class TestEngineSubscriptionTypeSelection:
         self, test_domain, default_type, expected_cls
     ):
         test_domain.config["server"]["default_subscription_type"] = default_type
+        test_domain.config["outbox"]["enabled"] = default_type == "stream"
         _register_user_event_handler(test_domain)
 
         engine = Engine(test_domain, test_mode=True)
@@ -205,6 +207,7 @@ class TestEngineSubscriptionTypeSelection:
         self, test_domain
     ):
         test_domain.config["server"]["default_subscription_type"] = "stream"
+        test_domain.config["outbox"]["enabled"] = True
 
         test_domain.register(User)
         test_domain.register(UserRegistered)
@@ -221,6 +224,7 @@ class TestEngineSubscriptionTypeSelection:
 class TestEngineSubscriptionProfile:
     def test_uses_handler_subscription_profile(self, test_domain):
         test_domain.config["server"]["default_subscription_type"] = "stream"
+        test_domain.config["outbox"]["enabled"] = True
 
         test_domain.register(User)
         test_domain.register(UserRegistered)
@@ -237,6 +241,7 @@ class TestEngineSubscriptionProfile:
 
     def test_uses_server_default_subscription_profile(self, test_domain):
         # A fresh server table holds only the two settings under test.
+        test_domain.config["outbox"]["enabled"] = True
         test_domain.config["server"] = {
             "default_subscription_type": "stream",
             "default_subscription_profile": "batch",
@@ -297,6 +302,7 @@ class TestEngineInferStreamCategory:
 class TestEngineConfigPriority:
     def test_handler_config_overrides_server_config(self, test_domain):
         test_domain.config["server"]["default_subscription_type"] = "stream"
+        test_domain.config["outbox"]["enabled"] = True
         test_domain.config["server"]["messages_per_tick"] = 200
 
         test_domain.register(User)
@@ -313,6 +319,7 @@ class TestEngineConfigPriority:
 
     def test_handler_profile_overrides_server_profile(self, test_domain):
         test_domain.config["server"]["default_subscription_type"] = "stream"
+        test_domain.config["outbox"]["enabled"] = True
         test_domain.config["server"]["default_subscription_profile"] = "batch"
 
         test_domain.register(User)

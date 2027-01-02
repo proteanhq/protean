@@ -1,3 +1,6 @@
 # domain.toml
+[outbox]
+enabled = true
+
 [server]
 default_subscription_type = "stream"

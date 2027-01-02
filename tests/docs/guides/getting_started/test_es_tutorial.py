@@ -424,7 +424,7 @@ def test_ch08_domain_toml_configures_the_async_stack(tmp_path, monkeypatch):
     raw = tomllib.loads((DOCS_SRC / CH08_TOML).read_text(encoding="utf-8"))
     assert raw["event_processing"] == "async"
     assert raw["command_processing"] == "async"
-    assert "enable_outbox" not in raw
+    assert raw["outbox"] == {"enabled": True}
 
     domain = domain_from_config(CH08_TOML, tmp_path)
     assert domain.config["event_processing"] == "async"

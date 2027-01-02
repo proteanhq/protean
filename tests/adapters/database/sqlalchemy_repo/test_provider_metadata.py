@@ -94,7 +94,7 @@ def _domain(
     if not default_managed:
         domain.config["databases"]["default"]["managed"] = False
     if outbox:
-        domain.config["enable_outbox"] = True
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"] = {"default_subscription_type": "stream"}
 
     domain.register(Person)
@@ -279,7 +279,7 @@ def test_tables_take_the_configured_schema():
         "database_uri": POSTGRES_URI,
         "schema": "custom",
     }
-    domain.config["enable_outbox"] = True
+    domain.config["outbox"]["enabled"] = True
     domain.config["server"] = {"default_subscription_type": "stream"}
     domain.register(Person)
     domain.register(Address)

@@ -459,7 +459,10 @@ protean db truncate --domain=my_package.domain --yes
 ### Migrate to Stream Subscriptions
 
 ```bash
-# Enable stream subscriptions in domain.toml:
+# Turn on the outbox and stream subscriptions in domain.toml:
+# [outbox]
+# enabled = true
+#
 # [server]
 # default_subscription_type = "stream"
 

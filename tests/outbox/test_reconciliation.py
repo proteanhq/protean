@@ -156,7 +156,7 @@ def _make_domain(tmp_path, event_store=None):
     }
     if event_store is not None:
         domain.config["event_store"] = event_store
-    domain.config["enable_outbox"] = True
+    domain.config["outbox"]["enabled"] = True
     domain.config["server"] = {"default_subscription_type": "stream"}
     _register_wallet_and_account(domain)
     domain.init(traverse=False)
@@ -568,7 +568,7 @@ class TestReconcileBesideALiveUnitOfWorkOnPostgres:
             "provider": "message_db",
             "database_uri": MESSAGE_DB_URI,
         }
-        domain.config["enable_outbox"] = True
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"] = {"default_subscription_type": "stream"}
         _register_wallet_and_account(domain)
         domain.init(traverse=False)
@@ -733,7 +733,7 @@ def _make_domain_with(tmp_path, *elements, before_init=None):
         "provider": "sqlite",
         "database_uri": f"sqlite:///{db_path}",
     }
-    domain.config["enable_outbox"] = True
+    domain.config["outbox"]["enabled"] = True
     domain.config["server"] = {"default_subscription_type": "stream"}
     _register_wallet_and_account(domain)
     for cls in elements:
@@ -1210,7 +1210,7 @@ class TestReconcileRejectsAnUnknownProvider:
             "provider": "sqlite",
             "database_uri": f"sqlite:///{tmp_path / 'reconcile.db'}",
         }
-        domain.config["enable_outbox"] = True
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"] = {"default_subscription_type": "stream"}
         domain.register(Account)
         domain.register(Deposited)
@@ -1228,7 +1228,7 @@ class TestReconcileRejectsAnUnknownProvider:
             "provider": "sqlite",
             "database_uri": f"sqlite:///{tmp_path / 'reconcile.db'}",
         }
-        domain.config["enable_outbox"] = True
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"] = {"default_subscription_type": "stream"}
         domain.init(traverse=False)
 
@@ -1888,7 +1888,7 @@ class TestReconcileSkipsStateBasedAggregates:
             "provider": "sqlite",
             "database_uri": f"sqlite:///{tmp_path / 'reconcile.db'}",
         }
-        domain.config["enable_outbox"] = True
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"] = {"default_subscription_type": "stream"}
         domain.register(Account)
         domain.register(Deposited)
@@ -1964,7 +1964,7 @@ def _make_memory_domain(*brokers):
     the commit.
     """
     domain = _new_domain(name="ReconcileMemory")
-    domain.config["enable_outbox"] = True
+    domain.config["outbox"]["enabled"] = True
     domain.config["server"] = {"default_subscription_type": "stream"}
     _register_wallet_and_account(domain)
     domain.register(Credited)

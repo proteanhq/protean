@@ -87,6 +87,7 @@ def test_an_event_store_position_is_replayed_after_the_fix(
 ):
     server = example.domain.config["server"]
     server["default_subscription_type"] = "event_store"
+    example.domain.config["outbox"]["enabled"] = False
     server["event_store_subscription"].update(
         max_retries=1, retry_delay_seconds=0, recovery_interval_seconds=0
     )

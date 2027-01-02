@@ -11,7 +11,11 @@ domain = Domain(
             "default": {"provider": "inline"},
             "partner_events": {"provider": "inline"},
         },
-        "outbox": {"broker": "default", "external_brokers": ["partner_events"]},
+        "outbox": {
+            "enabled": True,
+            "broker": "default",
+            "external_brokers": ["partner_events"],
+        },
     },
 )
 

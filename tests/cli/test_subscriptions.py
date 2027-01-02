@@ -405,7 +405,11 @@ class ReceiptHandler(EventHandler, part_of=Order):
 @pytest.mark.no_test_domain
 def test_status_reads_the_subscriptions_of_a_real_domain(monkeypatch):
     domain = Domain(
-        name="Store", config={"server": {"default_subscription_type": "stream"}}
+        name="Store",
+        config={
+            "outbox": {"enabled": True},
+            "server": {"default_subscription_type": "stream"},
+        },
     )
     for element in (Order, OrderPlaced, ReceiptHandler):
         domain.register(element)

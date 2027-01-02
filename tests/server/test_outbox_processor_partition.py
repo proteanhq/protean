@@ -50,7 +50,7 @@ class OrderPlaced(Event, part_of=Order):
 
 def _make_domain(name, lanes_enabled=False, threshold=0, backfill_suffix="backfill"):
     config = {
-        "enable_outbox": True,
+        "outbox": {"enabled": True},
         "server": {
             "default_subscription_type": "stream",
             "priority_lanes": {

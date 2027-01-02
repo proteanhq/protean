@@ -75,9 +75,13 @@ protean server --domain=my_domain --workers 4
 ```
 
 Multi-worker mode requires stream subscriptions so that Redis consumer groups
-can distribute messages across workers. Set this in your `domain.toml`:
+can distribute messages across workers. Stream subscriptions read what the
+[outbox](./outbox.md) publishes. Set both in your `domain.toml`:
 
 ```toml
+[outbox]
+enabled = true
+
 [server]
 default_subscription_type = "stream"
 ```

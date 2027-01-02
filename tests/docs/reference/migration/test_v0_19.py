@@ -126,7 +126,7 @@ def _tab_statements(heading: str = REBUILD) -> dict[str, list[str]]:
 @pytest.fixture(scope="module")
 def outbox_entity():
     domain = Domain(name="MigrationDocs")
-    domain.config["enable_outbox"] = True
+    domain.config["outbox"]["enabled"] = True
     domain.config["server"]["default_subscription_type"] = "stream"
     domain.init(traverse=False)
     with domain.domain_context():
@@ -1423,7 +1423,7 @@ class TestTextIdentityOnTheFrameworkTables:
             "provider": "sqlite",
             "database_uri": f"sqlite:///{path}",
         }
-        domain.config["enable_outbox"] = True
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"]["default_subscription_type"] = "stream"
         domain.register(Account)
         domain.register(Opened)

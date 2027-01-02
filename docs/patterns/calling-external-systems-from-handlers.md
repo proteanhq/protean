@@ -206,7 +206,12 @@ so the caller's own version retry does not send again. The same deferral
 applies inside a `@use_case` method, a `with UnitOfWork():` block and an
 explicit `UnitOfWork.start()`. Outside any Unit of Work,
 `domain.process(command, asynchronous=True)` handles the command at once and
-returns its result. See [ADR-0031](../adr/0031-handlers-persist-or-call-out.md#when-the-call-comes-first-and-the-write-needs-its-result)
+returns its result.
+
+When the handler of `RecordDispatchResult` uses a stream subscription, set
+`enabled = true` under [`[outbox]`](../reference/configuration/index.md#outbox).
+With the outbox off, `domain.process(command, asynchronous=True)` raises
+`ConfigurationError` after the channel has sent the message. See [ADR-0031](../adr/0031-handlers-persist-or-call-out.md#when-the-call-comes-first-and-the-write-needs-its-result)
 for the reasons.
 
 A process that stops after the commit and before the command runs leaves the

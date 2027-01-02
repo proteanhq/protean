@@ -12,5 +12,5 @@ An enricher that returns such a value makes `raise_()` or `domain.process()` rai
 
 Convert each value before you assign or return it, as the [`dict` row](#dict-fields-accept-only-json-content) shows.
 Pass a list in place of a tuple, set or generator inside the value.
-Keep `nan` and `inf` out of events when `enable_outbox` is on.
+Keep `nan` and `inf` out of events when the outbox is on.
 See [the rules for free-form JSON](../../reference/fields/container-fields.md#dict).

@@ -56,7 +56,9 @@ Key settings:
   process sees the same streams.
 - **`default_subscription_type = "stream"`**: Use `StreamSubscription`
   (Redis Streams with consumer groups) for each handler that does not set
-  its own type. This setting also turns on the outbox.
+  its own type.
+- **`outbox.enabled = true`**: Protean writes each event to an outbox table,
+  and the server publishes the rows to Redis.
 - **`enable_dlq = true`**: Failed messages go to a dead-letter queue
   instead of being lost.
 

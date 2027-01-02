@@ -69,6 +69,7 @@ from protean.core.subscriber import subscriber_factory
 from protean.core.upcaster import Upcaster, upcaster_factory
 from protean.core.value_object import value_object_factory
 from protean.core.view import ReadView
+from protean.domain.outbox_setting import outbox_is_on
 from protean.domain.registry import DomainRecord, _DomainRegistry
 from protean.exceptions import (
     ConfigurationError,
@@ -431,15 +432,15 @@ class Domain:
     def has_outbox(self) -> bool:
         """Whether the outbox is active.
 
-        The outbox is active when ``server.default_subscription_type`` is
-        ``"stream"``. An explicit ``enable_outbox = true`` also turns it on, for
-        backward compatibility.
+        ``[outbox] enabled`` decides. When it is not set, the outbox is active
+        if ``enable_outbox`` is ``True`` or ``server.default_subscription_type``
+        is ``"stream"``. Both of those switches are deprecated.
+
+        Raises:
+            ConfigurationError: ``[outbox] enabled`` is not a boolean or an
+                accepted spelling of one.
         """
-        subscription_type = self.config.get("server", {}).get(
-            "default_subscription_type", "event_store"
-        )
-        explicit_outbox = self.config.get("enable_outbox", False)
-        return subscription_type == "stream" or explicit_outbox is True
+        return outbox_is_on(self.config)
 
     @property
     def has_idempotent_consumers(self) -> bool:
@@ -723,7 +724,11 @@ class Domain:
                 A value object with no ``part_of``, a mapped external event, an
                 abstract class and a parametrized generic are exempt. Also when
                 an aggregate or entity names, as a class, an entity that a
-                later entity of the same name replaced.
+                later entity of the same name replaced. Also when a handler
+                uses a stream subscription and ``[outbox] enabled`` is not
+                set, or is ``False`` while the handler's messages are
+                asynchronous. Also when the outbox is on and nothing reads it,
+                and when a handler names an unknown subscription profile.
             PermissionError: When ``traverse`` is on and the process cannot list
                 or search the domain's folder, or a subfolder that the traversal
                 does not skip. The error names the folder whose permissions to
@@ -2048,6 +2053,9 @@ class Domain:
         Raises:
             DuplicateCommandError: If ``raise_on_duplicate`` is ``True`` and the
                 idempotency key was already processed.
+            ConfigurationError: If the command is asynchronous, its
+                subscription is a stream subscription and the outbox is off.
+                Nothing is stored.
             IncorrectUsageError: If the command is not registered in this
                 domain, or both ``deadline`` and ``timeout`` are given. Also if
                 ``deadline`` is not a ``datetime``, or ``timeout`` is not a

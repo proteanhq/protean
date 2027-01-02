@@ -23,9 +23,7 @@ def _require_outbox(derived_domain: Domain, *, as_json: bool = False) -> None:
     if derived_domain.has_outbox:
         return
     message = (
-        "Outbox is not enabled for this domain. Enable it with "
-        'default_subscription_type = "stream" under [server]. The older '
-        "enable_outbox = true switch also needs that setting."
+        "Outbox is not enabled for this domain. Enable it with [outbox] enabled = true."
     )
     if as_json:
         emit_usage_error(as_json=True, message=message)

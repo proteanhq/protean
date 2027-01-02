@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Command, CommandHandler, Domain, EventHandler, handle
 from protean.exceptions import ConfigurationError
 from protean.server import Engine
 from protean.server.subscription.config_resolver import ConfigResolver
@@ -18,7 +18,7 @@ from protean.server.subscription.profiles import (
     SubscriptionProfile,
 )
 from protean.utils.mixins import _get_version_retry_config
-from tests.docs.support import DOCS_SRC, load_example, table_defaults
+from tests.docs.support import DOCS_SRC, REPO_ROOT, load_example, table_defaults
 from tests.support.snippets import read_include
 
 pytestmark = pytest.mark.no_test_domain
@@ -406,6 +406,7 @@ def test_option_tables_show_the_defaults_a_bare_domain_resolves_to():
 def test_the_event_store_subscription_table_states_every_default():
     domain = load_example("guides/server/dead-letter-queues/001/domain.py").domain
     domain.config["server"]["default_subscription_type"] = "event_store"
+    domain.config["outbox"]["enabled"] = False
     domain.init()
     [subscription] = Engine(domain, test_mode=True)._subscriptions.values()
 
@@ -427,29 +428,73 @@ def test_the_broker_subscription_table_states_every_default():
     assert shown == Domain(name="Shop").config["server"]["broker_subscription"]
 
 
-def test_outbox_with_event_store_subscriptions_is_a_conflict():
-    domain = Domain(name="Shop", config={"enable_outbox": True})
+def _error_shown_under(heading: str) -> str:
+    """Return the error text of the page section, without its line breaks."""
+    page = (REPO_ROOT / "docs/reference/server/configuration.md").read_text()
+    section = page.split(f"\n### {heading}\n")[1].split("\n### ")[0]
+    block = section.split("```text\n")[1].split("```")[0]
+    return " ".join(block.split()).removeprefix("ConfigurationError: ")
 
-    with pytest.raises(
-        ConfigurationError,
-        match="Configuration conflict: 'enable_outbox' is True but "
-        "'server.default_subscription_type' is 'event_store'",
-    ):
+
+def _register_shop(domain, **options):
+    class Order(Aggregate):
+        total: float | None = None
+
+    class PlaceOrder(Command, part_of=Order):
+        order_id: str
+
+    class OrderEventHandler(EventHandler, part_of=Order, **options): ...
+
+    class OrderCommandHandler(CommandHandler, part_of=Order, **options):
+        @handle(PlaceOrder)
+        def place(self, command: PlaceOrder) -> None: ...
+
+    domain.register(Order)
+    domain.register(PlaceOrder)
+    return PlaceOrder, OrderEventHandler, OrderCommandHandler
+
+
+SYNC = {"event_processing": "sync", "command_processing": "sync"}
+
+
+def test_the_page_shows_the_error_for_a_stream_handler_without_an_outbox():
+    domain = Domain(name="Shop", config=SYNC)
+    _, handler, _ = _register_shop(domain, subscription_type="stream")
+    domain.register(handler)
+
+    with pytest.raises(ConfigurationError) as error:
         domain.init(traverse=False)
 
+    assert str(error.value) == _error_shown_under("Stream handler without an outbox")
 
-def test_stream_subscription_type_enables_the_outbox():
-    domain = Domain(
-        name="Shop", config={"server": {"default_subscription_type": "stream"}}
+
+def test_the_page_shows_the_error_for_an_outbox_with_no_reader():
+    domain = Domain(name="Shop", config={"outbox": {"enabled": True}})
+
+    with pytest.raises(ConfigurationError) as error:
+        domain.init(traverse=False)
+
+    assert str(error.value) == _error_shown_under("Outbox with no reader")
+
+
+def test_the_page_shows_the_error_for_an_async_command_with_the_outbox_off():
+    domain = Domain(name="Shop", config=SYNC | {"outbox": {"enabled": False}})
+    command, _, handler = _register_shop(domain, subscription_type="stream")
+    domain.register(handler)
+    domain.init(traverse=False)
+
+    with domain.domain_context(), pytest.raises(ConfigurationError) as error:
+        domain.process(command(order_id="1"), asynchronous=True)
+
+    assert str(error.value) == _error_shown_under(
+        "Asynchronous command with the outbox off"
     )
-
-    assert domain.has_outbox is True
 
 
 def test_unknown_external_broker_fails_engine_startup(tmp_path):
     (tmp_path / "domain.toml").write_text(
         '[server]\ndefault_subscription_type = "stream"\n\n'
-        '[outbox]\nexternal_brokers = ["nonexistent_broker"]\n'
+        '[outbox]\nenabled = true\nexternal_brokers = ["nonexistent_broker"]\n'
     )
     domain = Domain(root_path=str(tmp_path), name="Shop")
     domain.init(traverse=False)
@@ -483,22 +528,22 @@ def test_published_events_without_external_brokers_log_a_warning(caplog):
     ) in caplog.text
 
 
-def test_unknown_profile_fails_when_the_engine_builds_subscriptions():
+def test_unknown_profile_fails_at_init():
     example = load_example("reference/server/configuration/002/domain.py")
     example.OrderEventHandler.meta_.subscription_profile = "nonexistent"
-    example.domain.init()
 
     with pytest.raises(
         ConfigurationError,
         match="Unknown subscription profile 'nonexistent'. "
         "Valid profiles: batch, debug, fast, production, projection",
     ):
-        Engine(example.domain, test_mode=True)
+        example.domain.init()
 
 
 def test_unknown_subscription_type_falls_back_to_event_store_with_a_warning(caplog):
     example = load_example("reference/server/configuration/002/domain.py")
     example.OrderEventHandler.meta_.subscription_type = "invalid"
+    example.domain.config["outbox"]["enabled"] = False
     example.domain.init()
 
     with caplog.at_level(logging.WARNING):
@@ -517,6 +562,7 @@ def test_enable_dlq_is_turned_off_for_an_event_store_subscription():
         "enable_dlq": True,
         "messages_per_tick": 25,
     }
+    example.domain.config["outbox"]["enabled"] = False
     example.domain.init()
 
     config = ConfigResolver(example.domain).resolve(example.OrderEventHandler)

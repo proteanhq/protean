@@ -423,7 +423,6 @@ def test_server_values(load_toml):
             "profile": "projection",
         },
     }
-    # A stream default subscription turns the outbox on.
     assert domain.has_outbox is True
 
 
@@ -493,7 +492,9 @@ def test_the_outbox_sample_states_the_defaults(load_toml):
     sample = tomllib.loads((EXAMPLES / "outbox.toml").read_text())["outbox"]
     defaults = Domain(name="Defaults").config["outbox"]
     # The sample shows `max_tick_interval` commented out, because it is unset.
-    assert {"max_tick_interval": None} | sample == defaults
+    # `enabled` has no default value.
+    assert sample.pop("enabled") is True
+    assert {"enabled": None, "max_tick_interval": None} | sample == defaults
 
     # The engine builds one outbox processor from these values for each
     # provider that stores an aggregate.
@@ -512,7 +513,7 @@ def test_the_outbox_sample_states_the_defaults(load_toml):
         assert processor.cleanup_config == outbox["cleanup"]
 
 
-def test_outbox_is_off_without_a_stream_subscription_type(no_env):
+def test_outbox_is_off_when_no_setting_turns_it_on(no_env):
     assert Domain(name="Config", config={}).has_outbox is False
 
 

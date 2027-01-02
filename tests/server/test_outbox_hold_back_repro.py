@@ -87,7 +87,7 @@ def domain():
         "provider": "redis",
         "URI": f"{REDIS_URI}/12",
     }
-    domain.config["enable_outbox"] = True
+    domain.config["outbox"]["enabled"] = True
     # The polls run against the real clock. A wait of an hour keeps the failed row
     # undue on a slow machine until the test makes it due.
     domain.config["outbox"]["retry"]["base_delay_seconds"] = 3600

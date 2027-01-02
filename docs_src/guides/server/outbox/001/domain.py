@@ -12,7 +12,10 @@ from protean.fields import auto, field
 
 domain = Domain(
     name="Shop",
-    config={"server": {"default_subscription_type": "stream"}},
+    config={
+        "outbox": {"enabled": True},
+        "server": {"default_subscription_type": "stream"},
+    },
 )
 # --8<-- [end:domain]
 

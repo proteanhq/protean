@@ -65,7 +65,7 @@ class TestOutboxIndexCreation:
             "provider": "sqlite",
             "database_uri": "sqlite:///:memory:",
         }
-        domain.config["enable_outbox"] = True
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"] = {"default_subscription_type": "stream"}
         domain.init(traverse=False)
 
@@ -131,7 +131,7 @@ class TestOutboxDualWriteUniqueness:
             "provider": "sqlite",
             "database_uri": f"sqlite:///{db_path}",
         }
-        domain.config["enable_outbox"] = True
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"] = {"default_subscription_type": "stream"}
         domain.init(traverse=False)
 
@@ -175,7 +175,7 @@ class TestOutboxDualWriteUniqueness:
             "provider": "sqlite",
             "database_uri": f"sqlite:///{db_path}",
         }
-        domain.config["enable_outbox"] = True
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"] = {"default_subscription_type": "stream"}
         domain.init(traverse=False)
 

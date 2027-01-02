@@ -249,6 +249,13 @@ Configure directly as class keywords on the handler:
 --8<-- "reference/server/configuration/002/domain.py:decorator"
 ```
 
+A handler with a stream subscription needs the
+[outbox](../configuration/index.md#outbox) on:
+
+```python
+--8<-- "reference/server/configuration/002/domain.py:outbox"
+```
+
 The options combine with priority:
 
 1. `subscription_config` values override everything
@@ -354,22 +361,60 @@ Filter events by their origin stream:
 
 Protean validates configuration and provides helpful error messages:
 
-### Outbox / subscription type conflict
+### Stream handler without an outbox
 
-Setting `enable_outbox = true` with `default_subscription_type = "event_store"`
-is a configuration error.  The outbox publishes events to Redis Streams, but
-event-store subscriptions never read from them, resulting in a broken pipeline.
+Stream subscriptions read what the outbox publishes. `init()` raises when a
+handler uses a stream subscription and
+[`[outbox] enabled`](../configuration/index.md#outbox) is not set:
 
 ```text
-ConfigurationError: Configuration conflict: 'enable_outbox' is True but
-'server.default_subscription_type' is 'event_store'. When outbox is enabled,
-subscription type must be 'stream' so that subscriptions read from the broker
-where the outbox publishes. Either set server.default_subscription_type = 'stream'
-or remove enable_outbox.
+ConfigurationError: These handlers use a stream subscription, and `[outbox]
+enabled` is not set: `OrderEventHandler` (the handler's `subscription_type`).
+The outbox writes each event and asynchronous command to an outbox table in the
+caller's transaction, and the outbox processor publishes the rows to the broker
+that stream subscriptions read. Set one of these values. `[outbox] enabled =
+true` turns the outbox on. It costs outbox tables, one row per event, and a
+running outbox processor. `[outbox] enabled = false` leaves it off. Stream
+handlers then run only under synchronous processing, in the process that raises
+the event or submits the command, as this domain is configured.
 ```
 
-Setting `default_subscription_type = "stream"` automatically enables the outbox
-without needing to set `enable_outbox` at all.
+The text after each handler name says which setting selected the stream
+subscription. With asynchronous processing, `enabled = false` raises too, and the
+error names the settings that the domain can use.
+
+### Outbox with no reader
+
+`init()` raises when the outbox is on and nothing reads what it publishes:
+
+```text
+ConfigurationError: `[outbox] enabled = true` turns the outbox on, and nothing
+reads what it publishes: `server.default_subscription_type` is not `"stream"`, no
+handler uses a stream subscription, and `[outbox] external_brokers` is empty.
+The outbox writes each event and asynchronous command to an outbox table in the
+caller's transaction, and the outbox processor publishes the rows to the broker
+that stream subscriptions read. Set `[outbox] enabled = false` to turn it off. To
+keep it, set `subscription_type="stream"` on a handler, set
+`default_subscription_type = "stream"` under `[server]`, or name a broker in
+`external_brokers`.
+```
+
+### Asynchronous command with the outbox off
+
+`domain.process()` raises for an asynchronous command when the command's handler
+uses a stream subscription and the outbox is off. Protean does not store the
+command:
+
+```text
+ConfigurationError: `PlaceOrder` cannot be processed asynchronously: its handler
+`OrderCommandHandler` uses a stream subscription (the handler's
+`subscription_type`), and the outbox is off, so nothing publishes the command to
+the broker. The command was not stored. The outbox writes each event and
+asynchronous command to an outbox table in the caller's transaction, and the
+outbox processor publishes the rows to the broker that stream subscriptions
+read. Set `[outbox] enabled = true`, process the command with
+`asynchronous=False`, or set `subscription_type = "event_store"` for its handler.
+```
 
 ### Missing external broker
 
@@ -439,7 +484,7 @@ class OrderEventHandler(EventHandler, part_of=Order, subscription_profile="nonex
     ...
 ```
 
-The engine raises this error when it builds the handler's subscription:
+`init()` raises this error:
 
 ```text
 ConfigurationError: Unknown subscription profile 'nonexistent'.

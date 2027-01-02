@@ -11,6 +11,10 @@ from protean.fields import auto
 
 domain = Domain(name="Shop")
 
+# --8<-- [start:outbox]
+domain.config["outbox"]["enabled"] = True
+# --8<-- [end:outbox]
+
 
 # --8<-- [start:model]
 type OrderId = str

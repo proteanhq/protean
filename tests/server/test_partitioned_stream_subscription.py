@@ -119,6 +119,7 @@ def _build_domain(
     }
     domain.config["command_processing"] = "sync"
     domain.config["event_processing"] = "sync"
+    domain.config["outbox"]["enabled"] = True
     # Short intervals keep the reaping and lease tests fast.
     domain.config["server"] = {
         "partitioning": {

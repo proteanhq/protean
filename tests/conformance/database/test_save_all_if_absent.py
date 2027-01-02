@@ -93,7 +93,7 @@ class ShipmentModel(DatabaseModel, part_of=Shipment, schema_name="batch_shipment
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.config["enable_outbox"] = True
+    test_domain.config["outbox"]["enabled"] = True
     test_domain.config["server"]["default_subscription_type"] = "stream"
     test_domain.config["outbox"]["external_brokers"] = ["ext1", "ext2"]
     test_domain.config["brokers"]["ext1"] = {"provider": "inline"}

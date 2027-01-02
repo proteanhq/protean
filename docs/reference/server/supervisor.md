@@ -24,9 +24,9 @@ redelivers it, so a handler can see a message twice.
     Multi-worker mode requires every event handler, command handler, projector
     and process manager to resolve to a stream subscription, through
     `default_subscription_type = "stream"` in your domain configuration or a
-    per-handler setting. Stream subscriptions use the
-    [transactional outbox](../../concepts/async-processing/outbox.md) and
-    Redis Stream-based consumer groups that distribute messages across workers.
+    per-handler setting. Stream subscriptions read what the
+    [transactional outbox](../../concepts/async-processing/outbox.md) publishes,
+    through Redis consumer groups that distribute messages across workers.
 
     ```toml
     --8<-- "reference/server/supervisor/stream_subscriptions.toml"

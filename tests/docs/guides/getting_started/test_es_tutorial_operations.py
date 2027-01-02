@@ -53,6 +53,9 @@ URI = "{REDIS_URI}"
 provider = "message_db"
 database_uri = "{MESSAGE_DB_URI}"
 
+[outbox]
+enabled = true
+
 [server]
 default_subscription_type = "stream"
 messages_per_tick = 100
@@ -306,7 +309,7 @@ def test_production_configuration_sets_each_key_where_protean_reads_it():
     assert config["snapshot_threshold"] == 100
     assert config["event_processing"] == "async"
     assert config["command_processing"] == "async"
-    assert "enable_outbox" not in config
+    assert config["outbox"] == {"enabled": True}
     assert config["brokers"]["default"]["URI"] == "${REDIS_URL}"
     assert "url" not in config["brokers"]["default"]
 

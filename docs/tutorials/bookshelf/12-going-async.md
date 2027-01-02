@@ -51,6 +51,9 @@ URI = "${REDIS_URL|redis://localhost:6379/0}"
 provider = "message_db"
 database_uri = "${MESSAGE_DB_URL|postgresql://message_store@localhost:5433/message_store}"
 
+[outbox]
+enabled = true
+
 [server]
 default_subscription_type = "stream"
 messages_per_tick = 100
@@ -92,8 +95,10 @@ Key settings:
   their own processes, and they read the same events from Message DB. An
   in-memory event store holds events in one process only.
 - **`default_subscription_type = "stream"`**: Use `StreamSubscription`
-  (Redis Streams with consumer groups) for all handlers. This setting also
-  turns on the outbox.
+  (Redis Streams with consumer groups) for all handlers.
+- **`outbox.enabled = true`**: Protean writes each event to an outbox table in
+  the same transaction as the aggregate. The server publishes the rows to
+  Redis.
 - **`max_retries = 3`**: The server runs a failing handler three times in
   all, `retry_delay_seconds` apart, before it gives up on the message.
 - **`enable_dlq = true`**: Failed messages go to a dead-letter queue
@@ -192,8 +197,8 @@ returns without running the handler:
 ```
 
 Protean stores a queued command in the event store, in the aggregate's command
-stream. With `default_subscription_type = "stream"`, Protean also writes the
-command to the outbox. The outbox processor publishes the command to Redis
+stream. With the outbox on and a stream subscription for the handler, Protean also
+writes the command to the outbox. The outbox processor publishes the command to Redis
 Streams, and the server runs the command handler.
 
 This tutorial keeps `command_processing = "sync"`. The API then runs the

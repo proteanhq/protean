@@ -128,7 +128,11 @@ def test_the_dead_letter_alert_fires_for_each_handler_of_a_dead_lettered_stream(
         r'^ +expr: (\w+dlq\w*)\{type!="(\w+)"\} > 0$', page, re.MULTILINE
     )
     domain = Domain(
-        name="Store", config={"server": {"default_subscription_type": "stream"}}
+        name="Store",
+        config={
+            "outbox": {"enabled": True},
+            "server": {"default_subscription_type": "stream"},
+        },
     )
     domain.register(Order)
     domain.register(OrderPlaced)

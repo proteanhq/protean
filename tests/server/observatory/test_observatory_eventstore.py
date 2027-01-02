@@ -32,7 +32,7 @@ def _new_domain(name="TestDomain"):
     return Domain(
         name=name,
         config={
-            "enable_outbox": True,
+            "outbox": {"enabled": True},
             "server": {"default_subscription_type": "stream"},
         },
     )

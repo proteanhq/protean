@@ -70,7 +70,9 @@ Ordering is per stream category. A projector over several aggregates, such as
 partitioned subscription per category. A `Customer` event and an `Order` event
 for the same customer can still be processed at the same time.
 
-On a **process manager**, `sequential_by` is a boolean opt-in. A process
+On a **process manager**, `sequential_by` is a boolean opt-in. On Redis, such a
+process manager always reads streams, whatever its `subscription_type`, so it
+needs the [outbox](../configuration/index.md#outbox). A process
 manager already declares its serialization domain through its `correlate`
 specs. So `sequential_by=True` partitions each subscribed category by the field
 that category's `correlate` maps to the correlation value. Here the `payment`

@@ -50,13 +50,14 @@ in-domain handler for it, and the domain dispatches it to the brokers named in
 `outbox.external_brokers`. Without an external broker configured, `check` reports
 `PUBLISHED_NO_EXTERNAL_BROKER`, so name the broker the other context reads.
 
-Turn the outbox on as well. `Domain.has_outbox` is false under the default
-`event_store` subscription, and naming an external broker does not change that.
+Turn the outbox on as well, with `[outbox] enabled = true`. Naming an external
+broker does not turn it on.
 With the outbox off the unit of work writes no outbox row, so nothing is
 dispatched and the other context never hears anything:
 
 ```python
 sales.config["server"]["default_subscription_type"] = "stream"
+sales.config["outbox"]["enabled"] = True
 sales.config["brokers"]["events"] = {"provider": "inline"}
 sales.config["outbox"]["external_brokers"] = ["events"]
 ```

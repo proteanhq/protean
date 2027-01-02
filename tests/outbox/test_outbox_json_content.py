@@ -26,7 +26,7 @@ class Read(Event, part_of=Sensor):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.config["enable_outbox"] = True
+    test_domain.config["outbox"]["enabled"] = True
     test_domain.config["server"]["default_subscription_type"] = "stream"
     test_domain.register(Outbox)
     test_domain.register(Sensor)

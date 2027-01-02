@@ -751,6 +751,37 @@ TRUTHY_FLAG_SPELLINGS = frozenset({"true", "1", "yes", "on"})
 FALSY_FLAG_SPELLINGS = frozenset({"false", "0", "no", "off", ""})
 
 
+def _checked_flag(key: str, value: Any) -> bool:
+    """Return a boolean config value as a ``bool``.
+
+    Accepts the shared flag spellings in any letter case, with or without
+    surrounding whitespace, because a ``${VAR}`` in ``domain.toml`` arrives as a
+    string. The empty string reads as ``False``.
+
+    Raises:
+        ConfigurationError: ``value`` is not a boolean or an accepted spelling.
+            The message names ``key``.
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        spelling = value.strip().lower()
+        if spelling in TRUTHY_FLAG_SPELLINGS:
+            return True
+        if spelling in FALSY_FLAG_SPELLINGS:
+            return False
+    accepted = ", ".join(
+        repr(spelling)
+        for spelling in sorted(TRUTHY_FLAG_SPELLINGS)
+        + sorted(FALSY_FLAG_SPELLINGS - {""})
+    )
+    raise ConfigurationError(
+        f"{key} must be a boolean, got {value!r}. "
+        f"Accepted string spellings: {accepted}, and the empty string, "
+        "which reads as false."
+    )
+
+
 def _require_version_string(key: str, value: object, subject: str) -> str:
     """Return *value* if it is a string, else raise :class:`ConfigurationError`.
 

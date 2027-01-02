@@ -19,6 +19,10 @@ from protean.core.index import (
 from protean.core.projection import validate_order_by
 from protean.domain.config import _default_config
 from protean.domain.helpers import get_env
+from protean.domain.outbox_setting import (
+    check_outbox_setting,
+    warn_deprecated_switches,
+)
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
@@ -292,7 +296,7 @@ class DomainValidator:
         self._validate_projector_associations()
         self._validate_query_associations()
         self._validate_query_handler_associations()
-        self._validate_outbox_subscription_consistency()
+        self._validate_outbox_setting()
         self._validate_priority_lanes_config()
         self._validate_access_log_config()
         self._validate_indexes()
@@ -301,6 +305,7 @@ class DomainValidator:
         self._validate_unique_value_objects()
         self._validate_projection_order_by()
         self._validate_stored_column_names()
+        warn_deprecated_switches(self._domain.config)
         self._warn_low_pool_size()
         self._warn_unknown_server_keys()
         self._warn_unhandled_commands()
@@ -332,7 +337,7 @@ class DomainValidator:
             self._validate_projector_associations,
             self._validate_query_associations,
             self._validate_query_handler_associations,
-            self._validate_outbox_subscription_consistency,
+            self._validate_outbox_setting,
             self._validate_priority_lanes_config,
             self._validate_access_log_config,
             self._validate_indexes,
@@ -662,22 +667,8 @@ class DomainValidator:
                     f"or is not registered in domain {self._domain.name}"
                 )
 
-    def _validate_outbox_subscription_consistency(self) -> None:
-        domain = self._domain
-        subscription_type = domain.config.get("server", {}).get(
-            "default_subscription_type", "event_store"
-        )
-        if (
-            domain.config.get("enable_outbox", False)
-            and subscription_type == "event_store"
-        ):
-            raise ConfigurationError(
-                "Configuration conflict: 'enable_outbox' is True but "
-                "'server.default_subscription_type' is 'event_store'. "
-                "When outbox is enabled, subscription type must be 'stream' "
-                "so that subscriptions read from the broker where the outbox publishes. "
-                "Either set server.default_subscription_type = 'stream' or remove enable_outbox."
-            )
+    def _validate_outbox_setting(self) -> None:
+        check_outbox_setting(self._domain)
 
     def _validate_priority_lanes_config(self) -> None:
         """Check the types of the ``server.priority_lanes`` values."""

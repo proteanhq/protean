@@ -19,6 +19,7 @@ from protean.core.unit_of_work import (
     _uow_stack,
     run_after_commit,
 )
+from protean.domain.outbox_setting import refuse_async_command_without_outbox
 from protean.exceptions import (
     CommandExpiredError,
     DuplicateCommandError,
@@ -55,6 +56,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from protean.domain import Domain
+    from protean.server.subscription.planned import PlannedSubscription
     from protean.utils.idempotency import IdempotencyStore
 
 logger = logging.getLogger(__name__)
@@ -338,12 +340,12 @@ class CommandProcessor:
 
     def __init__(self, domain: Domain) -> None:
         self._domain = domain
-        # Whether the engine reads each command stream category from the broker.
-        self._reads_from_broker: dict[str, bool] = {}
+        # The subscription the engine builds on each command stream category.
+        self._subscriptions: dict[str, PlannedSubscription] = {}
 
     def forget_subscription_types(self) -> None:
         """Resolve each command subscription's type again on its next use."""
-        self._reads_from_broker.clear()
+        self._subscriptions.clear()
 
     def _default_deadline_for(self, command: Command) -> datetime | None:
         """Return the default deadline for ``command``, or ``None`` when none is set.
@@ -511,6 +513,9 @@ class CommandProcessor:
         Raises:
             DuplicateCommandError: If ``raise_on_duplicate`` is ``True`` and the
                 idempotency key was already processed or accepted for a worker.
+            ConfigurationError: If the command is asynchronous, its
+                subscription is a stream subscription and the outbox is off.
+                Nothing is stored.
             CommandExpiredError: If the deadline has passed when a synchronous
                 handler is about to run.
             ValidationError: If the command goes through the outbox and its
@@ -546,6 +551,9 @@ class CommandProcessor:
             asynchronous = _resolve_asynchronous(domain, asynchronous)
 
             _assert_command_registered(domain, command)
+
+            if asynchronous:
+                self._assert_reaches_handler(command)
 
             store = domain.idempotency_store
             if idempotency_key and store.is_active:
@@ -661,42 +669,41 @@ class CommandProcessor:
         if not self._domain.has_outbox:
             return False
 
-        category = derive_command_stream_category(command.meta_.part_of)
-        if category not in self._reads_from_broker:
-            self._reads_from_broker[category] = self._resolves_to_stream(category)
-        return self._reads_from_broker[category]
+        return self._reads_from_broker(command)
 
-    def _resolves_to_stream(self, category: str) -> bool:
-        """Return whether the subscription on a command stream category is a stream subscription.
-
-        The engine resolves one subscription per category, from the first handler
-        registered for it. With no handler in this domain, the server defaults
-        decide, because the handler runs in another process.
-        """
+    def _reads_from_broker(self, command: Command) -> bool:
+        """Return whether the engine reads ``command`` through a stream subscription."""
         # A module-level import is circular: the server package imports the domain.
-        from protean.server.engine import CommandDispatcher  # noqa: PLC0415
-        from protean.server.subscription.config_resolver import (  # noqa: PLC0415
-            ConfigResolver,
-        )
         from protean.server.subscription.profiles import (  # noqa: PLC0415
             SubscriptionType,
         )
 
-        handler_cls = next(
-            (
-                record.cls
-                for record in self._domain.registry.command_handlers.values()
-                if record.cls.meta_.stream_category == category
-            ),
-            CommandHandler,
+        subscription = self._subscription_for(command)
+        return subscription.subscription_type == SubscriptionType.STREAM
+
+    def _subscription_for(self, command: Command) -> PlannedSubscription:
+        """Return the subscription the engine reads ``command`` through."""
+        # A module-level import is circular: the server package imports the domain.
+        from protean.server.subscription.planned import (  # noqa: PLC0415
+            command_subscription,
         )
-        # The engine subscribes a dispatcher, and the settings under
-        # ``server.subscriptions`` are looked up by the subscriber's name.
-        dispatcher = CommandDispatcher(category, {}, handler_cls)
-        config = ConfigResolver(self._domain).resolve(
-            dispatcher, stream_category=category
-        )
-        return config.subscription_type == SubscriptionType.STREAM
+
+        category = derive_command_stream_category(command.meta_.part_of)
+        if category not in self._subscriptions:
+            self._subscriptions[category] = command_subscription(self._domain, category)
+        return self._subscriptions[category]
+
+    def _assert_reaches_handler(self, command: Command) -> None:
+        """Refuse an asynchronous command that no outbox would publish.
+
+        Raises:
+            ConfigurationError: The engine reads the command from the broker, and
+                the outbox is off.
+        """
+        if not self._domain.has_outbox and self._reads_from_broker(command):
+            refuse_async_command_without_outbox(
+                command.__class__.__name__, self._subscription_for(command)
+            )
 
     def _queue_outbox_row(
         self, command: Command, idempotency_key: str | None, position: int | None

@@ -30,7 +30,7 @@ class Unregistered(Aggregate):
 def _domain(*, outbox: bool = False) -> tuple[Domain, list[str]]:
     domain = Domain(name="EnricherScope")
     if outbox:
-        domain.config["enable_outbox"] = True
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"]["default_subscription_type"] = "stream"
     domain.register(Order)
     domain.register(Placed)

@@ -32,8 +32,7 @@ class _StatusDomain:
     Stream subscriptions read their consumer group and DLQ length from Redis,
     so a fake Redis client stands in for the server. Event-store
     subscriptions read their position and the stream head from the memory
-    event store. The default subscription type stays ``event_store``, so the
-    domain runs no outbox processor and reports only the handlers a test adds.
+    event store.
 
     Args:
         redis: False keeps the default inline broker, which has no Redis client.
@@ -52,6 +51,10 @@ class _StatusDomain:
             if redis
             else {}
         )
+        # The synchronous domain accepts a stream handler with no outbox, so it
+        # runs no outbox processor and reports only the handlers a test adds.
+        config["outbox"] = {"enabled": False}
+        config["event_processing"] = "sync"
         self.domain = Domain(name=name, config=config)
         self._redis = redis
         self.clock = FrozenClock(T0)
