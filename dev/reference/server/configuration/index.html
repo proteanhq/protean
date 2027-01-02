@@ -5470,11 +5470,16 @@ hierarchy, with more specific settings overriding general ones.</p>
 <li><strong>Handler class keyword <code>subscription_type</code></strong>: Type specified on handler</li>
 <li><strong>Handler class keyword <code>subscription_profile</code></strong>: Profile specified on handler</li>
 <li><strong>Server config handler-specific</strong>: <code>server.subscriptions.HandlerName</code></li>
-<li><strong>Server config defaults</strong>: <code>server.default_subscription_*</code></li>
-<li><strong>Profile defaults</strong>: Defaults from the resolved profile</li>
+<li><strong>Server config defaults</strong>: <code>server.default_subscription_type</code>,
+   <code>server.messages_per_tick</code>, <code>server.tick_interval</code>, the
+   <code>[server.stream_subscription]</code> settings and
+   <code>server.event_store_subscription.position_update_interval</code></li>
+<li><strong>Server default profile</strong>: The profile that
+   <code>server.default_subscription_profile</code> names, used only when no higher level
+   names a profile</li>
 <li><strong>Hardcoded defaults</strong>: Built-in fallback values</li>
 </ol>
-<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/5739403bf3698b6c-light.svg" alt="Flowchart" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/5739403bf3698b6c-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
+<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/80f09a514e340fa3-light.svg" alt="Flowchart" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/80f09a514e340fa3-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
 
 <h2 id="configuration-profiles">Configuration profiles</h2>
 <p>Profiles provide pre-configured settings optimized for common scenarios. Using

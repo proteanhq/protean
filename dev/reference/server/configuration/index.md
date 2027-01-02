@@ -10,8 +10,8 @@ Configuration is resolved using this priority order (highest to lowest):
 1. **Handler class keyword `subscription_type`**: Type specified on handler
 1. **Handler class keyword `subscription_profile`**: Profile specified on handler
 1. **Server config handler-specific**: `server.subscriptions.HandlerName`
-1. **Server config defaults**: `server.default_subscription_*`
-1. **Profile defaults**: Defaults from the resolved profile
+1. **Server config defaults**: `server.default_subscription_type`, `server.messages_per_tick`, `server.tick_interval`, the `[server.stream_subscription]` settings and `server.event_store_subscription.position_update_interval`
+1. **Server default profile**: The profile that `server.default_subscription_profile` names, used only when no higher level names a profile
 1. **Hardcoded defaults**: Built-in fallback values
 
 ## Configuration profiles
