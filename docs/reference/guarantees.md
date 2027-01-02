@@ -107,9 +107,9 @@ A change is open in these places:
   assignment to a child list field or a single child field, runs.
 - Inside an `@invariant.post` method that runs when an `atomic_change` block ends. On an
   event-sourced aggregate, `raise_()` runs these methods after the `@apply` method.
-  For the first event, `raise_()` runs them first on a copy that holds no events. A
-  save of that copy does not raise. It stores only the events that the invariant
-  raised on the copy. A refusal by the invariant does not remove those events.
+  For the first event, `raise_()` also runs them on a copy of the aggregate, and this
+  rule does not cover a save of that copy. Such a save can store an event that the
+  invariant raised on the copy, even when the invariant then refuses the change.
 
 ### No double claim
 
