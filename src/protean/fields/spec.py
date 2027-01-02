@@ -4782,8 +4782,12 @@ def _check_default(
         # when it names a class that is not fully defined. ``validate_default``
         # checks the default when an instance is built.
         return
-    except PydanticValidationError as exc:
-        reason = exc.errors()[0]["msg"]
+    except (PydanticValidationError, ProteanValidationError) as exc:
+        reason = (
+            exc.errors()[0]["msg"]
+            if isinstance(exc, PydanticValidationError)
+            else str(exc)
+        )
         raise IncorrectUsageError(
             f"Field `{name}` has the default `{reprlib.repr(default)}`, which the "
             f"field rejects: {reason}. Pass a value the field accepts."
