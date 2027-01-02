@@ -2,7 +2,7 @@
 
 import logging
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator
 from contextlib import contextmanager
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, Self, cast
@@ -421,9 +421,9 @@ class UnitOfWork:
         )
         # The identity-map entries that were saved, by provider, class and id.
         self._saved: set[tuple[str, type, Any]] = set()
-        # Each aggregate that a save or a native claim wrote, by provider, in the
-        # order of the writes. A refused native claim restores the ones written
-        # since it started.
+        # Each aggregate that a save wrote, and each one already held that a native
+        # claim took, by provider, in the order of the writes. A refused native
+        # claim restores the ones listed since it started.
         self._written_aggregates: defaultdict[str, list[Aggregate]] = defaultdict(list)
         # The entity classes written through a DAO in this transaction, by
         # provider. A read opens the same session as a write, so the sessions
@@ -597,6 +597,28 @@ class UnitOfWork:
     def _record_write(self, provider_name: str, entity_cls: type) -> None:
         """Record that a DAO wrote an ``entity_cls`` row on this transaction's ``provider_name`` session."""
         self._written[provider_name].add(entity_cls)
+
+    def _written_classes(self, provider_name: str) -> frozenset[type]:
+        """Return the entity classes that DAOs wrote on ``provider_name`` in this transaction."""
+        return frozenset(self._written.get(provider_name, ()))
+
+    @contextmanager
+    def _undo_write_records_on_failure(
+        self, provider_name: str, before: Collection[type]
+    ) -> Iterator[None]:
+        """Put the recorded writes of ``provider_name`` back to ``before`` when the block raises.
+
+        Use it around a block whose savepoint undoes every write since ``before``.
+        """
+        try:
+            yield
+        except BaseException:
+            # The outbox row of a queued command can go to any provider that has an
+            # entry here, even an empty one.
+            self._written.pop(provider_name, None)
+            if before:
+                self._written[provider_name] = set(before)
+            raise
 
     def _items_to_commit(self) -> list[tuple[str, Any]]:
         """Return the instances whose events this transaction commits, with their providers.
