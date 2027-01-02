@@ -36,7 +36,7 @@ def _build(
     sync: bool = False,
 ) -> Built:
     domain = Domain(name=name)
-    domain.config["enable_outbox"] = outbox
+    domain.config["outbox"]["enabled"] = outbox
     if outbox:
         domain.config["server"]["default_subscription_type"] = "stream"
     domain.config["event_processing"] = "sync" if sync else "async"

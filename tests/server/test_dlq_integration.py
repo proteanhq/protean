@@ -636,6 +636,7 @@ class TestDLQDiscoveryIntegration:
 
     def test_priority_lanes_adds_backfill_dlq(self):
         domain = Domain(__file__, "LanesInteg")
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"] = {
             "priority_lanes": {
                 "enabled": True,

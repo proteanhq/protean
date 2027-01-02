@@ -592,10 +592,12 @@ raises `IncorrectUsageError` at runtime.
 | **Level** | `warning` |
 
 **Why.** Events marked `published` are meant to leave the bounded context, but
-with no external broker configured they are only dispatched internally.
+with no external broker configured they are only dispatched internally. The check
+also reports a domain that lists external brokers and sets `[outbox] enabled` to
+`false`, because the outbox dispatches the events.
 
-**Fix.** Configure `outbox.external_brokers`, or remove `published=True` if the
-events are internal.
+**Fix.** Configure `outbox.external_brokers` and turn the outbox on, or remove
+`published=True` if the events are internal.
 
 ### AGGREGATE_WITHOUT_COMMAND_HANDLER { #aggregate-without-command-handler }
 

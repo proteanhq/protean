@@ -145,6 +145,13 @@ the [Protean server](../../concepts/async-processing/index.md) reads the message
 --8<-- "guides/consume-state/event-handlers/002/domain.py:subscription-config"
 ```
 
+A stream subscription reads what the
+[outbox](../server/outbox.md) publishes, so turn the outbox on:
+
+```python
+--8<-- "guides/consume-state/event-handlers/002/domain.py:outbox"
+```
+
 [Server Configuration](../../reference/server/configuration.md) lists the profiles and the
 keys of `subscription_config`.
 

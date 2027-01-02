@@ -89,6 +89,7 @@ the event actually leaves the context:
 
 ```python
 sales.config["server"]["default_subscription_type"] = "stream"
+sales.config["outbox"]["enabled"] = True
 sales.config["brokers"]["events"] = {"provider": "inline"}
 sales.config["outbox"]["external_brokers"] = ["events"]
 

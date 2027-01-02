@@ -50,7 +50,7 @@ class TestDomainConfiguration:
         assert config["event_processing"] == "async"
         assert config["command_processing"] == "sync"
         assert "debug" not in config and "testing" not in config
-        assert "enable_outbox" not in config
+        assert config["outbox"] == {"enabled": True}
         assert set(config["brokers"]["default"]) == {"provider", "URI"}
         assert config["event_store"]["provider"] == "message_db"
         assert "MESSAGE_DB_URL" in config["event_store"]["database_uri"]

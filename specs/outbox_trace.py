@@ -87,7 +87,7 @@ def _record(out_path: Path) -> int:
             self._instant += delta
 
     domain = Domain(name="Outbox trace", config={"identity_type": "uuid"})
-    domain.config["enable_outbox"] = True
+    domain.config["outbox"]["enabled"] = True
     domain.config["server"]["default_subscription_type"] = "stream"
     domain.init(traverse=False)
 

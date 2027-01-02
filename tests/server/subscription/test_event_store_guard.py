@@ -165,6 +165,7 @@ class TestEventStoreSubscriptionHandlers:
         self, test_domain
     ):
         test_domain.config["server"]["default_subscription_type"] = "stream"
+        test_domain.config["outbox"]["enabled"] = True
 
         test_domain.register(EventStoreEventHandler)
         test_domain.register(StreamEventHandler)
@@ -207,4 +208,5 @@ class TestEventStoreMultiWorkerError:
         assert "- HandlerB" in message
         assert "single worker" in message
         assert 'subscription_type = "stream"' in message
+        assert "`[outbox] enabled = true`" in message
         assert "--allow-event-store-multiworker" in message

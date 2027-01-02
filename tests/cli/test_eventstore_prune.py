@@ -177,7 +177,7 @@ def make_domain(backend: str, tmp_path: Path) -> Iterator[Callable[..., Domain]]
     """
     made: list[tuple[Domain, Any]] = []
 
-    def make(*elements: type) -> Domain:
+    def make(*elements: type, outbox: bool | None = None) -> Domain:
         if backend == "postgresql":
             _pg_schema(f'CREATE SCHEMA IF NOT EXISTS "{PG_SCHEMA}"')
             store = {
@@ -196,6 +196,7 @@ def make_domain(backend: str, tmp_path: Path) -> Iterator[Callable[..., Domain]]
         domain.config["event_processing"] = "async"
         # The tests write their snapshots themselves.
         domain.config["snapshot_threshold"] = 1000
+        domain.config["outbox"]["enabled"] = outbox
         domain.register(User)
         domain.register(Registered)
         domain.register(Renamed)
@@ -671,11 +672,11 @@ class TestSubscriptions:
         assert stream_positions(domain, user_stream()) == list(range(10))
 
     def test_a_stream_subscription_does_not_count(self, make_domain):
-        domain = make_domain(StreamListener)
+        domain = make_domain(StreamListener, outbox=True)
         write_user(domain)
         snapshot_user(domain, 5)
         statuses = collect_subscription_statuses(domain)
-        assert [status.subscription_type for status in statuses] == ["stream"]
+        assert [status.subscription_type for status in statuses] == ["stream", "outbox"]
 
         result = _invoke(domain, "--yes")
 

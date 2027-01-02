@@ -1,6 +1,9 @@
 # domain.toml
 command_processing = "sync"
 
+[outbox]
+enabled = true
+
 [server]
 default_subscription_type = "stream"
 

@@ -313,7 +313,7 @@ class TestEngineHandleMessageWithoutTelemetry:
 
 @pytest.fixture()
 def outbox_domain(test_domain):
-    test_domain.config["enable_outbox"] = True
+    test_domain.config["outbox"]["enabled"] = True
     test_domain.config["server"]["default_subscription_type"] = "stream"
     test_domain.register(DummyAggregate)
     test_domain.register(DummyEvent)

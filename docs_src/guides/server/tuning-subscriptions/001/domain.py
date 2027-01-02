@@ -3,7 +3,10 @@ from protean.fields import auto
 
 domain = Domain(
     name="Shop",
-    config={"server": {"default_subscription_type": "stream"}},
+    config={
+        "outbox": {"enabled": True},
+        "server": {"default_subscription_type": "stream"},
+    },
 )
 
 

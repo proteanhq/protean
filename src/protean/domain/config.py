@@ -89,8 +89,11 @@ def _default_config() -> dict[str, Any]:
         },
         "brokers": {"default": {"provider": "inline"}},
         "snapshot_threshold": 10,
-        "enable_outbox": False,
+        "enable_outbox": False,  # Deprecated. Set "enabled" under "outbox".
         "outbox": {
+            # True or False. None means not set: the outbox is off, unless a
+            # deprecated setting turns it on.
+            "enabled": None,
             "broker": "default",
             "external_brokers": [],  # Broker names for published event dispatch.
             "messages_per_tick": 50,

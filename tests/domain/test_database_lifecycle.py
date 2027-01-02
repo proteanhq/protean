@@ -38,7 +38,7 @@ class TestOutboxSubscriptionValidation:
         domain = Domain(name="Test")
         domain.config["enable_outbox"] = True
         # The subscription type defaults to "event_store".
-        with pytest.raises(ConfigurationError, match="Configuration conflict"):
+        with pytest.raises(ConfigurationError, match="nothing reads what it publishes"):
             domain.init(traverse=False)
 
     @pytest.mark.no_test_domain
@@ -97,6 +97,7 @@ class TestSetupDatabase:
     def test_setup_database_includes_outbox_tables(self):
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
+        domain.config["outbox"]["enabled"] = True
         domain.init(traverse=False)
 
         with domain.domain_context():
@@ -120,6 +121,7 @@ class TestOutboxInitialization:
     def test_get_outbox_repo_lazy_initializes(self):
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
+        domain.config["outbox"]["enabled"] = True
         domain.init(traverse=False)
 
         # Empty outbox repos make _get_outbox_repo initialize the outbox lazily.
@@ -133,6 +135,7 @@ class TestOutboxInitialization:
     def test_initialize_outbox_without_providers(self):
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
+        domain.config["outbox"]["enabled"] = True
         domain._initialize()
 
         domain.databases._databases = None

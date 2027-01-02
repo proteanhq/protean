@@ -452,7 +452,7 @@ class TestGeneratedElements:
     @pytest.mark.no_test_domain
     def test_fact_event_with_an_outbox_takes_a_list_factory(self):
         domain = Domain(name="Outbox")
-        domain.config["enable_outbox"] = True
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"]["default_subscription_type"] = "stream"
         try:
             domain.register(AccountWithTagsAndFactEvents)

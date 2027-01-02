@@ -66,7 +66,7 @@ class DummyEvent(Event, part_of=DummyAggregate):
 @pytest.fixture
 def outbox_test_domain(test_domain):
     """`test_domain` fixture recreated to enable outbox for testing."""
-    test_domain.config["enable_outbox"] = True
+    test_domain.config["outbox"]["enabled"] = True
     test_domain.config["server"]["default_subscription_type"] = "stream"
 
     test_domain.register(DummyAggregate)
@@ -147,7 +147,7 @@ class TestOutboxProcessor:
 
     def test_outbox_processor_initialization_with_invalid_database_provider(self):
         domain = Domain(name="TestInvalidDBProvider")
-        domain.config["enable_outbox"] = True
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"]["default_subscription_type"] = "stream"
         domain.init(traverse=False)
 
@@ -871,9 +871,9 @@ class TestOutboxConfiguration:
 
     def test_custom_outbox_configuration(self):
         custom_config = {
-            "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
             "outbox": {
+                "enabled": True,
                 "broker": "custom_broker",
                 "messages_per_tick": 25,
                 "tick_interval": 5,
@@ -893,9 +893,9 @@ class TestOutboxConfiguration:
 
     def test_engine_uses_custom_outbox_configuration(self):
         custom_config = {
-            "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
             "outbox": {
+                "enabled": True,
                 "broker": "custom_broker",
                 "messages_per_tick": 15,
                 "tick_interval": 3,
@@ -925,9 +925,9 @@ class TestOutboxConfiguration:
 
     def test_engine_validates_broker_exists_in_config(self):
         invalid_config = {
-            "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
             "outbox": {
+                "enabled": True,
                 "broker": "nonexistent_broker",
                 "messages_per_tick": 10,
                 "tick_interval": 1,
@@ -960,9 +960,9 @@ class TestOutboxConfiguration:
 
     def test_outbox_configuration_with_multiple_brokers(self):
         multi_broker_config = {
-            "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
             "outbox": {
+                "enabled": True,
                 "broker": "redis_broker",
                 "messages_per_tick": 20,
                 "tick_interval": 2,
@@ -987,7 +987,7 @@ class TestOutboxConfiguration:
 
     def test_outbox_processor_custom_worker_id(self):
         domain = Domain(name="TestCustomWorkerID")
-        domain.config["enable_outbox"] = True
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"]["default_subscription_type"] = "stream"
         domain.init(traverse=False)
 
@@ -1006,9 +1006,9 @@ class TestOutboxConfiguration:
 
     def test_outbox_configuration_partial_override(self):
         partial_config = {
-            "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
             "outbox": {
+                "enabled": True,
                 "messages_per_tick": 100,
             },
         }
@@ -1022,9 +1022,8 @@ class TestOutboxConfiguration:
 
     def test_engine_error_handling_with_missing_outbox_config_key(self):
         incomplete_config = {
-            "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
-            "outbox": {},
+            "outbox": {"enabled": True},
         }
 
         domain = Domain(name="TestIncompleteConfig", config=incomplete_config)
@@ -1365,9 +1364,9 @@ class TestRetryConfiguration:
 
     def test_custom_retry_configuration(self):
         custom_config = {
-            "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
             "outbox": {
+                "enabled": True,
                 "broker": "default",
                 "retry": {
                     "max_attempts": 5,
@@ -1393,13 +1392,13 @@ class TestRetryConfiguration:
 
     def test_partial_retry_configuration_override(self):
         partial_config = {
-            "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
             "outbox": {
+                "enabled": True,
                 "retry": {
                     "max_attempts": 7,
                     "base_delay_seconds": 120,
-                }
+                },
             },
         }
 
@@ -1561,9 +1560,9 @@ class TestOutboxCleanup:
 class TestOutboxPeriodicCleanup:
     def test_cleanup_configuration_loading(self, outbox_test_domain):
         custom_config = {
-            "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
             "outbox": {
+                "enabled": True,
                 "cleanup": {
                     "published_retention_hours": 72,
                     "abandoned_retention_hours": 480,
@@ -1812,9 +1811,9 @@ class TestOutboxProcessorAdaptiveBackoff:
 class TestOutboxAdaptiveBackoffConfig:
     def test_engine_propagates_max_tick_interval(self):
         custom_config = {
-            "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
             "outbox": {
+                "enabled": True,
                 "broker": "default",
                 "messages_per_tick": 5,
                 "tick_interval": 1.0,
@@ -1838,9 +1837,9 @@ class TestOutboxAdaptiveBackoffConfig:
 
     def test_engine_default_disables_backoff(self):
         custom_config = {
-            "enable_outbox": True,
             "server": {"default_subscription_type": "stream"},
             "outbox": {
+                "enabled": True,
                 "broker": "default",
                 "tick_interval": 1.0,
             },

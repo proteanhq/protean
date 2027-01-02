@@ -7,6 +7,10 @@ from protean.server.subscription.profiles import SubscriptionProfile
 
 domain = Domain(name="Orders")
 
+# --8<-- [start:outbox]
+domain.config["outbox"]["enabled"] = True
+# --8<-- [end:outbox]
+
 
 # --8<-- [start:profile]
 class Order(Aggregate): ...

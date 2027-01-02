@@ -1,3 +1,6 @@
+[outbox]
+enabled = true                            # Stream subscriptions read what the outbox publishes
+
 [server]
 # Default subscription settings (example values)
 default_subscription_type = "stream"      # "stream" or "event_store"

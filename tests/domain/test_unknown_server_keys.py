@@ -79,6 +79,8 @@ def _warnings_on_init(caplog, server: object = None, *elements: type) -> list[st
     domain = Domain(name="UnknownKeys")
     if isinstance(server, dict):
         domain.config["server"].update(server)
+    domain.config["outbox"]["enabled"] = False
+    domain.config["event_processing"] = "sync"
     for element in elements:
         domain.register(element)
     with caplog.at_level(logging.WARNING, logger=_LOGGER):

@@ -578,7 +578,7 @@ class TestCapabilityGating:
 
 def _make_outbox_domain(name, backfill_suffix="backfill"):
     config = {
-        "enable_outbox": True,
+        "outbox": {"enabled": True},
         "server": {
             "default_subscription_type": "stream",
             "priority_lanes": {"backfill_suffix": backfill_suffix},
@@ -627,7 +627,7 @@ class TestUnitOfWorkExtraction:
         # The row stores the int `7` as `"7"`, so the `{category}:{key}` stream
         # segment stays a stable string.
         config = {
-            "enable_outbox": True,
+            "outbox": {"enabled": True},
             "server": {
                 "default_subscription_type": "stream",
                 "priority_lanes": {"backfill_suffix": "backfill"},

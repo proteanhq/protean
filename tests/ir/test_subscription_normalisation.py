@@ -35,6 +35,10 @@ def _build_domain(
     command handler, a projector and a process manager.
     """
     domain = Domain(name="SubscriptionNorm", root_path=".")
+    domain.config["outbox"]["enabled"] = True
+    # An outbox needs a reader, and some of these handlers read the event store.
+    domain.config["outbox"]["external_brokers"] = ["partner"]
+    domain.config["brokers"]["partner"] = {"provider": "inline"}
     if custom_profiles is not None:
         domain.config["server"]["profiles"] = custom_profiles
 
@@ -168,13 +172,13 @@ class TestSubscriptionOptionSpelling:
             assert subscription["type"] == "kafka"
 
     def test_enum_value_is_lower_cased(self):
-        class Speed(Enum):
-            FAST = "Fast"
+        class Source(Enum):
+            STREAM = "Stream"
 
-        subscriptions = _build_subscriptions(sub_profile=Speed.FAST)
+        subscriptions = _build_subscriptions(sub_type=Source.STREAM)
 
         for subscription in subscriptions.values():
-            assert subscription["profile"] == "fast"
+            assert subscription["type"] == "stream"
 
     def test_other_value_is_recorded_as_lower_cased_text(self):
         subscriptions = _build_subscriptions(sub_profile=False)

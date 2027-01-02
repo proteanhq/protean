@@ -88,7 +88,7 @@ class TestOutboxReconcile:
         assert "Outbox is not enabled" in result.output
         reconcile.assert_not_called()
 
-    def test_disabled_outbox_message_names_both_switches(self):
+    def test_disabled_outbox_message_names_the_setting(self):
         domain = _mock_domain(has_outbox=False)
         with (
             patch("protean.cli._helpers.derive_domain", return_value=domain),
@@ -99,8 +99,7 @@ class TestOutboxReconcile:
         output = " ".join(
             result.output.split()
         )  # Join the lines Rich wrapped at the terminal width.
-        assert 'default_subscription_type = "stream" under [server]' in output
-        assert "enable_outbox = true" in output
+        assert "[outbox] enabled = true" in output
 
     @pytest.mark.no_test_domain
     def test_reconcile_repairs_a_lost_row_behind_a_later_commit(self, tmp_path):
@@ -142,7 +141,7 @@ CATEGORY = "test::counter"
 
 @pytest.fixture
 def outbox_domain(test_domain, request):
-    test_domain.config["enable_outbox"] = True
+    test_domain.config["outbox"]["enabled"] = True
     test_domain.config["server"]["default_subscription_type"] = "stream"
     test_domain.init(traverse=False)
     # `db` creates the outbox table, so it must run after init registers it.
@@ -467,7 +466,7 @@ class TestNewCommandsNeedTheOutbox:
         assert result.exit_code == 2
         envelope = assert_envelope(result.stdout)
         assert envelope["status"] == "error"
-        assert "under [server]" in envelope["data"]["error"]
+        assert "[outbox] enabled = true" in envelope["data"]["error"]
         domain._get_outbox_repo.assert_not_called()
 
 

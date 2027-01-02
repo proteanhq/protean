@@ -73,6 +73,8 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 | `abstract` | `False` | Marks a base class that other handlers subclass. A class statement with `abstract=True` registers nothing |
 | `suppress_checks` | `()` | Diagnostic codes `protean check` should not report for this handler |
 
+A stream subscription needs `[outbox] enabled = true` in the domain configuration. In a domain with synchronous processing, `[outbox] enabled = false` is also valid. `domain.init()` raises `ConfigurationError` for a stream handler when no setting turns the outbox on or off. The `production`, `fast`, `batch` and `debug` profiles select a stream subscription.
+
 ## Quick example: Multiple commands
 
 ```python

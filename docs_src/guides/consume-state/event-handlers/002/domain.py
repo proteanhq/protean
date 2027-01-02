@@ -6,6 +6,10 @@ from protean.fields import auto, field
 domain = Domain(name="Orders")
 domain.config["event_processing"] = "sync"
 
+# --8<-- [start:outbox]
+domain.config["outbox"]["enabled"] = True
+# --8<-- [end:outbox]
+
 
 type OrderId = str
 

@@ -236,6 +236,13 @@ def _new_domain(**kwargs: Any) -> Domain:
     return domain
 
 
+def _run_streams_in_process(domain: Domain) -> None:
+    """Accept stream handlers with no outbox, so no outbox processor gets a status."""
+    domain.config["outbox"]["enabled"] = False
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
+
+
 @pytest.fixture(autouse=True)
 def _close_built_domains() -> Iterator[None]:
     """Close each domain a test left open, so the next test can register its classes."""
@@ -354,6 +361,7 @@ class TestDiscovery:
         # The inline broker has no Redis client to read the stream with.
         category = _register_order(test_domain)
         test_domain.register(OrderMirror)
+        _run_streams_in_process(test_domain)
         test_domain.init(traverse=False)
 
         status = _statuses(test_domain)[fqn(OrderMirror)]
@@ -367,6 +375,7 @@ class TestDiscovery:
     def test_stream_dlq_depth_is_read_without_a_redis_broker(self, test_domain):
         category = _register_order(test_domain)
         test_domain.register(OrderMirror)
+        _run_streams_in_process(test_domain)
         test_domain.init(traverse=False)
         test_domain.config["server"]["priority_lanes"] = {"enabled": True}
         broker = test_domain.brokers["default"]
@@ -381,6 +390,7 @@ class TestDiscovery:
     def test_stream_dlq_depth_is_kept_when_a_later_read_fails(self, test_domain):
         category = _register_order(test_domain)
         test_domain.register(OrderMirror)
+        _run_streams_in_process(test_domain)
         test_domain.init(traverse=False)
         broker = test_domain.brokers["default"]
         broker.publish(f"{category}:dlq", {"n": 1})
@@ -396,6 +406,7 @@ class TestDiscovery:
     ):
         category = _register_order(test_domain)
         test_domain.register(OrderSequencer)
+        _run_streams_in_process(test_domain)
         test_domain.init(traverse=False)
 
         status = _statuses(test_domain)[fqn(OrderSequencer)]
@@ -408,6 +419,7 @@ class TestDiscovery:
         # The status reads partitions through a Redis client.
         category = _register_order(test_domain)
         test_domain.register(OrderSequencer)
+        _run_streams_in_process(test_domain)
         test_domain.init(traverse=False)
         broker = test_domain.brokers["default"]
         partitioning = broker.capabilities | BrokerCapabilities.STREAM_PARTITIONING
@@ -451,6 +463,7 @@ class TestDiscovery:
         _register_order(test_domain)
         test_domain.register(PlaceOrder)
         test_domain.register(PlaceOrderHandlerWithStreamSubscription)
+        _run_streams_in_process(test_domain)
         test_domain.init(traverse=False)
         command_stream = f"{Order.meta_.stream_category}:command"
 
@@ -477,6 +490,7 @@ class TestDiscovery:
         category = _register_order(test_domain)
         test_domain.register(OrderSummary)
         test_domain.register(OrderSummaryProjectorWithStreamSubscription)
+        _run_streams_in_process(test_domain)
         test_domain.init(traverse=False)
         name = fqn(OrderSummaryProjectorWithStreamSubscription)
 
@@ -501,6 +515,7 @@ class TestDiscovery:
     def test_stream_process_manager_is_read_from_the_broker(self, test_domain):
         category = _register_order(test_domain)
         test_domain.register(FulfillmentWithStreamSubscription)
+        _run_streams_in_process(test_domain)
         test_domain.init(traverse=False)
         name = fqn(FulfillmentWithStreamSubscription)
 
@@ -804,6 +819,7 @@ def test_subscriber_dlq_depth_is_read_from_the_subscribers_own_broker():
 def test_stream_status_is_unknown_when_the_domain_has_no_default_broker(test_domain):
     _register_order(test_domain)
     test_domain.register(OrderMirror)
+    _run_streams_in_process(test_domain)
     test_domain.init(traverse=False)
 
     with patch.object(type(test_domain.brokers), "get", return_value=None):
@@ -828,10 +844,10 @@ def test_broker_subscriber_on_an_unconfigured_broker_is_unknown():
 
 def _outbox_domain(*, external_brokers: list[str] | None = None) -> Domain:
     domain = _new_domain(name="OutboxStatus")
-    domain.config["enable_outbox"] = True
     domain.config["server"] = {"default_subscription_type": "stream"}
     domain.config["databases"]["unmanaged"] = {"provider": "memory", "managed": False}
     domain.config["outbox"] = {
+        "enabled": True,
         "broker": "default",
         "external_brokers": external_brokers or [],
     }
@@ -1009,6 +1025,7 @@ def _redis_domain() -> Domain:
         "provider": "redis",
         "URI": f"{REDIS_URI}/13",
     }
+    _run_streams_in_process(domain)
     domain._initialize()
     _register_order(domain)
     domain.register(Account)

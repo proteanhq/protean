@@ -13,6 +13,9 @@ URI = "${REDIS_URL|redis://localhost:6379/0}"
 provider = "message_db"
 database_uri = "${MESSAGE_DB_URL|postgresql://message_store@localhost:5433/message_store}"
 
+[outbox]
+enabled = true
+
 [server]
 default_subscription_type = "stream"
 messages_per_tick = 100

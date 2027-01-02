@@ -750,15 +750,15 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
     DiagnosticCode.PUBLISHED_NO_EXTERNAL_BROKER: CodeMeta(
         category="handler_completeness",
         level="warning",
-        meaning="Published events exist but no external broker is configured.",
+        meaning="Published events exist but reach no external broker.",
         rationale=(
             "Events marked published are meant to leave the bounded context, "
-            "but with no external broker configured they are only dispatched "
-            "internally."
+            "but with no external broker configured, or with the outbox off, they "
+            "are only dispatched internally."
         ),
         fix=(
-            "Configure `outbox.external_brokers`, or remove `published=True` "
-            "if the events are internal."
+            "Configure `outbox.external_brokers` and turn the outbox on, or remove "
+            "`published=True` if the events are internal."
         ),
     ),
     DiagnosticCode.QUERY_HANDLER_WITHOUT_QUERY: CodeMeta(

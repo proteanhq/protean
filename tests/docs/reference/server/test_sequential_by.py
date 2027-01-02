@@ -124,6 +124,7 @@ def test_a_broker_without_partitioning_is_rejected_at_init():
         "provider": "redis_pubsub",
         "URI": f"{REDIS_URI}/9",
     }
+    example.domain.config["outbox"]["enabled"] = True
 
     with pytest.raises(
         IncorrectUsageError, match="does not advertise STREAM_PARTITIONING"
@@ -138,6 +139,7 @@ def test_the_redis_broker_builds_partitioned_subscriptions():
         "provider": "redis",
         "URI": f"{REDIS_URI}/9",
     }
+    example.domain.config["outbox"]["enabled"] = True
     example.domain.config["server"]["default_subscription_type"] = "stream"
     example.domain.init()
 
@@ -173,7 +175,7 @@ def test_the_redis_broker_builds_partitioned_subscriptions():
 )
 def test_a_rejected_key_fails_the_callers_commit(client_id, reason):
     example = load_example("reference/server/sequential-by/001/domain.py")
-    example.domain.config["enable_outbox"] = True
+    example.domain.config["outbox"]["enabled"] = True
     example.domain.config["server"]["default_subscription_type"] = "stream"
     example.domain.init()
 
@@ -195,7 +197,7 @@ def test_a_rejected_key_fails_the_callers_commit(client_id, reason):
 
 def test_a_valid_key_reaches_the_outbox_with_its_partition_key():
     example = load_example("reference/server/sequential-by/001/domain.py")
-    example.domain.config["enable_outbox"] = True
+    example.domain.config["outbox"]["enabled"] = True
     example.domain.config["server"]["default_subscription_type"] = "stream"
     example.domain.init()
 

@@ -22,7 +22,7 @@ pytestmark = pytest.mark.no_test_domain
 def _domain_with_enricher(guarded: bool, outbox: bool = True):
     domain = Domain(name="EnrichmentClaims")
     if outbox:
-        domain.config["enable_outbox"] = True
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"]["default_subscription_type"] = "stream"
     stamped: list[str] = []
 

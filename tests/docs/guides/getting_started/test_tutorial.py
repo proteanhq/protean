@@ -1396,9 +1396,11 @@ class TestTutorialPackageInitialisesOnce:
     def test_protean_server_registers_each_element_once(self, package_project):
         """``protean server`` imports ``api.py``, which must not call ``init()`` (#2963)."""
         # A second ``init()`` replaces the outbox elements, which exist only with
-        # stream subscriptions.
+        # the outbox on.
         (package_project / "domain.toml").write_text(
-            '[server]\ndefault_subscription_type = "stream"\n', encoding="utf-8"
+            "[outbox]\nenabled = true\n\n"
+            '[server]\ndefault_subscription_type = "stream"\n',
+            encoding="utf-8",
         )
         protean = shutil.which("protean", path=str(Path(sys.executable).parent))
         assert protean is not None

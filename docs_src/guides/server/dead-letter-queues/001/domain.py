@@ -7,6 +7,7 @@ domain = Domain(
         # The inline broker waits before it hands a failed message back. A zero
         # wait lets a test-mode engine run see every retry.
         "brokers": {"default": {"provider": "inline", "retry_delay": 0}},
+        "outbox": {"enabled": True},
         "server": {
             "default_subscription_type": "stream",
             "stream_subscription": {

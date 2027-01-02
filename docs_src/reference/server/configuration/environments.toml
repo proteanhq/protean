@@ -3,6 +3,9 @@
 default_subscription_type = "event_store"
 
 # Production overrides
+[prod.outbox]
+enabled = true
+
 [prod.server]
 default_subscription_type = "stream"
 messages_per_tick = 200
@@ -12,6 +15,9 @@ max_retries = 5
 enable_dlq = true
 
 # Staging overrides
+[staging.outbox]
+enabled = true
+
 [staging.server]
 default_subscription_type = "stream"
 messages_per_tick = 50

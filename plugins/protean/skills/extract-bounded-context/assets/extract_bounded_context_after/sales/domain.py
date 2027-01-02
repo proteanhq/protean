@@ -8,6 +8,7 @@ sales.config["command_processing"] = "sync"
 sales.config["event_processing"] = "sync"
 sales.config["server"]["default_subscription_type"] = "stream"
 sales.config["brokers"]["events"] = {"provider": "inline"}
+sales.config["outbox"]["enabled"] = True
 sales.config["outbox"]["external_brokers"] = ["events"]
 
 

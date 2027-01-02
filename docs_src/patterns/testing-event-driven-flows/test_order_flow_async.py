@@ -78,11 +78,15 @@ def priority_lanes(async_events):
     """Route events through the outbox to broker streams, with priority lanes."""
     server = domain.config["server"]
     saved = dict(server)
+    saved_outbox = dict(domain.config["outbox"])
     server["default_subscription_type"] = "stream"
+    domain.config["outbox"]["enabled"] = True
     server["priority_lanes"] = {"enabled": True, "threshold": Priority.NORMAL}
     yield
     server.clear()
     server.update(saved)
+    domain.config["outbox"].clear()
+    domain.config["outbox"].update(saved_outbox)
 
 
 @pytest.mark.usefixtures("priority_lanes")

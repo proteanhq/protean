@@ -28,6 +28,7 @@ from protean.core.aggregate import Aggregate
 from protean.core.database_model import DatabaseModel, renamed_stored_names
 from protean.core.index import Index, RawIndex
 from protean.core.value_object import ValueObject
+from protean.domain.outbox_setting import published_events_stay_internal
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import ir_mapping
 from protean.fields.association import _HasMany, _HasOne, _Reference
@@ -3998,16 +3999,13 @@ class IRBuilder:
                     )
 
     def _diagnose_published_no_external_broker(self, ir: dict[str, Any]) -> None:
-        """Report published events when no external broker is configured.
+        """Report published events that reach no external broker.
 
-        When events are marked ``published`` and no external broker is
-        configured, they are dispatched only internally. That is likely not the
-        intent.
+        That happens when no external broker is configured, and when
+        ``[outbox] enabled`` is ``False``. It is likely not the intent.
         """
-        external_brokers = self._domain.config.get("outbox", {}).get(
-            "external_brokers", []
-        )
-        if external_brokers:
+        message = published_events_stay_internal(self._domain.config)
+        if message is None:
             return
 
         has_published = any(
@@ -4020,9 +4018,7 @@ class IRBuilder:
                 build_diagnostic(
                     DiagnosticCode.PUBLISHED_NO_EXTERNAL_BROKER,
                     element=self._domain.name,
-                    message="Domain has published events but no external_brokers "
-                    "configured in outbox settings. Published events will "
-                    "only be dispatched internally.",
+                    message=message,
                 )
             )
 

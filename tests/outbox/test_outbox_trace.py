@@ -111,7 +111,7 @@ _FROZEN = datetime(2026, 1, 1, tzinfo=UTC)
 @pytest.fixture
 def outbox_domain(test_domain):
     """Enable the outbox and freeze the clock so that lock expiry is deterministic."""
-    test_domain.config["enable_outbox"] = True
+    test_domain.config["outbox"]["enabled"] = True
     test_domain.config["server"]["default_subscription_type"] = "stream"
     test_domain.init(traverse=False)
     test_domain.clock = FrozenClock(_FROZEN)

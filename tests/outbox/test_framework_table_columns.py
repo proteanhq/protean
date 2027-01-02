@@ -102,7 +102,7 @@ def make_domain(database):
         domain.config["identity_strategy"] = strategy
         domain.config["identity_type"] = identity_type
         domain.config["databases"]["default"] = database[1]
-        domain.config["enable_outbox"] = True
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"]["default_subscription_type"] = "stream"
 
         class Order(Aggregate):

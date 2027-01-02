@@ -499,6 +499,7 @@ class TestDiscoverSubscriptions:
 
     def test_discover_subscriptions_with_priority_lanes(self):
         domain = Domain(__file__, "TestLanes")
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"] = {
             "priority_lanes": {
                 "enabled": True,
@@ -524,6 +525,7 @@ class TestDiscoverSubscriptions:
 
     def test_collect_dlq_streams_includes_backfill_when_lanes_enabled(self):
         domain = Domain(__file__, "TestLanesCollect")
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"] = {
             "priority_lanes": {
                 "enabled": True,

@@ -740,6 +740,7 @@ def stream_domain():
     domain = Domain(name="DLQOverrides")
     domain.config["brokers"] = {"default": {"provider": "inline"}}
     domain.config["server"]["default_subscription_type"] = "stream"
+    domain.config["outbox"]["enabled"] = True
     domain.config["server"]["dlq"] = _dlq_config(alert_threshold=100)
     domain.register(DLQMaintAggregate)
     domain.register(DLQMaintLedger)
@@ -896,6 +897,7 @@ class TestEngineDLQMaintenanceIntegration:
         # Stream subscriptions turn on the outbox, so the engine wires an
         # outbox processor.
         domain.config["server"]["default_subscription_type"] = "stream"
+        domain.config["outbox"]["enabled"] = True
         # The maintenance loop sleeps between cycles, so shutdown cancels it
         # once this drain window ends.
         domain.config["server"]["drain_timeout"] = 0.1

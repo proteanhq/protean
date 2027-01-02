@@ -76,8 +76,10 @@ def _init(
     *elements: type,
     subscription_type: str = "stream",
     command_processing: str = "async",
+    outbox: bool = True,
 ) -> Domain:
     domain.config["server"]["default_subscription_type"] = subscription_type
+    domain.config["outbox"]["enabled"] = outbox
     domain.config["command_processing"] = command_processing
     domain.config["event_processing"] = "async"
     for element in elements or (Book, BookAdded, AddBook, BookCommandHandler):
@@ -222,7 +224,7 @@ class TestNoRow:
         assert _rows(test_domain) == []
 
     def test_an_event_store_default(self, test_domain):
-        _init(test_domain, subscription_type="event_store")
+        _init(test_domain, subscription_type="event_store", outbox=False)
 
         assert test_domain.process(AddBook(isbn="1", title="Dune")) == 0
         assert _stored(test_domain) == ["Dune"]

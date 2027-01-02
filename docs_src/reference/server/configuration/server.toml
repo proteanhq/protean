@@ -1,3 +1,6 @@
+[outbox]
+enabled = true
+
 [server]
 # Default settings for all handlers
 default_subscription_type = "stream"

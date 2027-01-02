@@ -14,5 +14,6 @@ provider = "redis"
 URI = "redis://analytics-redis:6379/0"
 
 [outbox]
+enabled = true
 broker = "default"
 external_brokers = ["fulfillment_broker", "analytics_broker"]

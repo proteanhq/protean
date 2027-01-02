@@ -11,7 +11,7 @@ For the architectural rationale and trade-off analysis, see
 ## Prerequisites
 
 - A running Protean domain with the outbox enabled
-  (`default_subscription_type = "stream"`)
+  (`enabled = true` under `[outbox]`)
 - At least one event marked `published=True`
 - An external broker configured in `domain.toml`
 

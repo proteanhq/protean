@@ -305,6 +305,7 @@ def project(tmp_path):
         "[brokers.partner_events]\n"
         'provider = "inline"\n'
         "[outbox]\n"
+        "enabled = true\n"
         'external_brokers = ["partner_events"]\n',
         encoding="utf-8",
     )

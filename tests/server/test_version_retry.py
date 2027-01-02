@@ -506,7 +506,7 @@ class TestEventHandlerRetry:
 @pytest.fixture(params=[False, True], ids=["outbox-off", "outbox-on"])
 def outbox(request, test_domain):
     if request.param:
-        test_domain.config["enable_outbox"] = True
+        test_domain.config["outbox"]["enabled"] = True
         test_domain.config["server"]["default_subscription_type"] = "stream"
         test_domain.init(traverse=False)
     return request.param
@@ -1243,7 +1243,7 @@ class TestNestedRetryOutboxRows:
 
     @pytest.fixture(autouse=True)
     def register_wallets(self, test_domain):
-        test_domain.config["enable_outbox"] = True
+        test_domain.config["outbox"]["enabled"] = True
         test_domain.config["server"]["default_subscription_type"] = "stream"
         test_domain.register(Wallet)
         test_domain.register(WalletOpened)

@@ -128,6 +128,7 @@ class ProfileWithOverridesHandler(
 def engine(test_domain):
     # The default-path tests assert that the factory builds a StreamSubscription.
     test_domain.config["server"]["default_subscription_type"] = "stream"
+    test_domain.config["outbox"]["enabled"] = True
 
     test_domain.register(User)
     test_domain.register(UserRegistered)
@@ -271,6 +272,7 @@ class TestSubscriptionFactoryWithServerConfig:
         assert isinstance(subscription, EventStoreSubscription)
 
     def test_uses_server_default_subscription_profile(self, test_domain):
+        test_domain.config["outbox"]["enabled"] = True
         test_domain.config["server"] = {
             "default_subscription_profile": "batch",
         }
@@ -292,6 +294,7 @@ class TestSubscriptionFactoryWithServerConfig:
         assert subscription.messages_per_tick == 500  # BATCH profile
 
     def test_uses_server_stream_subscription_settings(self, test_domain):
+        test_domain.config["outbox"]["enabled"] = True
         test_domain.config["server"] = {
             "stream_subscription": {
                 "blocking_timeout_ms": 2000,
@@ -317,6 +320,7 @@ class TestSubscriptionFactoryWithServerConfig:
         assert subscription.max_retries == 7
 
     def test_handler_meta_overrides_server_config(self, test_domain):
+        test_domain.config["outbox"]["enabled"] = True
         test_domain.config["server"] = {
             "default_subscription_type": "stream",
             "messages_per_tick": 200,
@@ -378,6 +382,7 @@ class TestSubscriptionFactoryAttributes:
 class TestSubscriptionFactoryConfigResolution:
     def test_priority_chain_is_respected(self, test_domain):
         test_domain.config["server"]["default_subscription_type"] = "stream"
+        test_domain.config["outbox"]["enabled"] = True
         test_domain.config["server"]["default_subscription_profile"] = (
             "batch"  # Would give 500 messages
         )

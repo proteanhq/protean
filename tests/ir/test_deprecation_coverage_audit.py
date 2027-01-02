@@ -17,7 +17,7 @@ import importlib
 import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import pytest
 from pydantic import ConfigDict
@@ -66,8 +66,8 @@ def _close_domains_built_in_this_module():
 
 
 class TestRegistryCompleteness:
-    def test_registry_holds_thirteen_active_deprecations(self) -> None:
-        assert len(DEPRECATIONS) == 13
+    def test_registry_holds_fifteen_active_deprecations(self) -> None:
+        assert len(DEPRECATIONS) == 15
 
     def test_every_entry_is_well_formed(self) -> None:
         for slug, entry in DEPRECATIONS.items():
@@ -364,6 +364,28 @@ def _trigger_min_versions_before_removal() -> None:
     )
 
 
+def _init_closed_domain(config: dict[str, Any]) -> None:
+    domain = Domain(name="OutboxSwitch", root_path=".", config=config)
+    try:
+        domain.init(traverse=False)
+    finally:
+        domain.close()
+
+
+def _trigger_enable_outbox_setting() -> None:
+    _init_closed_domain(
+        {
+            "enable_outbox": True,
+            "outbox": {"external_brokers": ["partner"]},
+            "brokers": {"partner": {"provider": "inline"}},
+        }
+    )
+
+
+def _trigger_stream_default_turns_on_outbox() -> None:
+    _init_closed_domain({"server": {"default_subscription_type": "stream"}})
+
+
 def _trigger_pydantic_validators_and_config() -> None:
     class LowerCased(Aggregate):
         name: str | None = field(max_length=50, default=None)
@@ -389,6 +411,8 @@ _RUNTIME_TRIGGERS: dict[str, Callable[[], None]] = {
     "generate_proto_schema_standalone": _trigger_generate_proto_schema_standalone,
     "min_versions_before_removal": _trigger_min_versions_before_removal,
     "pydantic_validators_and_config": _trigger_pydantic_validators_and_config,
+    "enable_outbox_setting": _trigger_enable_outbox_setting,
+    "stream_default_turns_on_outbox": _trigger_stream_default_turns_on_outbox,
 }
 
 

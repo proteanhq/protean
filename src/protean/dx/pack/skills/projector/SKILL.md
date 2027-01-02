@@ -104,6 +104,8 @@ class ProductInventoryProjector(
 | `idempotent` | When `True`, each handler records a delivery marker in the same UnitOfWork as its write, so a redelivered event applies exactly once on a relational provider. On the in-memory provider the marker only skips a sequential redelivery; it is neither atomic nor concurrency-safe. For a cache-backed projection the option is a no-op, so the handler must write an idempotent upsert | No |
 | `suppress_checks` | Diagnostic codes to suppress for this projector | No |
 
+A stream subscription needs `[outbox] enabled = true` in the domain configuration. In a domain with synchronous processing, `[outbox] enabled = false` is also valid. `domain.init()` raises `ConfigurationError` for a stream handler when no setting turns the outbox on or off. The `production`, `fast`, `batch` and `debug` profiles select a stream subscription.
+
 ## Quick example: Multiple events in one projector
 
 ```python

@@ -85,6 +85,8 @@ class OrderFulfillmentPM(
 | `sequential_by` | `True` opts into per-instance sequential processing, partitioned by the field the subscribed category's `correlate` spec maps to | No |
 | `suppress_checks` | Diagnostic codes to suppress for this process manager | No |
 
+A stream subscription needs `[outbox] enabled = true` in the domain configuration. In a domain with synchronous processing, `[outbox] enabled = false` is also valid. `domain.init()` raises `ConfigurationError` for a stream handler when no setting turns the outbox on or off. The `production`, `fast`, `batch` and `debug` profiles select a stream subscription.
+
 ## Quick example: Dictionary correlation
 
 When PM field names differ from event field names, use a dictionary:

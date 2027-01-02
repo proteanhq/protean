@@ -232,13 +232,11 @@ server is needed.
   the whole cluster: `replicas: 1` and a single worker. A second process handles
   every event again. `protean server` detects this only among its own
   `--workers`, never across containers or hosts.
-- To scale event handlers, projectors and process managers horizontally, switch
-  them to stream subscriptions (`subscription_type = "stream"`).
-- To scale a command handler that runs asynchronous commands, set
-  `default_subscription_type = "stream"` for the domain. That setting turns on
-  the outbox, which publishes the commands to the broker. Without it, a stream
-  subscription never receives them. A synchronous command runs in the calling
-  process, whichever subscription its handler has.
+- To scale event handlers, command handlers, projectors and process managers
+  horizontally, set `enabled = true` under [`[outbox]`](./outbox.md) and switch
+  them to stream subscriptions (`subscription_type = "stream"`). The outbox
+  publishes their events and asynchronous commands to the broker. A synchronous
+  command runs in the calling process, whichever subscription its handler has.
 
 See [the event-store single-writer
 boundary](../../reference/cli/runtime/server.md#multiple-workers-and-the-event-store-single-writer-boundary)

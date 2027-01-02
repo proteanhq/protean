@@ -22,6 +22,20 @@ way to change how a handler consumes, and it is usually enough:
 profile = "batch"
 ```
 
+The `production`, `fast`, `batch` and `debug` profiles select a stream subscription,
+which reads what the [outbox](./outbox.md#enable-the-outbox) publishes. Turn the outbox
+on in the same file, or `init()` raises `ConfigurationError`:
+
+```toml
+# domain.toml
+[outbox]
+enabled = true
+```
+
+Every example on this page that names one of these profiles needs that setting. In a
+domain with synchronous processing, [`enabled = false`](./outbox.md#run-stream-handlers-without-an-outbox)
+is also valid.
+
 Protean has five built-in profiles. [Profile
 Defaults](../../reference/server/configuration.md#profile-defaults) lists the
 values each one sets.

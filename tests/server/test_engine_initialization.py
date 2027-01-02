@@ -89,6 +89,7 @@ class TestEngineOutboxValidation:
     def test_engine_lets_a_dao_error_reach_the_caller(self):
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
+        domain.config["outbox"]["enabled"] = True
         domain.init(traverse=False)
         boom = RuntimeError("boom")
 
@@ -111,6 +112,7 @@ class TestEngineOutboxValidation:
     def test_engine_raises_when_the_store_has_no_outbox_table(self):
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
+        domain.config["outbox"]["enabled"] = True
         domain.init(traverse=False)
 
         with domain.domain_context():
@@ -134,6 +136,7 @@ class TestEngineOutboxValidation:
     def test_engine_lets_a_table_probe_error_reach_the_caller(self):
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
+        domain.config["outbox"]["enabled"] = True
         domain.init(traverse=False)
         boom = RuntimeError("boom")
 
@@ -151,6 +154,7 @@ class TestEngineOutboxValidation:
     def test_engine_reraises_a_capability_flag_mismatch_as_it_is(self):
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
+        domain.config["outbox"]["enabled"] = True
         domain.init(traverse=False)
         mismatch = ConfigurationError(
             "Provider `default` declares `NATIVE_CLAIM`, but DAO class "
@@ -178,6 +182,7 @@ class TestEngineOutboxSkipsUnmanagedProviders:
     def test_no_outbox_processor_for_unmanaged_provider(self):
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
+        domain.config["outbox"]["enabled"] = True
         domain.config["databases"]["unmanaged"] = {
             "provider": "memory",
             "managed": False,
@@ -198,6 +203,7 @@ class TestEngineOutboxSkipsUnmanagedProviders:
     def test_outbox_processor_created_for_managed_provider(self):
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
+        domain.config["outbox"]["enabled"] = True
         domain.config["databases"]["secondary"] = {
             "provider": "memory",
             "managed": True,
@@ -219,6 +225,7 @@ class TestEngineOutboxSkipsUnmanagedProviders:
     def test_external_outbox_processor_skips_unmanaged(self):
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
+        domain.config["outbox"]["enabled"] = True
         domain.config["databases"]["unmanaged"] = {
             "provider": "memory",
             "managed": False,
@@ -226,9 +233,7 @@ class TestEngineOutboxSkipsUnmanagedProviders:
         domain.config["brokers"]["external_broker"] = {
             "provider": "inline",
         }
-        domain.config["outbox"] = {
-            "external_brokers": ["external_broker"],
-        }
+        domain.config["outbox"]["external_brokers"] = ["external_broker"]
         _register_aggregate(domain)
         _register_aggregate(domain, provider="unmanaged")
         domain.init(traverse=False)
@@ -246,8 +251,8 @@ class TestEngineOutboxSkipsUnmanagedProviders:
 class TestEngineInitializationFailure:
     def test_loop_is_closed_when_wiring_raises(self, test_domain):
         # An outbox that names an unconfigured external broker fails wiring
-        test_domain.config["enable_outbox"] = True
-        test_domain.config["outbox"] = {"external_brokers": ["missing"]}
+        test_domain.config["outbox"]["enabled"] = True
+        test_domain.config["outbox"]["external_brokers"] = ["missing"]
 
         loops = []
         real_new_event_loop = asyncio.new_event_loop

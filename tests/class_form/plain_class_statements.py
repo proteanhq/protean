@@ -25,7 +25,7 @@ from protean.fields import auto
 
 
 def build_with_class_statements():
-    domain = Domain(name="Shop")
+    domain = Domain(name="Shop", config={"outbox": {"enabled": True}})
 
     class Order(Aggregate, domain=domain, stream_category="orders"):
         name: str | None = None

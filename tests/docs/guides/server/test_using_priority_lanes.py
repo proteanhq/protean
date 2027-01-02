@@ -281,6 +281,7 @@ def ledger():
         name="Ledger",
         config={
             "command_processing": "sync",
+            "outbox": {"enabled": True},
             "server": {
                 "default_subscription_type": "stream",
                 "priority_lanes": {"enabled": True},
@@ -651,6 +652,7 @@ def test_the_configuration_turns_the_lanes_on(tmp_path):
     domain = domain_from_config(f"{FOLDER}/domain.toml", tmp_path)
 
     assert domain.config["command_processing"] == "sync"
+    assert domain.config["outbox"]["enabled"] is True
     assert domain.config["server"]["default_subscription_type"] == "stream"
     assert domain.config["server"]["priority_lanes"] == {
         "enabled": True,

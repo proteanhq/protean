@@ -305,7 +305,7 @@ gives the operator steps.
 | Condition | Behavior |
 |-----------|----------|
 | Invalid domain path | Aborts with "Error loading Protean domain" |
-| Outbox not enabled for the domain | Aborts with "Outbox is not enabled for this domain", naming `default_subscription_type = "stream"` and the older `enable_outbox` switch, which also needs it |
+| Outbox not enabled for the domain | Aborts with "Outbox is not enabled for this domain", and names `[outbox] enabled = true` |
 | Nothing to reconcile | Prints "Nothing to reconcile: no event in the scanned window is missing its outbox row" |
 | `halted --json` with an invalid domain path or the outbox not enabled | Prints the error envelope (`status` `error`, the message under `data.error`) and exits 2 |
 | `halted` finds no halted key | Prints "No partition key is halted." and exits 0 |

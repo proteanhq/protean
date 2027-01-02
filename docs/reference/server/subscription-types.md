@@ -24,10 +24,13 @@ scalable message processing. This is the **recommended subscription type for
 production workloads**.
 
 !!! note
-    Setting `default_subscription_type = "stream"` in your domain configuration
-    automatically enables the [transactional outbox](../../concepts/async-processing/outbox.md). The outbox is
-    required so that domain events committed to your database are reliably
-    published to Redis Streams.
+    Under asynchronous processing, a handler with a stream subscription needs
+    `enabled = true` under
+    [`[outbox]`](../configuration/index.md#outbox). The
+    [transactional outbox](../../concepts/async-processing/outbox.md) publishes the
+    events committed to your database to Redis Streams. In a domain with
+    synchronous processing, `enabled = false` is also valid, and the handler then
+    runs in the process that raises the event.
 
 ### How It Works {#stream-how-it-works}
 
@@ -137,6 +140,13 @@ Failed messages are automatically retried with configurable delays:
 --8<-- "reference/server/subscription-types/001/domain.py:retries"
 ```
 
+A stream subscription reads what the [outbox](../configuration/index.md#outbox)
+publishes:
+
+```python
+--8<-- "reference/server/subscription-types/001/domain.py:outbox"
+```
+
 ### StreamSubscription Configuration Options
 
 See [StreamSubscription
@@ -147,9 +157,11 @@ default.
 
 The first command handler registered for a stream category decides the
 [subscription type](./configuration.md#streamsubscription-options) of that category.
-When the outbox is active and that type is `stream`, `domain.process()` writes an
+When the outbox is on and that type is `stream`, `domain.process()` writes an
 asynchronous command to the event store and to the outbox, and the server runs its
-handler from the broker. When no Unit of Work is active and the outbox row
+handler from the broker. When the outbox is off and that type is `stream`,
+`domain.process()` [raises `ConfigurationError`](./configuration.md#asynchronous-command-with-the-outbox-off)
+and stores nothing. When no Unit of Work is active and the outbox row
 cannot be saved, `domain.process()` raises `TransactionError`. The command is
 then stored and never handled. A command whose `sequential_by` value cannot name
 a partition [raises `ValidationError`](sequential-by.md) and is not stored.

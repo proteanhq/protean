@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from protean.exceptions import ConfigurationError
 from protean.port.broker import BrokerCapabilities
-from protean.utils import FALSY_FLAG_SPELLINGS, TRUTHY_FLAG_SPELLINGS
+from protean.utils import _checked_flag
 from protean.utils.dlq import collect_dlq_stream_brokers
 from protean.utils.telemetry import get_domain_metrics
 
@@ -62,36 +62,6 @@ def _checked_whole_number(key: str, value: Any) -> int:
     return number
 
 
-def _checked_enabled(value: Any) -> bool:
-    """Return the ``enabled`` value as a ``bool``.
-
-    Accepts the shared flag spellings in any letter case, with or without
-    surrounding whitespace, because a ``${VAR}`` in ``domain.toml`` arrives as a
-    string. The empty string reads as ``False``.
-
-    Raises:
-        ConfigurationError: ``value`` is not a boolean or an accepted spelling.
-    """
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        spelling = value.strip().lower()
-        if spelling in TRUTHY_FLAG_SPELLINGS:
-            return True
-        if spelling in FALSY_FLAG_SPELLINGS:
-            return False
-    accepted = ", ".join(
-        repr(spelling)
-        for spelling in sorted(TRUTHY_FLAG_SPELLINGS)
-        + sorted(FALSY_FLAG_SPELLINGS - {""})
-    )
-    raise ConfigurationError(
-        f"server.dlq.enabled must be a boolean, got {value!r}. "
-        f"Accepted string spellings: {accepted}, and the empty string, "
-        "which reads as false."
-    )
-
-
 def _dlq_settings(domain: Domain) -> _DLQSettings:
     """Return the checked ``[server.dlq]`` values, whatever ``enabled`` holds.
 
@@ -128,7 +98,9 @@ def _dlq_maintenance_enabled(domain: Domain) -> bool:
         ConfigurationError: The section is not a table, ``enabled`` is invalid, or
             the task is on and another value is invalid.
     """
-    if not _checked_enabled(_dlq_table(domain).get("enabled", False)):
+    if not _checked_flag(
+        "server.dlq.enabled", _dlq_table(domain).get("enabled", False)
+    ):
         return False
     _dlq_settings(domain)
     return True

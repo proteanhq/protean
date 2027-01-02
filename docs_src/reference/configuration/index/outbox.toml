@@ -1,8 +1,9 @@
 [server]
-default_subscription_type = "stream"  # Turns the outbox on
+default_subscription_type = "stream"  # Handlers read what the outbox publishes
 
-# Every value below is the default.
+# Every value below except `enabled` is the default.
 [outbox]
+enabled = true             # Turns the outbox on
 broker = "default"         # Target broker for publishing
 external_brokers = []      # Brokers that also receive published events
 messages_per_tick = 50     # Messages per processing cycle

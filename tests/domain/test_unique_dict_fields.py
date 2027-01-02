@@ -386,6 +386,7 @@ class TestAFieldOutsideTheRule:
         domain = Domain(name="Shops")
         domain.config["enable_outbox"] = True
         domain.config["server"]["default_subscription_type"] = "stream"
+        domain.config["outbox"]["enabled"] = True
         try:
             Shop = register_aggregate(domain, *optional_dict())
 

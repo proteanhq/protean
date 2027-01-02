@@ -138,6 +138,7 @@ class TestOutboxInitializationSkipsUnmanaged:
     def test_outbox_not_created_for_unmanaged_provider(self):
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
+        domain.config["outbox"]["enabled"] = True
         domain.config["databases"]["unmanaged"] = {
             "provider": "memory",
             "managed": False,
@@ -152,6 +153,7 @@ class TestOutboxInitializationSkipsUnmanaged:
     def test_outbox_created_for_managed_provider(self):
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
+        domain.config["outbox"]["enabled"] = True
         domain.config["databases"]["secondary"] = {
             "provider": "memory",
             "managed": True,
@@ -168,6 +170,7 @@ class TestSetupDatabaseWithOutboxSkipsUnmanaged:
     def test_setup_database_skips_unmanaged_provider(self):
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
+        domain.config["outbox"]["enabled"] = True
         domain.config["databases"]["unmanaged"] = {
             "provider": "memory",
             "managed": False,

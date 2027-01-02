@@ -334,6 +334,8 @@ _TO_0_21 = (
     "test_adapter_test_dir",
     "generate_proto_schemas",
     "generate_proto_schema_standalone",
+    "enable_outbox_setting",
+    "stream_default_turns_on_outbox",
 )
 
 

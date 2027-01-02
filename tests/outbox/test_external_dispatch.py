@@ -67,7 +67,7 @@ class StockAdjusted(Event, part_of=Inventory):
 @pytest.fixture
 def test_domain():
     domain = Domain(name="Test")
-    domain.config["enable_outbox"] = True
+    domain.config["outbox"]["enabled"] = True
     domain.config["server"]["default_subscription_type"] = "stream"
     domain.config["outbox"]["external_brokers"] = ["external"]
     domain.config["brokers"]["external"] = {"provider": "inline"}
@@ -526,7 +526,7 @@ class TestEngineExternalProcessors:
 class TestValidationWarning:
     def _make_domain(self, *, external_brokers: list[str] | None = None):
         domain = Domain(name="WarnTest")
-        domain.config["enable_outbox"] = True
+        domain.config["outbox"]["enabled"] = True
         domain.config["server"]["default_subscription_type"] = "stream"
         if external_brokers is not None:
             domain.config["outbox"]["external_brokers"] = external_brokers

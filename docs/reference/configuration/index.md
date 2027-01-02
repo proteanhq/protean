@@ -191,7 +191,13 @@ Default: `async`
 
 The `asynchronous` argument of `domain.process()` changes the result as follows:
 
-- With `sync`, Protean itself handles every command that has a registered handler,
+- A command is asynchronous when you pass `asynchronous=True`, or when you omit the
+  argument and the mode is `async`. For an asynchronous command, `process` raises
+  `ConfigurationError` and stores nothing when a stream subscription reads the command's
+  stream category and the [outbox](#outbox) is off. The first command handler registered
+  for the category chooses the subscription. When the process has no command handler for
+  the category, its [server configuration](../server/configuration.md) chooses it.
+- With `sync`, Protean itself handles every other command that has a registered handler,
   also one submitted with `asynchronous=True`. Inside a Unit of Work, a command
   submitted with `asynchronous=True` runs after the commit and `process` returns
   `None`.
@@ -610,10 +616,47 @@ and [Using Priority Lanes](../../guides/server/using-priority-lanes.md).
 
 ### `outbox`
 
-This section configures the transactional outbox pattern for reliable message
-delivery. The outbox is automatically enabled when
-`server.default_subscription_type` is set to `"stream"`. The legacy
-`enable_outbox = true` flag still works for backward compatibility.
+This section configures the transactional outbox. `enabled` turns it on or off:
+
+- **On**: Protean writes each event to an outbox table in the caller's
+  transaction. It also writes each asynchronous command that the server reads
+  from the broker. The outbox processor publishes the rows to the broker, and
+  stream subscriptions read them there.
+- **Cost of on**: Each managed database provider needs an outbox table. Each
+  event adds one row, and a published event adds one more per external broker.
+  An outbox processor has to run.
+- **On with `event_processing = "sync"`**: A running server runs each stream event
+  handler, projector and process manager a second time for the same event.
+- **Off**: Stream handlers run only under synchronous processing, in the process
+  that raises the event or submits the command.
+
+`enabled` has no default value. When it is unset and no deprecated setting turns the
+outbox on, the outbox is off and a stream handler raises `ConfigurationError` at
+`init()`:
+
+| `enabled` | Stream handler, synchronous processing | Stream handler, asynchronous processing |
+|---|---|---|
+| `true` | Accepted | Accepted |
+| `false` | Accepted | Raises |
+| unset, and no deprecated setting turns the outbox on | Raises | Raises |
+
+`command_processing` sets the mode of a command handler. `event_processing` sets
+the mode of an event handler, a projector and a process manager. The check covers
+a handler that takes `stream` from its own options, from a profile or from a server
+setting. A subscriber reads a broker directly and needs no
+outbox.
+
+An outbox that nothing reads also raises `ConfigurationError` at `init()`. A
+stream `default_subscription_type`, a stream handler or a configured broker listed in
+`external_brokers` counts as a reader. [Configuration
+validation](../server/configuration.md#configuration-validation) shows each error.
+
+!!! warning "Deprecated settings"
+    While `enabled` is unset, `enable_outbox = true` and
+    `default_subscription_type = "stream"` each turn the outbox on and emit
+    `RemovedInProtean021Warning`. Protean 0.21.0 removes both switches. Set
+    `enabled = true` under `[outbox]` instead. `default_subscription_type` keeps
+    its effect on subscriptions.
 
 With the outbox on, the server raises `ConfigurationError` at startup when a
 managed database provider has no outbox table. The check includes a provider
@@ -632,6 +675,7 @@ names in its `database` option. An aggregate with no `database` option counts fo
 
 | Key | Type | Default | Description |
 |---|---|---|---|
+| `enabled` | bool \| None | `None` | Whether the outbox is on. A string such as `"true"` or `"off"` also works, so an environment variable can set it. |
 | `broker` | str | `"default"` | Name of the configured broker that the outbox publishes every message to. |
 | `external_brokers` | list[str] | `[]` | Broker names that also receive published events. See [External Event Dispatch](../../guides/server/external-event-dispatch.md). |
 | `messages_per_tick` | int | `50` | Most rows the outbox processor claims in one tick. |
