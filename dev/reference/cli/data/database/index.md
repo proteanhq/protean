@@ -143,7 +143,7 @@ The migration covers the tables, columns, column types, indexes and unique const
 
 A unique constraint declared with `unique=True` has no name in the model. When the migration adds one to an existing table, it names the constraint `<table>_<columns>_key`, such as `product_sku_key`, and the downgrade drops the constraint by that name. When that name is longer than the database's identifier limit, the migration cuts it short and ends it with a hash of the full name. When `unique=True` is removed from a field and the constraint has a name in the database, the migration drops the constraint by that name. A table the migration creates holds its `unique=True` constraints inside the table definition, unnamed.
 
-On SQLite, a `unique=True` constraint made inside the table definition has no name in the database. The migration finds the one you removed by its columns. The upgrade copies the table without that constraint and keeps the rows. The copy names every other unnamed unique constraint of the table `<table>_<columns>_key`. The downgrade adds the removed constraint again under a name of that form.
+On SQLite, a `unique=True` constraint made inside the table definition has no name in the database. The migration finds the one you removed by its columns. The upgrade copies the table without that constraint and keeps the rows. The copy names every other unnamed unique constraint of the table `<table>_<columns>_key`, unless you pass the table to the batch block as `copy_from=`. The downgrade adds the removed constraint again under a name of that form.
 
 On SQLite, `protean db migrate` stops with an error when it adds or removes a unique constraint and the table would hold two unique constraints with the same name. The error names their columns, and the command writes no file.
 
@@ -151,7 +151,7 @@ The migration misses a unique constraint change on SQL Server. Alembic cannot re
 
 An index declared with `Index.from_sql` for the provider's database goes into the migration that creates its table. A named one added to an existing table gets a migration that creates it, and the downgrade drops it. An index declared for another database is left out. Only the statement of an unnamed `Index.from_sql` index gives its name, so on a table that declares one, the migration drops no index. Drop an index you remove from such a table by hand.
 
-The table copy on SQLite loses an expression index and the DESC order of an index column. The migration rebuilds these indexes after each copy. In the upgrade, it drops and creates again each named `Index.from_sql` index and each index with a `desc=` column. It does the same for each partial index whose condition reads a `Decimal` column that the upgrade [converts to text](https://docs.proteanhq.com/dev/guides/migration/v0-19/#convert-the-column). The column's type can come from the field or from a custom model. The upgrade cannot rebuild an unnamed `Index.from_sql` index, so a table copy can lose it. Give each one on SQLite a `name=`. In the downgrade, it drops and creates again each index the table had before the migration, from the statement SQLite stored for it.
+The table copy on SQLite loses an expression index and the DESC order of an index column. The migration rebuilds these indexes after each copy. In the upgrade, it drops and creates again each named `Index.from_sql` index, each index with a `desc=` column and each [sort index](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/#sort-indexes). It does the same for each partial index whose condition reads a `Decimal` column that the upgrade [converts to text](https://docs.proteanhq.com/dev/guides/migration/v0-19/#convert-the-column). The column's type can come from the field or from a custom model. The upgrade cannot rebuild an unnamed `Index.from_sql` index, so a table copy can lose it. Give each one on SQLite a `name=`. In the downgrade, it drops and creates again each index the table had before the migration, from the statement SQLite stored for it.
 
 Autogenerate does not detect these changes, so write the migration by hand:
 
@@ -185,6 +185,8 @@ protean db upgrade base:head --sql --domain=my_domain
 
 With `--sql`, the command prints the SQL and does not connect to the database, so it works while the database is unreachable. A range such as `base:head` names where the SQL starts and ends.
 
+On SQLite, a batch block that copies the table needs `copy_from=` to print its SQL. A block that only creates or drops indexes, or adds plain columns, makes no copy. Most other changes copy the table. The guide says which added columns are plain. See [Print the SQL and run it by hand](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-migrations/#print-the-sql-and-run-it-by-hand).
+
 **Options**
 
 | Option        | Description                                 | Default                 |
@@ -206,6 +208,8 @@ protean db downgrade head:base --sql --domain=my_domain
 ```
 
 With `--sql`, the revision must be a range such as `head:base`, because the command does not read the database to learn where it is. Without a range, the command stops with Alembic's message: `downgrade with --sql requires <fromrev>:<torev>`.
+
+On SQLite, the downgrade of a migration that added a column drops that column. Its batch block in `downgrade()` then needs `copy_from=` to print its SQL, even when the upgrade needs none. The other changes that need `copy_from=` are the same as for an upgrade. See [Print the SQL and run it by hand](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-migrations/#print-the-sql-and-run-it-by-hand).
 
 Without a revision, the command takes the first word it does not know as the revision. This lets `-1` through. The command also takes a mistyped option, such as `--sqll`, as the revision. Alembic then reports an unknown revision. When a revision is also given, as in `downgrade --sqll head:base`, the command stops with an "unexpected extra argument" error and exits 2.
 

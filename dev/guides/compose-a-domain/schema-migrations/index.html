@@ -5328,7 +5328,84 @@ the script for an empty database, which creates every table from the first
 migration on. Always pass the range for a database that has tables. After
 the SQL of each migration, the script updates <code>alembic_version</code>, so the
 database records the revision it is at once the script has run.</p>
-<p>Review <code>upgrade.sql</code> and run it with the database's own client.</p>
+<p>Review <code>upgrade.sql</code> and run it with the database's own client. On SQLite, run
+the script in one transaction:</p>
+<div class="highlight"><pre><span></span><code>sqlite3<span class="w"> </span>-bail<span class="w"> </span>shop.db<span class="w"> </span>BEGIN<span class="w"> </span><span class="s2">".read upgrade.sql"</span><span class="w"> </span>COMMIT
+</code></pre></div>
+<p><code>shop.db</code> is the database file. The script starts no transaction of its own.
+<code>-bail</code> stops the shell at the first error. SQLite then rolls back the whole
+script, and the database is unchanged.</p>
+<p>On SQLite, autogenerate writes a change to a column or a unique constraint
+inside <code>op.batch_alter_table(...)</code>. A block that makes only these changes prints
+its SQL:</p>
+<ul>
+<li>It creates or drops an index.</li>
+<li>It adds a plain column. A plain column is not a generated column, and it has no
+  foreign key or unique constraint. Its type creates no check constraint.
+  <code>sa.Boolean(create_constraint=True)</code> is a type that does. Its server default, if
+  it has one, is a string such as <code>"0"</code> and not a SQL expression such as <code>sa.text("0")</code>.</li>
+</ul>
+<p>For most other changes, Alembic copies the table. It has to read the table from
+the database first, and with <code>--sql</code> it cannot. The command exits 1 with an
+error that starts <code>This operation cannot proceed in --sql mode</code> and names the
+<code>copy_from</code> argument. The database is unchanged. <code>upgrade.sql</code> is incomplete and
+ends with the error, so delete the file.</p>
+<p>Take one of two ways forward:</p>
+<ul>
+<li>Pass the table to the block as <code>copy_from=</code>, then print the SQL again.</li>
+<li><a href="#run-protean-db-upgrade-from-the-deploy-job">Run <code>protean db upgrade</code> from the deploy job</a>.
+  That command connects to the database and needs no <code>copy_from=</code>. Take this way
+  for a table with a <code>Decimal</code> field. The <code>sqlite3</code> shell
+  <a href="../../../reference/adapters/database/sqlite/#other-tools">lacks the collation</a>
+  that the copy of such a table names.</li>
+</ul>
+<p>This migration widens <code>product.name</code> from 50 to 100 characters. <code>copy_from=</code>
+takes the table as it is before the change:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">sqlalchemy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sa</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">alembic</span><span class="w"> </span><span class="kn">import</span> <span class="n">op</span>
+
+<span class="n">revision</span> <span class="o">=</span> <span class="s2">"b68c1605d74a"</span>
+<span class="n">down_revision</span> <span class="o">=</span> <span class="s2">"897f0b6e51e6"</span>
+
+<span class="n">product_before</span> <span class="o">=</span> <span class="n">sa</span><span class="o">.</span><span class="n">Table</span><span class="p">(</span>
+    <span class="s2">"product"</span><span class="p">,</span>
+    <span class="n">sa</span><span class="o">.</span><span class="n">MetaData</span><span class="p">(),</span>
+    <span class="n">sa</span><span class="o">.</span><span class="n">Column</span><span class="p">(</span><span class="s2">"name"</span><span class="p">,</span> <span class="n">sa</span><span class="o">.</span><span class="n">String</span><span class="p">(</span><span class="n">length</span><span class="o">=</span><span class="mi">50</span><span class="p">),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+    <span class="n">sa</span><span class="o">.</span><span class="n">Column</span><span class="p">(</span><span class="s2">"price"</span><span class="p">,</span> <span class="n">sa</span><span class="o">.</span><span class="n">Integer</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+    <span class="n">sa</span><span class="o">.</span><span class="n">Column</span><span class="p">(</span><span class="s2">"id"</span><span class="p">,</span> <span class="n">sa</span><span class="o">.</span><span class="n">String</span><span class="p">(</span><span class="n">length</span><span class="o">=</span><span class="mi">36</span><span class="p">),</span> <span class="n">autoincrement</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
+    <span class="n">sa</span><span class="o">.</span><span class="n">Column</span><span class="p">(</span><span class="s2">"_version"</span><span class="p">,</span> <span class="n">sa</span><span class="o">.</span><span class="n">Integer</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+    <span class="n">sa</span><span class="o">.</span><span class="n">PrimaryKeyConstraint</span><span class="p">(</span><span class="s2">"id"</span><span class="p">),</span>
+    <span class="n">sa</span><span class="o">.</span><span class="n">UniqueConstraint</span><span class="p">(</span><span class="s2">"id"</span><span class="p">),</span>
+<span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">upgrade</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">with</span> <span class="n">op</span><span class="o">.</span><span class="n">batch_alter_table</span><span class="p">(</span><span class="s2">"product"</span><span class="p">,</span> <span class="n">copy_from</span><span class="o">=</span><span class="n">product_before</span><span class="p">)</span> <span class="k">as</span> <span class="n">batch_op</span><span class="p">:</span>
+        <span class="n">batch_op</span><span class="o">.</span><span class="n">alter_column</span><span class="p">(</span>
+            <span class="s2">"name"</span><span class="p">,</span>
+            <span class="n">existing_type</span><span class="o">=</span><span class="n">sa</span><span class="o">.</span><span class="n">String</span><span class="p">(</span><span class="n">length</span><span class="o">=</span><span class="mi">50</span><span class="p">),</span>
+            <span class="n">type_</span><span class="o">=</span><span class="n">sa</span><span class="o">.</span><span class="n">String</span><span class="p">(</span><span class="n">length</span><span class="o">=</span><span class="mi">100</span><span class="p">),</span>
+            <span class="n">existing_nullable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="p">)</span>
+</code></pre></div>
+<p>List every column, constraint and index the table has. Give each column its
+exact type, its nullability and its server default. Take them from the
+<code>op.create_table(...)</code> call, from the <code>create_index(...)</code> calls in the same file,
+from the <code>op.execute(...)</code> calls there that create an index, and from every later
+migration of that table. An <code>Index.from_sql</code> index is in an <code>op.execute(...)</code> call.
+When several blocks change one table, pass each block the table as the block
+before it leaves it. When a block drops a unique constraint, give that constraint
+in the table the <code>name=</code> that <code>batch_op.drop_constraint(...)</code> uses.</p>
+<p>When the block in <code>downgrade()</code> copies the table, it needs its own <code>copy_from=</code>
+before <code>protean db downgrade --sql</code> can print its SQL. Pass it the table as it is
+after the upgrade.</p>
+<p>A connected <code>protean db upgrade</code> also reads the table from <code>copy_from=</code> and not
+from the database. Without a warning, the upgrade deletes each column you leave
+out, with its data. It also drops each constraint you leave out. An index you
+leave out is lost too, unless the migration creates it again after the block.
+<code>protean db migrate</code> writes that step for some indexes. The
+<a href="../../../reference/cli/data/database/#protean-db-migrate"><code>protean db migrate</code> reference</a>
+lists them.</p>
 <h3 id="run-protean-db-upgrade-from-the-deploy-job">Run <code>protean db upgrade</code> from the deploy job</h3>
 <p>Use this path when the deploy job may change the schema. Run the command once
 per deploy, before the new code starts:</p>

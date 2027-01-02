@@ -5415,7 +5415,8 @@ definition, unnamed.</p>
 name in the database. The migration finds the one you removed by its columns.
 The upgrade copies the table without that constraint and keeps the rows. The
 copy names every other unnamed unique constraint of the table
-<code>&lt;table&gt;_&lt;columns&gt;_key</code>. The downgrade adds the removed constraint again under a
+<code>&lt;table&gt;_&lt;columns&gt;_key</code>, unless you pass the table to the batch block as
+<code>copy_from=</code>. The downgrade adds the removed constraint again under a
 name of that form.</p>
 <p>On SQLite, <code>protean db migrate</code> stops with an error when it adds or removes a
 unique constraint and the table would hold two unique constraints with the same
@@ -5434,9 +5435,10 @@ for another database is left out. Only the statement of an unnamed
 migration drops no index. Drop an index you remove from such a table by hand.</p>
 <p>The table copy on SQLite loses an expression index and the DESC order of an
 index column. The migration rebuilds these indexes after each copy. In the
-upgrade, it drops and creates again each named <code>Index.from_sql</code> index and each
-index with a <code>desc=</code> column. It does the same for each partial index whose
-condition reads a <code>Decimal</code> column that the upgrade
+upgrade, it drops and creates again each named <code>Index.from_sql</code> index, each
+index with a <code>desc=</code> column and each
+<a href="../../../domain-elements/indexes/#sort-indexes">sort index</a>. It does the same for
+each partial index whose condition reads a <code>Decimal</code> column that the upgrade
 <a href="../../../../guides/migration/v0-19/#convert-the-column">converts to text</a>. The column's
 type can come from the field or from a custom model. The upgrade cannot rebuild
 an unnamed <code>Index.from_sql</code> index, so a table copy can lose it. Give each one on
@@ -5493,6 +5495,11 @@ protean<span class="w"> </span>db<span class="w"> </span>upgrade<span class="w">
 <p>With <code>--sql</code>, the command prints the SQL and does not connect to the database,
 so it works while the database is unreachable. A range such as <code>base:head</code>
 names where the SQL starts and ends.</p>
+<p>On SQLite, a batch block that copies the table needs <code>copy_from=</code> to print its
+SQL. A block that only creates or drops indexes, or adds plain columns, makes no
+copy. Most other changes copy the table. The guide says which added columns are
+plain. See
+<a href="../../../../guides/compose-a-domain/schema-migrations/#print-the-sql-and-run-it-by-hand">Print the SQL and run it by hand</a>.</p>
 <p><strong>Options</strong></p>
 <table>
 <thead>
@@ -5534,6 +5541,11 @@ protean<span class="w"> </span>db<span class="w"> </span>downgrade<span class="w
 command does not read the database to learn where it is. Without a range, the
 command stops with Alembic's message:
 <code>downgrade with --sql requires &lt;fromrev&gt;:&lt;torev&gt;</code>.</p>
+<p>On SQLite, the downgrade of a migration that added a column drops that column.
+Its batch block in <code>downgrade()</code> then needs <code>copy_from=</code> to print its SQL, even
+when the upgrade needs none. The other changes that need <code>copy_from=</code> are the
+same as for an upgrade. See
+<a href="../../../../guides/compose-a-domain/schema-migrations/#print-the-sql-and-run-it-by-hand">Print the SQL and run it by hand</a>.</p>
 <p>Without a revision, the command takes the first word it does not know as the
 revision. This lets <code>-1</code> through. The command also takes a mistyped option,
 such as <code>--sqll</code>, as the revision. Alembic then reports an unknown revision. When a
