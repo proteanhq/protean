@@ -120,15 +120,16 @@ what the block undoes when a check fails.
 
 ## Change the aggregate inside an invariant {#refused-assignments}
 
-An invariant can change its own aggregate. When a check then refuses the field
-assignment, the field goes back to its previous value. Protean also undoes what the
-`pre` and `post` invariants changed for that assignment in the aggregate and its
-child entities. Two kinds of change stay:
+An invariant can change its own aggregate, unless the aggregate is event-sourced.
+When a check then refuses the field assignment, the field goes back to its previous
+value. Protean also undoes what the `pre` and `post` invariants changed for that
+assignment in the aggregate and its child entities. Two kinds of change can stay:
 
 - A change to another aggregate.
 - An in-place change that a `post` invariant made to another list, dict or set field
   of the assigned entity, such as `self.tags.append("late")`. It stays when the
-  refused assignment was to a field that holds no child entities. Assign a new list
+  refused assignment was to a field that holds no child entities and no `pre`
+  invariant changed the same entity for that assignment. Assign a new list
   instead, and Protean undoes the change: `self.tags = [*self.tags, "late"]`.
 
 Save the aggregate after the assignment. Inside an invariant that the assignment runs,

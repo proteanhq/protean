@@ -233,6 +233,28 @@ def record_row_changes(
             _record_has_many_row(changes, key, child, row)
 
 
+def rebuild_changes(entity: Any, field_name: str, rows: dict[Any, Any]) -> None:
+    """Replace the record of one loaded field with what the next save writes to make ``rows`` match its children.
+
+    ``rows`` holds the children that storage has, from ``stored_children``.
+    """
+    held = entity.state_.fields_cache[field_name]
+    if (changes := entity._temp_cache.get(field_name)) is not None:
+        changes.clear()
+    children = held if isinstance(held, list) else [held]
+    held_by_key = {child_key(child): child for child in children if child is not None}
+    for key in {**rows, **held_by_key}:
+        row, child = rows.get(key), held_by_key.get(key)
+        if row is child and row is not None and not row.state_.is_changed:
+            continue
+        if isinstance(held, list):
+            changes = entity._temp_cache.setdefault(field_name, HasManyChanges())
+            _record_has_many_row(changes, key, child, row)
+        else:
+            changes = entity._temp_cache.setdefault(field_name, HasOneChanges())
+            _record_has_one_row(changes, held, next(iter(rows.values()), None))
+
+
 def _any_saved(children: list[Any], since: int) -> bool:
     """Return whether a save after the number ``since`` wrote one of ``children``."""
     return any(

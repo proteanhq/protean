@@ -234,9 +234,10 @@ class Repository(Element, OptionsMixin):
 
         Raises:
             IncorrectUsageError: The aggregate is inside an open ``atomic_change``
-                block. Also raised inside a ``pre`` invariant that a write to the
-                aggregate runs, and inside a ``post`` invariant that assigning
-                one child or changing a child list runs. No row is written.
+                block. Also raised inside a ``pre`` or ``post`` invariant that a
+                field assignment or a change to a child list of the aggregate runs.
+                Also raised for a shallow copy of such an aggregate when the save
+                would write a child that the two share. No row is written.
             ValidationError: A new object in a single child field has the identity of
                 the stored child, or one in a child list has the identity of a child
                 removed from that list of the same entity, and an invariant fails
@@ -269,6 +270,8 @@ class Repository(Element, OptionsMixin):
         # Reject before a Unit of Work starts, so nothing needs a rollback.
         _reject_add_of(self._domain)
         _reject_save_inside_atomic_change(item)
+        if has_association_fields(item):
+            _reject_children_inside_open_change(item)
 
         # Command and event handlers run inside a Unit of Work, so one in
         # progress is the active session. A call outside one gets its own Unit
@@ -1095,6 +1098,22 @@ def _refuse_partial_replacement(repo: Repository, item: Any) -> None:
                     raise _partial_replacement_error(
                         entity, name, other_name, child_cls, new
                     )
+
+
+def _reject_children_inside_open_change(item: Any) -> None:
+    """Raise ``IncorrectUsageError`` when the save of ``item`` would write a child of another aggregate with an open change.
+
+    A shallow copy holds the children of the aggregate it was copied from. The save
+    of such a child raises too, but only after the row of ``item`` is written.
+    """
+    for entity in _tree_to_save(item):
+        for name in association_fields(entity):
+            given = {id(child) for child in given_children(entity, name)}
+            for child in _loaded_children(entity, name):
+                if child._root is not item and (
+                    id(child) in given or child.state_.is_changed or not has_row(child)
+                ):
+                    _reject_save_inside_atomic_change(child)
 
 
 def _tree_to_save(entity: Any, *, replaces: bool = False) -> Iterator[Any]:
