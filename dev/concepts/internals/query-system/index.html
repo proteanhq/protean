@@ -4170,7 +4170,9 @@ how to use it.</p>
 <hr />
 <h2 id="entity-state-tracking">Entity state tracking</h2>
 <p>When the repository/DAO layer loads, saves, or deletes entities, each entity's
-<code>state_</code> property (an <code>_EntityState</code> instance) tracks its lifecycle state:</p>
+<code>state_</code> property (an <code>_EntityState</code> instance) tracks its lifecycle state. The
+table covers each object that has a database row: a state-stored aggregate, its
+entities, and a projection stored in a database.</p>
 <table>
 <thead>
 <tr>
@@ -4188,20 +4190,24 @@ how to use it.</p>
 <tr>
 <td><code>is_persisted</code></td>
 <td>Has been saved at least once</td>
-<td><code>mark_saved()</code> / <code>mark_retrieved()</code></td>
+<td>A repository save, or a load, which calls <code>mark_retrieved()</code></td>
 </tr>
 <tr>
 <td><code>is_changed</code></td>
 <td>Has unsaved modifications</td>
-<td><code>mark_changed()</code> (via <code>__setattr__</code>)</td>
+<td>A change to a field of a stored entity</td>
 </tr>
 <tr>
 <td><code>is_destroyed</code></td>
 <td>Has been deleted</td>
-<td><code>mark_destroyed()</code></td>
+<td>A delete, such as a repository save after <code>order.items.remove(item)</code></td>
 </tr>
 </tbody>
 </table>
+<p>Application code reads these flags. Only the framework and database adapters
+set them.</p>
+<p>An event-sourced aggregate, its entities and a cache-backed projection have no
+database row. Each of them stays <code>is_new</code> after a save and after a load.</p>
 <p>The repository uses these flags to determine persistence strategy:</p>
 <ul>
 <li><code>is_new</code> → INSERT (via <code>dao.create()</code>)</li>

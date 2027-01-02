@@ -4728,6 +4728,11 @@ disappears.</p>
   database adapter registers. It is a module constant, so <code>__all__</code> and the
   export index leave it out.</li>
 <li><strong><code>ResolvedField</code></strong>, the field-reflection API adapter authors read.</li>
+<li><strong>The state flags</strong> <code>is_new</code>, <code>is_persisted</code>, <code>is_changed</code> and
+  <code>is_destroyed</code> on the <code>state_</code> of an entity or a projection. Application
+  code reads them.</li>
+<li><strong><code>mark_retrieved()</code></strong> on <code>state_</code>. A database adapter calls the method for
+  the rows it loads itself.</li>
 <li><strong>Observatory HTTP and JSON endpoints</strong>: Useful for tooling, but the
   dashboard's payloads are shaped for the dashboard.</li>
 <li><strong><code>protean.server</code> internals reached by operations tooling</strong>, such as the

@@ -3601,9 +3601,9 @@ Under a transactional provider the child writes and the root version bump
 commit together in the Unit of Work.</p>
 <p>Adding or removing a <code>HasMany</code> child through the <code>add_</code>/<code>remove_</code> collection
 methods is deliberately out of scope: those methods do not mark the root
-changed, <code>mark_changed</code> no-ops while a freshly added child is new (so it does
-not trip <code>_has_changed_child</code>), and concurrent adds of distinct children do not
-race the way concurrent edits of the same existing data do. Assigning or
+changed, an edit to a freshly added child does not mark that child changed, and
+concurrent adds of distinct children do not race the way concurrent edits of the
+same existing data do. Assigning or
 replacing a <code>HasOne</code> child (<code>aggregate.child = ...</code>) is different. It goes
 through the root's own <code>__setattr__</code>, marks the root changed, and is
 version-guarded like any root-field change.</p>

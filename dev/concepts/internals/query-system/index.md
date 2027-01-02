@@ -429,14 +429,18 @@ ______________________________________________________________________
 
 ## Entity state tracking
 
-When the repository/DAO layer loads, saves, or deletes entities, each entity's `state_` property (an `_EntityState` instance) tracks its lifecycle state:
+When the repository/DAO layer loads, saves, or deletes entities, each entity's `state_` property (an `_EntityState` instance) tracks its lifecycle state. The table covers each object that has a database row: a state-stored aggregate, its entities, and a projection stored in a database.
 
-| State          | Meaning                      | Triggered by                         |
-| -------------- | ---------------------------- | ------------------------------------ |
-| `is_new`       | Not yet persisted            | Entity creation                      |
-| `is_persisted` | Has been saved at least once | `mark_saved()` / `mark_retrieved()`  |
-| `is_changed`   | Has unsaved modifications    | `mark_changed()` (via `__setattr__`) |
-| `is_destroyed` | Has been deleted             | `mark_destroyed()`                   |
+| State          | Meaning                      | Triggered by                                                         |
+| -------------- | ---------------------------- | -------------------------------------------------------------------- |
+| `is_new`       | Not yet persisted            | Entity creation                                                      |
+| `is_persisted` | Has been saved at least once | A repository save, or a load, which calls `mark_retrieved()`         |
+| `is_changed`   | Has unsaved modifications    | A change to a field of a stored entity                               |
+| `is_destroyed` | Has been deleted             | A delete, such as a repository save after `order.items.remove(item)` |
+
+Application code reads these flags. Only the framework and database adapters set them.
+
+An event-sourced aggregate, its entities and a cache-backed projection have no database row. Each of them stays `is_new` after a save and after a load.
 
 The repository uses these flags to determine persistence strategy:
 
