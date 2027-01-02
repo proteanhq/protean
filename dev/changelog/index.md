@@ -60,7 +60,7 @@ Changed
 - CLI **Breaking.** `protean eventstore verify` now exits 2 when it cannot connect to the event store, and under `--json` it prints one error envelope. (#1910)
 - Handlers **Breaking.** A handler that runs inside an active Unit of Work no longer retries a version conflict or a transient error in place, so the error reaches the outermost `@handle` handler's retry or the caller. (#1914)
 - Server **Breaking.** On `SIGTERM` the engine now finishes the batch it has read within `server.drain_timeout`, and a starting subscription claims the messages that stopped workers left pending in Redis. (#1929)
-- Fields A process manager's `Decimal` field no longer fails the transition save, and its `Date`, `DateTime` and `Decimal` fields keep their type after a reload instead of holding the stored string. (#1892)
+- Fields **Breaking.** A process manager's `Decimal` field no longer fails the transition save, and its `Date`, `DateTime` and `Decimal` fields keep their type after a reload instead of holding the stored string. (#1892)
 
 Fixed
 
@@ -220,7 +220,7 @@ Changed
 - CLI **Breaking (machine output).** `protean events catalog --json`, `protean subscriptions status --json` and `protean projection status --json` now emit the shared result envelope instead of a bare JSON array, with the list under `data`. (#1394)
 - CLI Each Markdown slice of `protean docs generate --type=event-model` now leads with a structural Given-When-Then derived from the IR; the `--format=mermaid` output is unchanged. (#1336)
 - IR **Breaking.** The IR schema moved from `0.1.0` to `0.2.0` to carry the new `method_edges` key, so a committed `.protean/ir.json` baseline reports a version mismatch until you regenerate it. (#1433)
-- IR `--format` is now validated on `protean ir diff`, `ir show` and `ir check`; an invalid value fails with the valid formats listed, where it used to fall through to the default silently. (#1435)
+- IR **Breaking.** `--format` is now validated on `protean ir diff`, `ir show` and `ir check`; an invalid value fails with the valid formats listed, where it used to fall through to the default silently. (#1435)
 - CLI `protean add` now splits the aggregate it plans across a generation-gap seam, a generated base and a hand-owned subclass, with each planned file marked `generated` or `hand_owned`. (#1341)
 - CLI `protean add <element> <name>` now writes the slice to disk by default, create-only and rolling back a partial write; pass `--dry-run` for the old preview-only behavior. (#1342)
 - CLI **Breaking.** `protean new`'s dry-run flag is `--dry-run`. `--pretend` and its `-p` short form are gone, and passing either is a usage error. (#1473)
@@ -232,7 +232,7 @@ Changed
 - DX Hardened the event-driven and CQRS teaching skills, fixing drift against the current API (`event_sourced=True`, value objects allowed in projections, `BaseEventSourcedRepository`) and declaring the codes each one teaches. (#1553)
 - DX Hardened the DX-pack workflow, refactor and analysis skills: six declare the `check` codes they teach the fix for, a test fails a skill that declares a code it never mentions, and a drifted upcaster example is corrected. (#1554)
 - Event store Removing a field from an event-sourced aggregate can now be earned safe by naming it in `reserved`: during replay an assignment to a reserved name is dropped instead of raising, and `protean ir diff` downgrades the removal to safe. (#1584)
-- Types Under the mypy plugin, a class decorated with an element decorator is now a subclass of its Protean base class, as it is at runtime, so it is accepted wherever a signature names the base. (#1874)
+- Types **Breaking.** Under the mypy plugin, a class decorated with an element decorator is now a subclass of its Protean base class, as it is at runtime, so it is accepted wherever a signature names the base. (#1874)
 - Packaging **Breaking.** Right-sized the runtime dependency surface: `fastapi`, `uvicorn`, `jinja2`, `ipython` and `copier` moved out of the core install into feature extras (`protean[server]`, `protean[shell]`, `protean[scaffold]`), with `protean[cli]` and `protean[all]` bundles. (#1000)
 - Packaging **Breaking.** Replaced Werkzeug's `LocalProxy`/`LocalStack` with stdlib `contextvars` for `current_domain`, `current_uow` and `g`, so the active context follows asyncio tasks and `werkzeug` is no longer a core dependency. (#1375)
 - Packaging **Breaking.** `cffi` and `greenlet` are no longer core dependencies; nothing in Protean imports either, and their floors moved to the extras that pull them. (#1376)
@@ -240,10 +240,10 @@ Changed
 - Cache **Breaking (both cache adapters).** `BaseCache.get_ttl` now returns `float | None` where it returned `float`; `BaseCache` is a Provisional API, so the change lands in a minor release with no deprecation period. (#1392)
 - Cache The `key_pattern` argument to `_get_all`, `count` and `remove_by_key_pattern` is now a glob on every adapter; the memory cache used to compile it as a Python regular expression while Redis read it as a glob. (#1393)
 - Cache **Breaking (memory cache).** A `key_pattern` that leaned on regular-expression behaviour selects differently now: `.` is a literal dot, and anchors and character-class escapes are gone. Rewrite such patterns as globs. (#1393)
-- Cache `Cache.get_all` is now the private, unpaginated `Cache._get_all`: it returns matching entries in key order up to a fixed cap of 1000 and no longer takes `last_position` or `size`. (#1401)
+- Cache **Breaking.** `Cache.get_all` is now the private, unpaginated `Cache._get_all`: it returns matching entries in key order up to a fixed cap of 1000 and no longer takes `last_position` or `size`. (#1401)
 - Fields **Breaking.** String and Text fields no longer sanitize by default: pass `sanitize=True` on a field rendered as HTML without output encoding, or set `[field_defaults] sanitize` for a whole domain. (#1455)
 - Docs The schema-evolution guides now point at the snapshot caveat: upcasters run on replayed events, not on snapshots. (#1526)
-- CLI `protean schema render --indexes` now rejects an unknown `--dialects` value instead of quietly rendering it with the SQLite dialect. The accepted values are `postgresql`, `sqlite`, `mssql`, `mysql` and `mariadb`. (#1580)
+- CLI **Breaking.** `protean schema render --indexes` now rejects an unknown `--dialects` value instead of quietly rendering it with the SQLite dialect. The accepted values are `postgresql`, `sqlite`, `mssql`, `mysql` and `mariadb`. (#1580)
 - Event store The `reserved` option now also covers the generated `add_<name>` and `remove_<name>` helpers of a removed association: during replay the call does nothing instead of raising `AttributeError`. (#1592)
 - Database The MySQL and MSSQL providers now check for their driver at `domain.init()`, raising a `ConfigurationError` that names the database, the driver and the extra to install. (#1593)
 - Testing **Breaking (test mode only).** `Engine(test_mode=True).run()` and `protean server --test-mode` now stop as soon as every subscription has run out of work, instead of always running eleven 0.1-second cycles. (#1617)
@@ -254,7 +254,7 @@ Changed
 - Check **Breaking.** A failure to build the IR is now an error in the `Domain.check()` result, with status `fail` and `protean check` exiting 1, in place of a logged traceback beside a `pass`. (#1685)
 - Server With priority lanes on and the Redis broker, an idle stream subscription now waits on the primary and the backfill stream in one read, through a new broker `read_blocking_streams` method. (#1687)
 - Database **Breaking (driver).** The PostgreSQL provider defaults to psycopg 3: `protean[postgresql]` installs `psycopg[binary]`, and the new `protean[postgresql-psycopg2]` extra installs `psycopg2-binary`. (#1689)
-- Database The memory provider's `raw()` raises `DatabaseError` for a malformed query, where it raised a bare `Exception`, and some error logs no longer repeat the exception text the traceback already shows. (#1714)
+- Database **Breaking.** The memory provider's `raw()` raises `DatabaseError` for a malformed query, where it raised a bare `Exception`, and some error logs no longer repeat the exception text the traceback already shows. (#1714)
 - Internals **Breaking.** Internal paths that caught every exception now catch only the errors they expect, so any other error reaches the caller or the next handler up. Ruff's `BLE001` now checks `src/` and `specs/` without per-file exceptions. (#1715)
 - Internals **Breaking.** Paths that expect one kind of failure now handle only that failure, including no active domain context, a `[logging]` value that is not a table, and a closed health-check socket. (#1716)
 - Internals **Breaking.** An element given a non-dict positional argument now raises `TypeError` instead of `AssertionError`, and a field's `renamed_from` given a value that is not a string, list or tuple raises `TypeError` instead of `ValueError`. (#1717)
@@ -262,7 +262,7 @@ Changed
 - Broker **Breaking.** The Redis broker's `dlq_inspect()`, `dlq_replay()`, `dlq_replay_all()`, `dlq_purge()` and `dlq_depth()` no longer treat every Redis `ResponseError` as an empty DLQ; anything other than a missing stream or a malformed `dlq_id` reaches the caller. (#1730)
 - Observability **Breaking.** A domain with no environment variable set (`PROTEAN_ENV`, `ENV` and `ENVIRONMENT` all unset) now logs at INFO with colored console output instead of DEBUG; only an explicit `development` value selects DEBUG. (#1747)
 - IR **Breaking.** `diff_ir()` now applies the compatibility report's field rules to published events, so a field that changes type, or a required field added without a default, is listed as a contract break. (#1781)
-- CLI Runtime messages no longer contain em-dashes, across `protean check` diagnostics, `protean dx`, `protean ir`, git-hook output, CLI table titles and some exception and log messages. A script matching the exact text of one of these needs the new wording. (#1863)
+- CLI **Breaking.** Runtime messages no longer contain em-dashes, across `protean check` diagnostics, `protean dx`, `protean ir`, git-hook output, CLI table titles and some exception and log messages. A script matching the exact text of one of these needs the new wording. (#1863)
 - Event store **Breaking (synchronous processing).** Under `event_processing = "sync"`, an `ExpectedVersionError` from an event handler now reaches the caller as a `TransactionError`, instead of triggering the command handler's version retry and saving its writes twice. (#1883)
 
 Deprecated
@@ -341,7 +341,7 @@ Fixed
 - IR Fixed `protean ir diff` downgrading an event's breaking changes to safe on upcaster coverage it has not earned; a bump is covered only when every version still in the event store reaches the new one. (#1572)
 - Database Fixed `@domain.repository(database="mssql")` and `database="mysql"` being rejected, because the validating `Database` enum listed only elasticsearch, memory, postgresql and sqlite. (#1580)
 - Database **Breaking.** A `RawIndex` that names a dialect the framework renders no index DDL for now raises `IncorrectUsageError` at `Domain.init()`, where it was accepted and then silently dropped at every call site. (#1585)
-- Database `protean schema render --indexes --dialects=<name>` now rejects a dialect outside the set the framework renders, where `--dialects=oracle` used to write a file of SQLite DDL. (#1585)
+- Database **Breaking.** `protean schema render --indexes --dialects=<name>` now rejects a dialect outside the set the framework renders, where `--dialects=oracle` used to write a file of SQLite DDL. (#1585)
 - Database An element with `identity_type = "integer"` now builds its model on the SQLAlchemy providers, where it raised `TypeError: Integer() takes no arguments`. (#1586)
 - Database **Breaking.** An integer identity under the `uuid` strategy is now refused at `Domain.init()`, since no SQL integer column holds a 128-bit number. (#1586)
 - Docs Fixed four pages naming `NotImplementedError` as the exception an event-sourced aggregate raises when an event has no `@apply` handler; it is `IncorrectUsageError`. (#1589)
@@ -396,7 +396,7 @@ Fixed
 - Internals Fixed a possible segmentation fault at shutdown on Python 3.11 for a process that held stored messages until exit; datetimes Protean parses now carry a `datetime.timezone` instead of pydantic-core's own `TzInfo`. (#1806)
 - Event store Fixed an event or command rebuilt from a stored message losing its stored `origin_stream` and taking the handled message's instead. (#1812)
 - Database Fixed a QuerySet evaluated in one `UnitOfWork` handing out cached copies when read in a different transaction; it now runs its query again, so events raised on a copy are no longer lost. (#1842)
-- Cache Fixed `RedisCache.flush_all()` sending `FLUSHALL`, which emptied every database on the server; it now sends `FLUSHDB`. (#1880)
+- Cache **Breaking.** Fixed `RedisCache.flush_all()` sending `FLUSHALL`, which emptied every database on the server; it now sends `FLUSHDB`. (#1880)
 - Server Fixed the multi-worker Supervisor killing a worker mid-drain; its shutdown budget is now the drain window plus 5 seconds, never less than 30. It also finds the project config for a dotted `--domain`. (#1896)
 - Fields **Breaking.** A value object's string `part_of` now resolves to the aggregate class at `domain.init()`, so `IRBuilder(domain).build()` no longer raises `AttributeError` for one that no `ValueObject` field embeds, and a `part_of` naming no aggregate is rejected. (#1897)
 - Server Fixed the engine running outbox processors for every managed provider, including `memory` and providers that hold only projections, whose outboxes nothing writes to. (#1923)
@@ -541,7 +541,7 @@ Deprecated
 
 Removed
 
-- Internals Removed `is_fact_event` from the user-facing event and command option surface, so passing it now raises `ConfigurationError`, while `meta_.is_fact_event` stays readable. (#1107)
+- Internals **Breaking.** Removed `is_fact_event` from the user-facing event and command option surface, so passing it now raises `ConfigurationError`, while `meta_.is_fact_event` stays readable. (#1107)
 - CLI Removed `protean generate docker-compose`, a no-op stub, and the deprecated `--debug` flag on `protean server` and `protean observatory`; use `--log-level DEBUG` or `PROTEAN_LOG_LEVEL`. (#1113)
 
 Fixed
