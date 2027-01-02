@@ -9968,7 +9968,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-configuration-section-that-is-not-a-table-raises-configurationerror">A configuration section that is not a table raises <code>ConfigurationError</code></strong></td>
-<td>Loading the domain's configuration raises <code>ConfigurationError</code> when <code>tool</code> or <code>tool.protean</code> in <code>pyproject.toml</code>, or the section that <code>PROTEAN_ENV</code> names, holds a value that is not a table. The message names the section.</td>
+<td>Loading the domain's configuration raises <code>ConfigurationError</code> when <code>tool</code> or <code>tool.protean</code> in <code>pyproject.toml</code>, or the section that <code>PROTEAN_ENV</code> names, holds a value that is not a table. The message names the section. A setting whose default is not a table, such as <code>testing</code> or <code>debug</code>, is an exception: with <code>testing = true</code> and <code>PROTEAN_ENV=testing</code>, the configuration loads and no overlay applies.</td>
 <td>Write the section as a table, such as <code>[tool.protean]</code>, or point <code>PROTEAN_ENV</code> at a section that is a table.</td>
 </tr>
 <tr>
