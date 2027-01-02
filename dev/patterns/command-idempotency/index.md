@@ -172,11 +172,11 @@ domain.process(command, idempotency_key="req-123")
 
 An entry has one of three statuses, named in `protean.utils.idempotency`:
 
-| Status     | Written by                                                                                                                                                                                | Layer 1 on a repeat submission       | Layer 2 on delivery                                   |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------- |
-| `accepted` | `domain.process()`, when it stores an async command for a worker. With `command_processing = "sync"`, a command that has a local handler is a sync command, even with `asynchronous=True` | Duplicate: returns the stored result | Runs the handler                                      |
-| `success`  | `domain.process()` after a sync handler succeeds, or the subscription after an async handler succeeds or after it skips an expired async command                                          | Duplicate: returns the stored result | Skips the handler                                     |
-| `error`    | `domain.process()` after a sync handler fails, or after a command that waits for the caller's Unit of Work to commit expires                                                              | Processes the command again          | Does not apply. The subscription skips a sync command |
+| Status     | Written by                                                                                                                                                                                                                          | Layer 1 on a repeat submission       | Layer 2 on delivery                                   |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------- |
+| `accepted` | `domain.process()`, when it stores an async command for a worker. With `command_processing = "sync"`, a command that has a local handler is a sync command, even with `asynchronous=True`                                           | Duplicate: returns the stored result | Runs the handler                                      |
+| `success`  | `domain.process()` after a sync handler succeeds, or the subscription after an async handler succeeds or after it skips an expired async command, or `protean eventstore dlq replay` after the replay of a command handler succeeds | Duplicate: returns the stored result | Skips the command handler                             |
+| `error`    | `domain.process()` after a sync handler fails, or after a command that waits for the caller's Unit of Work to commit expires                                                                                                        | Processes the command again          | Does not apply. The subscription skips a sync command |
 
 1. **Cache hit (status `accepted` or `success`)**: Return the cached result immediately. For sync commands, this is the handler's return value. For async commands, this is the event store position. The caller sees exactly the same response as the original submission. The store keeps the result as JSON, so a sync handler called with an idempotency key should return a JSON-serializable value, such as an identifier or a count, and not an aggregate. When the result is not JSON-serializable, the store logs a warning that names the key and does not record the result, so a retry with the same key runs the command again.
 1. **Cache miss or `error` entry**: Enrich the command and append it to the event store. A sync command then runs its handler, and the result is recorded as `success`. An async command waits for a worker, and its position is recorded as `accepted`.
@@ -227,7 +227,7 @@ The Protean server engine processes asynchronous commands through event store su
 
 Neither is sufficient alone. If the server processes a command but crashes before it saves the position or acknowledges the message, the command is delivered again.
 
-To stop a redelivered command from running twice, Layer 2 checks the same Redis idempotency cache that Layer 1 writes to. When the subscription picks up a command for processing:
+To stop a redelivered command from running twice, Layer 2 checks the same Redis idempotency cache that Layer 1 writes to. When the command handler's subscription picks up a command for processing:
 
 1. If the command carries an idempotency key, check Redis.
 1. If found with status `success`, skip the handler, then advance the position or acknowledge the message.
@@ -237,6 +237,8 @@ To stop a redelivered command from running twice, Layer 2 checks the same Redis 
 An event store subscription advances its position before step 4, whether or not the handler succeeded. If the server stops between the two, the entry stays `accepted` until its TTL ends. The command has run or expired, and a repeat submission still counts as a duplicate.
 
 A stream subscription acknowledges the message after step 4. If the server stops between the two, the broker delivers the message again and step 2 skips the handler.
+
+An event handler that reads `$all` also receives commands. Its event store subscription does not check or record the key, so the event handler and the command handler each receive the command.
 
 For commands **without** idempotency keys, Layer 2 relies on the stored position or the acknowledgement alone.
 
@@ -673,6 +675,8 @@ The key keeps its `accepted` entry while the retries run, and also after they ar
 
 - A retry by the caller with the same idempotency key is a duplicate. Layer 1 returns the position of the first submission and stores no second copy.
 - The command runs again only when a subscription retries or redelivers it, or when an operator replays it from the dead-letter queue. To submit it again sooner, the caller needs a new idempotency key.
+
+When an operator replays the command handler from the event store's dead-letter queue and the replay succeeds, replay records the key as `success`. A replay that fails does not change the key's entry.
 
 ______________________________________________________________________
 

@@ -3744,9 +3744,9 @@ Redis-backed idempotency cache before doing any work.</p>
 </tr>
 <tr>
 <td><code>success</code></td>
-<td><code>domain.process()</code> after a sync handler succeeds, or the subscription after an async handler succeeds or after it skips an expired async command</td>
+<td><code>domain.process()</code> after a sync handler succeeds, or the subscription after an async handler succeeds or after it skips an expired async command, or <code>protean eventstore dlq replay</code> after the replay of a command handler succeeds</td>
 <td>Duplicate: returns the stored result</td>
-<td>Skips the handler</td>
+<td>Skips the command handler</td>
 </tr>
 <tr>
 <td><code>error</code></td>
@@ -3829,8 +3829,8 @@ stream subscription acknowledges each message to the broker.</p>
 before it saves the position or acknowledges the message, the command is
 delivered again.</p>
 <p>To stop a redelivered command from running twice, Layer 2 checks the same Redis
-idempotency cache that Layer 1 writes to. When the subscription picks up a
-command for processing:</p>
+idempotency cache that Layer 1 writes to. When the command handler's
+subscription picks up a command for processing:</p>
 <ol>
 <li>If the command carries an idempotency key, check Redis.</li>
 <li>If found with status <code>success</code>, skip the handler, then advance the position
@@ -3850,6 +3850,9 @@ submission still counts as a duplicate.</p>
 <p>A stream subscription acknowledges the message after step 4. If the server stops
 between the two, the broker delivers the message again and step 2 skips the
 handler.</p>
+<p>An event handler that reads <code>$all</code> also receives commands. Its event store
+subscription does not check or record the key, so the event handler and the
+command handler each receive the command.</p>
 <p>For commands <strong>without</strong> idempotency keys, Layer 2 relies on the stored
 position or the acknowledgement alone.</p>
 <h4 id="what-this-protects-against">What This Protects Against</h4>
@@ -4310,6 +4313,9 @@ are exhausted. Until the entry's TTL ends:</p>
   when an operator replays it from the dead-letter queue. To submit it again sooner, the
   caller needs a new idempotency key.</li>
 </ul>
+<p>When an operator replays the command handler from the event store's dead-letter
+queue and the replay succeeds, replay records the key as <code>success</code>. A replay that
+fails does not change the key's entry.</p>
 <hr />
 <h2 id="choosing-the-right-pattern">Choosing the Right Pattern</h2>
 <table>

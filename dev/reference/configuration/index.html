@@ -6082,17 +6082,18 @@ entry's <code>status</code> is one of these:</p>
 </tr>
 <tr>
 <td><code>success</code></td>
-<td>A handler handled the command. An <code>accepted</code> entry keeps its result when a worker's subscription records <code>success</code>.</td>
+<td>The command's handler succeeded, or the engine skipped an async command whose deadline had passed. An <code>accepted</code> entry keeps its result when a worker's subscription or <code>protean eventstore dlq replay</code> records <code>success</code>.</td>
 </tr>
 <tr>
 <td><code>error</code></td>
-<td>The handler failed, or the command expired before a handler ran.</td>
+<td><code>domain.process()</code> ran a sync handler that failed, or a command expired while it waited for the caller's Unit of Work to commit.</td>
 </tr>
 </tbody>
 </table>
 <p>When a worker handles a command whose key has no <code>accepted</code> entry, an event store
-subscription records the command's position in its stream as the result. A stream
-subscription records no result.</p>
+subscription records the command's position in its stream as the result.
+<code>protean eventstore dlq replay</code> records the same result. A stream subscription
+records no result.</p>
 <p><code>domain.idempotency_store.flush()</code> deletes the keys under the <code>idempotency:</code>
 prefix and keeps every other key in the Redis database.</p>
 <p>Read more in <a href="../../patterns/command-idempotency/">Command Idempotency</a>.</p>

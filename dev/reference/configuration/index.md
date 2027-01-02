@@ -731,13 +731,13 @@ Without `redis_url` configured, idempotency deduplication is disabled and `domai
 
 `domain.idempotency_store.check(key)` returns the entry of a key, or `None`. The entry's `status` is one of these:
 
-| Status     | Meaning                                                                                                             |
-| ---------- | ------------------------------------------------------------------------------------------------------------------- |
-| `accepted` | The command is stored and waits for a worker. The entry's result is the position that `domain.process()` returned.  |
-| `success`  | A handler handled the command. An `accepted` entry keeps its result when a worker's subscription records `success`. |
-| `error`    | The handler failed, or the command expired before a handler ran.                                                    |
+| Status     | Meaning                                                                                                                                                                                                                    |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `accepted` | The command is stored and waits for a worker. The entry's result is the position that `domain.process()` returned.                                                                                                         |
+| `success`  | The command's handler succeeded, or the engine skipped an async command whose deadline had passed. An `accepted` entry keeps its result when a worker's subscription or `protean eventstore dlq replay` records `success`. |
+| `error`    | `domain.process()` ran a sync handler that failed, or a command expired while it waited for the caller's Unit of Work to commit.                                                                                           |
 
-When a worker handles a command whose key has no `accepted` entry, an event store subscription records the command's position in its stream as the result. A stream subscription records no result.
+When a worker handles a command whose key has no `accepted` entry, an event store subscription records the command's position in its stream as the result. `protean eventstore dlq replay` records the same result. A stream subscription records no result.
 
 `domain.idempotency_store.flush()` deletes the keys under the `idempotency:` prefix and keeps every other key in the Redis database.
 

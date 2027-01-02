@@ -9904,6 +9904,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td><code>protean check</code> reports no finding with this code, because a field annotation that names another aggregate raises <code>IncorrectUsageError</code>. A suppression that names the code has no effect.</td>
 <td>Delete the code from <code>suppress_checks</code> and <code>[lint.suppressions]</code>. Hold the other aggregate's identifier in the field, such as <code>customer_id: str</code>.</td>
 </tr>
+<tr>
+<td><strong id="protean-eventstore-dlq-replay-records-a-commands-idempotency-key"><code>protean eventstore dlq replay</code> records a command's idempotency key</strong></td>
+<td>When the replay of a command handler succeeds, the command's idempotency key is recorded as <code>success</code>. Until the entry's TTL ends, <code>domain.process()</code> treats a repeat of the key as a duplicate, and the command handler's subscription skips the command when it reads it again. In 0.18 a replay left the key's entry unchanged.</td>
+<td>Give a command a new idempotency key to submit it again after a successful replay. See <a href="../../../reference/cli/data/eventstore-dlq/#protean-eventstore-dlq-replay"><code>protean eventstore dlq replay</code></a>.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="domain-model">Domain model</h3>
