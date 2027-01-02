@@ -10,9 +10,9 @@ import threading
 import pytest
 from sqlalchemy import event
 
-from protean import Aggregate, DatabaseModel, Event, invariant
+from protean import Aggregate, DatabaseModel, Entity, Event, apply, invariant
 from protean.core.unit_of_work import UnitOfWork
-from protean.exceptions import ExpectedVersionError, ValidationError
+from protean.exceptions import ValidationError
 from protean.fields import field
 from protean.infra import dao_tracking
 from protean.integrations.pytest import assert_query_count
@@ -264,6 +264,11 @@ class GuardedClaimJob(Aggregate):
             ledgers.add(ledger)
 
     @invariant.post
+    def a_claimed_job_runs_the_action_of_its_note(self):
+        if self.status == "claimed" and self.note in CLAIM_ACTIONS:
+            CLAIM_ACTIONS[self.note]()
+
+    @invariant.post
     def a_claimed_job_is_not_blocked(self):
         if self.status == "claimed" and self.note == "blocked":
             raise ValidationError({"note": ["is blocked"]})
@@ -287,6 +292,122 @@ class ClaimLedgerModel(
     DatabaseModel, part_of=ClaimLedger, schema_name="pg_claim_ledger"
 ):
     pass
+
+
+class Noted(Event, part_of="NotedLedger"):
+    by: str
+
+
+class LedgerEntry(Entity, part_of="NotedLedger"):
+    id: str = field(identifier=True, max_length=20)
+
+
+class LedgerEntryModel(
+    DatabaseModel, part_of=LedgerEntry, schema_name="pg_noted_ledger_entry"
+):
+    pass
+
+
+class NotedLedger(Aggregate):
+    id: str = field(identifier=True, max_length=20)
+    name: str = field(max_length=20, default="first")
+    claims: int = 0
+    entries: list[LedgerEntry] = field(default_factory=list)
+
+
+class NotedLedgerModel(
+    DatabaseModel, part_of=NotedLedger, schema_name="pg_noted_ledger"
+):
+    pass
+
+
+class FactLedger(Aggregate, fact_events=True):
+    id: str = field(identifier=True, max_length=20)
+    claims: int = 0
+
+
+class FactLedgerModel(DatabaseModel, part_of=FactLedger, schema_name="pg_fact_ledger"):
+    pass
+
+
+class ClaimCounted(Event, part_of="EventedLedger"):
+    ledger_id: str
+    by: str
+
+
+class EventedLedger(Aggregate, event_sourced=True):
+    id: str = field(identifier=True, max_length=20)
+    claims: int = 0
+
+    @apply
+    def count(self, event: ClaimCounted) -> None:
+        self.id = event.ledger_id
+        self.claims += 1
+
+
+def _note_ledger(*entries, clear=False):
+    ledgers = current_domain.repository_for(NotedLedger)
+    ledger = ledgers.get("L")
+    ledger.claims += 1
+    if clear:
+        ledger.entries.clear()
+    for entry_id in entries:
+        ledger.entries.append(LedgerEntry(id=entry_id))
+    ledger.raise_(Noted(by="claim"))
+    ledgers.add(ledger)
+
+
+def _change_ledger_without_a_save():
+    current_domain.repository_for(NotedLedger).get("L").claims += 1
+
+
+def _count_on_the_fact_ledger():
+    ledgers = current_domain.repository_for(FactLedger)
+    ledger = ledgers.get("L")
+    ledger.claims += 1
+    ledgers.add(ledger)
+
+
+def _count_on_the_evented_ledger():
+    ledgers = current_domain.repository_for(EventedLedger)
+    ledger = ledgers.get("L")
+    ledger.raise_(ClaimCounted(ledger_id="L", by="claim"))
+    ledgers.add(ledger)
+
+
+def _save_job_a():
+    jobs = current_domain.repository_for(GuardedClaimJob)
+    job = jobs.get("a")
+    job.key = "saved"
+    jobs.add(job)
+
+
+def _claim_the_ledger():
+    dao = current_domain.repository_for(NotedLedger)._dao
+    (ledger,) = dao.claim(Q(name="first"), {"name": "claimed"}, limit=1)
+    assert ledger.name == "claimed"
+
+
+def _catch_a_refused_claim_then_change_the_ledger():
+    """Claim the jobs in status ``inner``, and change the ledger once one refuses."""
+    dao = current_domain.repository_for(GuardedClaimJob)._dao
+    with pytest.raises(ValidationError):
+        dao.claim(Q(status="inner"), {"status": "claimed"}, limit=5, order_by="seq")
+    _change_ledger_without_a_save()
+
+
+# What the invariant of a claimed job does for each of these notes.
+CLAIM_ACTIONS = {
+    "noted": _note_ledger,
+    "noted-entry": lambda: _note_ledger("from-claim"),
+    "noted-removal": lambda: _note_ledger(clear=True),
+    "unsaved": _change_ledger_without_a_save,
+    "facts": _count_on_the_fact_ledger,
+    "evented": _count_on_the_evented_ledger,
+    "saves-a": _save_job_a,
+    "claims-ledger": _claim_the_ledger,
+    "inner-refusal": _catch_a_refused_claim_then_change_the_ledger,
+}
 
 
 class GuardedClaimJobModel(
@@ -320,14 +441,30 @@ def jobs(test_domain):
     test_domain.register(ClaimAudited)
     test_domain.register(ClaimLedger)
     test_domain.register(ClaimLedgerModel)
+    for element in (
+        NotedLedger,
+        NotedLedgerModel,
+        LedgerEntry,
+        LedgerEntryModel,
+        Noted,
+        FactLedger,
+        FactLedgerModel,
+        EventedLedger,
+        ClaimCounted,
+    ):
+        test_domain.register(element)
     test_domain.init(traverse=False)
     repo = test_domain.repository_for(GuardedClaimJob)
     dao = repo._dao
-    ledger_dao = test_domain.repository_for(ClaimLedger)._dao
+    other_daos = [
+        test_domain.repository_for(cls)._dao
+        for cls in (ClaimLedger, LedgerEntry, NotedLedger, FactLedger)
+    ]
     provider = provider_adapter(test_domain, "default")
     provider._metadata.create_all(provider._engine)
     dao.delete_all()
-    ledger_dao.delete_all()
+    for other_dao in other_daos:
+        other_dao.delete_all()
     LOADED_BY_INVARIANT.clear()
     return repo
 
@@ -585,7 +722,7 @@ class TestPostgresClaimInsideAUnitOfWork:
         assert (stored.claims, stored._version) == (9, 1)
 
     @plain_and_held_back
-    def test_a_save_after_a_refusal_and_before_the_rollback_is_refused(
+    def test_an_aggregate_an_invariant_saved_can_be_saved_after_a_refusal(
         self, test_domain, jobs, hold_back
     ):
         jobs.add(GuardedClaimJob(id="a", seq=0, note="counted"))
@@ -593,23 +730,15 @@ class TestPostgresClaimInsideAUnitOfWork:
         ledgers = test_domain.repository_for(ClaimLedger)
         ledgers.add(ClaimLedger(id="L"))
 
-        uow = UnitOfWork()
-        uow.start()
-        try:
+        with UnitOfWork():
             ledger = ledgers.get("L")
             with pytest.raises(ValidationError):
                 _claim_jobs(jobs, hold_back)
             ledger.claims = 7
-            with pytest.raises(ExpectedVersionError):
-                ledgers.add(ledger)
-        finally:
-            uow.rollback()
-
-        ledger.claims = 9
-        ledgers.add(ledger)
+            ledgers.add(ledger)
 
         stored = ledgers.get("L")
-        assert (stored.claims, stored._version) == (9, 1)
+        assert (stored.claims, stored._version) == (7, 1)
 
     @plain_and_held_back
     def test_the_claim_is_one_update_in_one_savepoint(
@@ -694,3 +823,334 @@ class TestPostgresClaimInsideAUnitOfWork:
         status, note, version = _stored(jobs, "a")
         assert (status, note) == ("claimed", "mine")
         assert version == job._version
+
+
+def _ledger_state(ledger):
+    """Return what a refused claim restores, without loading the entries."""
+    return {
+        "name": ledger.name,
+        "claims": ledger.claims,
+        "version": ledger._version,
+        "next_version": ledger._next_version,
+        "event_position": ledger._event_position,
+        "events": list(ledger._events),
+        "changed": ledger.state_.is_changed,
+        "last_save": ledger.state_.last_save,
+    }
+
+
+def _stored_ledger():
+    """Return the name, the claims, the version and the entry ids of the stored ledger."""
+    ledger = current_domain.repository_for(NotedLedger)._dao.outside_uow().get("L")
+    entries = current_domain.repository_for(LedgerEntry)._dao.outside_uow()
+    ids = sorted(entry.id for entry in entries.query.all().items)
+    return ledger.name, ledger.claims, ledger._version, ids
+
+
+def _stored_events(aggregate_cls):
+    """Return the data of each event in the stream of the ledger ``L``."""
+    stream = f"{aggregate_cls.meta_.stream_category}-L"
+    return [message.data for message in current_domain.event_store.read(stream)]
+
+
+def _refuse_claim(jobs, hold_back=None):
+    with pytest.raises(ValidationError) as err:
+        _claim_jobs(jobs, hold_back)
+    assert err.value.messages == {"note": ["is blocked"]}
+
+
+@pytest.mark.postgresql
+class TestARefusedClaimRestoresASavedAggregate:
+    """Job ``a`` runs the action of its note, and then job ``b`` refuses the claim."""
+
+    @pytest.fixture
+    def ledgers(self, test_domain, jobs):
+        ledgers = test_domain.repository_for(NotedLedger)
+        ledgers.add(NotedLedger(id="L", entries=[LedgerEntry(id="e1")]))
+        return ledgers
+
+    @pytest.fixture
+    def refused(self, jobs):
+        def seed(note):
+            jobs.add(GuardedClaimJob(id="a", seq=0, note=note))
+            jobs.add(GuardedClaimJob(id="b", seq=1, note="blocked"))
+
+        return seed
+
+    @plain_and_held_back
+    def test_a_ledger_not_saved_before_the_claim(
+        self, jobs, ledgers, refused, hold_back
+    ):
+        refused("noted")
+
+        with UnitOfWork():
+            ledger = ledgers.get("L")
+            before = _ledger_state(ledger)
+
+            _refuse_claim(jobs, hold_back)
+
+            assert _ledger_state(ledger) == before
+            assert ledgers.get("L") is ledger
+
+        assert _stored_ledger() == ("first", 0, 0, ["e1"])
+        assert _stored_events(NotedLedger) == []
+
+    @plain_and_held_back
+    def test_an_unsaved_change_from_before_the_claim_stays(
+        self, jobs, ledgers, refused, hold_back
+    ):
+        refused("noted")
+
+        with UnitOfWork():
+            ledger = ledgers.get("L")
+            ledger.name = "mine"
+
+            _refuse_claim(jobs, hold_back)
+
+            assert ledger.name == "mine"
+            assert ledger.state_.is_changed is True
+            ledgers.add(ledger)
+
+        assert _stored_ledger() == ("mine", 0, 1, ["e1"])
+        assert _stored_events(NotedLedger) == []
+
+    @plain_and_held_back
+    def test_a_save_and_its_event_from_before_the_claim_commit(
+        self, jobs, ledgers, refused, hold_back
+    ):
+        refused("noted")
+
+        with UnitOfWork():
+            ledger = ledgers.get("L")
+            ledger.name = "mine"
+            ledger.raise_(Noted(by="caller"))
+            ledgers.add(ledger)
+            before = _ledger_state(ledger)
+
+            _refuse_claim(jobs, hold_back)
+
+            assert _ledger_state(ledger) == before
+
+        assert _stored_ledger() == ("mine", 0, 1, ["e1"])
+        (data,) = _stored_events(NotedLedger)
+        assert data["by"] == "caller"
+
+    @plain_and_held_back
+    @pytest.mark.parametrize("loaded", [True, False], ids=["loaded", "not-loaded"])
+    def test_a_child_that_the_invariant_added_is_gone(
+        self, jobs, ledgers, refused, hold_back, loaded
+    ):
+        refused("noted-entry")
+
+        with UnitOfWork():
+            ledger = ledgers.get("L")
+            if loaded:
+                assert [entry.id for entry in ledger.entries] == ["e1"]
+
+            _refuse_claim(jobs, hold_back)
+
+            assert [entry.id for entry in ledger.entries] == ["e1"]
+            ledger.name = "mine"
+            ledgers.add(ledger)
+
+        assert _stored_ledger() == ("mine", 0, 1, ["e1"])
+
+    @pytest.mark.parametrize("note", ["noted-entry", "noted-removal"])
+    def test_a_rollback_then_a_save_of_a_ledger_not_saved_before(
+        self, jobs, ledgers, refused, note
+    ):
+        refused(note)
+
+        uow = UnitOfWork()
+        uow.start()
+        try:
+            ledger = ledgers.get("L")
+            _refuse_claim(jobs)
+        finally:
+            uow.rollback()
+        assert not ledger.state_.is_changed
+        ledger.name = "mine"
+        ledgers.add(ledger)
+
+        assert _stored_ledger() == ("mine", 0, 1, ["e1"])
+        assert _stored_events(NotedLedger) == []
+
+    @pytest.mark.parametrize("note", ["noted-entry", "noted-removal"])
+    def test_a_rollback_then_a_save_of_a_ledger_saved_with_a_new_child(
+        self, jobs, ledgers, refused, note
+    ):
+        refused(note)
+
+        uow = UnitOfWork()
+        uow.start()
+        try:
+            ledger = ledgers.get("L")
+            ledger.entries.append(LedgerEntry(id="e2"))
+            ledgers.add(ledger)
+            _refuse_claim(jobs)
+        finally:
+            uow.rollback()
+        assert _stored_ledger() == ("first", 0, 0, ["e1"])
+        ledgers.add(ledger)
+
+        assert _stored_ledger() == ("first", 0, 1, ["e1", "e2"])
+        assert _stored_events(NotedLedger) == []
+
+    @pytest.mark.parametrize("pending", [False, True], ids=["clean", "pending-event"])
+    def test_an_event_sourced_ledger(self, test_domain, jobs, refused, pending):
+        refused("evented")
+        ledgers = test_domain.repository_for(EventedLedger)
+        created = EventedLedger(id="L")
+        created.raise_(ClaimCounted(ledger_id="L", by="setup"))
+        ledgers.add(created)
+
+        with UnitOfWork():
+            ledger = ledgers.get("L")
+            if pending:
+                ledger.raise_(ClaimCounted(ledger_id="L", by="caller"))
+            before = (ledger.claims, ledger._version, list(ledger._events))
+
+            _refuse_claim(jobs)
+
+            assert (ledger.claims, ledger._version, ledger._events) == before
+
+        # No one but the invariant saved the ledger, so the commit appends nothing.
+        assert [data["by"] for data in _stored_events(EventedLedger)] == ["setup"]
+
+    def test_a_fact_event_from_the_claim_is_gone(self, test_domain, jobs, refused):
+        refused("facts")
+        ledgers = test_domain.repository_for(FactLedger)
+        ledgers.add(FactLedger(id="L"))
+
+        with UnitOfWork():
+            ledger = ledgers.get("L")
+
+            _refuse_claim(jobs)
+
+            assert ledger._events == []
+            ledger.claims = 5
+            ledgers.add(ledger)
+            assert [event.claims for event in ledger._events] == [5]
+
+    def test_a_fact_event_due_from_before_the_claim_stays_due(
+        self, test_domain, jobs, refused
+    ):
+        refused("facts")
+        ledgers = test_domain.repository_for(FactLedger)
+        ledgers.add(FactLedger(id="L"))
+
+        with UnitOfWork():
+            ledger = ledgers.get("L")
+            # An earlier save that wrote the row and then failed leaves this mark.
+            ledger.state_.fact_event_due = True
+
+            _refuse_claim(jobs)
+
+            ledgers.add(ledger)
+            assert [event.claims for event in ledger._events] == [0]
+
+    def test_a_claimed_job_that_an_invariant_saved(self, jobs):
+        jobs.add(GuardedClaimJob(id="a", seq=0))
+        jobs.add(GuardedClaimJob(id="b", seq=1, note="saves-a"))
+        jobs.add(GuardedClaimJob(id="c", seq=2, note="blocked"))
+
+        uow = UnitOfWork()
+        uow.start()
+        try:
+            job = jobs.get("a")
+            _refuse_claim(jobs)
+            assert (job.status, job.key) == ("ready", None)
+            assert (job._version, job._next_version) == (0, 1)
+            assert not job.state_.is_changed
+        finally:
+            uow.rollback()
+        job.note = "mine"
+        jobs.add(job)
+
+        assert _stored(jobs, "a") == ("ready", "mine", 1)
+
+    def test_a_ledger_that_a_nested_claim_took(self, jobs, ledgers, refused):
+        refused("claims-ledger")
+
+        with UnitOfWork():
+            ledger = ledgers.get("L")
+            before = _ledger_state(ledger)
+
+            _refuse_claim(jobs)
+
+            assert _ledger_state(ledger) == before
+
+        assert _stored_ledger() == ("first", 0, 0, ["e1"])
+
+    def test_a_save_undone_by_a_nested_refusal_is_no_write_of_the_outer_claim(
+        self, jobs, ledgers, refused
+    ):
+        refused("inner-refusal")
+        jobs.add(GuardedClaimJob(id="c", seq=2, status="inner", note="noted"))
+        jobs.add(GuardedClaimJob(id="d", seq=3, status="inner", note="blocked"))
+
+        with UnitOfWork():
+            ledger = ledgers.get("L")
+
+            _refuse_claim(jobs)
+
+            # The nested refusal took back the save. The change made after it was
+            # never saved, so it stays.
+            assert ledger.claims == 1
+            assert (ledger._version, ledger._next_version) == (0, 1)
+            assert ledger._events == []
+
+    def test_a_ledger_changed_and_not_saved_stays_changed(self, jobs, ledgers, refused):
+        refused("unsaved")
+
+        with UnitOfWork():
+            ledger = ledgers.get("L")
+
+            _refuse_claim(jobs)
+
+            assert ledger.claims == 1
+            assert ledger.state_.is_changed is True
+
+        assert _stored_ledger() == ("first", 0, 0, ["e1"])
+
+    def test_a_ledger_the_unit_of_work_did_not_hold_can_be_saved_after_a_rollback(
+        self, test_domain, jobs, ledgers, refused, monkeypatch
+    ):
+        refused("noted")
+        loaded = []
+        get = type(ledgers).get
+
+        def record(repo, identifier):
+            aggregate = get(repo, identifier)
+            if isinstance(aggregate, NotedLedger):
+                loaded.append(aggregate)
+            return aggregate
+
+        uow = UnitOfWork()
+        uow.start()
+        try:
+            with monkeypatch.context() as patched:
+                patched.setattr(type(ledgers), "get", record)
+                _refuse_claim(jobs)
+        finally:
+            uow.rollback()
+        (ledger,) = loaded
+        assert (ledger._version, ledger._next_version) == (0, 1)
+        ledger.name = "mine"
+        ledgers.add(ledger)
+
+        name, _, version, _ = _stored_ledger()
+        assert (name, version) == ("mine", 1)
+
+    def test_a_claim_that_no_invariant_refuses_commits_the_save(self, jobs, ledgers):
+        jobs.add(GuardedClaimJob(id="a", seq=0, note="noted-entry"))
+
+        with UnitOfWork():
+            ledger = ledgers.get("L")
+            (claimed,) = _claim_jobs(jobs)
+            assert claimed.status == "claimed"
+            assert ledger.claims == 1
+
+        assert _stored_ledger() == ("first", 1, 1, ["e1", "from-claim"])
+        (data,) = _stored_events(NotedLedger)
+        assert data["by"] == "claim"

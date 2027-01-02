@@ -392,6 +392,12 @@ Work holds.
   every held instance that the claim changed, and stops tracking each aggregate
   of the same database loaded during the claim. Writes that an invariant made
   to another database stay, and so do their events.
+- A refusal also restores each held aggregate of the same database that was
+  saved during the claim. The aggregate goes back to its state from before the
+  claim: fields, loaded children, change flags, versions and events. The rule
+  covers event-sourced aggregates too. Changes, saves and events from before
+  the claim stay. An aggregate that an invariant changed and did not save keeps
+  the change.
 - The claim builds an aggregate that the Unit of Work does not hold from its
   row. The Unit of Work then tracks it, so a later load returns the same
   instance.
@@ -419,3 +425,10 @@ Work holds.
   savepoint:** rejected. A rollback would restore the version, but the claim
   would still return a second instance of a held aggregate. ADR-0046 forbids
   that.
+- **Resetting only the versions and flags of an aggregate that an invariant
+  saved:** rejected. An aggregate saved before the claim would still commit the
+  event of the refused claim without the change that the event records.
+- **Making a refusal roll back the whole Unit of Work:** rejected. A caller can
+  catch the error and commit, and the commit then writes none of the claim.
+- **Refusing a save inside an invariant of a claim:** rejected. The save works
+  when the claim succeeds.
