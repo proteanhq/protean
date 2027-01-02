@@ -5377,6 +5377,7 @@ its parent sees that object during the load. A child that you load through its o
 repository has no loaded parent, so its parent field fetches the parent on first read.</p>
 <h3 id="shadow-fields">Shadow Fields</h3>
 <p>The parent field stores the parent's identifier in its link, a foreign key attribute. Protean adds the link as a shadow field named <code>&lt;parent&gt;_id</code>, such as <code>post_id</code>.</p>
+<p>A link stores <code>0</code> as an identifier. Assigning <code>None</code> to a link clears it.</p>
 <p>When one field of the parent holds the child and sets <code>via</code>, the shadow field takes the <code>via</code> name. When several fields of the parent hold the child, the parent field has one link per link name.</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>from<span class="w"> </span>protean.utils.reflection<span class="w"> </span>import<span class="w"> </span>attributes
 

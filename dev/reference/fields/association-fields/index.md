@@ -272,6 +272,8 @@ The parent field of a child that loads with its aggregate holds the loaded paren
 
 The parent field stores the parent's identifier in its link, a foreign key attribute. Protean adds the link as a shadow field named `<parent>_id`, such as `post_id`.
 
+A link stores `0` as an identifier. Assigning `None` to a link clears it.
+
 When one field of the parent holds the child and sets `via`, the shadow field takes the `via` name. When several fields of the parent hold the child, the parent field has one link per link name.
 
 ```
