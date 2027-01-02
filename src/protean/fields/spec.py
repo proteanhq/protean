@@ -3993,8 +3993,8 @@ def settle_shared_names(
 
     Raises:
         IncorrectUsageError: As ``settle_names`` raises. The function that defines
-            the class counts too. So does ``registered``, for a name that the field
-            still quotes. For an inherited field, ``cls`` counts while the field
+            the class counts too. ``registered`` counts only while the field still
+            quotes a name. For an inherited field, ``cls`` counts while the field
             still quotes a name. So does ``cls``, or a class between it and the
             class that declares the field, when the field holds a class that it
             binds to the name.

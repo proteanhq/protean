@@ -395,8 +395,9 @@ of the `type` statement binds `Address` to one class, and the element that uses
 Protean looks for the other class in these places:
 
 - the body of the element class,
-- the function that defines the element class,
 - the module of the element class,
+- the function that defines the element class, when that class and the `type`
+  statement are in different modules,
 - the body and the module of the plain mixin that declares the field, when a
   mixin does,
 - the registered elements, when none of the other places binds the name.
@@ -409,7 +410,8 @@ gave the field its class.
 The rule also covers the return annotation of a `@computed` method. Protean
 searches the body and the module of the class that holds the method, the function
 that defines that class, then the registered elements. When a plain mixin holds
-the method, the function that defines the element counts instead.
+the method, the function that defines the element counts instead. A function in
+the module of the `type` statement does not count.
 
 For a field, the class statement raises the error when two conditions hold by
 then: the module of the `type` statement binds the name, and the body or module of

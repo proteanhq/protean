@@ -129,6 +129,10 @@ class ElementResolver:
         class. Any other name resolves here, from the defining function, then
         the registered value objects, then the defining module. A name that
         two registered value objects share stays out of the registered set.
+        A name quoted in a ``type`` statement takes the class that
+        ``settle_names`` returns for it ahead of that order, when every other
+        name in the annotation resolves.
+
         A field gets the same spec whether its class comes before or after its
         shared type, when the shared type holds no ``field()``.
 
@@ -298,9 +302,13 @@ class ElementResolver:
         ``FieldSpec(list["Address"])`` field hold a name. Each name
         resolves from the defining function, then the registered value
         objects, then the defining module, then the other registered
-        elements. A deferred ``field()`` declaration then builds its spec,
-        and the element rebuilds. A field gets the same spec whether its class
-        comes before or after its shared type, when the shared type holds no
+        elements. A name quoted in a ``type`` statement takes the class that
+        ``settle_names`` returns for it ahead of that order, when every other
+        name in the annotation resolves.
+
+        A deferred ``field()`` declaration then builds its spec, and the
+        element rebuilds. A field gets the same spec whether its class comes
+        before or after its shared type, when the shared type holds no
         ``field()``.
 
         On an aggregate or entity, an annotation that names a child entity

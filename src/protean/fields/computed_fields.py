@@ -436,10 +436,10 @@ def settle_computed_names(
     ``registered`` holds the registered elements by name.
 
     Raises:
-        IncorrectUsageError: The body or module of the class that holds the
-            method, the function that defines that class, or ``registered`` gives
-            a name another class. When a plain mixin holds the method, the
-            function that defines ``cls`` counts instead.
+        IncorrectUsageError: As ``settle_names`` raises. The places it compares are
+            the body and module of the class that holds the method, and the
+            function that defines that class. When a plain mixin holds the
+            method, the function that defines ``cls`` counts instead.
     """
     # A plain mixin has no stored function names, so those of ``cls`` count.
     definer = field.owner if issubclass(field.owner, BaseModel) else cls
