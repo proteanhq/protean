@@ -29,7 +29,7 @@ from protean.ir.constants import (
 )
 from protean.ir.diff import diff_ir
 from tests.ir.elements import build_cluster_test_domain
-from tests.ir.support import shared_order_id
+from tests.ir.support import shared_order_id, unbound_names
 from tests.ir.support import shared_types as shared
 
 
@@ -578,7 +578,7 @@ class TestSharedTypesSection:
                 city: str
 
             class Order(Aggregate):
-                ship_to: shared.QuotedAddress
+                ship_to: unbound_names.QuotedAddress
 
             return Address, Order
 
@@ -587,7 +587,7 @@ class TestSharedTypesSection:
                 zip_code: str
 
             class Invoice(Aggregate):
-                ship_to: shared.QuotedAddress
+                ship_to: unbound_names.QuotedAddress
 
             return Address, Invoice
 

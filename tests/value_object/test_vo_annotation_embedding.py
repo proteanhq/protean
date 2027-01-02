@@ -4,7 +4,8 @@ The annotation can name the class, or name it in a string that
 ``Domain.init()`` resolves. ``field()`` gives such a field its options.
 """
 
-from typing import Annotated, Literal
+from collections.abc import Callable
+from typing import Annotated, ForwardRef, Literal
 
 import pytest
 
@@ -510,6 +511,23 @@ class TestQuotedNames:
         assert _names_in(Literal["Addres"]) == []
         assert _names_in(Annotated[str, "metadata"]) == []
         assert _names_in("FieldSpec('Addres')") == ["FieldSpec"]
+
+    @pytest.mark.parametrize(
+        ("annotation", "names"),
+        [
+            (
+                Callable[[ForwardRef("Addres")], ForwardRef("Destination")],
+                ["Addres", "Destination"],
+            ),
+            ("list['Addres[']", ["list"]),
+            ("Annotated['Addres']", ["Addres", "Annotated"]),
+            ("Annotated[()]", ["Annotated"]),
+        ],
+    )
+    def test_type_name_scan_reads_a_form_that_is_no_legal_field_type(
+        self, annotation, names
+    ):
+        assert _names_in(annotation) == names
 
     def test_value_object_reports_an_undefined_quoted_generic_argument(
         self, test_domain

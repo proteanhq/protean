@@ -384,6 +384,75 @@ A collection item takes the options of its shared type. The collection field
 takes the options of its own `field()`, so `field(default_factory=list)` on
 `cc` gives each order its own list.
 
+### Quoted names in a shared type
+
+The value of a `type` statement can quote a class name, as in
+`type Places = list["Address"]`. A quoted name has one meaning. When the module
+of the `type` statement binds `Address` to one class, and the element that uses
+`Places` finds another class named `Address`, Protean raises
+`IncorrectUsageError`. The message names both classes with their modules.
+
+Protean looks for the other class in these places:
+
+- the body of the element class,
+- the module of the element class,
+- the function that defines the element class, when that class and the `type`
+  statement are in different modules,
+- the body and the module of the plain mixin that declares the field, when a
+  mixin does,
+- the registered elements, when none of the other places binds the name.
+
+An element that inherits the field counts too, with its own body, function and
+module, while the field still quotes the name at `domain.init()`. An element or a
+base class between it and the class that declares the field also counts when it
+gave the field its class.
+
+The rule also covers the return annotation of a `@computed` method. Protean
+searches the body and the module of the class that holds the method, the function
+that defines that class, then the registered elements. When a plain mixin holds
+the method, the function that defines the element counts instead. A function in
+the module of the `type` statement does not count.
+
+For a field, the class statement raises the error when two conditions hold by
+then: the module of the `type` statement binds the name, and the body or module of
+the element or the mixin binds it to another class. For a `@computed` method, the
+second condition reads only the body and module of the class that holds the method.
+`domain.init()` raises the error in every other case. It also raises the error for an inherited field, and for a `type`
+statement that the module imports after the class.
+
+Rename one of the two classes. After a rename, import the class that the `type`
+statement quotes into the module that uses `Places`, unless the domain registers
+that class. An `Enum` or a dataclass always needs the import.
+
+When the module that uses `Places` imports its own `Address` from a package, you
+can instead import that class under another name, and import the `Address` of the
+`type` statement beside it:
+
+```python
+# fragment
+from sdk import Address as SdkAddress
+from shared import Address, Places
+```
+
+The field then holds the `Address` of `shared`, whichever of the two classes the
+domain registers.
+
+Protean reports no clash in these cases:
+
+- The `type` statement, the element and the mixin are in one module.
+- The module of the `type` statement binds the name to something other than a
+  class.
+- None of the places in the list above binds the name to a class.
+- The `type` statement is in the body of a class or a function. Protean cannot
+  tell which class the quoted name means there.
+- The two classes have the same module and the same qualified name, as when one
+  function creates both.
+- The module of the `type` statement does not bind the name at run time, as when
+  it imports the name under `if TYPE_CHECKING:`.
+
+Two registered value objects named `Address` raise `ConfigurationError` at
+`domain.init()` when the element finds the name in none of the other places.
+
 ### Combining options
 
 The field's own `field()` adds to the options of its shared type.
