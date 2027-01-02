@@ -52,7 +52,8 @@ The author of a domain had to know which database ran a query to know what
    item can be `NULL` in a column that cannot. A comparison outside a negation
    gets no null check, so the rule adds nothing to the SQL of a plain filter. A
    lookup class that answers for an unset field itself declares `null_safe = True`
-   and gets no check.
+   and gets no check on that field. The other field of an `F` comparison still
+   gets one.
 7. An `Index(where=...)` predicate keeps SQL's own logic. The predicate is part
    of the schema, so the rule would change the schema of a deployed database.
 8. The change has no flag and no warning period. Section 6 of

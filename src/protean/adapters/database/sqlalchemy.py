@@ -3831,7 +3831,9 @@ class SADAO(
 
         With ``in_negation``, a comparison that is unknown for a row with an
         unset field is false instead, so its negation matches that row. A test
-        for ``None`` and a ``null_safe`` lookup give their own answer.
+        for ``None`` gives its own answer. A ``null_safe`` lookup gives its own
+        answer for an unset source field, and an unset ``F`` target still makes
+        it false.
         """
         key, value = condition
         stored, lookup_name = split_lookup_key(key)
@@ -3840,13 +3842,15 @@ class SADAO(
         lookup.in_negation = in_negation
         expression = lookup.as_expression()
         tests_for_none = value is None or isinstance(value, Null)
-        # A custom lookup may subclass ``LookupPort`` directly.
-        if not in_negation or tests_for_none or getattr(lookup, "null_safe", False):
+        if not in_negation or tests_for_none:
             return expression
 
-        # JSON ``null`` equals no bound collection, so these two are already false.
-        skip_json_null = lookup_name in ("exact", "in") and not isinstance(value, F)
-        checks = _holds_value(model, stored, skip_json_null=skip_json_null)
+        checks = []
+        # A custom lookup may subclass ``LookupPort`` directly.
+        if not getattr(lookup, "null_safe", False):
+            # JSON ``null`` equals no bound collection, so these two are already false.
+            skip_json_null = lookup_name in ("exact", "in") and not isinstance(value, F)
+            checks += _holds_value(model, stored, skip_json_null=skip_json_null)
         if isinstance(value, F):
             checks += _holds_value(model, value.name)
         # A bulk write also evaluates the condition on the loaded models. Some
@@ -5806,7 +5810,7 @@ class DefaultLookup(LookupPort):
     as_key = False
     # Whether the comparison is inside a negation, at any depth.
     in_negation = False
-    # Whether the lookup gives its own answer for an unset field.
+    # Whether the lookup gives its own answer for an unset source field.
     null_safe = False
 
     def __init__(

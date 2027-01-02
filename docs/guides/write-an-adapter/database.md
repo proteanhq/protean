@@ -144,7 +144,8 @@ class applies this rule to each negated node of the criteria, at every depth:
 A store with three-valued logic, such as a SQL database, needs a null check on a
 comparison inside a negation. Three kinds of condition take no check, because they
 test the unset field itself: `isnull`, `exact` with `None`, and a lookup that matches
-an unset field. A null check on the field does not cover a `None` item:
+an unset field. When such a lookup compares with an `F` field, that second field still
+needs the check. A null check on the field does not cover a `None` item:
 
 - **In the filter value**: leave `None` out of an `in` list inside a negation.
 - **In a stored list**: count an unknown result of a negated `any` as false.
@@ -160,7 +161,7 @@ their sub-protocols.
 ### Lookups that match an unset field {#lookups-that-match-an-unset-field}
 
 On the SQL adapters, a lookup class that matches an unset field sets `null_safe = True`.
-The adapter then adds no null check to it inside a negation:
+The adapter then adds no null check on that field inside a negation:
 
 ```python
 # fragment
@@ -175,6 +176,13 @@ class Differs(DefaultLookup):
 
 Without the attribute, `filter(country__differs="US")` and
 `exclude(country__differs="US")` both return a record with no `country`.
+
+The attribute covers only the field on the left. Inside a negation, the adapter still
+checks an `F` field, so `exclude(country__differs=F("home"))` returns a record with no
+`home`. A filter outside a negation gets no check, so
+`filter(country__differs=F("home"))` also returns that record when it has a
+`country`. To leave it out of the filter, add `IS NOT NULL` on the `F` field in
+`as_expression()`.
 
 ## Declare capabilities
 

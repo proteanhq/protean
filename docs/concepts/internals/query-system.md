@@ -245,9 +245,9 @@ NOT (country IS NOT NULL AND country = 'US')
 
 The comparison is then false for a row with no `country`, and the row matches.
 A comparison with `None` and a `null_safe` lookup such as `isnull` get no check,
-because they test the unset field itself. A comparison outside a negation gets
-no check. A partial index (`Index(where=...)`) gets none either, so its predicate
-keeps SQL's logic.
+because they test the unset field itself. An `F` target gets its check even in a
+`null_safe` lookup. A comparison outside a negation gets no check. A partial index
+(`Index(where=...)`) gets none either, so its predicate keeps SQL's logic.
 [ADR-0056](../../adr/0056-keep-records-with-an-unset-field-in-a-negated-filter.md)
 records the decision.
 

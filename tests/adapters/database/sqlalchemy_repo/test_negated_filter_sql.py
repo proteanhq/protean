@@ -240,6 +240,62 @@ class TestACustomLookup:
 
         assert "IS NOT NULL" not in _sql(~Q(country__resembles="US"))
 
+    @pytest.mark.parametrize("target", ["region", "name"])
+    def test_a_null_safe_one_gets_the_check_of_a_nullable_f_target(
+        self, custom_lookup, target
+    ):
+        def as_expression(self):
+            model = self.database_model_cls
+            return getattr(model, self.source) == getattr(model, self.target.name)
+
+        custom_lookup("resembles", null_safe=True, as_expression=as_expression)
+        sql = _sql(~Q(country__resembles=F(target)))
+
+        assert "person.country IS NOT NULL" not in sql
+        assert ("person.region IS NOT NULL" in sql) == (target == "region")
+        assert "person.name IS NOT NULL" not in sql
+
+    def test_a_null_safe_one_keeps_a_record_with_an_unset_f_target(self, custom_lookup):
+        def as_expression(self):
+            model = self.database_model_cls
+            source = getattr(model, self.source)
+            return source.is_distinct_from(getattr(model, self.target.name))
+
+        custom_lookup("differs", null_safe=True, as_expression=as_expression)
+
+        class Traveller(Aggregate):
+            name: str
+            country: str | None = None
+            home: str | None = None
+
+        domain = Domain(name="Travellers")
+        domain.config["databases"]["default"] = {
+            "provider": "sqlite",
+            "database_uri": "sqlite://",
+        }
+        domain.register(Traveller)
+        domain.init(traverse=False)
+        with domain.domain_context():
+            repo = domain.repository_for(Traveller)
+            provider = repo._dao._adapter.provider
+            try:
+                provider.create_schema()
+                for name, country, home in (
+                    ("same", "US", "US"),
+                    ("other", "US", "CA"),
+                    ("left", None, "US"),
+                    ("right", "US", None),
+                    ("both", None, None),
+                ):
+                    repo.add(Traveller(name=name, country=country, home=home))
+                query = repo.query.exclude(country__differs=F("home"))
+
+                assert {t.name for t in query.all()} == {"same", "right", "both"}
+                assert query.delete() == 3
+                assert {t.name for t in repo.query.all()} == {"other", "left"}
+            finally:
+                provider.close()
+
     @pytest.mark.parametrize(
         ("null_safe", "excluded"), [(True, {"Ann"}), (False, {"Ann", "Cy"})]
     )
