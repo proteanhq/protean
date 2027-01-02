@@ -236,16 +236,18 @@ matches either one.
 
 A comparison with an unset field is false, so its negation is true. SQL counts
 the comparison as unknown instead, and the negation of unknown is unknown. The
-SQLAlchemy adapter therefore adds `IS NOT NULL` to each comparison inside a
-negation, when the column can be null:
+SQLAlchemy adapter therefore adds `IS NOT NULL` to a comparison with a value or
+an `F` field inside a negation, when the column can be null:
 
 ```sql
 NOT (country IS NOT NULL AND country = 'US')
 ```
 
 The comparison is then false for a row with no `country`, and the row matches.
-A comparison outside a negation gets no check. A partial index
-(`Index(where=...)`) gets none either, so its predicate keeps SQL's logic.
+A comparison with `None` and a `null_safe` lookup such as `isnull` get no check,
+because they test the unset field itself. A comparison outside a negation gets
+no check. A partial index (`Index(where=...)`) gets none either, so its predicate
+keeps SQL's logic.
 [ADR-0056](../../adr/0056-keep-records-with-an-unset-field-in-a-negated-filter.md)
 records the decision.
 

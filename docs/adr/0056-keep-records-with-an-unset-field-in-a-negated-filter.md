@@ -80,10 +80,10 @@ The author of a domain had to know which database ran a query to know what
 - `isnull` and a filter by `None` do not find JSON `null`. On a field that stores
   `None` as JSON `null`, `.filter(settings__isnull=False)` and
   `exclude(settings=None)` return the records with no value too.
-- A database finds two JSON `null` values equal. `filter(settings=F("defaults"))`
-  therefore returns a record in which both fields hold JSON `null`, and
-  `exclude(settings=F("defaults"))` returns it too. Decision 6 adds no check to
-  the filter.
+- SQLite, MySQL and MariaDB find two JSON `null` values equal. On these
+  databases, `filter(settings=F("defaults"))` returns a record in which both
+  fields hold JSON `null`, and `exclude(settings=F("defaults"))` returns it too.
+  Decision 6 adds no check to the filter.
 - The author of a SQL lookup that matches `NULL` has to declare `null_safe`.
   Without it, a filter and its negation return the same record.
 - A negated comparison on a nullable column has a longer SQL condition.
