@@ -1,5 +1,6 @@
 import copy
 import pickle
+from contextlib import nullcontext
 from enum import Enum
 from itertools import count
 from typing import Any
@@ -199,6 +200,8 @@ class Machine(Aggregate):
     label: str | None = field(max_length=50, default=None)
     speed: int = 1
     tags: list[str] = field(default_factory=list)
+    settings: dict[str, int] = field(default_factory=dict)
+    zones: set[str] = field(default_factory=set)
     code: str | None = field(default=None, validators=[run_pending_in_validator])
     size: Size | None = None
     maker = _Reference(Maker)
@@ -1217,6 +1220,8 @@ FIELD_WRITES = {
         machine, "maker", Maker(id="maker-2", name="Apex")
     ),
     "root_list_append": lambda machine: machine.tags.append("new"),
+    "root_dict_item": lambda machine: machine.settings.update(power=5),
+    "root_set_add": lambda machine: machine.zones.add("north"),
     "child_field": lambda machine: setattr(machine.units[1], "label", "fine"),
     "child_value_object": lambda machine: setattr(
         machine.units[1], "size", Size(width=5)
@@ -1225,6 +1230,11 @@ FIELD_WRITES = {
         machine.units[1], "maker", Maker(id="maker-2", name="Apex")
     ),
     "child_list_append": lambda machine: machine.units[1].marks.append("new"),
+    "child_has_one_field": lambda machine: setattr(machine.plate, "name", "steel"),
+    "child_bolt_field": lambda machine: setattr(
+        machine.units[1].bolts[0], "name", "m8"
+    ),
+    "child_cover_field": lambda machine: setattr(machine.units[1].cover, "name", "cap"),
 }
 ROOT_FIELD_WRITES = {
     name: write for name, write in FIELD_WRITES.items() if name.startswith("root")
@@ -1477,7 +1487,7 @@ class TestPreCheckChangeRollsBack:
     ):
         repository = test_domain.repository_for(Machine)
         with UnitOfWork() as uow:
-            machine.speed = 1
+            machine.speed = 3
             repository.add(machine)
             before = _state_of(machine)
             queue = pending if stage == "pre" else pending_after
@@ -1490,7 +1500,7 @@ class TestPreCheckChangeRollsBack:
             assert uow.in_progress
             assert _state_of(machine) == before
 
-        assert repository.get(machine.id).speed == 1
+        assert repository.get(machine.id).speed == 3
 
     @pytest.mark.parametrize("write", ["child_has_one", "root_has_one"])
     def test_failed_has_one_assignment_undoes_a_change_of_the_second_pre_check(
@@ -1573,6 +1583,37 @@ class TestPreCheckChangeRollsBack:
         assert len(machine.units) == units
         assert machine.plate is plate
 
+    @pytest.mark.parametrize(
+        "write", ["child_field", "child_value_object", "child_reference"]
+    )
+    def test_in_place_change_of_the_post_check_to_an_assigned_child_stays(
+        self, machine, write
+    ):
+        unit = machine.units[1]
+        pending_after.append(_then_refuse(lambda machine: unit.marks.append("late")))
+
+        with pytest.raises(ValidationError, match="Refused"):
+            FIELD_WRITES[write](machine)
+
+        assert pending_after == []
+        assert unit.marks == ["late"]
+        assert unit.label == "second"
+        assert unit.size == Size(width=2)
+        assert unit.maker_id is None
+
+    def test_in_place_change_is_undone_after_a_pre_check_changed_the_entity(
+        self, machine
+    ):
+        pending.append(_touch)
+        pending_after.append(_then_refuse(lambda machine: machine.tags.append("late")))
+
+        with pytest.raises(ValidationError, match="Refused"):
+            machine.speed = 2
+
+        assert pending == []
+        assert pending_after == []
+        assert machine.tags == ["steel"]
+
     def test_change_at_the_start_of_a_block_stays(self, machine):
         events = len(machine._events)
         pending.append(_touch_and_raise_event)
@@ -1648,6 +1689,29 @@ class TestPostCheckChangeRollsBack:
         assert pending_after == []
         assert _state_of(machine) == before
         assert machine._open_writes == []
+
+    @pytest.mark.parametrize("machine", ["stored"], indirect=True)
+    @pytest.mark.parametrize("write", FIELD_WRITES.values(), ids=FIELD_WRITES)
+    def test_entity_changed_before_the_write_stays_changed(
+        self, machine, write, test_domain
+    ):
+        machine.units[0].note = "kept"
+        before = _state_of(machine)
+        pending_after.append(_then_refuse(SIBLING_CHANGES["value_object"]))
+
+        with pytest.raises(ValidationError, match="Refused"):
+            write(machine)
+
+        assert pending_after == []
+        assert machine.units[0].state_.is_changed is True
+        assert _state_of(machine) == before
+        repository = test_domain.repository_for(Machine)
+        repository.add(machine)
+        stored = repository.get(machine.id)
+        assert {unit.label: unit.note for unit in stored.units} == {
+            "first": "kept",
+            "second": None,
+        }
 
     @pytest.mark.parametrize(
         "write", CHILD_FIELD_WRITES.values(), ids=CHILD_FIELD_WRITES
@@ -1774,6 +1838,174 @@ class TestPostCheckChangeRollsBack:
         assert repository.get(machine.id).label == "fine"
 
 
+def _set_bolt_name(machine):
+    machine.units[0].bolts[0].name = "m9"
+
+
+class TestRollbackInsideARefusedWrite:
+    """A later save stores what the aggregate holds, after the invariant rolled back an earlier save."""
+
+    @pytest.mark.parametrize("timing", ["before", "after"])
+    @pytest.mark.parametrize(
+        "change",
+        [
+            SIBLING_CHANGES["field"],
+            _set_bolt_name,
+            PRE_CHECK_CHANGES["add"],
+            PRE_CHECK_CHANGES["remove"],
+            lambda machine: setattr(machine, "plate", Plate(name="new")),
+            lambda machine: setattr(machine, "plate", None),
+        ],
+        ids=["field", "bolt", "add", "remove", "replace_plate", "clear_plate"],
+    )
+    @pytest.mark.parametrize(
+        "write",
+        [
+            FIELD_WRITES["root_field"],
+            FIELD_WRITES["child_field"],
+            FIELD_WRITES["child_reference"],
+            lambda machine: machine.units.append(_good_unit()),
+            lambda machine: setattr(machine, "plate", Plate(name="steel")),
+        ],
+        ids=["root_field", "child_field", "child_reference", "add", "has_one"],
+    )
+    def test_next_save_stores_every_entity(
+        self, machine, write, change, timing, test_domain
+    ):
+        def change_and_roll_back(machine):
+            if timing == "before":
+                change(machine)
+            uow.rollback()
+            if timing == "after":
+                change(machine)
+
+        repository = test_domain.repository_for(Machine)
+        machine.units[0].note = "edited"
+        uow = UnitOfWork()
+        uow.start()
+        repository.add(machine)
+        before = _without_version(machine)
+        pending_after.append(_then_refuse(change_and_roll_back))
+
+        with pytest.raises(ValidationError, match="Refused"):
+            write(machine)
+
+        assert pending_after == []
+        assert _without_version(machine) == before
+        repository.add(machine)
+        assert _by_label(repository.get(machine.id)) == _by_label(machine)
+
+    def test_next_save_after_a_failed_block_stores_every_entity(
+        self, machine, test_domain
+    ):
+        repository = test_domain.repository_for(Machine)
+        machine.units[0].note = "edited"
+        uow = UnitOfWork()
+        uow.start()
+        repository.add(machine)
+        before = _without_version(machine)
+
+        with pytest.raises(ValidationError), atomic_change(machine):
+            uow.rollback()
+            machine.label = "bad"
+
+        assert _without_version(machine) == before
+        repository.add(machine)
+        assert _by_label(repository.get(machine.id)) == _by_label(machine)
+
+    def test_change_undone_after_a_second_save_is_written_back(
+        self, machine, test_domain
+    ):
+        """The row holds the change that the validator made, and the refusal undoes it."""
+
+        def roll_back_save_and_refuse():
+            uow.rollback()
+            machine.touched = 9
+            repository.add(machine)
+            raise ValidationError({"code": ["Refused"]})
+
+        repository = test_domain.repository_for(Machine)
+        uow = UnitOfWork()
+        uow.start()
+        repository.add(machine)
+        machine.label = "edited"
+        pending_in_validator.append(roll_back_save_and_refuse)
+
+        with pytest.raises(ValidationError, match="Refused"):
+            machine.code = "x"
+
+        assert pending_in_validator == []
+        assert repository.get(machine.id).touched == 9
+        repository.add(machine)
+        assert repository.get(machine.id).touched == 0
+        assert _by_label(repository.get(machine.id)) == _by_label(machine)
+
+
+def _without_version(machine):
+    """Return the values of ``machine`` without its version, which a rollback sets back."""
+    values = machine.to_dict()
+    del values["_version"]
+    return values
+
+
+def _by_label(machine):
+    """Return the values of ``machine``, with its units in the order of their labels."""
+    values = machine.to_dict()
+    assert len(values["units"]) > 0
+    values["units"].sort(key=lambda unit: unit["label"])
+    return values
+
+
+class TestSaveOfAShallowCopyInsideAnOpenChange:
+    """A shallow copy holds the child entities of the aggregate it was copied from."""
+
+    @pytest.mark.parametrize("open_change", ["post", "atomic_change"])
+    def test_copy_with_a_child_to_write_stores_nothing(
+        self, machine, open_change, test_domain
+    ):
+        repository = test_domain.repository_for(Machine)
+        machine.units[0].note = "edited"
+        is_new = machine.state_.is_new
+
+        def save_copy(machine):
+            shallow = copy.copy(machine)
+            shallow.__dict__["touched"] = 7
+            shallow.state_.mark_changed()
+            with pytest.raises(IncorrectUsageError):
+                repository.add(shallow)
+
+        with UnitOfWork():
+            if open_change == "post":
+                pending_after.append(save_copy)
+                machine.label = "fine"
+            else:
+                with atomic_change(machine):
+                    save_copy(machine)
+
+        assert pending_after == []
+        if is_new:
+            with pytest.raises(ObjectNotFoundError):
+                repository.get(machine.id)
+        else:
+            assert repository.get(machine.id).touched == 0
+
+    @pytest.mark.parametrize("machine", ["stored"], indirect=True)
+    def test_copy_with_no_child_to_write_is_saved(self, machine, test_domain):
+        def save_copy(machine):
+            shallow = copy.copy(machine)
+            shallow.touched = 7
+            repository.add(shallow)
+
+        repository = test_domain.repository_for(Machine)
+        assert len(machine.units) == 2
+        pending_after.append(save_copy)
+
+        machine.label = "fine"
+
+        assert pending_after == []
+        assert repository.get(machine.id).touched == 7
+
+
 class TestPreCheckEventsRollBack:
     def _stored(self, test_domain):
         messages = test_domain.event_store.read("$all")
@@ -1823,8 +2055,6 @@ class TestPreCheckEventsRollBack:
         assert machine._events == []
 
     def test_repeat_save_in_one_unit_of_work_raises(self, machine, test_domain):
-        """The second save in a unit of work leaves the version as it is."""
-
         def touch_and_save(machine):
             _touch_and_raise_event(machine)
             repository.add(machine)
@@ -1934,6 +2164,30 @@ class TestPreCheckEventsRollBack:
 
         assert pending_in_validator == []
         assert repository.get(machine.id).touched == 1
+        assert len(self._stored(test_domain)) == 1
+
+    @pytest.mark.parametrize("machine", ["stored"], indirect=True)
+    @pytest.mark.parametrize("in_unit_of_work", [False, True])
+    def test_save_in_a_field_validator_keeps_the_version_it_stored(
+        self, machine, in_unit_of_work, test_domain
+    ):
+        def save_and_refuse():
+            machine.raise_(Touched(touched=1))
+            repository.add(machine)
+            raise ValidationError({"code": ["Refused"]})
+
+        repository = test_domain.repository_for(Machine)
+        pending_in_validator.append(save_and_refuse)
+        # Inside a unit of work, the events stay on the aggregate until the commit.
+        with UnitOfWork() if in_unit_of_work else nullcontext():
+            with pytest.raises(ValidationError, match="Refused"):
+                machine.code = "x"
+            assert pending_in_validator == []
+
+            machine.label = "final"
+            repository.add(machine)
+
+        assert repository.get(machine.id).label == "final"
         assert len(self._stored(test_domain)) == 1
 
     def test_save_of_an_aggregate_unpickled_in_another_process_keeps_its_event(

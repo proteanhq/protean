@@ -28,10 +28,9 @@ The write operations keep these guarantees:
 - No save inside ``atomic_change``. A save of an aggregate, or of one of its
   entities, inside an open ``atomic_change`` block raises
   ``IncorrectUsageError`` before any hook runs or any row is written. So does
-  a save inside a ``pre`` invariant that a write to the aggregate runs, or
-  inside a ``post`` invariant that assigning
-  one child, changing a child list or ending an
-  ``atomic_change`` block runs.
+  a save inside a ``pre`` or ``post`` invariant that a field assignment or a
+  change to a child list of the aggregate runs, or inside a ``post`` invariant
+  that runs when an ``atomic_change`` block ends.
 - Uniqueness. A create, through ``create`` or a ``save`` of a new entity,
   checks every unique field that holds a value. It skips a field that is
   ``None`` or empty. A ``save`` of a persisted entity checks only the
@@ -295,10 +294,9 @@ def _save(dao: DAO, entity_obj: Any, *, apply_hooks: bool, if_absent: bool) -> A
 
     Raises:
         IncorrectUsageError: The entity's aggregate is inside an open ``atomic_change``
-            block. Also raised inside a ``pre`` invariant that a write to the aggregate
-            runs, and inside a ``post`` invariant that assigning
-            one child, changing a child list or ending an
-            ``atomic_change`` block runs.
+            block. Also raised inside a ``pre`` or ``post`` invariant that a field
+            assignment or a change to a child list of the aggregate runs, and inside a
+            ``post`` invariant that runs when an ``atomic_change`` block ends.
         _UniqueKeyTaken: With ``if_absent``, another row holds a unique key of
             the entity.
     """

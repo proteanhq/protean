@@ -124,13 +124,14 @@ second assignment fails, the first one stays. An `atomic_change` block makes the
 one change.
 
 An invariant can itself change the aggregate, and Protean undoes those changes
-with the failed one. Three kinds of change stay:
+with the failed one. Three kinds of change can stay:
 
 - A change to another aggregate.
 - A change that a `pre` invariant made as an `atomic_change` block started.
 - An in-place change that a `post` invariant made to another list, dict or set field of
   the assigned entity, such as `self.tags.append("late")`. It stays when it passed its
-  own checks and the failed change was to a field that holds no child entities.
+  own checks, the failed change was to a field that holds no child entities, and no
+  `pre` invariant changed the same entity during that change.
 
 When a constructor raises, Protean restores the child entities passed to it. A
 child that another aggregate holds stays with that aggregate and keeps its values.

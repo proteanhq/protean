@@ -324,7 +324,8 @@ Protean does not restore a change that an invariant made in one of these ways:
 - A `pre` invariant changed the aggregate, or raised an event on it, when an
   `atomic_change` block started.
 - During a write to a field that holds no child entity, a `post` invariant changed
-  another list, dict or set field of the assigned entity in place.
+  another list, dict or set field of the assigned entity in place. Protean does undo
+  that change when a `pre` invariant changed the same entity during the write.
 
 ---
 
