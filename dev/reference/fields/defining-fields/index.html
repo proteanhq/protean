@@ -1493,6 +1493,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#quoted-names-in-a-shared-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quoted names in a shared type
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#combining-options" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4599,6 +4610,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#quoted-names-in-a-shared-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quoted names in a shared type
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#combining-options" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5157,6 +5179,64 @@ comes after the model, <code>domain.init()</code> raises <code>IncorrectUsageErr
 <p>A collection item takes the options of its shared type. The collection field
 takes the options of its own <code>field()</code>, so <code>field(default_factory=list)</code> on
 <code>cc</code> gives each order its own list.</p>
+<h3 id="quoted-names-in-a-shared-type">Quoted names in a shared type</h3>
+<p>The value of a <code>type</code> statement can quote a class name, as in
+<code>type Places = list["Address"]</code>. A quoted name has one meaning. When the module
+of the <code>type</code> statement binds <code>Address</code> to one class, and the element that uses
+<code>Places</code> finds another class named <code>Address</code>, Protean raises
+<code>IncorrectUsageError</code>. The message names both classes with their modules.</p>
+<p>Protean looks for the other class in these places:</p>
+<ul>
+<li>the body of the element class,</li>
+<li>the module of the element class,</li>
+<li>the function that defines the element class, when that class and the <code>type</code>
+  statement are in different modules,</li>
+<li>the body and the module of the plain mixin that declares the field, when a
+  mixin does,</li>
+<li>the registered elements, when none of the other places binds the name.</li>
+</ul>
+<p>An element that inherits the field counts too, with its own body, function and
+module, while the field still quotes the name at <code>domain.init()</code>. An element or a
+base class between it and the class that declares the field also counts when it
+gave the field its class.</p>
+<p>The rule also covers the return annotation of a <code>@computed</code> method. Protean
+searches the body and the module of the class that holds the method, the function
+that defines that class, then the registered elements. When a plain mixin holds
+the method, the function that defines the element counts instead. A function in
+the module of the <code>type</code> statement does not count.</p>
+<p>For a field, the class statement raises the error when two conditions hold by
+then: the module of the <code>type</code> statement binds the name, and the body or module of
+the element or the mixin binds it to another class. For a <code>@computed</code> method, the
+second condition reads only the body and module of the class that holds the method.
+<code>domain.init()</code> raises the error in every other case. It also raises the error for an inherited field, and for a <code>type</code>
+statement that the module imports after the class.</p>
+<p>Rename one of the two classes. After a rename, import the class that the <code>type</code>
+statement quotes into the module that uses <code>Places</code>, unless the domain registers
+that class. An <code>Enum</code> or a dataclass always needs the import.</p>
+<p>When the module that uses <code>Places</code> imports its own <code>Address</code> from a package, you
+can instead import that class under another name, and import the <code>Address</code> of the
+<code>type</code> statement beside it:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sdk</span><span class="w"> </span><span class="kn">import</span> <span class="n">Address</span> <span class="k">as</span> <span class="n">SdkAddress</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">shared</span><span class="w"> </span><span class="kn">import</span> <span class="n">Address</span><span class="p">,</span> <span class="n">Places</span>
+</code></pre></div>
+<p>The field then holds the <code>Address</code> of <code>shared</code>, whichever of the two classes the
+domain registers.</p>
+<p>Protean reports no clash in these cases:</p>
+<ul>
+<li>The <code>type</code> statement, the element and the mixin are in one module.</li>
+<li>The module of the <code>type</code> statement binds the name to something other than a
+  class.</li>
+<li>None of the places in the list above binds the name to a class.</li>
+<li>The <code>type</code> statement is in the body of a class or a function. Protean cannot
+  tell which class the quoted name means there.</li>
+<li>The two classes have the same module and the same qualified name, as when one
+  function creates both.</li>
+<li>The module of the <code>type</code> statement does not bind the name at run time, as when
+  it imports the name under <code>if TYPE_CHECKING:</code>.</li>
+</ul>
+<p>Two registered value objects named <code>Address</code> raise <code>ConfigurationError</code> at
+<code>domain.init()</code> when the element finds the name in none of the other places.</p>
 <h3 id="combining-options">Combining options</h3>
 <p>The field's own <code>field()</code> adds to the options of its shared type.
 <code>order_id: OrderId = field(identifier=True)</code> declares an identifier with a
