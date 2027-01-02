@@ -84,7 +84,8 @@ class EventSourcedRepository(Element, OptionsMixin):
 
         Raises:
             IncorrectUsageError: ``aggregate`` is inside an open
-                ``atomic_change`` block. No event is stored.
+                ``atomic_change`` block, or inside a ``post`` invariant that
+                runs when such a block ends. No event is stored.
             TransactionError: The active Unit of Work started in another
                 domain, or no Unit of Work is active and another domain's
                 context is. No event is stored.

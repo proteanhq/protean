@@ -1,8 +1,12 @@
 """A save inside an open ``atomic_change`` block raises ``IncorrectUsageError``.
 
 The block checks the aggregate's invariants only when it exits, so a save
-inside it would store a state no check has passed.
+inside it would store a state no check has passed. A save inside a ``post``
+invariant that runs on exit raises too, because a later check can still refuse
+the change.
 """
+
+import copy
 
 import pytest
 
@@ -414,3 +418,328 @@ class TestSavesOutsideABlock:
         repo.add(summary)
 
         assert repo.get("ledger-1").reviewer == "bob"
+
+
+# Each item is a function that every ``post`` invariant run of an ``Order`` or a
+# ``Purse`` calls with the aggregate.
+exit_hooks = []
+
+
+@pytest.fixture
+def hook_runs():
+    """Empty the hooks around the test, and return the list of their runs."""
+    exit_hooks.clear()
+    yield []
+    exit_hooks.clear()
+
+
+class Item(Entity, part_of="Order"):
+    qty: int = 1
+
+
+class Order(Aggregate):
+    note: str | None = field(max_length=50, default=None)
+    items: list[Item] = field(default_factory=list)
+
+    @invariant.post
+    def run_exit_hooks(self):
+        for hook in exit_hooks:
+            hook(self)
+
+
+class PurseOpened(Event, part_of="Purse"):
+    purse_id: str
+
+
+class PurseFilled(Event, part_of="Purse"):
+    purse_id: str
+    amount: int
+
+
+class Purse(Aggregate, event_sourced=True):
+    balance: int = 0
+
+    @invariant.post
+    def run_exit_hooks(self):
+        for hook in exit_hooks:
+            hook(self)
+
+    @classmethod
+    def open(cls) -> "Purse":
+        purse = cls()
+        purse.raise_(PurseOpened(purse_id=purse.id))
+        return purse
+
+    def fill(self, amount: int) -> None:
+        self.raise_(PurseFilled(purse_id=self.id, amount=amount))
+
+    @apply
+    def opened(self, event: PurseOpened) -> None:
+        self.id = event.purse_id
+
+    @apply
+    def filled(self, event: PurseFilled) -> None:
+        self.balance += event.amount
+
+
+class TestSaveInsideAPostInvariantOfTheBlockExit:
+    @pytest.fixture(autouse=True)
+    def register_exit_elements(self, test_domain, register_elements, hook_runs):
+        for element in (Order, Item, Purse, PurseOpened, PurseFilled):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
+    @pytest.fixture
+    def order(self, test_domain):
+        repo = test_domain.repository_for(Order)
+        order = Order(items=[Item(qty=1)])
+        repo.add(order)
+        return repo.get(order.id)
+
+    @pytest.fixture
+    def purse(self, test_domain):
+        repo = test_domain.repository_for(Purse)
+        purse = Purse.open()
+        repo.add(purse)
+        return repo.get(purse.id)
+
+    @staticmethod
+    def _messages(test_domain, purse):
+        return test_domain.event_store.read(f"{Purse.meta_.stream_category}-{purse.id}")
+
+    @staticmethod
+    def _assert_stored(test_domain, order, note, qty):
+        # A load runs the ``post`` invariants too.
+        exit_hooks.clear()
+        stored = test_domain.repository_for(Order).get(order.id)
+        assert stored.note == note
+        assert [item.qty for item in stored.items] == [qty]
+
+    @pytest.mark.parametrize("in_uow", [False, True])
+    @pytest.mark.parametrize("refuses", [False, True])
+    def test_the_save_raises_and_the_block_is_undone(
+        self, test_domain, order, hook_runs, refuses, in_uow
+    ):
+        def save(aggregate):
+            hook_runs.append("save")
+            exit_hooks.clear()
+            aggregate.items[0].qty = 5
+            test_domain.repository_for(Order).add(aggregate)
+            if refuses:
+                raise ValidationError({"_entity": ["refused"]})
+
+        def change():
+            exit_hooks.append(save)
+            with pytest.raises(IncorrectUsageError, match="`Order`.*an invariant"):
+                with atomic_change(order):
+                    order.note = "x"
+
+        if in_uow:
+            with UnitOfWork():
+                change()
+        else:
+            change()
+
+        assert hook_runs == ["save"]
+        assert order.note is None
+        assert order.items[0].qty == 1
+        self._assert_stored(test_domain, order, None, 1)
+
+    def test_a_commit_raises_and_the_unit_of_work_stays_in_progress(
+        self, test_domain, order, hook_runs
+    ):
+        def commit(aggregate):
+            hook_runs.append("commit")
+            uow.commit()
+
+        uow = UnitOfWork()
+        uow.start()
+        order.note = "before"
+        test_domain.repository_for(Order).add(order)
+
+        exit_hooks.append(commit)
+        with pytest.raises(IncorrectUsageError, match="`Order`.*an invariant"):
+            with atomic_change(order):
+                order.note = "x"
+        exit_hooks.clear()
+
+        assert hook_runs == ["commit"]
+        assert uow.in_progress
+        assert order.note == "before"
+
+        uow.commit()
+        self._assert_stored(test_domain, order, "before", 1)
+
+    @pytest.mark.parametrize("refuses", [False, True])
+    def test_raise_restores_the_aggregate_and_stores_no_event(
+        self, test_domain, purse, hook_runs, refuses
+    ):
+        def save(aggregate):
+            hook_runs.append("save")
+            test_domain.repository_for(Purse).add(aggregate)
+            if refuses:
+                raise ValidationError({"_entity": ["refused"]})
+
+        version, position = purse._version, purse._event_position
+        exit_hooks.append(save)
+        with pytest.raises(IncorrectUsageError, match="`Purse`.*an invariant"):
+            purse.fill(10)
+        exit_hooks.clear()
+
+        assert hook_runs == ["save"]
+        assert purse.balance == 0
+        assert purse._events == []
+        assert purse._version == version
+        assert purse._event_position == position
+        assert len(self._messages(test_domain, purse)) == 1
+        assert test_domain.repository_for(Purse).get(purse.id).balance == 0
+
+    def test_the_first_event_is_not_stored(self, test_domain, hook_runs):
+        def save(aggregate):
+            hook_runs.append("save")
+            test_domain.repository_for(Purse).add(aggregate)
+
+        purse = Purse()
+        exit_hooks.append(save)
+        with pytest.raises(IncorrectUsageError, match="`Purse`.*an invariant"):
+            purse.raise_(PurseOpened(purse_id=purse.id))
+
+        assert "save" in hook_runs
+        assert purse._events == []
+        assert self._messages(test_domain, purse) == []
+
+    def test_the_rejection_replaces_the_error_of_the_body(
+        self, test_domain, order, hook_runs
+    ):
+        def save(aggregate):
+            hook_runs.append("save")
+            test_domain.repository_for(Order).add(aggregate)
+
+        exit_hooks.append(save)
+        with pytest.raises(IncorrectUsageError, match="an invariant"):
+            with atomic_change(order):
+                order.note = "x"
+                raise RuntimeError("body failed")
+
+        assert hook_runs == ["save"]
+        assert order.note is None
+        self._assert_stored(test_domain, order, None, 1)
+
+    @pytest.mark.parametrize("target", ["aggregate", "child"])
+    def test_a_direct_dao_save_raises(self, test_domain, order, hook_runs, target):
+        def save(aggregate):
+            hook_runs.append("save")
+            if target == "aggregate":
+                test_domain.repository_for(Order)._dao.save(aggregate)
+            else:
+                test_domain.repository_for(Item)._dao.save(aggregate.items[0])
+
+        exit_hooks.append(save)
+        with pytest.raises(IncorrectUsageError, match="`Order`.*an invariant"):
+            with atomic_change(order):
+                order.note = "x"
+                order.items[0].qty = 5
+        exit_hooks.clear()
+
+        assert hook_runs == ["save"]
+        self._assert_stored(test_domain, order, None, 1)
+
+    def test_an_invariant_that_catches_the_rejection_keeps_the_block(
+        self, test_domain, order, hook_runs
+    ):
+        def save(aggregate):
+            with pytest.raises(IncorrectUsageError, match="an invariant"):
+                test_domain.repository_for(Order).add(aggregate)
+            hook_runs.append("caught")
+
+        exit_hooks.append(save)
+        with atomic_change(order):
+            order.note = "x"
+
+        assert hook_runs == ["caught"]
+        assert order.note == "x"
+        self._assert_stored(test_domain, order, None, 1)
+
+    def test_a_child_linked_by_the_invariant_is_unlinked(
+        self, test_domain, order, hook_runs
+    ):
+        def link_and_save(aggregate):
+            hook_runs.append("save")
+            exit_hooks.clear()
+            aggregate.items.append(child)
+            test_domain.repository_for(Order).add(aggregate)
+
+        child = Item(qty=7)
+        exit_hooks.append(link_and_save)
+        with pytest.raises(IncorrectUsageError, match="an invariant"):
+            with atomic_change(order):
+                order.note = "x"
+
+        assert hook_runs == ["save"]
+        assert [item.qty for item in order.items] == [1]
+        assert child._root is None
+        assert child.state_.is_new
+
+        test_domain.repository_for(Order).add(order)
+        self._assert_stored(test_domain, order, None, 1)
+
+    def test_a_save_after_the_block_passed(self, test_domain, order, hook_runs):
+        exit_hooks.append(lambda aggregate: hook_runs.append("checked"))
+        with atomic_change(order):
+            order.note = "x"
+        assert hook_runs == ["checked"]
+
+        test_domain.repository_for(Order).add(order)
+
+        self._assert_stored(test_domain, order, "x", 1)
+
+    @pytest.mark.parametrize(
+        "error", [IncorrectUsageError, ValidationError, KeyboardInterrupt]
+    )
+    def test_a_save_after_the_exit_check_failed(
+        self, test_domain, order, hook_runs, error
+    ):
+        def fail(aggregate):
+            hook_runs.append("failed")
+            if error is IncorrectUsageError:
+                test_domain.repository_for(Order).add(aggregate)
+            raise error({"_entity": ["refused"]})
+
+        exit_hooks.append(fail)
+        with pytest.raises(error):
+            with atomic_change(order):
+                order.note = "x"
+        exit_hooks.clear()
+        assert hook_runs == ["failed"]
+
+        order.note = "y"
+        test_domain.repository_for(Order).add(order)
+
+        self._assert_stored(test_domain, order, "y", 1)
+
+    def test_a_save_of_another_aggregate_is_stored(self, test_domain, order, hook_runs):
+        def save_ledger(aggregate):
+            hook_runs.append("save")
+            test_domain.repository_for(Ledger).add(ledger)
+
+        ledger = Ledger(updated_by="alice", reviewer="bob")
+        exit_hooks.append(save_ledger)
+        with atomic_change(order):
+            order.note = "x"
+
+        assert hook_runs == ["save"]
+        assert order.note == "x"
+        assert test_domain.repository_for(Ledger).get(ledger.id).reviewer == "bob"
+
+    def test_a_deep_copy_made_in_the_invariant_can_be_saved(
+        self, test_domain, order, hook_runs
+    ):
+        exit_hooks.append(lambda aggregate: hook_runs.append(copy.deepcopy(aggregate)))
+        with atomic_change(order):
+            order.note = "x"
+        exit_hooks.clear()
+        assert len(hook_runs) == 1
+
+        test_domain.repository_for(Order).add(hook_runs[0])
+
+        self._assert_stored(test_domain, order, "x", 1)

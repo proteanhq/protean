@@ -1769,7 +1769,7 @@ class TestPreCheckEventsRollBack:
         assert machine._version == version
 
     @pytest.mark.parametrize("machine", ["stored"], indirect=True)
-    def test_save_in_the_exit_check_of_a_block_loses_its_event(
+    def test_save_in_the_exit_check_of_a_block_raises_and_stores_nothing(
         self, machine, test_domain
     ):
         def save_and_fail(machine):
@@ -1777,15 +1777,17 @@ class TestPreCheckEventsRollBack:
             raise ValidationError({"_entity": ["Refused"]})
 
         repository = test_domain.repository_for(Machine)
+        touched = machine.touched
         with UnitOfWork():
             pending_after.append(save_and_fail)
-            with pytest.raises(ValidationError, match="Refused"):
+            with pytest.raises(IncorrectUsageError, match="inside an invariant"):
                 with atomic_change(machine):
                     _touch_and_raise_event(machine)
             assert machine._events == []
+            assert machine.touched == touched
 
         assert pending_after == []
-        assert repository.get(machine.id).touched == 1
+        assert repository.get(machine.id).touched == touched
         assert self._stored(test_domain) == []
 
 

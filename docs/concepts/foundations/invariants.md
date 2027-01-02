@@ -110,9 +110,10 @@ When a check fails, Protean undoes the change that ran it:
 Protean also removes from the aggregate the events that it raised during the failed
 change. After a failed change to a field that holds no child entities, the events
 stay when a `post` invariant saved the aggregate during the change and that save was
-not rolled back. A failed `atomic_change` block or `raise_()` call removes them even
-after such a save. During a change to a child entity field, such as
-`order.items.append(item)`, a save of the aggregate raises `IncorrectUsageError`.
+not rolled back. A save of the aggregate raises `IncorrectUsageError` during a change
+to a child entity field, such as `order.items.append(item)`. It raises the same error
+inside an `atomic_change` block and inside a `post` invariant that runs when the block
+or a `raise_()` call ends.
 
 The same rollback happens when an invariant raises an error other than
 `ValidationError`, such as a `TypeError` from comparing `None`.

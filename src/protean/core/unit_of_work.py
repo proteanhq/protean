@@ -760,7 +760,8 @@ class UnitOfWork:
                 inside an open ``atomic_change`` block. Also raised inside a
                 ``pre`` invariant that a write to that aggregate runs, and
                 inside a ``post`` invariant that assigning
-                one child or changing a child list runs. Also raised when
+                one child, changing a child list or ending an
+                ``atomic_change`` block runs. Also raised when
                 an event-sourced aggregate's events would be appended to a store
                 that commits on its own connection while another database write
                 ran in this transaction, or beside a state-based aggregate's

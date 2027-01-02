@@ -563,7 +563,8 @@ class Aggregate(Entity):
         Raises:
             ConfigurationError: The event belongs to another aggregate.
             IncorrectUsageError: The aggregate was loaded at a version or a
-                time, or the event has no ``@apply`` handler.
+                time, or the event has no ``@apply`` handler. Also raised when
+                a ``post`` invariant saves the aggregate after the handler ran.
             InvalidOperationError: The handler assigns an identifier other than
                 the one the aggregate holds.
             ValidationError: The first event leaves such a field unset or gives
@@ -1348,8 +1349,9 @@ class atomic_change:
     exception propagates. When one fails, the block undoes its changes, and
     the error of the invariant replaces the exception from the body.
 
-    A save of the aggregate, or of one of its entities, inside the block
-    raises ``IncorrectUsageError``. So does a ``UnitOfWork`` commit after
+    A save of the aggregate, or of one of its entities, inside the block or
+    inside a ``post`` invariant that runs as the block exits raises
+    ``IncorrectUsageError``. So does a ``UnitOfWork`` commit after
     ``repository.add()`` saved the aggregate. Save and commit after the block
     exits. When the error leaves the block and the exit check also fails, the
     block undoes its changes and raises the ``IncorrectUsageError``.
@@ -1412,7 +1414,7 @@ class atomic_change:
             if exc_type is None:
                 self._validate_status_transitions()
 
-            self.aggregate._postcheck()
+            self._run_exit_invariants()
         except BaseException:
             self._undo_changes()
             # A caller catches the save rejection around the block, so the
@@ -1422,6 +1424,18 @@ class atomic_change:
             raise
         finally:
             self.aggregate._disable_invariant_checks = self._checks_were_disabled
+
+    def _run_exit_invariants(self) -> None:
+        """Run the ``post`` invariants with the block counted as an open write.
+
+        A save of the aggregate inside one of them then raises. The block also
+        undoes what they change on entities that it has no snapshot of.
+        """
+        self.aggregate._open_writes.append(self._entity_snapshots)
+        try:
+            self.aggregate._postcheck()
+        finally:
+            self.aggregate._open_writes.pop()
 
     def _undo_changes(self) -> None:
         """Put the aggregate and its children back to their state from block entry."""
@@ -1514,7 +1528,8 @@ def _reject_save_inside_atomic_change(entity_obj: Any) -> None:
 
     A write is open while its ``pre`` invariants run. An assignment of
     one child is open until it returns, and a change to a child list is open while its ``post``
-    invariants run too.
+    invariants run too. A block counts as an open write while the ``post`` invariants
+    run on its exit.
 
     A projection, or an entity saved on its own, has no aggregate, so it passes.
     """

@@ -103,6 +103,8 @@ A change is open in these places:
   child list field, runs.
 - Inside an `@invariant.post` method that a list call on a child list field, or an
   assignment to a child list field or a single child field, runs.
+- Inside an `@invariant.post` method that runs when an `atomic_change` block ends. On an
+  event-sourced aggregate, `raise_()` runs these methods after the `@apply` method.
 
 ### No double claim
 

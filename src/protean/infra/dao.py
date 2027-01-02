@@ -1119,7 +1119,8 @@ class DAO:
             IncorrectUsageError: The entity's aggregate is inside an open
                 ``atomic_change`` block. Also raised inside a ``pre`` invariant that a
                 write to the aggregate runs, and inside a ``post`` invariant that assigning
-                one child or changing a child list runs.
+                one child, changing a child list or ending an
+                ``atomic_change`` block runs.
                 Nothing is written and no hook runs.
             ValidationError: A field value or a uniqueness constraint fails
                 validation.
@@ -1175,7 +1176,8 @@ class DAO:
             IncorrectUsageError: The entity's aggregate is inside an open
                 ``atomic_change`` block. Also raised inside a ``pre`` invariant that a
                 write to the aggregate runs, and inside a ``post`` invariant that assigning
-                one child or changing a child list runs.
+                one child, changing a child list or ending an
+                ``atomic_change`` block runs.
                 Nothing is written, even when another row holds the unique key.
             ValidationError: ``save`` rejected the entity, and no other row
                 holds the unique key.
@@ -1200,7 +1202,8 @@ class DAO:
             IncorrectUsageError: An aggregate is inside an open ``atomic_change`` block.
                 Also raised inside a ``pre`` invariant that a write to the aggregate
                 runs, and inside a ``post`` invariant that assigning
-                one child or changing a child list runs.
+                one child, changing a child list or ending an
+                ``atomic_change`` block runs.
         """
         dao_write._save_all_if_absent(self, aggregates)
 
@@ -1254,7 +1257,8 @@ class DAO:
             IncorrectUsageError: The entity's aggregate is inside an open
                 ``atomic_change`` block. Also raised inside a ``pre`` invariant that a
                 write to the aggregate runs, and inside a ``post`` invariant that assigning
-                one child or changing a child list runs.
+                one child, changing a child list or ending an
+                ``atomic_change`` block runs.
                 Nothing is applied or written.
             ObjectNotFoundError: ``entity_obj`` was never persisted.
             TransactionError: The Unit of Work started in another domain than

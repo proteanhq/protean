@@ -113,8 +113,9 @@ Without the block, the assignment `order.total_amount = 120.0` raises
 On an event-sourced aggregate, each `raise_()` call inside the block runs the `post`
 invariants too. Put changes that are valid only together in one event.
 
-Save the aggregate after the block. Inside it, `repository.add()` raises
-`IncorrectUsageError` and stores nothing. The
+Save the aggregate after the block. Inside the block, `repository.add()` raises
+`IncorrectUsageError` and stores nothing. It raises the same error inside a `post`
+invariant that runs when the block ends. The
 [`atomic_change` reference](../../reference/api/aggregate.md#atomic_change) says
 what the block undoes when a check fails.
 
