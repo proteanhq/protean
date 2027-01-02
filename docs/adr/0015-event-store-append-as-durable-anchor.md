@@ -116,8 +116,8 @@ sequence, and make the relational commit and outbox follow it.
    and the effect of a stream default on the outbox are deprecated, and 0.21.0
    removes both.*
 
-   *`init()` raises `ConfigurationError` when a stream handler has no stated
-   outbox setting, or when the outbox is off and the handler's messages are
+   *`init()` raises `ConfigurationError` when a domain has a stream handler and
+   no setting turns the outbox on or off, or when the outbox is off and the handler's messages are
    asynchronous. It also raises when the outbox is on and nothing reads what it
    publishes. `domain.process()` raises before it stores an asynchronous command
    that a stream subscription reads while the outbox is off. A domain can mix
@@ -125,9 +125,11 @@ sequence, and make the relational commit and outbox follow it.
 
    *These errors start in 0.19.0 with no release that only warns, which is an
    exception to the transition steps of
-   [ADR-0004](0004-release-workflow-and-breaking-change-policy.md). The errors
-   replace a handler that never ran, and the fix is the one line that the error
-   gives.*
+   [ADR-0004](0004-release-workflow-and-breaking-change-policy.md). Under
+   asynchronous processing, they replace a handler that never ran. Under
+   synchronous processing, the handler did run, and the error stops a working
+   domain until it states `enabled = false`. In both cases the fix is one line of
+   configuration, and the error gives that line.*
 
 2. **Idempotent on retry**: Because a commit can be retried after a partial
    failure (the append succeeds, the relational commit fails), the append must be

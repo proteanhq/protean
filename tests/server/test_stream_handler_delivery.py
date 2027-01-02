@@ -50,6 +50,15 @@ class TicketCommands(CommandHandler, part_of=Ticket, subscription_type="stream")
         delivered.append(("stream command", command.ticket_id))
 
 
+def handler_name(handler) -> str:
+    """Return the handler class's name, also for a dispatcher of command handlers."""
+    return (
+        "TicketCommands"
+        if handler.__name__.startswith("Commands:")
+        else handler.__name__
+    )
+
+
 @pytest.fixture(autouse=True)
 def forget_deliveries():
     delivered.clear()
@@ -91,8 +100,8 @@ def test_events_and_commands_reach_stream_handlers(broker):
 
             engine = Engine(domain, test_mode=True)
             kinds = {
-                key: type(subscription)
-                for key, subscription in engine._subscriptions.items()
+                handler_name(subscription.handler): type(subscription)
+                for subscription in engine._subscriptions.values()
             }
             engine.run()
 
@@ -102,11 +111,11 @@ def test_events_and_commands_reach_stream_handlers(broker):
         domain.close()
         asyncio.set_event_loop(None)
 
-    assert sorted(kinds.values(), key=lambda kind: kind.__name__) == [
-        EventStoreSubscription,
-        StreamSubscription,
-        StreamSubscription,
-    ]
+    assert kinds == {
+        "StreamMailer": StreamSubscription,
+        "StoreAuditor": EventStoreSubscription,
+        "TicketCommands": StreamSubscription,
+    }
     assert sorted(delivered) == [
         ("store event", "t-1"),
         ("stream command", "t-1"),

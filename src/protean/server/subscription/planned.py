@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from protean.server.subscription.config_resolver import ConfigResolver
+from protean.server.subscription.factory import broker_supports_partitioning
 from protean.server.subscription.profiles import SubscriptionType
 from protean.utils import DomainObjects
 from protean.utils.dlq import command_dispatcher_name
@@ -18,18 +19,39 @@ class PlannedSubscription(NamedTuple):
 
     handler_name: str
     element_type: DomainObjects
-    subscription_type: SubscriptionType
+    subscription_type: SubscriptionType | None
+    """``None`` when the type depends on a broker that is not connected yet."""
     source: str
     """The setting that chose the subscription type."""
-    needs_stream: bool = False
-    """Whether the handler ignores its ``subscription_type`` setting."""
+    type_location: str | None
+    """Where a ``subscription_type`` takes effect, such as "on `OrderMailer`".
+
+    ``None`` when the handler can ignore that setting.
+    """
 
 
-def planned_subscriptions(domain: Domain) -> list[PlannedSubscription]:
+def _type_location(handler_cls: type[Any]) -> str:
+    # ``subscription_config`` hides the ``subscription_type`` option, even with a
+    # ``None`` value.
+    options = getattr(handler_cls.meta_, "subscription_config", None) or {}
+    if "subscription_type" in options:
+        return f"in the `subscription_config` of `{handler_cls.__name__}`"
+    return f"on `{handler_cls.__name__}`"
+
+
+def planned_subscriptions(
+    domain: Domain, *, brokers_connected: bool = True
+) -> list[PlannedSubscription]:
     """Return the subscriptions the engine would build for the domain's handlers.
 
     Broker subscribers are left out. Call it once the handlers have their stream
     categories.
+
+    Args:
+        domain: The domain whose handlers to list.
+        brokers_connected: Whether the domain's brokers are initialized. Without
+            them, a ``sequential_by`` process manager that does not choose a
+            stream subscription itself has no ``subscription_type``.
 
     Raises:
         ConfigurationError: A handler or ``[server]`` names an unknown profile, or
@@ -45,6 +67,7 @@ def planned_subscriptions(domain: Domain) -> list[PlannedSubscription]:
             handler_cls.__name__,
             element_type,
             *resolver.subscription_type_choice(handler_cls.__name__, handler_cls.meta_),
+            _type_location(handler_cls),
         )
 
     planned = [
@@ -57,43 +80,42 @@ def planned_subscriptions(domain: Domain) -> list[PlannedSubscription]:
         for record in registry.command_handlers.values()
     }
     planned += [command_subscription(domain, category) for category in categories]
-    for element_type, records in (
-        (DomainObjects.PROJECTOR, registry.projectors),
-        (DomainObjects.PROCESS_MANAGER, registry.process_managers),
-    ):
-        planned += [
-            _partitioned(record.cls)
-            if _reads_partition_streams(domain, record.cls)
-            else plan(record.cls, element_type)
-            for record in records.values()
-            for _ in record.cls.meta_.stream_categories
-        ]
+    for record in registry.command_handlers.values():
+        # Only the first handler of a category decides its subscription. The
+        # multi-worker guard resolves every handler, so each profile must exist.
+        plan(record.cls, DomainObjects.COMMAND_HANDLER)
+    planned += [
+        plan(record.cls, DomainObjects.PROJECTOR)
+        for record in registry.projectors.values()
+        for _ in record.cls.meta_.stream_categories
+    ]
+    partitions = broker_supports_partitioning(domain) if brokers_connected else None
+    for record in registry.process_managers.values():
+        subscription = plan(record.cls, DomainObjects.PROCESS_MANAGER)
+        per_category = [subscription for _ in record.cls.meta_.stream_categories]
+        if record.cls.meta_.sequential_by and per_category and partitions is not False:
+            # One partitioned subscription covers every category.
+            per_category = [_sequential(subscription, partitions)]
+        planned += per_category
     return planned
 
 
-def _reads_partition_streams(domain: Domain, handler_cls: type[Any]) -> bool:
-    """Return whether the engine gives the handler one partitioned stream subscription.
+def _sequential(
+    subscription: PlannedSubscription, partitions: bool | None
+) -> PlannedSubscription:
+    """Return the plan of a ``sequential_by`` process manager.
 
-    The inline broker ignores ``sequential_by``. ``init()`` refuses any other
-    broker that cannot partition streams.
+    On a broker that partitions streams, the engine always reads partition
+    streams for it. ``partitions`` is ``None`` when the broker is not connected.
     """
-    if handler_cls.element_type != DomainObjects.PROCESS_MANAGER:
-        return False
-    broker = domain.config.get("brokers", {}).get("default", {})
-    return (
-        bool(handler_cls.meta_.sequential_by)
-        and broker.get("provider", "inline") != "inline"
-    )
-
-
-def _partitioned(pm_cls: type[Any]) -> PlannedSubscription:
-    return PlannedSubscription(
-        pm_cls.__name__,
-        DomainObjects.PROCESS_MANAGER,
-        SubscriptionType.STREAM,
-        "the handler's `sequential_by`",
-        needs_stream=True,
-    )
+    if partitions:
+        subscription = subscription._replace(
+            subscription_type=SubscriptionType.STREAM,
+            source="the handler's `sequential_by`",
+        )
+    elif subscription.subscription_type != SubscriptionType.STREAM:
+        subscription = subscription._replace(subscription_type=None)
+    return subscription._replace(type_location=None)
 
 
 def command_subscription(domain: Domain, stream_category: str) -> PlannedSubscription:
@@ -124,4 +146,7 @@ def command_subscription(domain: Domain, stream_category: str) -> PlannedSubscri
             command_dispatcher_name(stream_category),
             handler_cls.meta_ if handler_cls else None,
         ),
+        _type_location(handler_cls)
+        if handler_cls
+        else f'under `[server.subscriptions."{command_dispatcher_name(stream_category)}"]`',
     )

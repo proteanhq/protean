@@ -1,7 +1,5 @@
 """``planned_subscriptions`` lists what an ``Engine`` builds, with the setting that chose it."""
 
-from collections import Counter
-
 import pytest
 
 from protean import (
@@ -11,6 +9,7 @@ from protean import (
     Domain,
     Event,
     EventHandler,
+    ProcessManager,
     Projection,
     Projector,
 )
@@ -21,7 +20,9 @@ from protean.server import Engine
 from protean.server.subscription.planned import planned_subscriptions
 from protean.server.subscription.profiles import SubscriptionType
 from protean.server.subscription.stream_subscription import StreamSubscription
+from protean.utils import DomainObjects
 from protean.utils.mixins import handle
+from tests.shared import REDIS_URI
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -58,6 +59,13 @@ class Loser(CommandHandler, part_of=Parcel, subscription_type="stream"):
 
 class ParcelViewProjector(Projector, projector_for=ParcelView, aggregates=[Parcel]):
     @on(ParcelSent)
+    def on_sent(self, event: ParcelSent) -> None: ...
+
+
+class Claims(ProcessManager, stream_categories=["post::parcel"], sequential_by=True):
+    parcel_id: str | None = None
+
+    @handle(ParcelSent, start=True, correlate="parcel_id")
     def on_sent(self, event: ParcelSent) -> None: ...
 
 
@@ -98,6 +106,28 @@ def build(config: dict, *elements: type) -> Domain:
     return domain
 
 
+def built_types(domain: Domain) -> dict[str, SubscriptionType]:
+    """Return the type of each subscription an engine holds, by subscriber name."""
+    with domain.domain_context():
+        engine = Engine(domain, test_mode=True)
+    assert engine._subscriptions
+    return {
+        subscription.handler.__name__: SubscriptionType.STREAM
+        if isinstance(subscription, StreamSubscription)
+        else SubscriptionType.EVENT_STORE
+        for subscription in engine._subscriptions.values()
+    }
+
+
+def planned_types(domain: Domain) -> dict[str, SubscriptionType | None]:
+    return {
+        "Commands:post::parcel:command"
+        if item.element_type == DomainObjects.COMMAND_HANDLER
+        else item.handler_name: item.subscription_type
+        for item in planned_subscriptions(domain)
+    }
+
+
 @pytest.mark.parametrize(
     "server",
     [
@@ -120,22 +150,45 @@ def test_the_plan_matches_the_engine(server):
         Loser,
         ParcelViewProjector,
         tracker(subscription_type="stream"),
+        Claims,
     )
     domain.init(traverse=False)
 
-    with domain.domain_context():
-        built = Counter(
-            SubscriptionType.STREAM
-            if isinstance(subscription, StreamSubscription)
-            else SubscriptionType.EVENT_STORE
-            for subscription in Engine(domain, test_mode=True)._subscriptions.values()
-        )
-    planned = Counter(
-        subscription.subscription_type for subscription in planned_subscriptions(domain)
-    )
+    built = built_types(domain)
 
-    assert sum(built.values()) == 3
-    assert planned == built
+    assert set(built) == {
+        "Commands:post::parcel:command",
+        "ParcelViewProjector",
+        "Tracker",
+        "Claims",
+    }
+    assert planned_types(domain) == built
+
+
+@pytest.mark.parametrize(
+    ("provider", "expected"),
+    [
+        ("redis", SubscriptionType.STREAM),
+        ("redis_pubsub", SubscriptionType.EVENT_STORE),
+    ],
+)
+@pytest.mark.redis
+def test_sequential_by_follows_the_default_broker(provider, expected):
+    domain = build(
+        {
+            "brokers": {
+                "default": {"provider": provider, "URI": f"{REDIS_URI}/3"},
+                "streams": {"provider": "redis", "URI": f"{REDIS_URI}/4"},
+            },
+            "outbox": {"enabled": True, "broker": "streams"},
+        },
+        tracker(subscription_type="stream"),
+        Claims,
+    )
+    domain.init(traverse=False)
+
+    assert built_types(domain)["Claims"] == expected
+    assert planned_types(domain) == built_types(domain)
 
 
 @pytest.mark.parametrize(

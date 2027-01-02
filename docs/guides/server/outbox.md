@@ -63,6 +63,18 @@ subscription_type = "stream"
 
 The server then reads the other handlers' messages from the event store.
 
+The command handlers of one stream category share one subscription, so a section named
+after a command handler has no effect. Name the section after the stream category:
+
+```toml
+# domain.toml
+[server.subscriptions."Commands:shop::order:command"]
+subscription_type = "stream"
+```
+
+You can also set `subscription_type` on the first command handler registered for the
+category.
+
 ## Run stream handlers without an outbox
 
 Set `enabled = false` when every stream handler runs under synchronous
@@ -81,8 +93,13 @@ Each handler then runs in the process that raises the event or submits the
 command. When `event_processing` or `command_processing` is `"async"`, `init()`
 raises `ConfigurationError` for each stream handler whose messages that setting
 covers. With no `enabled` line, `init()` raises for a stream handler in both
-modes. [Stream handler without an outbox](../../reference/server/configuration.md#stream-handler-without-an-outbox)
+modes, unless a [deprecated setting](../../reference/configuration/index.md#outbox)
+turns the outbox on. [Stream handler without an outbox](../../reference/server/configuration.md#stream-handler-without-an-outbox)
 shows the error.
+
+Keep `enabled = false` in such a domain when you run a server. With `enabled = true` and
+`event_processing = "sync"`, each stream event handler, projector and process manager
+runs twice for one event: once in the calling process and once in the server.
 
 ---
 
@@ -476,8 +493,8 @@ Brokers](./external-event-dispatch.md).
 | Condition | Behavior |
 |---|---|
 | `ConfigurationError` at `init()`: "These handlers use a stream subscription, and `[outbox] enabled` is not set" | Set `enabled = true` under `[outbox]`. In a domain with synchronous processing, `enabled = false` also works. See [Run stream handlers without an outbox](#run-stream-handlers-without-an-outbox). |
-| `ConfigurationError` at `init()`: "`[outbox] enabled = true` turns the outbox on, and nothing reads what it publishes" | No handler uses a stream subscription, and `external_brokers` is empty. Set `enabled = false`, or give the outbox a reader. |
-| `ConfigurationError` from `domain.process()`: "cannot be processed asynchronously" | The command's handler uses a stream subscription and the outbox is off. Protean did not store the command. Set `enabled = true` under `[outbox]`, or submit the command with `asynchronous=False`. |
+| `ConfigurationError` at `init()`: "`[outbox] enabled = true` turns the outbox on, and nothing reads what it publishes" | No handler uses a stream subscription, and `external_brokers` lists no configured broker. Set `enabled = false`, or give the outbox a reader. |
+| `ConfigurationError` from `domain.process()`: "cannot be processed asynchronously" | A stream subscription reads the command's stream category and the outbox is off. Protean did not store the command. Set `enabled = true` under `[outbox]`. When the command's handler is registered in the calling process, `asynchronous=False` also works. |
 | No rows appear in the outbox after raising events | The aggregate was likely not persisted through a repository. The outbox write happens in the same transaction as the aggregate `add()`, direct model writes bypass it. |
 | Messages stuck in `PROCESSING` long after worker restart | A worker crashed while holding the lock. The row is released a few minutes after the claim, when `locked_until` passes. No manual cleanup is required. |
 | `ABANDONED` rows accumulating | The publish to the broker is failing persistently. Inspect `last_error` on the row. The common causes are schema drift, missing broker streams, or downstream authentication failures. |

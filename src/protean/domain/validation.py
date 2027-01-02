@@ -21,6 +21,7 @@ from protean.domain.config import _default_config
 from protean.domain.helpers import get_env
 from protean.domain.outbox_setting import (
     check_outbox_setting,
+    published_events_stay_internal,
     warn_deprecated_switches,
 )
 from protean.exceptions import (
@@ -668,7 +669,8 @@ class DomainValidator:
                 )
 
     def _validate_outbox_setting(self) -> None:
-        check_outbox_setting(self._domain)
+        # ``Domain.init()`` runs the check again once the brokers are connected.
+        check_outbox_setting(self._domain, brokers_connected=False)
 
     def _validate_priority_lanes_config(self) -> None:
         """Check the types of the ``server.priority_lanes`` values."""
@@ -988,11 +990,9 @@ class DomainValidator:
                 )
 
     def _warn_published_events_without_external_brokers(self) -> None:
-        """Warn when events are published but ``outbox.external_brokers`` is empty."""
-        external_brokers = self._domain.config.get("outbox", {}).get(
-            "external_brokers", []
-        )
-        if external_brokers:
+        """Warn when published events reach no external broker."""
+        message = published_events_stay_internal(self._domain.config)
+        if message is None:
             return
 
         registry = self._domain.registry
@@ -1001,11 +1001,6 @@ class DomainValidator:
             for record in registry._elements.get(DomainObjects.EVENT.value, {}).values()
         )
         if has_published:
-            message = (
-                "Domain has published events but no external_brokers "
-                "configured in outbox settings. Published events will "
-                "only be dispatched internally."
-            )
             self._warnings.append(
                 {
                     "code": DiagnosticCode.PUBLISHED_NO_EXTERNAL_BROKER.value,

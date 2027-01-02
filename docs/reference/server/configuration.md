@@ -249,7 +249,7 @@ Configure directly as class keywords on the handler:
 --8<-- "reference/server/configuration/002/domain.py:decorator"
 ```
 
-A handler with a stream subscription needs the
+Under asynchronous processing, a handler with a stream subscription needs the
 [outbox](../configuration/index.md#outbox) on:
 
 ```python
@@ -364,24 +364,34 @@ Protean validates configuration and provides helpful error messages:
 ### Stream handler without an outbox
 
 Stream subscriptions read what the outbox publishes. `init()` raises when a
-handler uses a stream subscription and
-[`[outbox] enabled`](../configuration/index.md#outbox) is not set:
+handler uses a stream subscription and no setting turns the
+[outbox](../configuration/index.md#outbox) on or off:
 
 ```text
 ConfigurationError: These handlers use a stream subscription, and `[outbox]
 enabled` is not set: `OrderEventHandler` (the handler's `subscription_type`).
-The outbox writes each event and asynchronous command to an outbox table in the
-caller's transaction, and the outbox processor publishes the rows to the broker
-that stream subscriptions read. Set one of these values. `[outbox] enabled =
-true` turns the outbox on. It costs outbox tables, one row per event, and a
-running outbox processor. `[outbox] enabled = false` leaves it off. Stream
-handlers then run only under synchronous processing, in the process that raises
-the event or submits the command, as this domain is configured.
+The outbox writes each event, and each asynchronous command that a stream
+subscription reads, to an outbox table in the caller's transaction. The outbox
+processor publishes the rows to the broker that stream subscriptions read. Set
+one of these values. `[outbox] enabled = false` keeps this domain running
+without an outbox. With the outbox off, stream handlers run only under
+synchronous processing, in the process that raises the event or submits the
+command, and `init()` raises when their messages are asynchronous. `[outbox]
+enabled = true` turns the outbox on. It costs outbox tables, one row per event
+and per such command, one more row per external broker for a published event,
+and a running outbox processor. Under `event_processing = "sync"`, a running
+server then also runs each stream event handler, projector and process manager a
+second time for the same event.
 ```
 
 The text after each handler name says which setting selected the stream
 subscription. With asynchronous processing, `enabled = false` raises too, and the
 error names the settings that the domain can use.
+
+A process manager with `sequential_by` reads streams only when the default broker
+partitions them. `init()` checks such a process manager after it connects the brokers.
+`protean check` connects no broker, so it reports the process manager only when its
+own settings choose `stream`.
 
 ### Outbox with no reader
 
@@ -389,31 +399,43 @@ error names the settings that the domain can use.
 
 ```text
 ConfigurationError: `[outbox] enabled = true` turns the outbox on, and nothing
-reads what it publishes: `server.default_subscription_type` is not `"stream"`, no
-handler uses a stream subscription, and `[outbox] external_brokers` is empty.
-The outbox writes each event and asynchronous command to an outbox table in the
-caller's transaction, and the outbox processor publishes the rows to the broker
-that stream subscriptions read. Set `[outbox] enabled = false` to turn it off. To
-keep it, set `subscription_type="stream"` on a handler, set
-`default_subscription_type = "stream"` under `[server]`, or name a broker in
-`external_brokers`.
+reads what it publishes: `server.default_subscription_type` is not `"stream"`,
+no handler uses a stream subscription, and `[outbox] external_brokers` lists no
+broker configured under `[brokers]`. The outbox writes each event, and each
+asynchronous command that a stream subscription reads, to an outbox table in the
+caller's transaction. The outbox processor publishes the rows to the broker that
+stream subscriptions read. It costs outbox tables, one row per event and per
+such command, one more row per external broker for a published event, and a
+running outbox processor. Set `[outbox] enabled = false` to turn it off. With
+the outbox off, stream handlers run only under synchronous processing, in the
+process that raises the event or submits the command, and `init()` raises when
+their messages are asynchronous. To keep it, set `subscription_type="stream"` on
+a handler, set `default_subscription_type = "stream"` under `[server]`, or list
+a configured broker in `external_brokers`.
 ```
 
 ### Asynchronous command with the outbox off
 
-`domain.process()` raises for an asynchronous command when the command's handler
-uses a stream subscription and the outbox is off. Protean does not store the
-command:
+`domain.process()` raises for an asynchronous command when a stream subscription
+reads the command's stream category and the outbox is off. Protean does not store
+the command:
 
 ```text
-ConfigurationError: `PlaceOrder` cannot be processed asynchronously: its handler
-`OrderCommandHandler` uses a stream subscription (the handler's
-`subscription_type`), and the outbox is off, so nothing publishes the command to
-the broker. The command was not stored. The outbox writes each event and
-asynchronous command to an outbox table in the caller's transaction, and the
-outbox processor publishes the rows to the broker that stream subscriptions
-read. Set `[outbox] enabled = true`, process the command with
-`asynchronous=False`, or set `subscription_type = "event_store"` for its handler.
+ConfigurationError: `PlaceOrder` cannot be processed asynchronously: a stream
+subscription reads its stream category `shop::order:command`, and the outbox is
+off, so nothing publishes the command to the broker. The command was not stored.
+`OrderCommandHandler` is the first command handler registered for that category
+and chose the subscription (the handler's `subscription_type`). The outbox
+writes each event, and each asynchronous command that a stream subscription
+reads, to an outbox table in the caller's transaction. The outbox processor
+publishes the rows to the broker that stream subscriptions read. With the outbox
+off, stream handlers run only under synchronous processing, in the process that
+raises the event or submits the command, and `init()` raises when their messages
+are asynchronous. Set `[outbox] enabled = true`, process the command with
+`asynchronous=False`, or set `subscription_type = "event_store"` on
+`OrderCommandHandler`. It costs outbox tables, one row per event and per such
+command, one more row per external broker for a published event, and a running
+outbox processor.
 ```
 
 ### Missing external broker

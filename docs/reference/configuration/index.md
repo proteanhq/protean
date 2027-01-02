@@ -191,7 +191,11 @@ Default: `async`
 
 The `asynchronous` argument of `domain.process()` changes the result as follows:
 
-- With `sync`, Protean itself handles every command that has a registered handler,
+- With `asynchronous=True` in either mode, `process` raises `ConfigurationError` and
+  stores nothing when a stream subscription reads the command's stream category and the
+  [outbox](#outbox) is off. The first command handler registered for the category
+  chooses the subscription.
+- With `sync`, Protean itself handles every other command that has a registered handler,
   also one submitted with `asynchronous=True`. Inside a Unit of Work, a command
   submitted with `asynchronous=True` runs after the commit and `process` returns
   `None`.
@@ -199,9 +203,6 @@ The `asynchronous` argument of `domain.process()` changes the result as follows:
   submit it with `asynchronous=True`. Otherwise Protean stores the command, and the
   engine skips it.
 - With `async`, `asynchronous=False` handles the command at once.
-- With either setting, `asynchronous=True` raises `ConfigurationError` when the
-  command's handler uses a stream subscription and the [outbox](#outbox) is off.
-  Protean stores nothing.
 
 ### `command_default_timeout`
 
@@ -622,26 +623,29 @@ This section configures the transactional outbox. `enabled` turns it on or off:
 - **Cost of on**: Each managed database provider needs an outbox table. Each
   event adds one row, and a published event adds one more per external broker.
   An outbox processor has to run.
+- **On with `event_processing = "sync"`**: A running server runs each stream event
+  handler, projector and process manager a second time for the same event.
 - **Off**: Stream handlers run only under synchronous processing, in the process
   that raises the event or submits the command.
 
-`enabled` has no default value. When it is unset, the outbox is off and a stream
-handler raises `ConfigurationError` at `init()`:
+`enabled` has no default value. When it is unset and no deprecated setting turns the
+outbox on, the outbox is off and a stream handler raises `ConfigurationError` at
+`init()`:
 
 | `enabled` | Stream handler, synchronous processing | Stream handler, asynchronous processing |
 |---|---|---|
 | `true` | Accepted | Accepted |
 | `false` | Accepted | Raises |
-| unset | Raises | Raises |
+| unset, and no deprecated setting turns the outbox on | Raises | Raises |
 
 `command_processing` sets the mode of a command handler. `event_processing` sets
 the mode of an event handler, a projector and a process manager. The check covers
-a handler that takes `stream` from its own options, from a profile or from
-`default_subscription_type`. A subscriber reads a broker directly and needs no
+a handler that takes `stream` from its own options, from a profile or from a server
+setting. A subscriber reads a broker directly and needs no
 outbox.
 
 An outbox that nothing reads also raises `ConfigurationError` at `init()`. A
-stream `default_subscription_type`, a stream handler or an entry in
+stream `default_subscription_type`, a stream handler or a configured broker listed in
 `external_brokers` counts as a reader. [Configuration
 validation](../server/configuration.md#configuration-validation) shows each error.
 

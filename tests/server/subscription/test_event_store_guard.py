@@ -208,4 +208,5 @@ class TestEventStoreMultiWorkerError:
         assert "- HandlerB" in message
         assert "single worker" in message
         assert 'subscription_type = "stream"' in message
+        assert "`[outbox] enabled = true`" in message
         assert "--allow-event-store-multiworker" in message

@@ -69,7 +69,7 @@ from protean.core.subscriber import subscriber_factory
 from protean.core.upcaster import Upcaster, upcaster_factory
 from protean.core.value_object import value_object_factory
 from protean.core.view import ReadView
-from protean.domain.outbox_setting import outbox_is_on
+from protean.domain.outbox_setting import check_outbox_setting, outbox_is_on
 from protean.domain.registry import DomainRecord, _DomainRegistry
 from protean.exceptions import (
     ConfigurationError,
@@ -438,7 +438,8 @@ class Domain:
 
         Raises:
             ConfigurationError: ``[outbox] enabled`` is not a boolean or an
-                accepted spelling of one.
+                accepted spelling of one. Also when it is not set and
+                ``enable_outbox`` is a string that spells no boolean.
         """
         return outbox_is_on(self.config)
 
@@ -725,9 +726,9 @@ class Domain:
                 abstract class and a parametrized generic are exempt. Also when
                 an aggregate or entity names, as a class, an entity that a
                 later entity of the same name replaced. Also when a handler
-                uses a stream subscription and ``[outbox] enabled`` is not
-                set, or is ``False`` while the handler's messages are
-                asynchronous. Also when the outbox is on and nothing reads it,
+                uses a stream subscription and no setting turns the outbox on
+                or off, or ``[outbox] enabled`` is ``False`` while the
+                handler's messages are asynchronous. Also when the outbox is on and nothing reads it,
                 and when a handler names an unknown subscription profile.
             PermissionError: When ``traverse`` is on and the process cannot list
                 or search the domain's folder, or a subfolder that the traversal
@@ -773,6 +774,10 @@ class Domain:
         # The ``STREAM_PARTITIONING`` check (ADR-0028) needs live brokers, so it
         # runs after ``_initialize()``.
         self._handler_configurator.validate_sequential_by_capabilities()
+
+        # Whether a ``sequential_by`` process manager reads streams depends on
+        # the connected broker, so the check in ``_prepare()`` leaves that open.
+        check_outbox_setting(self, brokers_connected=True)
 
         if self.has_outbox:
             self._initialize_outbox()

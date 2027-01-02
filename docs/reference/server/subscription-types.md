@@ -24,7 +24,8 @@ scalable message processing. This is the **recommended subscription type for
 production workloads**.
 
 !!! note
-    A handler with a stream subscription needs `enabled = true` under
+    Under asynchronous processing, a handler with a stream subscription needs
+    `enabled = true` under
     [`[outbox]`](../configuration/index.md#outbox). The
     [transactional outbox](../../concepts/async-processing/outbox.md) publishes the
     events committed to your database to Redis Streams. In a domain with

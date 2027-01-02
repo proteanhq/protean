@@ -208,7 +208,7 @@ explicit `UnitOfWork.start()`. Outside any Unit of Work,
 `domain.process(command, asynchronous=True)` handles the command at once and
 returns its result.
 
-When the handler of `RecordDispatchResult` uses a stream subscription, set
+When a stream subscription reads the stream category of `RecordDispatchResult`, set
 `enabled = true` under [`[outbox]`](../reference/configuration/index.md#outbox).
 With the outbox off, `domain.process(command, asynchronous=True)` raises
 `ConfigurationError` after the channel has sent the message. See [ADR-0031](../adr/0031-handlers-persist-or-call-out.md#when-the-call-comes-first-and-the-write-needs-its-result)

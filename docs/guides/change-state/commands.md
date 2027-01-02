@@ -120,9 +120,13 @@ describes both paths.
 When you use a broker, follow these rules:
 
 - Set `enabled = true` under [`[outbox]`](../server/outbox.md#enable-the-outbox). The
-  outbox publishes each asynchronous command to the broker. With the outbox off,
-  `domain.process()` raises `ConfigurationError` for an asynchronous command whose
-  handler uses a `stream` subscription, and stores nothing.
+  outbox publishes an asynchronous command when a `stream` subscription reads the
+  command's stream category. With the outbox off, `domain.process()` raises
+  `ConfigurationError` for such a command and stores nothing.
+- Give the process that submits a command the same subscription settings as the server.
+  A process with no command handler for the category uses its own server settings. When
+  they select `event_store`, the command gets no outbox row, and a `stream` handler in
+  another process never receives it.
 - Give every command handler of an aggregate the same subscription type. Command
   handlers in one stream category share one subscription, and it takes its settings from
   the first handler registered.

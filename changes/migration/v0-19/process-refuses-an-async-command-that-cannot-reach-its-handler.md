@@ -3,11 +3,12 @@ table: server
 ---
 **`process()` refuses an async command that cannot reach its handler**
 
-`domain.process()` raises `ConfigurationError` for an asynchronous command when its handler uses a stream subscription and the outbox is off.
+`domain.process()` raises `ConfigurationError` for an asynchronous command when a stream subscription reads its stream category and the outbox is off.
+The first command handler registered for the category chooses the subscription.
 Protean does not store the command.
 The error also covers `asynchronous=True` in a domain with `command_processing = "sync"`, where 0.18 ran the handler in the calling process.
 
 ---fix---
 
-Set `enabled = true` under `[outbox]`, or submit the command with `asynchronous=False`.
-To keep the outbox off and run the command after the caller's commit, set `subscription_type = "event_store"` on its handler.
+Set `enabled = true` under `[outbox]`, or submit the command with `asynchronous=False` when its handler is registered in the calling process.
+To keep the outbox off and run the command after the caller's commit, set `subscription_type = "event_store"` where the error says.

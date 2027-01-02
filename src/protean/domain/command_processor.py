@@ -702,7 +702,10 @@ class CommandProcessor:
         """
         if not self._domain.has_outbox and self._reads_from_broker(command):
             refuse_async_command_without_outbox(
-                command.__class__.__name__, self._subscription_for(command)
+                command.__class__.__name__,
+                derive_command_stream_category(command.meta_.part_of),
+                self._subscription_for(command),
+                handled_here=self.handler_for(command) is not None,
             )
 
     def _queue_outbox_row(
