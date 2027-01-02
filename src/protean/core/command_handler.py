@@ -44,13 +44,20 @@ class CommandHandler(Element, HandlerMixin, OptionsMixin):
 
     Configuration Priority (highest to lowest):
 
-        1. Handler Meta subscription_config
-        2. Handler Meta subscription_profile
-        3. Handler Meta subscription_type
-        4. Server-level handler-specific config
-        5. Server-level defaults
-        6. Profile defaults
-        7. Hardcoded defaults
+        1. Handler class keyword ``subscription_config``
+        2. Handler class keyword ``subscription_type``
+        3. Handler class keyword ``subscription_profile``
+        4. Server-level defaults
+        5. The profile that ``server.default_subscription_profile`` names, used only
+           when no higher level names a profile
+        6. Hardcoded defaults
+
+    A ``profile`` in ``subscription_config`` replaces ``subscription_profile`` and
+    applies at level 3, below ``subscription_type``.
+
+    The command handlers of one stream category share a subscription. It takes its
+    settings from the first handler registered. A
+    ``[server.subscriptions.<HandlerName>]`` block has no effect for a command handler.
 
     Example::
 

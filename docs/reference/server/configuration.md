@@ -13,8 +13,13 @@ Configuration is resolved using this priority order (highest to lowest):
 2. **Handler class keyword `subscription_type`**: Type specified on handler
 3. **Handler class keyword `subscription_profile`**: Profile specified on handler
 4. **Server config handler-specific**: `server.subscriptions.HandlerName`
-5. **Server config defaults**: `server.default_subscription_*`
-6. **Profile defaults**: Defaults from the resolved profile
+5. **Server config defaults**: `server.default_subscription_type`,
+   `server.messages_per_tick`, `server.tick_interval`, the
+   `[server.stream_subscription]` settings and
+   `server.event_store_subscription.position_update_interval`
+6. **Server default profile**: The profile that
+   `server.default_subscription_profile` names, used only when no higher level
+   names a profile
 7. **Hardcoded defaults**: Built-in fallback values
 
 ```mermaid
@@ -22,8 +27,8 @@ flowchart TD
     A[Handler class keyword subscription_config] --> B[Handler class keyword subscription_type]
     B --> C[Handler class keyword subscription_profile]
     C --> D[Server subscriptions.HandlerName]
-    D --> E[Server default_subscription_*]
-    E --> F[Profile Defaults]
+    D --> E[Server config defaults]
+    E --> F[Server default profile]
     F --> G[Hardcoded Defaults]
 
     style A fill:#e1f5fe

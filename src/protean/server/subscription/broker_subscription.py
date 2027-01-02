@@ -25,8 +25,8 @@ class BrokerSubscription(BaseSubscription):
     """Read a broker stream for one subscriber, with retries and a dead letter queue.
 
     A message is acknowledged (ACK) when the handler succeeds. When the handler fails,
-    the subscription counts the failure in memory per message identifier, and retries
-    the message up to ``max_retries`` attempts:
+    the subscription counts the failure in memory per message identifier. A message gets
+    ``max_retries`` attempts in total, the first included:
 
     1. While retries remain, the subscription waits ``retry_delay_seconds`` and
        returns the message to the broker for redelivery (NACK). It emits a
@@ -48,8 +48,8 @@ class BrokerSubscription(BaseSubscription):
         handler: The subscriber that handles each message.
         messages_per_tick: The number of messages to process in one tick.
         tick_interval: The seconds between ticks.
-        max_retries: The retry attempts before the DLQ. ``None`` uses the domain
-            setting.
+        max_retries: The attempts in total for a failing message, the first included.
+            ``None`` uses the domain setting.
         retry_delay_seconds: The delay between retries. ``None`` uses the domain
             setting.
         enable_dlq: Whether exhausted messages go to the DLQ. ``None`` uses the domain
@@ -168,8 +168,7 @@ class BrokerSubscription(BaseSubscription):
     async def process_batch(self, messages: list[tuple[str, dict[str, Any]]]) -> int:
         """Pass each message to the subscriber, and retry or dead-letter a failed one.
 
-        A failed message is retried up to ``max_retries`` times before it goes to the
-        DLQ.
+        A failing message gets ``max_retries`` attempts in total, the first included.
         """
         logger.debug(f"Processing {len(messages)} messages...")
         successful_count = 0

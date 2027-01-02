@@ -1,4 +1,4 @@
-"""Resolve a handler's subscription settings from Meta, server config and profiles."""
+"""Resolve subscription settings from class keywords, server config and profiles."""
 
 import logging
 import os
@@ -84,16 +84,23 @@ class ConfigResolver:
         A setting at a higher level overrides the same setting at a lower level.
         From highest to lowest priority:
 
-        1. Handler Meta ``subscription_config`` dict
-        2. Handler Meta ``subscription_profile``
-        3. Handler Meta ``subscription_type``
+        1. Handler class keyword ``subscription_config``
+        2. Handler class keyword ``subscription_type``
+        3. Handler class keyword ``subscription_profile``
         4. Server-level handler-specific config (``server.subscriptions.HandlerName``)
-        5. Server-level defaults (``server.default_subscription_type``,
-           ``server.default_subscription_profile``)
-        6. Profile defaults
+        5. Server-level defaults (``default_subscription_type``,
+           ``messages_per_tick``, ``tick_interval``, the ``stream_subscription``
+           settings and ``event_store_subscription.position_update_interval``, all
+           under ``server``)
+        6. The profile that ``server.default_subscription_profile`` names, used only
+           when no higher level names a profile
         7. Hardcoded defaults
 
-        A profile takes the priority of the level that names it.
+        A ``profile`` in ``subscription_config`` replaces ``subscription_profile`` and
+        applies at level 3, below ``subscription_type``. A ``profile`` in the
+        handler-specific config applies at level 4, below the other settings there. It
+        is ignored when the handler class names a profile. The ``source_stream`` class
+        keyword overrides an ``origin_stream`` from any level.
 
         Args:
             handler_cls: The handler class to resolve configuration for.
@@ -156,7 +163,7 @@ class ConfigResolver:
             logger.debug("After applying server defaults: %s", resolved)
 
         # Priority 4: server-level handler-specific config. Its profile applies first,
-        # unless the handler Meta names a profile.
+        # unless the handler class names a profile.
         if handler_server_profile and not handler_meta_profile:
             profile_defaults = self._profile_defaults(handler_server_profile)
             resolved = self._merge_configs(resolved, profile_defaults)
@@ -170,20 +177,22 @@ class ConfigResolver:
             resolved = self._merge_configs(resolved, handler_server_config)
             logger.debug("After applying handler-specific server config: %s", resolved)
 
-        # Priority 2-3: Apply handler Meta profile (high priority, overrides server config)
+        # Priority 3: the profile the handler class names. It overrides server config.
         if handler_meta_profile:
             profile_defaults = self._profile_defaults(handler_meta_profile)
             resolved = self._merge_configs(resolved, profile_defaults)
             logger.debug(
-                "After applying handler Meta profile '%s': %s",
+                "After applying handler class keyword profile '%s': %s",
                 handler_meta_profile,
                 resolved,
             )
 
-        # Priority 1: Apply handler Meta configuration (highest priority)
+        # Priorities 1 and 2: the handler's subscription_config and subscription_type.
+        # _get_handler_meta_config has already put subscription_config over
+        # subscription_type.
         if handler_meta_config:
             resolved = self._merge_configs(resolved, handler_meta_config)
-            logger.debug("After applying handler Meta config: %s", resolved)
+            logger.debug("After applying handler class keyword config: %s", resolved)
 
         subscription_type = self._resolve_subscription_type(
             resolved.get("subscription_type", DEFAULT_CONFIG["subscription_type"])

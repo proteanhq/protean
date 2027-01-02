@@ -166,3 +166,14 @@ class TestBatchedCleanup:
             "msg-discarded-24-0",
             "msg-discarded-24-1",
         }
+
+
+class TestFindLimit:
+    @pytest.mark.parametrize("limit", [None, -1])
+    def test_no_usable_limit_still_applies_the_default_query_limit(
+        self, outbox_repo, make_messages, limit
+    ):
+        make_messages(150, status=OutboxStatus.ABANDONED.value)
+
+        assert len(outbox_repo.find_abandoned(limit=limit)) == 100
+        assert len(outbox_repo.find_abandoned(limit=150)) == 150
