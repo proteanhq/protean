@@ -9575,6 +9575,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>On a SQLAlchemy model, <code>name = sa.Column("full_name", sa.String(50))</code> <a href="../../../reference/domain-elements/element-bases/#renamed-columns">takes NOT NULL and UNIQUE</a> from the field <code>name</code>, unless the column states <code>nullable</code> or <code>unique</code>. In 0.18, the column accepted NULL and duplicates. An existing table keeps its constraints until you migrate it.</td>
 <td>To keep the 0.18 column, declare <code>name = sa.Column("full_name", sa.String(50), nullable=True, unique=False)</code>. To take the constraints, first fill the NULL values and remove the duplicates in the column. Then, on a database under schema migrations, run <code>protean db migrate</code>, review the migration it generates, and run <code>protean db upgrade</code>. On any other database, add the constraints with your own SQL.</td>
 </tr>
+<tr>
+<td><strong id="two-databases-that-generate-one-class-name-log-a-warning">Two databases that generate one class name log a warning</strong></td>
+<td><code>domain.init()</code> logs a warning that names both databases when two managed databases, such as <code>my_db</code> and <code>MyDb</code>, give the same name to their generated outbox or <code>ProcessedMessage</code> classes. In 0.18, it logged a "Replacing Element" warning that named only the generated class.</td>
+<td>Rename one of the databases in the configuration, and use the new name in each <code>database</code> option that refers to it. The <a href="../../../reference/logging/#proteandomaininfrastructure">logging reference</a> gives the cause of the warning.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="ir-and-schemas">IR and schemas</h3>
@@ -10225,6 +10230,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td><strong id="list-dict-and-set-values-of-value-objects-and-messages-refuse-in-place-changes">List, dict and set values of value objects and messages refuse in-place changes</strong></td>
 <td>On a value object, an event, a command or a query, an in-place change to a list, dict or set field value raises <code>IncorrectUsageError</code>, at any depth and with the message that assignment to the field raises. So does assigning a field of an event, a command or a query built with <code>model_construct()</code>. A nested value that a process manager takes from one can raise it too. <code>type(swatch.colors) is list</code> returns <code>False</code>, and a serializer that selects by exact type rejects the value, so <code>yaml.safe_dump(swatch.colors)</code> raises <code>RepresenterError</code>. A tuple or an <code>OrderedDict</code> in a <code>List()</code> field with no <code>content_type</code> is stored as it is.</td>
 <td>Build the new value and create a new element with it. On a value object, call <code>replace()</code>, as in <code>swatch.replace(colors=[*swatch.colors, "blue"])</code>. To change a copy, call <code>list()</code>, <code>dict()</code>, <code>set()</code> or <code>copy.copy()</code> on the value, or <code>copy.deepcopy()</code> to change nested values too. Use <code>isinstance()</code> in place of <code>type(...) is list</code>, <code>type(...) is dict</code> or <code>type(...) is set</code> checks on these values. Pass <code>to_dict()</code> output, or a <code>copy.deepcopy()</code> of the value, to a serializer that selects by exact type. <a href="../../../reference/fields/container-fields/#in-place-changes">In-place changes</a> lists the process manager cases and the calls that still change the value.</td>
+</tr>
+<tr>
+<td><strong id="a-second-init-logs-no-warning-for-generated-classes">A second <code>init()</code> logs no warning for generated classes</strong></td>
+<td>A test or an alert that expects a "Replacing Element" warning for a class Protean generates, such as <code>DefaultOutbox</code>, no longer finds one after a second <code>domain.init()</code>. In 0.18, the <code>protean.domain.registry</code> logger wrote this record at <code>WARNING</code>.</td>
+<td>Remove the check, or set the <a href="../../../reference/logging/#proteandomainregistry"><code>protean.domain.registry</code></a> logger to <code>DEBUG</code> and look for the record at that level.</td>
 </tr>
 <tr>
 <td><strong id="domaininit-raises-for-a-subfolder-it-cannot-read"><code>domain.init()</code> raises for a subfolder it cannot read</strong></td>

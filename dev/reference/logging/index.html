@@ -2175,6 +2175,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#proteandomainregistry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        protean.domain.registry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#proteandomaininfrastructure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        protean.domain.infrastructure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#proteanadaptersbrokerredis" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5541,6 +5563,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#proteandomainregistry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        protean.domain.registry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#proteandomaininfrastructure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        protean.domain.infrastructure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#proteanadaptersbrokerredis" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7228,6 +7272,38 @@ these commands. Submit them again. The <code>protean.domain.command_processor</c
 logger writes the same event when the Unit of Work belongs to another domain.</p>
 <p>Protean writes <code>uow.after_commit_callback_failed</code> or <code>uow.after_publish_callback_failed</code>
 when a callback that runs after the commit raises. The commit still returns normally.</p>
+<hr />
+<h3 id="proteandomainregistry"><code>protean.domain.registry</code></h3>
+<p>The registry logs a "Replacing Element" message when a class replaces a different
+class with the same fully qualified name.</p>
+<table>
+<thead>
+<tr>
+<th>Replacement</th>
+<th>Level</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Protean generated both classes</td>
+<td>DEBUG</td>
+</tr>
+<tr>
+<td>Any other replacement</td>
+<td>WARNING</td>
+</tr>
+</tbody>
+</table>
+<p>Protean generates the outbox and <code>ProcessedMessage</code> classes, fact events and process
+manager transition events. A second <code>domain.init()</code> can generate them again.</p>
+<h3 id="proteandomaininfrastructure"><code>protean.domain.infrastructure</code></h3>
+<p>Level: WARNING. <code>domain.init()</code> logs a message that names both databases when two
+managed databases generate the same class name.</p>
+<p>Protean generates outbox classes for each managed database when the outbox is on. It
+generates <code>ProcessedMessage</code> classes for each one when a projector or subscriber sets
+<code>idempotent=True</code>. The class name starts with the database name in CamelCase, so <code>my_db</code>
+and <code>MyDb</code> both generate <code>MyDbOutbox</code>. The registry keeps only the class of the database
+that the message names last.</p>
 <hr />
 <h3 id="proteanadaptersbrokerredis"><code>protean.adapters.broker.redis</code></h3>
 <p>Failures on the Redis broker adapter. Most events are emitted via
