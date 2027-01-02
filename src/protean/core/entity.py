@@ -959,9 +959,10 @@ class Entity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
     _atomic_snapshots: list[list["_EntitySnapshot"]] = PrivateAttr(default_factory=list)
     # One snapshot list per open write. A write is open while its ``pre`` invariants
     # run. A ``_HasOne`` assignment is open until it returns, and a change to a child
-    # list is open while its ``post`` invariants run too. The lists stay apart from
-    # the blocks, because a block also reads its snapshots as the starting status of
-    # each entity.
+    # list is open while its ``post`` invariants run too. An ``atomic_change`` block
+    # adds its list while the ``post`` invariants run on its exit, after its status
+    # check. Until then the lists stay apart from the blocks, because a block also
+    # reads its snapshots as the starting status of each entity.
     _open_writes: list[list["_EntitySnapshot"]] = PrivateAttr(default_factory=list)
     # Set True only for the duration of an ``@apply`` handler during event
     # replay (by ``Aggregate._apply``). While set, ``__setattr__`` drops an

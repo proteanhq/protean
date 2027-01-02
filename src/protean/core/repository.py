@@ -236,7 +236,8 @@ class Repository(Element, OptionsMixin):
             IncorrectUsageError: The aggregate is inside an open ``atomic_change``
                 block. Also raised inside a ``pre`` invariant that a write to the
                 aggregate runs, and inside a ``post`` invariant that assigning
-                one child or changing a child list runs. No row is written.
+                one child, changing a child list or ending an
+                ``atomic_change`` block runs. No row is written.
             ValidationError: A new object in a single child field has the identity of
                 the stored child, or one in a child list has the identity of a child
                 removed from that list of the same entity, and an invariant fails
