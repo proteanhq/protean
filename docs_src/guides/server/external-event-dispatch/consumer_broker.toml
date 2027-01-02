@@ -1,0 +1,4 @@
+# domain.toml of the Fulfillment domain
+[brokers.default]
+provider = "redis"
+URI = "redis://partner-redis:6379/0"     # Same URI as the producer's external broker

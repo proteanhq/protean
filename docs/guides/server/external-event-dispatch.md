@@ -177,11 +177,24 @@ Fields like `expected_version`, `asynchronous`, `priority`, and
 
 ## Read the event in the consuming domain
 
-In the domain that receives the event, write a subscriber on the producer's stream.
+In the `domain.toml` of the domain that receives the event, give the `default` broker
+the URI of the producer's external broker:
+
+```toml
+--8<-- "guides/server/external-event-dispatch/consumer_broker.toml"
+```
+
+Write a subscriber that names this broker and the producer's stream.
 It checks the event type, and it turns the event into a command of its own domain:
 
 ```python
 --8<-- "guides/server/external-event-dispatch/002/domain.py:subscriber"
+```
+
+Start the consuming domain's server, which reads the stream and calls the subscriber:
+
+```bash
+--8<-- "guides/server/external-event-dispatch/commands.sh:consumer_server"
 ```
 
 A broker can deliver the same message twice. This subscriber then creates a second

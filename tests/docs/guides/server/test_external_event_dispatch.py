@@ -5,6 +5,7 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+import redis
 
 from protean import Aggregate, Event
 from protean.core.unit_of_work import UnitOfWork
@@ -12,11 +13,13 @@ from protean.server import Engine
 from protean.utils.eventing import Message
 from protean.utils.outbox import OutboxStatus
 from tests.docs.support import (
+    DOCS_SRC,
     REPO_ROOT,
     domain_from_config,
     load_example,
     run_shell_section,
 )
+from tests.shared import REDIS_URI
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -326,3 +329,74 @@ def test_the_server_command_logs_one_processor_per_broker(project):
     assert result.returncode == 0, output
     assert "outbox-processor-default-to-default" in output
     assert "outbox-processor-default-to-partner_events-external" in output
+
+
+CONSUMER = "guides/server/external-event-dispatch/consumer_broker.toml"
+
+
+def _write_consumer_project(folder, config):
+    """Write the Fulfillment domain and its ``domain.toml`` to ``folder``."""
+    example = DOCS_SRC / "guides/server/external-event-dispatch/002/domain.py"
+    shutil.copy(example, folder / "fulfillment.py")
+    (folder / "domain.toml").write_text(config, encoding="utf-8")
+
+
+def _broker_uri(path, broker, folder):
+    return domain_from_config(path, folder).config["brokers"][broker]["URI"]
+
+
+def test_the_consumer_reads_from_the_producers_external_broker(tmp_path):
+    producer_uri = _broker_uri(ONE_PARTNER, "partner_events", tmp_path)
+
+    assert _broker_uri(CONSUMER, "default", tmp_path) == producer_uri
+
+
+def test_the_consumer_server_command_starts_the_subscriber(tmp_path, monkeypatch):
+    monkeypatch.setenv("PROTEAN_LOG_LEVEL", "INFO")
+    config = (DOCS_SRC / CONSUMER).read_text(encoding="utf-8")
+    _write_consumer_project(tmp_path, config.replace('"redis"', '"inline"'))
+
+    result = run_shell_section(COMMANDS, "consumer_server", tmp_path, "--test-mode")
+
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert "engine.broker_subscription_started" in output
+    assert "fulfillment.OrderEventSubscriber" in output
+
+
+@pytest.fixture
+def partner_redis():
+    """Return the URI of an empty Redis database, and empty it after the test."""
+    uri = f"{REDIS_URI}/4"
+    client = redis.Redis.from_url(uri)
+    client.flushdb()
+    yield uri
+    client.flushdb()
+    client.close()
+
+
+@pytest.mark.redis
+def test_the_consumer_receives_the_event_the_producer_dispatched(
+    tmp_path, partner_redis
+):
+    producer = load_example("guides/server/external-event-dispatch/001/domain.py")
+    producer.domain.config["brokers"]["partner_events"] = {
+        "provider": "redis",
+        "URI": partner_redis,
+    }
+    producer.domain.init()
+    with producer.domain.domain_context():
+        order = producer.ship_order("TRK-1")
+    Engine(producer.domain, test_mode=True).run()
+
+    config = (DOCS_SRC / CONSUMER).read_text(encoding="utf-8")
+    config = config.replace("redis://partner-redis:6379/0", partner_redis)
+    _write_consumer_project(tmp_path, config)
+    consumer = load_example("fulfillment.py", root=tmp_path)
+    Engine(consumer.fulfillment, test_mode=True).run()
+
+    with consumer.fulfillment.domain_context():
+        shipments = _shipments(consumer)
+    assert [(s.order_id, s.tracking_number) for s in shipments] == [
+        (order.order_id, "TRK-1")
+    ]

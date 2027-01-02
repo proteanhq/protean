@@ -411,6 +411,7 @@ GUIDE_TOML_INCLUDES = {
         "guides/multi-domain-applications/catalogue.toml",
     ],
     "guides/server/external-event-dispatch.md": [
+        "guides/server/external-event-dispatch/consumer_broker.toml",
         "guides/server/external-event-dispatch/partner_broker.toml",
         "guides/server/external-event-dispatch/two_external_brokers.toml",
     ],
