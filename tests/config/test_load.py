@@ -222,6 +222,86 @@ class TestASectionThatIsNotATable:
             Config2.load_from_path(str(tmp_path))
 
 
+class TestAnEnvironmentNamedAfterASetting:
+    @pytest.mark.no_test_domain
+    def test_a_domain_loads_the_setting_and_the_rest_of_the_file(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setenv("PROTEAN_ENV", "testing")
+        (tmp_path / "domain.toml").write_text(
+            'testing = true\n\n[databases.default]\nprovider = "sqlite"\n',
+            encoding="utf-8",
+        )
+
+        domain = Domain(name="Test", root_path=str(tmp_path))
+
+        assert domain.config["testing"] is True
+        assert domain.config["databases"]["default"]["provider"] == "sqlite"
+
+    @pytest.mark.parametrize("name", ["testing", "debug", "secret_key"])
+    @pytest.mark.parametrize(
+        ("text", "value"), [("true", True), ("false", False), ('""', ""), ('"x"', "x")]
+    )
+    def test_a_file_value_is_the_setting(
+        self, tmp_path, monkeypatch, name, text, value
+    ):
+        monkeypatch.setenv("PROTEAN_ENV", name)
+        (tmp_path / "domain.toml").write_text(f"{name} = {text}\n", encoding="utf-8")
+
+        assert Config2.load_from_path(str(tmp_path))[name] == value
+
+    def test_a_dict_value_is_the_setting(self, monkeypatch):
+        monkeypatch.setenv("PROTEAN_ENV", "testing")
+
+        assert Config2.load_from_dict({"testing": True})["testing"] is True
+
+    def test_an_object_value_is_the_setting(self, monkeypatch):
+        monkeypatch.setenv("PROTEAN_ENV", "testing")
+        config = Config2()
+
+        config.from_object({"testing": True})
+
+        assert config["testing"] is True
+
+    def test_the_defaults_load(self, monkeypatch):
+        monkeypatch.setenv("PROTEAN_ENV", "testing")
+
+        config = Config2.load_from_dict()
+
+        assert config["testing"] is None
+        assert config["databases"]["default"]["provider"] == "memory"
+
+    def test_a_variable_in_the_setting_is_replaced(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("PROTEAN_ENV", "secret_key")
+        monkeypatch.setenv("SHOP_SECRET", "s3cret")
+        (tmp_path / "domain.toml").write_text(
+            'secret_key = "${SHOP_SECRET}"\n', encoding="utf-8"
+        )
+
+        assert Config2.load_from_path(str(tmp_path))["secret_key"] == "s3cret"
+
+    def test_a_table_applies_as_an_overlay(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("PROTEAN_ENV", "testing")
+        (tmp_path / "domain.toml").write_text(
+            'command_processing = "async"\n\n[testing]\ncommand_processing = "sync"\n',
+            encoding="utf-8",
+        )
+
+        config = Config2.load_from_path(str(tmp_path))
+
+        assert config["command_processing"] == "sync"
+
+    @pytest.mark.parametrize("value", ["true", "false", '""'])
+    def test_a_setting_that_is_a_table_by_default_raises(
+        self, tmp_path, monkeypatch, value
+    ):
+        monkeypatch.setenv("PROTEAN_ENV", "lint")
+        (tmp_path / "domain.toml").write_text(f"lint = {value}\n", encoding="utf-8")
+
+        with pytest.raises(ConfigurationError, match=r"\[lint\] must be a table"):
+            Config2.load_from_path(str(tmp_path))
+
+
 def test_that_config_is_loaded_from_1st_parent_folder_of_path():
     change_working_directory_to("test22")
 

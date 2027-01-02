@@ -395,6 +395,32 @@ class TestEnvironment:
         monkeypatch.setenv("PROTEAN_ENV", "staging")
         _assert_unreadable(run(tmp_path, "order.py", config="staging = 5\n"))
 
+    def test_setting_named_like_the_environment(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("PROTEAN_ENV", "testing")
+        config = "testing = true\n" + INTEGER
+        assert _annotation(run(tmp_path, "order.py", config=config)) == "int"
+
+    @pytest.mark.parametrize(
+        ("environment", "value", "expected"),
+        [
+            ("testing", "True", IdentitySettings("uuid", "integer")),
+            ("testing", "FLAG", None),
+            ("testing", "load()", None),
+            ("lint", "True", None),
+        ],
+    )
+    def test_setting_of_the_dict_named_like_the_environment(
+        self, tmp_path, monkeypatch, environment, value, expected
+    ):
+        monkeypatch.setenv("PROTEAN_ENV", environment)
+        path = _add(tmp_path, "order.py")
+        (tmp_path / "domain.py").write_text(
+            "from protean import Domain\n\n"
+            f'shop = Domain(config={{"{environment}": {value}, '
+            '"identity_type": "integer"})\n'
+        )
+        assert identity_settings(load_project(tmp_path), path) == expected
+
     @pytest.mark.parametrize(
         "value, annotation", [(None, "int"), ("uuid", "uuid.UUID")]
     )

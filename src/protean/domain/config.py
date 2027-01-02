@@ -389,6 +389,16 @@ def _table(value: Any, section: str) -> dict[str, Any]:
     return value
 
 
+def _is_plain_setting(name: str) -> bool:
+    """Return whether *name* is a Protean setting whose default is not a table.
+
+    When ``PROTEAN_ENV`` names such a setting, a value that is not a table is the
+    setting itself. Under any other name it can only be a mistaken overlay.
+    """
+    defaults = _default_config()
+    return name in defaults and not isinstance(defaults[name], dict)
+
+
 class Config2(dict[str, Any]):
     """Domain configuration, merged over the defaults with env-var substitution."""
 
@@ -402,7 +412,8 @@ class Config2(dict[str, Any]):
         Raises:
             ConfigurationError: The result has a malformed ``[field_defaults]``
                 section, or ``obj`` is a dict and the key that ``PROTEAN_ENV``
-                names holds a value that is not a table.
+                names holds a value that is not a table. A setting whose
+                default is not a table, such as ``testing``, may hold one.
         """
         if isinstance(obj, dict):
             self.update(self._normalize_config(obj))
@@ -423,7 +434,8 @@ class Config2(dict[str, Any]):
         Raises:
             ConfigurationError: The result has a malformed ``[field_defaults]``
                 section, or the key that ``PROTEAN_ENV`` names holds a value
-                that is not a table.
+                that is not a table. A setting whose default is not a table,
+                such as ``testing``, may hold one.
         """
         if config is None:
             config = _default_config()
@@ -445,7 +457,9 @@ class Config2(dict[str, Any]):
                 default, the ``[field_defaults]`` section is malformed, or a
                 section that must be a table holds another value: ``tool`` or
                 ``tool.protean`` in ``pyproject.toml``, or the section that
-                ``PROTEAN_ENV`` names.
+                ``PROTEAN_ENV`` names. When ``PROTEAN_ENV`` names a setting
+                whose default is not a table, such as ``testing``, the key may
+                hold another value.
         """
         config_file_name = _find_config_file(path)
         if not config_file_name:
@@ -477,8 +491,11 @@ class Config2(dict[str, Any]):
         finalized_config = cls._deep_merge(_default_config(), finalized_config)
 
         if environment and environment in config:
-            environment_config = _table(config[environment], environment)
-            finalized_config = cls._deep_merge(finalized_config, environment_config)
+            overlay = config[environment]
+            if isinstance(overlay, dict) or not _is_plain_setting(environment):
+                finalized_config = cls._deep_merge(
+                    finalized_config, _table(overlay, environment)
+                )
 
         return finalized_config
 

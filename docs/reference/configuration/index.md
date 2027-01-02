@@ -885,6 +885,12 @@ configuration.
 When `PROTEAN_ENV` is unset, Protean uses the base configuration and applies
 no overlay.
 
+`PROTEAN_ENV` can name a setting whose default is not a table, such as
+[`testing`](#testing) or [`debug`](#debug). With `testing = true` and
+`PROTEAN_ENV=testing`, Protean reads the value as the setting and applies no
+overlay. A `[testing]` table applies as an overlay. Under any other name, a
+value that is not a table raises `ConfigurationError`.
+
 Protean has a default configuration that uses the memory and inline providers.
 Configurations in the `toml` file override it, and an environment-specific configuration can override
 those further, as seen above. There are two environment specific settings above

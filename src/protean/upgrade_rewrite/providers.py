@@ -9,7 +9,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from protean.domain.config import Config2, _find_config_file
+from protean.domain.config import Config2, _find_config_file, _is_plain_setting
 from protean.exceptions import ConfigurationError
 from protean.upgrade_rewrite.config_writes import config_writes
 from protean.upgrade_rewrite.project import DomainInfo, Project
@@ -109,10 +109,21 @@ def config_tables(project: Project, folder: Path) -> dict[str, Any] | None:
             tables = tables.get(section, {}) if isinstance(tables, dict) else None
     if not isinstance(tables, dict):
         return None
+    return tables if _overlay_readable(tables) else None
+
+
+def _overlay_readable(tables: dict[str, Any]) -> bool:
+    """Return whether the loader accepts the value under the name in ``PROTEAN_ENV``.
+
+    An unsettled value is not readable, because it may be a table at run time.
+    """
     environment = os.environ.get("PROTEAN_ENV")
-    if environment and not isinstance(tables.get(environment, {}), dict):
-        return None
-    return tables
+    if not environment:
+        return True
+    value = tables.get(environment, {})
+    return isinstance(value, dict) or (
+        value is not _Unsettled.VALUE and _is_plain_setting(environment)
+    )
 
 
 def _of_domain(project: Project, info: DomainInfo, database: str) -> Adapter:
@@ -124,10 +135,7 @@ def _of_domain(project: Project, info: DomainInfo, database: str) -> Adapter:
     if config is None:
         return _of_tables(config_tables(project, info.folder), database)
     values = _literal_tables(config)
-    environment = os.environ.get("PROTEAN_ENV")
-    if values is None or (
-        environment and not isinstance(values.get(environment, {}), dict)
-    ):
+    if values is None or not _overlay_readable(values):
         return Adapter(None, f"the `config` of `{info.name}` is not a dict literal")
     return _of_tables(values, database)
 
