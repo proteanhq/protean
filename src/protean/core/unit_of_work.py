@@ -422,8 +422,9 @@ class UnitOfWork:
         # The identity-map entries that were saved, by provider, class and id.
         self._saved: set[tuple[str, type, Any]] = set()
         # Each aggregate that a save wrote, and each one already held that a native
-        # claim took, by provider, in the order of the writes. A refused native
-        # claim restores the ones listed since it started.
+        # claim took, by provider, in the order of the writes. Of the ones listed
+        # since it started, a refused native claim restores those that the Unit of
+        # Work already held at the start.
         self._written_aggregates: defaultdict[str, list[Aggregate]] = defaultdict(list)
         # The entity classes written through a DAO in this transaction, by
         # provider. A read opens the same session as a write, so the sessions

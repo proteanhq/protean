@@ -398,9 +398,10 @@ Work holds.
   removed before the claim stays removed, and the next save deletes its row. The
   rule covers event-sourced aggregates too. Changes, saves and events from
   before the claim stay.
-- An aggregate that an invariant changed and did not save keeps the change and
-  the events that the invariant raised on it. The commit stores those events
-  when the caller saved the aggregate before the claim.
+- A held aggregate that the claim did not take, and that an invariant changed
+  without a save, keeps the change and the events that the invariant raised on
+  it. The commit stores those events when the caller saved the aggregate before
+  the claim.
 - The Unit of Work forgets the writes that the savepoint undid. An
   event-sourced aggregate whose event store has its own connection refuses to
   commit beside other database writes. A refused claim does not count as one.
