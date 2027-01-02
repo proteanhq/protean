@@ -818,34 +818,41 @@ class MemoryDatabase(RegisterLookupMixin, RawQueryDatabasePort):
         compares with its own value of the named column, as in
         ``retry_count < max_retries``.
         """
-        results = {}
         stripped_key, lookup_name = split_lookup_key(key)
         # Every lookup registered on ``MemoryDatabase`` is a ``MemoryLookup``
         # with ``evaluate()``. ``get_lookup`` returns the wider
         # ``type[LookupPort]``, so the cast narrows it.
         lookup_class = cast("type[MemoryLookup]", self.get_lookup(lookup_name))
-        null_safe = getattr(lookup_class, "null_safe", False)
+        return {
+            record_key: record
+            for record_key, record in db.items()
+            if self._record_matches(lookup_class, record, stripped_key, value, negated)
+        }
+
+    @staticmethod
+    def _record_matches(
+        lookup_class: "type[MemoryLookup]",
+        record: dict[str, typing.Any],
+        source_name: str,
+        value: typing.Any,
+        negated: bool,
+    ) -> bool:
         target_is_column = isinstance(value, F)
-        target_name = value.name if target_is_column else None
-        for record_key, record_value in db.items():
-            source_value = record_value[stripped_key]
-            target_value = record_value[target_name] if target_is_column else value
+        source_value = record[source_name]
+        target_value = record[value.name] if target_is_column else value
 
-            # A comparison with an unset field is false, so its negation is true.
-            # ``isnull`` is ``null_safe`` and evaluates an unset field itself.
-            if (source_value is None and not null_safe) or (
-                target_is_column and target_value is None
-            ):
-                # ``exclude(field=None)`` keeps only the records with a value.
-                match = negated and (target_is_column or value is not None)
-            else:
-                result = lookup_class(source_value, target_value).evaluate()
-                match = not result if negated else result
+        source_is_unset = source_value is None and not getattr(
+            lookup_class, "null_safe", False
+        )
+        target_is_unset = target_is_column and target_value is None
+        # A comparison with an unset field is false, so its negation is true.
+        # ``isnull`` is ``null_safe`` and evaluates an unset field itself.
+        if source_is_unset or target_is_unset:
+            # ``exclude(field=None)`` keeps only the records with a value.
+            return negated and (target_is_column or value is not None)
 
-            if match:
-                results[record_key] = record_value
-
-        return results
+        result = bool(lookup_class(source_value, target_value).evaluate())
+        return not result if negated else result
 
     @override
     def raw(self, query: typing.Any, data: typing.Any = None) -> list[typing.Any]:
