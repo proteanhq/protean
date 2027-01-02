@@ -565,6 +565,9 @@ class Aggregate(Entity):
             IncorrectUsageError: The aggregate was loaded at a version or a
                 time, or the event has no ``@apply`` handler. Also raised when
                 a ``post`` invariant saves the aggregate after the handler ran.
+                For the first event, the ``post`` invariants run first on a
+                copy that holds no events. A save of that copy stores nothing
+                and does not raise.
             InvalidOperationError: The handler assigns an identifier other than
                 the one the aggregate holds.
             ValidationError: The first event leaves such a field unset or gives

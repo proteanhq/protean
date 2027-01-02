@@ -198,7 +198,7 @@ failed exit check rewound only the in-memory events (#1813).
 
 - **A save inside an open `atomic_change` block raises.** `repository.add()`
   on both repository kinds, `DAO.save()`, `DAO.save_if_absent()` and
-  `DAO.update()` raise `IncorrectUsageError` naming `atomic_change` when the
+  `DAO.update()` raise `IncorrectUsageError` when the
   aggregate, or the root of the entity being saved, has a block open. The
   check runs before any hook, before the version advances and before any row
   or event is written. It applies with or without a Unit of Work.

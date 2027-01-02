@@ -113,7 +113,8 @@ stay when a `post` invariant saved the aggregate during the change and that save
 not rolled back. A save of the aggregate raises `IncorrectUsageError` during a change
 to a child entity field, such as `order.items.append(item)`. It raises the same error
 inside an `atomic_change` block and inside a `post` invariant that runs when the block
-or a `raise_()` call ends.
+or a `raise_()` call ends. The [save guarantee](../../reference/guarantees.md#no-save-inside-an-open-change)
+states the exception for an aggregate's first event.
 
 The same rollback happens when an invariant raises an error other than
 `ValidationError`, such as a `TypeError` from comparing `None`.
