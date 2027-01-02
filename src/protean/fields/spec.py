@@ -114,6 +114,13 @@ from protean.fields.mixins import (
     refuse_unknown_options,
 )
 from protean.fields.naive_time import read_naive_time, validator_that_applies
+from protean.fields.shared_names import (
+    QuotedName,
+    quoted_names,
+    quoted_texts,
+    scope_of,
+    settle_names,
+)
 from protean.fields.timedelta_text import (
     TIMEDELTA_ADAPTER,
     refuse_ambiguous_timedelta,
@@ -2924,6 +2931,14 @@ _LATE_MIXIN_FIELDS = "__protean_late_mixin_fields__"
 # that mixin, when the annotation holds a name that did not resolve.
 _ADOPTED_FROM = "__protean_adopted_from__"
 
+# The class attribute that maps the name of each ``field()`` taken from a plain mixin to
+# that mixin.
+_DECLARING_MIXINS = "__protean_declaring_mixins__"
+
+# The class attribute that maps each field the class declares to the names quoted in its
+# shared types.
+_QUOTED_NAMES = "__protean_quoted_names__"
+
 # The class attribute that holds the Pydantic validator the class had when
 # ``Domain.init()`` added the check of a ``time`` or a ``timedelta`` to a field. A
 # rebuild replaces the validator.
@@ -3904,6 +3919,139 @@ def _expand_field_type(
     return base, _SharedUse(levels, item_levels, item, annotation)
 
 
+def _names_quoted_in(use: _SharedUse) -> tuple[QuotedName, ...]:
+    return quoted_names(level.alias for level in (*use.levels, *use.item_levels))
+
+
+def _check_quoted_names(cls: type, uses: Mapping[str, _SharedUse]) -> None:
+    """Store the names quoted in the shared types of each field of ``cls``, and refuse a name that means two classes.
+
+    The names of the function that defines ``cls`` are read at ``Domain.init()``.
+
+    Raises:
+        IncorrectUsageError: As ``settle_names`` raises.
+    """
+    if _is_framework_class(cls):
+        return
+    declared = [
+        *inspect.get_annotations(cls),
+        *(
+            name
+            for name, value in vars(cls).items()
+            if isinstance(value, (FieldSpec, _FieldBase))
+        ),
+    ]
+    quoted: dict[str, tuple[QuotedName, ...]] = dict.fromkeys(declared, ())
+    for name, use in uses.items():
+        # A field declaration gives the field its type, and its own checks read the
+        # annotation beside it.
+        if not isinstance(vars(cls).get(name), (FieldSpec, _FieldBase)):
+            quoted[name] = _names_quoted_in(use)
+    # ``Domain.close()`` puts back only the attributes that the class had before its
+    # registration, so a class with no quoted name has the attribute too.
+    setattr(cls, _QUOTED_NAMES, quoted)
+    for name, names in quoted.items():
+        scopes = [scope_of(held) for held in _declarers(cls, name)]
+        settle_names(cls.__name__, name, names, scopes)
+
+
+def _declarers(cls: type, name: str) -> list[type]:
+    """Return ``cls``, and the plain mixin whose ``field()`` gives ``cls`` the field ``name``."""
+    mixin = vars(cls).get(_DECLARING_MIXINS, {}).get(name)
+    return [cls] if mixin is None else [cls, mixin]
+
+
+def _quoted_names_source(cls: type, name: str) -> type | None:
+    """Return the element class that declares the field ``name`` of ``cls``, or ``None`` when no element does."""
+    source: type | None = cls
+    while source is not None and name not in vars(source).get(_QUOTED_NAMES, {}):
+        source = _base_of_field(source, name) if issubclass(source, Element) else None
+    return source
+
+
+def settle_shared_names(
+    cls: type, name: str, registered: Mapping[str, type]
+) -> dict[str, type]:
+    """Return the class that each name quoted in the shared types of the field ``name`` has in the module of its statement.
+
+    A name that no place of the using side binds is left out. ``registered`` holds
+    the registered elements by name.
+
+    Raises:
+        IncorrectUsageError: As ``settle_names`` raises. The function that defines
+            the class counts too. So does ``registered``, for a name that the field
+            still quotes. For an inherited field, ``cls`` counts when the field
+            still quotes a name or took its class from ``cls``.
+    """
+    source = _quoted_names_source(cls, name)
+    if source is None:
+        return {}
+    annotation = getattr(cls, "__pydantic_fields__")[name].annotation
+    return _settle_declared_names(
+        cls, name, source, vars(source)[_QUOTED_NAMES][name], registered, annotation
+    )
+
+
+def _settle_declared_names(
+    cls: type,
+    name: str,
+    source: type,
+    quoted: tuple[QuotedName, ...],
+    registered: Mapping[str, type],
+    annotation: Any,
+) -> dict[str, type]:
+    if not quoted:
+        return {}
+    unresolved = bool(quoted_texts(annotation))
+    classes = _declarers(source, name)
+    # Pydantic and ``Domain.init()`` look an unresolved name of an inherited field up
+    # for ``cls``, so ``cls`` can give the field its class.
+    if cls is not source and (unresolved or _gives_class(cls, quoted, annotation)):
+        classes.append(cls)
+    scopes = [scope_of(held, enclosing=enclosing_names(held)) for held in classes]
+    return settle_names(
+        cls.__name__, name, quoted, scopes, registered if unresolved else None
+    )
+
+
+def _gives_class(cls: type, quoted: tuple[QuotedName, ...], annotation: Any) -> bool:
+    """Return whether the resolved ``annotation`` holds a class that ``cls`` binds to one of the quoted names."""
+    held = _classes_in(annotation)
+    scope = scope_of(cls, enclosing=enclosing_names(cls))
+    return any(
+        item.name in place and any(place[item.name] is found for found in held)
+        for item in quoted
+        for place in (*scope.names, scope.enclosing)
+    )
+
+
+def _classes_in(annotation: Any) -> list[type]:
+    if isinstance(annotation, type):
+        return [annotation]
+    return [cls for arg in get_args(annotation) for cls in _classes_in(arg)]
+
+
+def enclosing_names(cls: type) -> Mapping[str, Any]:
+    """Return the names of the function that defines ``cls``, or none at module level and for a class that is no Pydantic model."""
+    # Pydantic stores the namespace with each class behind a weak reference.
+    held = vars(cls).get("__pydantic_parent_namespace__")
+    return unpack_lenient_weakvaluedict(held) or {}
+
+
+def install_settled_annotation(cls: type, name: str, annotation: Any) -> None:
+    """Give the plain field ``name`` of ``cls`` its resolved ``annotation``.
+
+    The caller rebuilds the model.
+    """
+    fields = getattr(cls, "__pydantic_fields__")
+    info = copy.copy(fields[name])
+    info.annotation = annotation
+    # Pydantic evaluates an incomplete field again from its first annotation.
+    info._complete = True
+    fields[name] = info
+    mark_built_at_init(cls, name)
+
+
 def _expand_items(
     owner: str, name: str, annotation: Any
 ) -> tuple[Any, Any, tuple[_SharedLevel, ...]]:
@@ -4383,20 +4531,27 @@ def _names_bound_before(source: type[BaseModel]) -> dict[str, Any]:
 
 
 def expand_late_shared_type(
-    cls: type, name: str, annotation: Any
+    cls: type, name: str, annotation: Any, registered: Mapping[str, type]
 ) -> tuple[Any, _SharedUse]:
     """Return the annotation of field ``name`` with its shared type expanded, and the shared types it uses.
 
-    ``annotation`` comes from ``late_shared_annotations``.
+    ``annotation`` comes from ``late_shared_annotations``. ``registered`` holds the
+    registered elements by name.
 
     Raises:
-        IncorrectUsageError: The shared type holds a ``field()``. Or class
-            creation refuses the declaration when the shared type comes first.
+        IncorrectUsageError: The shared type holds a ``field()``. Or a name quoted
+            in the shared type means two classes, as ``settle_shared_names``
+            raises. Or class creation refuses the declaration when the shared
+            type comes first.
     """
     declarer = _late_declarer(cls, name)
     owner, value = declarer.__name__, _late_declarations(declarer)[name].value
     expanded, use = _expand_field_type(owner, name, annotation)
     if use is not None:
+        quoted = _names_quoted_in(use)
+        held = vars(declarer).get(_QUOTED_NAMES, {})
+        setattr(declarer, _QUOTED_NAMES, {**held, name: quoted})
+        _settle_declared_names(cls, name, declarer, quoted, registered, expanded)
         _refuse_late_options(use)
     check_element_reference(
         owner, getattr(declarer, "element_type", None), name, expanded
@@ -5052,6 +5207,7 @@ def adopt_mixin_declarations(cls: type) -> None:
     own_annots = inspect.get_annotations(cls)
     adopted: dict[str, Any] = {}
     adopted_from: dict[str, type] = {}
+    mixins: dict[str, type] = {}
     # Pydantic orders the fields from the last class in the MRO to the first.
     for mixin, fields in reversed(list(_mixin_annotations(cls, own_annots))):
         reader = _AnnotationReader(mixin, inspect.get_annotations(mixin))
@@ -5063,10 +5219,12 @@ def adopt_mixin_declarations(cls: type) -> None:
             adopted[name] = raw if annotation is _UNRESOLVED else annotation
             if annotation is _UNRESOLVED or _holds_string(annotation):
                 adopted_from[name] = mixin
+            mixins[name] = mixin
             setattr(cls, name, declaration)
     if adopted_from:
         setattr(cls, _ADOPTED_FROM, adopted_from)
     if adopted:
+        setattr(cls, _DECLARING_MIXINS, mixins)
         cls.__annotations__ = {**adopted, **own_annots}
 
 
@@ -6519,7 +6677,10 @@ def resolve_fieldspecs(
             ``content_type``. A ``field()`` call inside an ``Annotated[...]``
             that no ``type`` statement holds. A shared type that holds two
             ``field()`` calls, refers to itself or has a value that raises
-            when it is read. A field declared with a ``FieldSpec``, such as
+            when it is read. A name quoted in a shared type, when the module of
+            its ``type`` statement binds it to one class, and the body or module
+            of ``cls``, or of the plain mixin that declares the field, binds it
+            to another. A field declared with a ``FieldSpec``, such as
             ``FieldSpec(str)``, on a shared type that holds a ``field()`` call. A
             shared type whose ``field()`` passes an option that describes
             one field, such as ``identifier`` or ``default``. A shared type and the
@@ -6557,6 +6718,7 @@ def resolve_fieldspecs(
         for name, value in own_annots.items()
     }
     evaluated, shared_uses = _expand_shared_types(cls, evaluated)
+    _check_quoted_names(cls, shared_uses)
     # The legal-type check runs before the ``field()`` checks, so a refused
     # annotation raises its own message whatever its default.
     _check_legal_annotations(cls, evaluated, reader, shared_uses)

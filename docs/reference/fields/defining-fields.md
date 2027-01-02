@@ -384,6 +384,54 @@ A collection item takes the options of its shared type. The collection field
 takes the options of its own `field()`, so `field(default_factory=list)` on
 `cc` gives each order its own list.
 
+### Quoted names in a shared type
+
+The value of a `type` statement can quote a class name, as in
+`type Places = list["Address"]`. A quoted name has one meaning. When the module
+of the `type` statement binds `Address` to one class, and the element that uses
+`Places` finds another class named `Address`, Protean raises
+`IncorrectUsageError`. The message names both classes with their modules.
+
+Protean looks for the other class in these places:
+
+- the body of the element class,
+- the function that defines the element class,
+- the module of the element class,
+- the body and the module of the plain mixin that declares the field, when a
+  mixin does,
+- the registered elements, when none of the other places binds the name.
+
+An element that inherits the field counts too, when its own module or function
+gives the field its class. The rule also covers the return annotation of a
+`@computed` method.
+
+The class statement raises the error when the module of the `type` statement and
+the body or module of the element or the mixin bind the name by then.
+`domain.init()` raises it in every other case.
+
+Rename one of the two classes. When the module that uses `Places` imports its
+own `Address` from a package, import that class under another name, and import
+the `Address` of the `type` statement beside it:
+
+```python
+# fragment
+from sdk import Address as SdkAddress
+from shared import Address, Places
+```
+
+The field then holds the `Address` of `shared`, whichever of the two classes the
+domain registers.
+
+Protean reports no clash in these cases:
+
+- The `type` statement, the element and the mixin are in one module.
+- Either module binds the name to something other than a class.
+- The module of the `type` statement does not bind the name at run time, as when
+  it imports the name under `if TYPE_CHECKING:`.
+
+Two registered value objects named `Address` raise `ConfigurationError` at
+`domain.init()` when the element finds the name in none of the other places.
+
 ### Combining options
 
 The field's own `field()` adds to the options of its shared type.

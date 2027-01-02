@@ -2,25 +2,13 @@
 
 from __future__ import annotations
 
-import ast
 import builtins
 import inspect
 import logging
 import sys
 from collections.abc import Callable, Container, Mapping
-from typing import (
-    TYPE_CHECKING,
-    Annotated,
-    Any,
-    ClassVar,
-    ForwardRef,
-    Literal,
-    get_args,
-    get_origin,
-    override,
-)
+from typing import TYPE_CHECKING, Any
 
-from pydantic._internal._model_construction import unpack_lenient_weakvaluedict
 from pydantic.errors import PydanticSchemaGenerationError, PydanticUndefinedAnnotation
 
 from protean.core.aggregate import Aggregate
@@ -49,24 +37,30 @@ from protean.fields.computed_fields import (
     ComputedField,
     refuse_computed_value_objects,
     resolve_computed_field,
+    settle_computed_names,
 )
 from protean.fields.legal_types import (
     check_annotation,
     check_element_reference,
 )
 from protean.fields.resolved import ResolvedField
+from protean.fields.shared_names import _names_in, is_same_class
 from protean.fields.spec import (
+    _classes_in,
     add_late_value_checks,
     associated_field_message,
     build_deferred_field,
     built_identifier_at_init,
     deferred_fields,
+    enclosing_names,
     evaluate_annotation,
     expand_late_shared_type,
     holds_forward_reference,
     install_late_shared_field,
+    install_settled_annotation,
     late_shared_annotations,
     late_shared_field,
+    settle_shared_names,
     waits_for_rebuild,
 )
 from protean.ir.diagnostics import DiagnosticCode
@@ -151,7 +145,9 @@ class ElementResolver:
                 annotation does not evaluate to a type, or the declaration
                 fails a check that class creation runs. A shared type declared
                 after the class holds a ``field()``, or its field fails a check
-                that class creation runs.
+                that class creation runs. A name quoted in a shared type means
+                one class in the module of its ``type`` statement and another
+                for an element that uses the shared type.
         """
         self._forget_ambiguities(lambda entry: entry[0] == "ValueObjectAnnotation")
         registered: list[type[ValueObject]] = [
@@ -165,6 +161,7 @@ class ElementResolver:
         for element_cls in _elements_with_fields(self._domain):
             if not _is_value_object(element_cls):
                 self._build_late_shared_fields(element_cls, lookup)
+                _settle_shared_fields(element_cls, lookup)
 
         built = self._build_value_object_fields()
 
@@ -225,8 +222,9 @@ class ElementResolver:
             for cls in discovered:
                 seen.add(cls)
                 self._build_late_shared_fields(cls, lookup)
+                settled = _settle_shared_fields(cls, lookup)
                 checked = add_late_value_checks(cls, lookup.namespace(cls))
-                if _build_deferred_fields(cls, lookup) or checked:
+                if _build_deferred_fields(cls, lookup) or checked or settled:
                     built.add(cls)
 
     def resolve_computed_fields(self) -> None:
@@ -238,14 +236,17 @@ class ElementResolver:
 
         Raises:
             IncorrectUsageError: A return annotation is not a valid Python
-                expression, is not a legal field type, or names an entity.
+                expression, is not a legal field type, or names an entity. Or a
+                name quoted in its ``type`` statement means one class in the
+                module of the statement and another where the method uses it.
         """
         lookup = _NameLookup(self._domain)
         for cls, field in _unresolved_computed_fields(self._domain):
-            known = lookup.computed_namespace(cls, field)
-            names = _names_in_return_annotation(field)
-            if all(name in known or hasattr(builtins, name) for name in names):
-                resolve_computed_field(cls, field, known)
+            _resolve_known_names(cls, field, lookup)
+            # The first call expands a ``type`` statement declared after the class,
+            # and its value can quote names.
+            if field.unresolved:
+                _resolve_known_names(cls, field, lookup)
 
     def check_computed_fields(self) -> None:
         """Raise when a ``@computed`` method returns a class that no name resolves to.
@@ -256,7 +257,7 @@ class ElementResolver:
         """
         lookup = _NameLookup(self._domain)
         for cls, field in _unresolved_computed_fields(self._domain):
-            known = lookup.computed_namespace(cls, field)
+            known = _names_for(cls, field, lookup)
             reasons = [
                 f"the return annotation of `{field.field_name}` names `{name}`"
                 + (
@@ -318,7 +319,9 @@ class ElementResolver:
                 aggregate, or an entity outside a child entity field, a field
                 names an element its kind refuses, or it or its default fails a
                 check that class creation runs. A shared type declared after
-                the class holds a ``field()``.
+                the class holds a ``field()``. A name quoted in a shared type means
+                one class in the module of its ``type`` statement and another for
+                an element that uses the shared type.
         """
         lookup = _NameLookup(self._domain)
         self._forget_ambiguities(lambda entry: entry[0] == "ElementAnnotation")
@@ -332,9 +335,10 @@ class ElementResolver:
     def _resolve_annotations_of(self, cls: Any, lookup: _NameLookup) -> None:
         """Resolve the names in the field annotations of ``cls``, and rebuild it when one resolves or a field gets the ``time`` check."""
         namespace = lookup.namespace(cls)
-        resolved_any = self._build_resolved_child_fields(cls)
         # Registering a value object after the first step can make a name resolve.
         self._build_late_shared_fields(cls, lookup)
+        resolved_any = _settle_shared_fields(cls, lookup)
+        resolved_any |= self._build_resolved_child_fields(cls)
         for fname, raw in _named_annotations(cls).items():
             names = _names_in(raw)
             unknown = [name for name in names if not lookup.knows(cls, name)]
@@ -381,7 +385,9 @@ class ElementResolver:
         for fname, annotation in found.items():
             if _holds_child_fields(cls):
                 refuse_shared_child_type(cls.__name__, fname, annotation)
-            expanded, use = expand_late_shared_type(cls, fname, annotation)
+            expanded, use = expand_late_shared_type(
+                cls, fname, annotation, lookup.registered
+            )
             if (
                 fname not in deferred_fields(cls)
                 and _holds_child_fields(cls)
@@ -776,13 +782,24 @@ class _NameLookup:
             ]
         )
 
+    @property
+    def registered(self) -> dict[str, type]:
+        """The registered elements by name, without a name that two value objects share."""
+        found = {**self.associated_by_name, **self.other, **self.unique}
+        return {name: cls for name, cls in found.items() if name not in self.shared}
+
+    def finds(self, cls: Any, name: str, meant: type) -> bool:
+        """Return whether ``name`` resolves to ``meant`` for ``cls``."""
+        found = self.namespace(cls).get(name) if self.knows(cls, name) else None
+        return isinstance(found, type) and is_same_class(found, meant)
+
     def is_associated(self, cls: Any, name: str) -> bool:
         """Return whether the binding that wins for ``cls`` is an entity or aggregate.
 
         The fallback to a registered name applies only when no defining
         function, value object, module, builtin or other element binding wins.
         """
-        parent = _parent_namespace(cls)
+        parent = enclosing_names(cls)
         if name in parent:
             return parent[name] in self.associated_classes
         if name in self.shared or name in self.unique:
@@ -796,7 +813,7 @@ class _NameLookup:
 
     def knows(self, cls: Any, name: str) -> bool:
         """Return whether ``name`` resolves to exactly one object for ``cls``."""
-        if name in _parent_namespace(cls):
+        if name in enclosing_names(cls):
             return True
         if name in self.shared:
             return False
@@ -812,7 +829,7 @@ class _NameLookup:
             **self.other,
             **_module_namespace(cls),
             **self.unique,
-            **_parent_namespace(cls),
+            **enclosing_names(cls),
         }
 
     def declared_namespace(self, cls: type, module_owner: type) -> dict[str, Any]:
@@ -825,7 +842,7 @@ class _NameLookup:
         own_annots = inspect.get_annotations(cls)
         body = {k: v for k, v in vars(cls).items() if k not in own_annots}
         parent = (
-            _parent_namespace(cls)
+            enclosing_names(cls)
             if hasattr(cls, "__pydantic_parent_namespace__")
             else {}
         )
@@ -848,7 +865,7 @@ class _NameLookup:
         value objects share is left out unless the function holds it.
         """
         owner = field.owner
-        parent = _parent_namespace(
+        parent = enclosing_names(
             owner if hasattr(owner, "__pydantic_parent_namespace__") else cls
         )
         found = {
@@ -932,12 +949,6 @@ def _refuse_associated_field_call(cls: Any, fname: str, names: list[str]) -> Non
     )
 
 
-def _parent_namespace(cls: Any) -> Mapping[str, Any]:
-    """Return the names of the function that defines ``cls``, or none at module level."""
-    # Pydantic stores the namespace with each class behind a weak reference.
-    return unpack_lenient_weakvaluedict(cls.__pydantic_parent_namespace__) or {}
-
-
 def _module_namespace(cls: Any) -> Mapping[str, Any]:
     module = sys.modules.get(cls.__module__)
     return vars(module) if module else {}
@@ -953,95 +964,42 @@ def _named_annotations(cls: Any) -> dict[str, Any]:
     return named
 
 
-def _names_in(annotation: Any) -> list[str]:
-    """Return the names that the forward references in ``annotation`` use.
+def _settle_shared_fields(cls: Any, lookup: _NameLookup) -> bool:
+    """Give each field of ``cls`` the classes that the names quoted in its shared types mean, and return whether a field changed.
 
-    The names inside one string come back sorted. The names of separate
-    union or generic arguments keep the order of the arguments. A quoted
-    generic argument is another type expression; a ``Literal`` value and
-    ``Annotated`` metadata are not.
+    A field changes only when the lookup of ``cls`` finds another class or none,
+    and every other name in its annotation resolves. The caller rebuilds the model.
+
+    Raises:
+        IncorrectUsageError: A quoted name means two classes, or the class that a
+            name means makes the annotation illegal.
     """
-    names: list[str] = []
-    for text in _quoted_texts(annotation):
-        # Pydantic refuses a field annotation that is not an expression when it
-        # creates the class. Only the return annotation of a ``@computed``
-        # method can fail to parse here.
-        tree = ast.parse(text, mode="eval")
-        collector = _TypeNameCollector()
-        collector.visit(tree)
-        names.extend(sorted(collector.names))
-    return names
+    changed = False
+    for fname, finfo in list(cls.model_fields.items()):
+        settled = settle_shared_names(cls, fname, lookup.registered)
+        names = _names_in(finfo.annotation) if settled else []
+        if all(
+            lookup.finds(cls, name, settled[name]) for name in names if name in settled
+        ):
+            continue
+        if all(name in settled or lookup.knows(cls, name) for name in names):
+            _install_settled_names(cls, fname, {**lookup.namespace(cls), **settled})
+            changed = True
+    return changed
 
 
-def _quoted_texts(annotation: Any) -> list[str]:
-    """Return the text of each forward reference in ``annotation``, in the order written.
-
-    A ``Literal`` value, ``Annotated`` metadata and the content of a
-    ``ClassVar`` are left out.
-    """
-    if isinstance(annotation, str):
-        return [annotation]
-    if isinstance(annotation, ForwardRef):
-        return [annotation.__forward_arg__]
-    args: list[Any] | tuple[Any, ...]
-    if isinstance(annotation, list):
-        args = annotation
-    else:
-        origin = get_origin(annotation)
-        if origin is Literal or origin is ClassVar:
-            return []
-        args = get_args(annotation)
-        if origin is Annotated:
-            args = args[:1]
-    return [text for arg in args for text in _quoted_texts(arg)]
-
-
-class _TypeNameCollector(ast.NodeVisitor):
-    """Collect names in type positions, including nested string annotations."""
-
-    def __init__(self) -> None:
-        self.names: set[str] = set()
-
-    @override
-    def visit_Name(self, node: ast.Name) -> None:
-        self.names.add(node.id)
-
-    @override
-    def visit_Constant(self, node: ast.Constant) -> None:
-        if not isinstance(node.value, str):
+def _install_settled_names(cls: Any, fname: str, namespace: dict[str, Any]) -> None:
+    raw = cls.model_fields[fname].annotation
+    annotation = evaluate_annotation(cls.__name__, fname, raw, namespace)
+    is_child = _holds_child_fields(cls) and names_child_entity(annotation)
+    if not is_child:
+        if fname in deferred_fields(cls):
+            build_deferred_field(cls, fname, annotation)
             return
-        try:
-            tree = ast.parse(node.value, mode="eval")
-        except SyntaxError:
-            # The evaluator reports a string that is not a type expression.
-            return
-        self.visit(tree)
-
-    @override
-    def visit_Call(self, node: ast.Call) -> None:
-        # A field factory's arguments are values, not type positions.
-        self.visit(node.func)
-
-    @override
-    def visit_Subscript(self, node: ast.Subscript) -> None:
-        self.visit(node.value)
-        kind = (
-            node.value.id
-            if isinstance(node.value, ast.Name)
-            else node.value.attr
-            if isinstance(node.value, ast.Attribute)
-            else None
-        )
-        if kind == "Literal":
-            return
-        if kind == "Annotated":
-            if isinstance(node.slice, ast.Tuple):
-                if node.slice.elts:
-                    self.visit(node.slice.elts[0])
-            else:
-                self.visit(node.slice)
-            return
-        self.visit(node.slice)
+        check_element_reference(cls.__name__, cls.element_type, fname, annotation)
+        check_annotation(cls.__name__, fname, annotation)
+    # ``_build_resolved_child_fields`` replaces the field of a child entity.
+    install_settled_annotation(cls, fname, annotation)
 
 
 def _refresh_fields(cls: Any) -> None:
@@ -1148,6 +1106,20 @@ def _rebuild_elements_embedding(
                 cls.model_rebuild(force=True, raise_errors=False)
 
 
+def _names_for(cls: type, field: ComputedField, lookup: _NameLookup) -> dict[str, Any]:
+    """Return the names that the return annotation of ``field`` can use, with each name quoted in a shared type as its statement means it."""
+    settled = settle_computed_names(cls, field, lookup.registered)
+    return {**lookup.computed_namespace(cls, field), **settled}
+
+
+def _resolve_known_names(cls: type, field: ComputedField, lookup: _NameLookup) -> None:
+    """Resolve ``field`` when every name in its return annotation is known."""
+    known = _names_for(cls, field, lookup)
+    names = _names_in_return_annotation(field)
+    if all(name in known or hasattr(builtins, name) for name in names):
+        resolve_computed_field(cls, field, known)
+
+
 def _names_in_return_annotation(field: ComputedField) -> list[str]:
     """Return the names that the return annotation of a ``@computed`` method uses.
 
@@ -1236,12 +1208,6 @@ def _is_value_object(cls: Any) -> bool:
         and issubclass(cls, ValueObject)
         and cls is not ValueObject
     )
-
-
-def _classes_in(annotation: Any) -> list[type]:
-    if isinstance(annotation, type):
-        return [annotation]
-    return [cls for arg in get_args(annotation) for cls in _classes_in(arg)]
 
 
 def _unknown_names(annotation: Any, known: Container[str]) -> list[str]:

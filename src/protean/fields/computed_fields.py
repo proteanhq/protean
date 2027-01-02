@@ -31,6 +31,12 @@ from protean.fields.legal_types import (
     named_elements,
 )
 from protean.fields.resolved import COMPUTED_VALUE_MESSAGE, ResolvedField
+from protean.fields.shared_names import (
+    NameScope,
+    QuotedName,
+    scope_of,
+    settle_names,
+)
 from protean.fields.spec import (
     _UNRESOLVED,
     _UNSET,
@@ -39,10 +45,12 @@ from protean.fields.spec import (
     _expand_field_type,
     _FieldDeclaration,
     _has_factory_type,
+    _names_quoted_in,
     _resolve_nested,
     _spec_from_annotation,
     _spec_from_shared_use,
     _split_optional,
+    enclosing_names,
     evaluate_annotation,
     holds_forward_reference,
 )
@@ -376,7 +384,9 @@ def computed_fields(cls: type) -> dict[str, ResolvedField]:
 
     Raises:
         IncorrectUsageError: The return annotation is not a legal field type or
-            names an entity.
+            names an entity. Or the module of a ``type`` statement in it binds a
+            name that the statement quotes to one class, and the body or module of
+            the class that holds the method binds the name to another.
     """
     methods = _computed_methods(cls)
     fields: dict[str, ResolvedField] = {}
@@ -397,11 +407,13 @@ def computed_fields(cls: type) -> dict[str, ResolvedField]:
 class ComputedField(ResolvedField):
     """The registry entry of a ``@computed`` field.
 
-    ``owner`` is the class whose body holds the method.
+    ``owner`` is the class whose body holds the method. ``quoted`` holds the names
+    quoted in the shared types of the return annotation.
     """
 
     computed = True
     owner: type
+    quoted: tuple[QuotedName, ...] = ()
     # The spec of the return annotation.
     spec: FieldSpec | None = None
 
@@ -416,6 +428,35 @@ class ComputedField(ResolvedField):
         return holds_forward_reference(self._python_type)
 
 
+def settle_computed_names(
+    cls: type, field: ComputedField, registered: Mapping[str, type]
+) -> dict[str, type]:
+    """Return the class that each name quoted in the shared types of ``field`` has in the module of its statement.
+
+    A name that no place of the using side binds is left out. ``registered`` holds
+    the registered elements by name.
+
+    Raises:
+        IncorrectUsageError: The body or module of the class that holds the
+            method, the function that defines that class, or ``registered`` gives
+            a name another class.
+    """
+    # A plain mixin has no stored function names, so those of ``cls`` count.
+    definer = field.owner if issubclass(field.owner, BaseModel) else cls
+    enclosing = NameScope(definer.__module__, (), enclosing_names(definer))
+    return settle_names(
+        field.owner.__name__,
+        field.field_name,
+        field.quoted,
+        [_owner_scope(field), enclosing],
+        registered,
+    )
+
+
+def _owner_scope(field: ComputedField) -> NameScope:
+    return scope_of(field.owner, hidden=_computed_methods(field.owner))
+
+
 def resolve_computed_field(
     cls: type, field: ComputedField, namespace: Mapping[str, Any]
 ) -> None:
@@ -423,7 +464,8 @@ def resolve_computed_field(
 
     Raises:
         IncorrectUsageError: The annotation does not evaluate to a type, is not a
-            legal field type or names an entity.
+            legal field type or names an entity. Or a name quoted in a shared type
+            means two classes, as ``computed_fields`` raises.
     """
     annotation = evaluate_annotation(
         cls.__name__, field.field_name, field._python_type, namespace
@@ -440,6 +482,9 @@ def _bind_annotation(cls: type, field: ComputedField, annotation: Any) -> None:
             f"`def {name}(self) -> int:`."
         )
     expanded, use = _expand_field_type(owner, name, annotation)
+    if use is not None:
+        field.quoted = _names_quoted_in(use)
+        settle_names(owner, name, field.quoted, [_owner_scope(field)])
     _refuse_entities(owner, name, expanded)
     options = use.option_names() if use is not None else set()
     item_options = use.item_option_names() if use is not None else set()
