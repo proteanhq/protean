@@ -124,6 +124,17 @@ class TestEnvironmentSections:
         monkeypatch.setenv("PROTEAN_ENV", "testing")
         assert _of_config(tmp_path, f"testing = true\n{SQLITE}") == Adapter("sqlite")
 
+    def test_a_table_under_a_setting_named_like_the_environment(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setenv("PROTEAN_ENV", "testing")
+        config = f'{SQLITE}\n[testing.databases.default]\nprovider = "postgresql"\n'
+        assert _of_config(tmp_path, config) == Adapter("postgresql")
+
+    def test_an_absent_setting_named_like_the_environment(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("PROTEAN_ENV", "testing")
+        assert _of_config(tmp_path, SQLITE) == Adapter("sqlite")
+
     def test_a_table_setting_named_like_the_environment(self, tmp_path, monkeypatch):
         monkeypatch.setenv("PROTEAN_ENV", "lint")
         assert _of_config(tmp_path, f"lint = true\n{SQLITE}") == Adapter(

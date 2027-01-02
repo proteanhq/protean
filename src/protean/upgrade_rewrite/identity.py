@@ -104,7 +104,8 @@ def _literal_config(
 
     A constant under ``environment`` is skipped when the name is a plain setting,
     such as ``testing``. ``None`` means the expression is not a dict literal, a key
-    is not a constant, or an identity value is not a string literal.
+    is not a constant, an identity value is not a string literal, or any other value
+    under ``environment`` cannot be read.
     """
     if not isinstance(expression, ast.Dict):
         return None
@@ -115,14 +116,14 @@ def _literal_config(
         found: str | dict[str, Any] | None
         if key.value in _KEYS:
             found = _string_literal(value)
-        elif (
-            environment is not None
-            and key.value == environment
-            and not _is_constant_setting(environment, value)
-        ):
-            found = _literal_config(value, None)
-        else:
+        elif environment is None or key.value != environment:
             continue
+        elif _is_constant_setting(environment, value):
+            # Python keeps the last value of a repeated key, so an earlier table is void.
+            values.pop(environment, None)
+            continue
+        else:
+            found = _literal_config(value, None)
         if found is None:
             return None
         values[key.value] = found

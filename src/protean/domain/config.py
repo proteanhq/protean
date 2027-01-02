@@ -393,7 +393,7 @@ def _is_plain_setting(name: str) -> bool:
     """Return whether *name* is a Protean setting whose default is not a table.
 
     When ``PROTEAN_ENV`` names such a setting, a value that is not a table is the
-    setting itself. Under any other name it can only be a mistaken overlay.
+    setting itself.
     """
     defaults = _default_config()
     return name in defaults and not isinstance(defaults[name], dict)
@@ -413,7 +413,8 @@ class Config2(dict[str, Any]):
             ConfigurationError: The result has a malformed ``[field_defaults]``
                 section, or ``obj`` is a dict and the key that ``PROTEAN_ENV``
                 names holds a value that is not a table. A setting whose
-                default is not a table, such as ``testing``, may hold one.
+                default is not a table, such as ``testing``, may hold
+                another value.
         """
         if isinstance(obj, dict):
             self.update(self._normalize_config(obj))
@@ -435,7 +436,7 @@ class Config2(dict[str, Any]):
             ConfigurationError: The result has a malformed ``[field_defaults]``
                 section, or the key that ``PROTEAN_ENV`` names holds a value
                 that is not a table. A setting whose default is not a table,
-                such as ``testing``, may hold one.
+                such as ``testing``, may hold another value.
         """
         if config is None:
             config = _default_config()

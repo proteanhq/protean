@@ -115,7 +115,7 @@ def config_tables(project: Project, folder: Path) -> dict[str, Any] | None:
 def _overlay_readable(tables: dict[str, Any]) -> bool:
     """Return whether the loader accepts the value under the name in ``PROTEAN_ENV``.
 
-    An unsettled value is not readable, because it may be a table at run time.
+    An unsettled value is not readable, because the source reader does not evaluate it.
     """
     environment = os.environ.get("PROTEAN_ENV")
     if not environment:

@@ -250,6 +250,18 @@ class TestAnEnvironmentNamedAfterASetting:
 
         assert Config2.load_from_path(str(tmp_path))[name] == value
 
+    @pytest.mark.parametrize(
+        ("name", "text", "value"),
+        [("command_processing", '"sync"', "sync"), ("snapshot_threshold", "5", 5)],
+    )
+    def test_a_file_value_replaces_a_default_that_is_set(
+        self, tmp_path, monkeypatch, name, text, value
+    ):
+        monkeypatch.setenv("PROTEAN_ENV", name)
+        (tmp_path / "domain.toml").write_text(f"{name} = {text}\n", encoding="utf-8")
+
+        assert Config2.load_from_path(str(tmp_path))[name] == value
+
     def test_a_dict_value_is_the_setting(self, monkeypatch):
         monkeypatch.setenv("PROTEAN_ENV", "testing")
 

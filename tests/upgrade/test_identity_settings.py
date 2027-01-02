@@ -422,6 +422,29 @@ class TestEnvironment:
         assert identity_settings(load_project(tmp_path), path) == expected
 
     @pytest.mark.parametrize(
+        ("config", "identity_type"),
+        [
+            (
+                '{"testing": {"identity_type": "integer"}, "identity_type": "string"}',
+                "integer",
+            ),
+            ('{"testing": {"identity_type": "integer"}, "testing": True}', "string"),
+            ('{"testing": True, "testing": {"identity_type": "integer"}}', "integer"),
+        ],
+    )
+    def test_table_of_the_dict_under_a_setting_named_like_the_environment(
+        self, tmp_path, monkeypatch, config, identity_type
+    ):
+        monkeypatch.setenv("PROTEAN_ENV", "testing")
+        path = _add(tmp_path, "order.py")
+        (tmp_path / "domain.py").write_text(
+            f"from protean import Domain\n\nshop = Domain(config={config})\n"
+        )
+        assert identity_settings(load_project(tmp_path), path) == IdentitySettings(
+            "uuid", identity_type
+        )
+
+    @pytest.mark.parametrize(
         "value, annotation", [(None, "int"), ("uuid", "uuid.UUID")]
     )
     def test_variable_with_a_default(self, tmp_path, monkeypatch, value, annotation):
