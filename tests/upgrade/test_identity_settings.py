@@ -20,6 +20,7 @@ from tests.support.upgrade_roles import (
 )
 
 SECTION = "[tool.protean]\n"
+DOMAIN = "from protean import Domain\n\nshop = Domain(config={config})\n"
 
 
 def _add(folder: Path, *modules: str) -> Path:
@@ -27,6 +28,13 @@ def _add(folder: Path, *modules: str) -> Path:
     for module in modules:
         shutil.copy(ROLES / module, folder / module)
     return folder / modules[0]
+
+
+def _settings_of_dict(folder: Path, config: str) -> IdentitySettings | None:
+    """Return the settings read for a domain whose ``config=`` is that source text."""
+    path = _add(folder, "order.py")
+    (folder / "domain.py").write_text(DOMAIN.format(config=config))
+    return identity_settings(load_project(folder), path)
 
 
 def _annotation(result) -> str:
@@ -413,13 +421,8 @@ class TestEnvironment:
         self, tmp_path, monkeypatch, environment, value, expected
     ):
         monkeypatch.setenv("PROTEAN_ENV", environment)
-        path = _add(tmp_path, "order.py")
-        (tmp_path / "domain.py").write_text(
-            "from protean import Domain\n\n"
-            f'shop = Domain(config={{"{environment}": {value}, '
-            '"identity_type": "integer"})\n'
-        )
-        assert identity_settings(load_project(tmp_path), path) == expected
+        config = f'{{"{environment}": {value}, "identity_type": "integer"}}'
+        assert _settings_of_dict(tmp_path, config) == expected
 
     @pytest.mark.parametrize(
         ("config", "identity_type"),
@@ -436,13 +439,8 @@ class TestEnvironment:
         self, tmp_path, monkeypatch, config, identity_type
     ):
         monkeypatch.setenv("PROTEAN_ENV", "testing")
-        path = _add(tmp_path, "order.py")
-        (tmp_path / "domain.py").write_text(
-            f"from protean import Domain\n\nshop = Domain(config={config})\n"
-        )
-        assert identity_settings(load_project(tmp_path), path) == IdentitySettings(
-            "uuid", identity_type
-        )
+        expected = IdentitySettings("uuid", identity_type)
+        assert _settings_of_dict(tmp_path, config) == expected
 
     @pytest.mark.parametrize(
         "value, annotation", [(None, "int"), ("uuid", "uuid.UUID")]

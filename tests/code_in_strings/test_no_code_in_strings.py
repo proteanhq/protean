@@ -77,6 +77,10 @@ _UPGRADE_INPUT = (
     "parse-only: protean upgrade reads the source to report or rewrite it, and "
     "nothing imports the result"
 )
+_DOMAIN_CALL_INPUT = (
+    "parse-only: load_project reads the Domain(...) call from domain.py with "
+    "ast, and never imports it"
+)
 
 # A string stays a string only when a test parses it and never runs it, or when
 # it is broken on purpose. Each EXEMPT reason starts with one of these.
@@ -196,10 +200,8 @@ EXEMPT: dict[str, str] = {
     "tests/upgrade/test_computed_field_pass.py::ELEMENTS": _COMPUTED_FIELD_INPUT,
     "tests/upgrade/test_computed_field_pass.py::"
     "test_a_method_named_computed_field_from_another_module_is_silent#1": _COMPUTED_FIELD_INPUT,
-    "tests/upgrade/test_database_adapter.py::DOMAIN": (
-        "parse-only: load_project reads the Domain(...) call from domain.py with "
-        "ast, and never imports it"
-    ),
+    "tests/upgrade/test_database_adapter.py::DOMAIN": _DOMAIN_CALL_INPUT,
+    "tests/upgrade/test_identity_settings.py::DOMAIN": _DOMAIN_CALL_INPUT,
 }
 
 # Files whose code strings stay strings, keyed by path, with the reason.
