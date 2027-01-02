@@ -171,11 +171,13 @@ Replaying a projector position re-applies its projection writes, and replaying
 a process manager position can issue its commands again.
 
 When the replay of a command handler's position succeeds, replay records the
-command's idempotency key as `success`. A subscription that reads the same
-command again then skips the handler until the entry's TTL ends. Replay records
-the key only when [`idempotency.redis_url`](../../configuration/index.md#idempotency)
-is set and Redis answers. An event handler that reads `$all` can also exhaust on
-a command. Replaying that position does not change the key.
+command's idempotency key as `success`. Until the entry's TTL ends, a
+subscription that reads the same command again skips the handler, and
+`domain.process()` treats a repeat of the key as a duplicate. To submit the
+command again in that time, use a new idempotency key. Replay records the key
+only when [`idempotency.redis_url`](../../configuration/index.md#idempotency) is
+set and Redis answers. An event handler that reads `$all` can also exhaust on a
+command. Replaying that position does not change the key.
 
 Replay refuses a command past its deadline, because the engine would skip an
 expired command. Purge that position instead. The deadline is checked again
