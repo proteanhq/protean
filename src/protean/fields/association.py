@@ -21,7 +21,7 @@ from protean.utils.reflection import (
     id_field,
 )
 
-from .base import _Field, _FieldBase, dict_refusal_message
+from .base import EMPTY_VALUES, _Field, _FieldBase, dict_refusal_message
 from .mixins import FieldCacheMixin, FieldDescriptorMixin, refuse_referenced_as
 from .tempdata import (
     HasManyChanges,
@@ -93,7 +93,7 @@ def is_linked_now(element: Any) -> bool:
 
 def _holds_identifier(value: Any) -> bool:
     # ``0`` is an identifier.
-    return value is not None and value != ""
+    return value not in EMPTY_VALUES
 
 
 def _is_still_first(held: str, before: list[Any], after: list[Any]) -> bool:

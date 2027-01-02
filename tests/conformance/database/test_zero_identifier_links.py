@@ -107,6 +107,22 @@ def test_a_reference_moved_to_zero_returns_the_target_with_that_identifier(
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD)
+def test_a_further_link_moved_to_zero_returns_the_parent_with_that_identifier(
+    db, test_domain
+):
+    consignments = test_domain.repository_for(Consignment)
+    consignments.add(Consignment(id=0))
+    consignments.add(Consignment(id=7))
+    parcel = Parcel(label="p", returned_in=7)
+    assert parcel.consignment.id == 7
+
+    parcel.returned_in = 0
+
+    assert parcel.returned_in == 0
+    assert parcel.consignment.id == 0
+
+
+@pytest.mark.requires(DatabaseCapabilities.CRUD)
 @pytest.mark.parametrize(
     "link, expected", [("sent_in", (0, 8)), ("returned_in", (7, 0))]
 )

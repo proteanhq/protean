@@ -1,4 +1,4 @@
-"""An assignment to a link keeps ``0`` and clears the link for ``None`` and ``""`` (#3297)."""
+"""An assignment to a ``via`` link keeps ``0`` and clears the link for an empty value (#3297)."""
 
 import pytest
 
@@ -52,6 +52,9 @@ class Entry(Entity, part_of="Ledger"):
         pytest.param("0", "0", id="text-zero"),
         pytest.param("", None, id="empty-text"),
         pytest.param(None, None, id="none"),
+        pytest.param([], None, id="empty-list"),
+        pytest.param((), None, id="empty-tuple"),
+        pytest.param({}, None, id="empty-dict"),
     ],
 )
 def test_an_assignment_to_one_link_leaves_the_other(
