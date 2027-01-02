@@ -200,9 +200,9 @@ returns a `ReplayOutcome`:
 
 | Outcome | Meaning |
 |---------|---------|
-| `RESOLVED` | The handler ran and succeeded. A resolution is recorded and the position stops being listed as exhausted. For a command handler's position, the command's idempotency key is recorded as `success` when the idempotency store is active. |
+| `RESOLVED` | The handler ran and succeeded, or the engine skipped a command whose deadline ran out after the check in `replay_exhausted`. A resolution is recorded and the position stops being listed as exhausted. For a command handler's position, the command's idempotency key is recorded as `success` when the idempotency store is active. |
 | `REOPENED` | The handler failed again. The position is reopened, and a running server retries it after its next restart. |
-| `EXPIRED` | The target was a command whose deadline had passed. Nothing is dispatched and no record is written, so the position stays exhausted and can be purged. |
+| `EXPIRED` | The target was a command whose deadline had passed when `replay_exhausted` checked it. Nothing is dispatched and no record is written, so the position stays exhausted and can be purged. |
 
 Both `replay` and `purge` re-read the position's latest status right before they
 act. If another operator's `replay` or `purge` cleared it while the prompt was
