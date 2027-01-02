@@ -177,9 +177,9 @@ commit together in the Unit of Work.
 
 Adding or removing a `HasMany` child through the `add_`/`remove_` collection
 methods is deliberately out of scope: those methods do not mark the root
-changed, an edit to a freshly added child does not mark that child changed (so it
-does not trip `_has_changed_child`), and concurrent adds of distinct children do not
-race the way concurrent edits of the same existing data do. Assigning or
+changed, an edit to a freshly added child does not mark that child changed, and
+concurrent adds of distinct children do not race the way concurrent edits of the
+same existing data do. Assigning or
 replacing a `HasOne` child (`aggregate.child = ...`) is different. It goes
 through the root's own `__setattr__`, marks the root changed, and is
 version-guarded like any root-field change.
