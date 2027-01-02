@@ -110,7 +110,7 @@ def test_a_filter_outside_a_negation_has_no_check(provider, criteria):
     sql = _sql(criteria, provider)
 
     assert "person.country" in sql
-    assert "NULL" not in sql
+    assert "IS NOT NULL" not in sql
     assert "coalesce" not in sql
 
 
@@ -205,22 +205,33 @@ class TestInWithNone:
         dao.provider = object.__new__(SqliteDatabase)
         dao.database_model_cls = Person
 
-        kept = dao._build_filters(Q(country__in=["US", None])).compile()
-        dropped = dao._build_filters(~Q(country__in=["US", None])).compile()
+        def sql(criteria):
+            # SQLAlchemy 2.0 writes ``NULL`` into the list and 2.1 binds ``None``.
+            # Literal values read the same on both.
+            return str(
+                dao._build_filters(criteria).compile(
+                    compile_kwargs={"literal_binds": True}
+                )
+            )
 
-        assert list(kept.params.values()) == [["US", None]]
-        assert list(dropped.params.values()) == [["US"]]
+        assert "IN ('US', NULL)" in sql(Q(country__in=["US", None]))
+        assert "IN ('US')" in sql(~Q(country__in=["US", None]))
 
 
 class TestAny:
+    @staticmethod
+    def _sql_without_casts(criteria):
+        # SQLAlchemy 2.1 casts the bound item and 2.0 does not.
+        return _sql(criteria, PostgresqlDatabase).replace("::VARCHAR", "")
+
     def test_a_filter_has_no_coalesce(self):
-        assert _sql(Q(tags__any="x"), PostgresqlDatabase) == (
-            "%(tags_1)s::VARCHAR = ANY (person.tags)"
+        assert self._sql_without_casts(Q(tags__any="x")) == (
+            "%(tags_1)s = ANY (person.tags)"
         )
 
     def test_a_negation_reads_an_unknown_result_as_false(self):
-        assert _sql(~Q(labels__any="x"), PostgresqlDatabase) == (
-            "NOT coalesce(%(labels_1)s::VARCHAR = ANY (person.labels), false)"
+        assert self._sql_without_casts(~Q(labels__any="x")) == (
+            "NOT coalesce(%(labels_1)s = ANY (person.labels), false)"
         )
 
     def test_a_none_target_has_no_coalesce(self):
