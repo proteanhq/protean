@@ -146,14 +146,14 @@ def _default_config() -> dict[str, Any]:
             },
             "stream_subscription": {
                 "blocking_timeout_ms": 100,
-                # Attempts in total before the dead letter queue, the first included.
+                # Attempts in total for a failing message, the first included.
                 "max_retries": 3,
                 "retry_delay_seconds": 1,
                 "enable_dlq": True,
             },
             # Subscribers read these messages from external brokers.
             "broker_subscription": {
-                # Attempts in total before the dead letter queue, the first included.
+                # Attempts in total for a failing message, the first included.
                 "max_retries": 3,
                 "retry_delay_seconds": 1,
                 "enable_dlq": True,

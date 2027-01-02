@@ -48,7 +48,7 @@ class BrokerSubscription(BaseSubscription):
         handler: The subscriber that handles each message.
         messages_per_tick: The number of messages to process in one tick.
         tick_interval: The seconds between ticks.
-        max_retries: The attempts in total before the DLQ, the first included.
+        max_retries: The attempts in total for a failing message, the first included.
             ``None`` uses the domain setting.
         retry_delay_seconds: The delay between retries. ``None`` uses the domain
             setting.
@@ -168,8 +168,7 @@ class BrokerSubscription(BaseSubscription):
     async def process_batch(self, messages: list[tuple[str, dict[str, Any]]]) -> int:
         """Pass each message to the subscriber, and retry or dead-letter a failed one.
 
-        A failing message gets ``max_retries`` attempts in total, the first included,
-        before it goes to the DLQ.
+        A failing message gets ``max_retries`` attempts in total, the first included.
         """
         logger.debug(f"Processing {len(messages)} messages...")
         successful_count = 0
