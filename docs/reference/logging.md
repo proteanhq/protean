@@ -807,6 +807,32 @@ when a callback that runs after the commit raises. The commit still returns norm
 
 ---
 
+### `protean.domain.registry`
+
+The registry logs a "Replacing Element" message when a class replaces a different
+class with the same fully qualified name.
+
+| Replacement | Level |
+|-------------|-------|
+| Protean generated both classes | DEBUG |
+| Any other replacement | WARNING |
+
+Protean generates the outbox and `ProcessedMessage` classes, fact events and process
+manager transition events. A second `domain.init()` can generate them again.
+
+### `protean.domain.infrastructure`
+
+Level: WARNING. `domain.init()` logs a message that names both databases when two
+managed databases generate the same class name.
+
+Protean generates outbox classes for each managed database when the outbox is on. It
+generates `ProcessedMessage` classes for each one when a projector or subscriber sets
+`idempotent=True`. The class name starts with the database name in CamelCase, so `my_db`
+and `MyDb` both generate `MyDbOutbox`. The registry keeps only the class of the database
+that the message names last.
+
+---
+
 ### `protean.adapters.broker.redis`
 
 Failures on the Redis broker adapter. Most events are emitted via
