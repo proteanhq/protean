@@ -1007,9 +1007,6 @@ def _install_settled_names(cls: Any, fname: str, namespace: dict[str, Any]) -> N
     annotation = evaluate_annotation(cls.__name__, fname, raw, namespace)
     is_child = _holds_child_fields(cls) and names_child_entity(annotation)
     if not is_child:
-        if fname in deferred_fields(cls):
-            build_deferred_field(cls, fname, annotation)
-            return
         check_element_reference(cls.__name__, cls.element_type, fname, annotation)
         check_annotation(cls.__name__, fname, annotation)
     # ``_build_resolved_child_fields`` replaces the field of a child entity.

@@ -506,12 +506,24 @@ class TestInitRaises:
             initialize(shared.Address, trips.Moved)
         assert_clash(exc, names=("shop.Address", "middle.Address"))
 
-    def test_for_an_abstract_class_that_gives_the_dict_value(self, modules, initialize):
-        shared = modules("shop", 'type Places = dict[str, "Address"]', SHARED)
+    @pytest.mark.parametrize(
+        ("statement", "annotation"),
+        [
+            ('type T = dict[str, "Address"]', "T"),
+            (
+                'type T = Annotated["Address", field(description="d")]',
+                "dict[str, T]",
+            ),
+        ],
+    )
+    def test_for_an_abstract_class_that_gives_the_dict_value(
+        self, modules, initialize, statement, annotation
+    ):
+        shared = modules("shop", statement, SHARED)
         base = modules(
             "base",
-            "class Base(Event, abstract=True):\n    stops: Places",
-            Places=shared.Places,
+            f"class Base(Event, abstract=True):\n    stops: {annotation}",
+            T=shared.T,
         )
         middle = modules(
             "middle",
@@ -741,6 +753,17 @@ class TestTheFieldTakesTheClassOfTheStatement:
             IncorrectUsageError, match="ClassVar.*does not evaluate to a type"
         ):
             initialize(trips.Trip)
+
+    def test_only_when_every_other_name_resolves(self, modules, initialize):
+        shared = modules("shop", 'type Places = dict[str, "Address | Depot"]', SHARED)
+        third = modules("third", OTHER)
+        trips = modules(
+            "trips", MOVED, "from shop import Address", Places=shared.Places
+        )
+        with pytest.raises(ConfigurationError, match="Depot"):
+            initialize(third.Address, trips.Moved)
+
+        assert "Address | Depot" in str(trips.Moved.model_fields["stops"].annotation)
 
     def test_when_only_its_class_is_registered(self, modules, initialize):
         shared = modules("shop", PLACES, SHARED)
