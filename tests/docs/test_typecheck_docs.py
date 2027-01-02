@@ -373,8 +373,11 @@ def test_ci_runs_the_check_on_every_pull_request():
     jobs = yaml.safe_load(workflow.read_text())["jobs"]
     job = jobs["typecheck-docs"]
 
-    assert "if" not in job
-    assert "needs" not in job
+    # `run` is false only on a scheduled run with no new commit. A condition on
+    # `docs-only` would skip the check on the PRs that change the examples.
+    assert job["needs"] == "changes"
+    assert job["if"] == "needs.changes.outputs.run == 'true'"
+    assert "|| 'true'" in jobs["changes"]["outputs"]["run"]
     assert all("continue-on-error" not in part for part in [job, *job["steps"]])
     assert job["steps"][-1]["run"] == "uv run python scripts/typecheck_docs.py"
     assert all("if" not in step for step in job["steps"])
