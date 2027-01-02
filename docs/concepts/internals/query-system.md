@@ -351,8 +351,9 @@ lookup (`Q(field__isnull=True/False)`) is the canonical example: to match rows
 where a field *is* `None`, the predicate has to run against a `None` source.
 The memory and SQLAlchemy adapters mark such lookups with a `null_safe = True`
 class attribute. The memory adapter then evaluates the lookup when the source
-value is `None`, and the SQLAlchemy adapter adds no null check to it inside a
-negation. When an `F` target is unset, the memory adapter counts the comparison as
+value is `None`, and the SQLAlchemy adapter adds no null check on the source field
+inside a negation. It still adds one on an `F` target whose column can be null.
+When an `F` target is unset, the memory adapter counts the comparison as
 false and does not evaluate the lookup, `null_safe` or not. SQLAlchemy and Elasticsearch
 translate `isnull` to `IS NULL` / `IS NOT NULL` and the `exists` query
 respectively. `isnull` is one of the required lookups every adapter must
