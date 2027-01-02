@@ -1431,8 +1431,9 @@ class atomic_change:
     def _run_exit_invariants(self) -> None:
         """Run the ``post`` invariants with the block counted as an open write.
 
-        A save of the aggregate inside one of them then raises. The block also
-        undoes what they change on entities that it has no snapshot of.
+        A save of the aggregate inside one of them then raises. When one of them
+        raises, the block also undoes their changes to entities that it had no
+        snapshot of when they started.
         """
         self.aggregate._open_writes.append(self._entity_snapshots)
         try:
