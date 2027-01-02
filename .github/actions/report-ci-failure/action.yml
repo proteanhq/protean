@@ -1,6 +1,6 @@
 # Comments on the open `ci-failure` issue titled "<run-name> is failing", or
-# opens it. Used by the nightly run (nightly.yml), the push-to-main run (ci.yml)
-# and the docs deployment (docs.yml). Once the issue is closed by hand or
+# opens it. Used by the nightly run (nightly.yml), the two-hourly run on main
+# (ci.yml) and the docs deployment (docs.yml). Once the issue is closed by hand or
 # renamed, the next failure opens a new one. The calling job needs
 # `issues: write`.
 name: "Report CI failure"
@@ -17,6 +17,10 @@ inputs:
     description: "The commit that failed, when it differs from the one that triggered the run."
     required: false
     default: ""
+  passing-sha:
+    description: "The last commit that passed. When set, the report lists the commits merged since."
+    required: false
+    default: ""
 
 runs:
   using: "composite"
@@ -30,6 +34,7 @@ runs:
         DETAILS: ${{ inputs.details }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         SHA: ${{ inputs.sha || github.sha }}
+        PASSING_SHA: ${{ inputs.passing-sha }}
       run: |
         set -euo pipefail
 
@@ -46,12 +51,22 @@ runs:
         existing="$(gh issue list --repo "$REPO" --label ci-failure --state open --limit 100 \
           --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')"
 
+        # The report still goes out when the commits cannot be listed.
+        merged=""
+        if [ -n "$PASSING_SHA" ]; then
+          merged="$(gh api "repos/$REPO/compare/$PASSING_SHA...$SHA" \
+            --jq '.commits | reverse | map("- \(.sha[0:9]) \(.commit.message | split("\n")[0])") | join("\n")' || true)"
+        fi
+        if [ -n "$merged" ]; then
+          merged="$(printf '\n\nMerged since the last run that passed (%s):\n\n%s' "$PASSING_SHA" "$merged")"
+        fi
+
         if [ -n "$existing" ]; then
           gh issue comment "$existing" --repo "$REPO" \
-            --body "$RUN_NAME failed as of $now on $SHA. Run: $RUN_URL"
+            --body "$RUN_NAME failed as of $now on $SHA. Run: $RUN_URL$merged"
           echo "Commented on existing issue #$existing"
         else
           gh issue create --repo "$REPO" --title "$TITLE" --label ci-failure \
-            --body "$(printf '%s failed.\n\n- First seen: %s on %s\n- Run: %s\n\n%s Close it once the run is green again.' "$RUN_NAME" "$now" "$SHA" "$RUN_URL" "$DETAILS")"
+            --body "$(printf '%s failed.\n\n- First seen: %s on %s\n- Run: %s\n\n%s Close it once the run is green again.%s' "$RUN_NAME" "$now" "$SHA" "$RUN_URL" "$DETAILS" "$merged")"
           echo "Opened a new ci-failure issue"
         fi

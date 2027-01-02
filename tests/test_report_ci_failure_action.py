@@ -18,6 +18,7 @@ RUN_URL = "https://example.com/run/1"
 
 # Records each call, one JSON list per line, and answers `issue list` from
 # issues.json as `gh` does: only the `--json` fields, through the `--jq` filter.
+# `api` answers from compare.json, and fails when the test wrote none.
 GH = r"""#!/usr/bin/env bash
 set -euo pipefail
 jq --compact-output --null-input '$ARGS.positional' --args -- "$@" >> "$GH_DIR/calls.jsonl"
@@ -28,6 +29,9 @@ if [ "$1 $2" = "issue list" ]; then
   jq --arg fields "$fields" \
     'map(with_entries(select(.key | IN($fields | split(",")[]))))' \
     "$GH_DIR/issues.json" | jq --raw-output "$2"
+elif [ "$1" = api ]; then
+  [ -f "$GH_DIR/compare.json" ] || exit 1
+  jq --raw-output "$4" "$GH_DIR/compare.json"
 fi
 """
 
@@ -36,7 +40,9 @@ def _option(call: list[str], name: str) -> str:
     return call[call.index(name) + 1]
 
 
-def _report(tmp_path: Path, run_name: str, open_issues: dict[int, str]) -> list[str]:
+def _report(
+    tmp_path: Path, run_name: str, open_issues: dict[int, str], passing_sha: str = ""
+) -> list[str]:
     """Run the action's script and return the one call that wrote an issue."""
     action = yaml.safe_load(ACTION.read_text(encoding="utf-8"))
     script = action["runs"]["steps"][0]["run"]
@@ -58,6 +64,7 @@ def _report(tmp_path: Path, run_name: str, open_issues: dict[int, str]) -> list[
             "DETAILS": "What the run covers.",
             "RUN_URL": RUN_URL,
             "SHA": "abc123",
+            "PASSING_SHA": passing_sha,
         },
     )
 
@@ -112,3 +119,28 @@ def test_a_run_name_with_quotes_matches_its_own_issue(tmp_path):
     call = _report(tmp_path, name, {5: f"{name} is failing"})
 
     assert call[:3] == ["issue", "comment", "5"]
+
+
+@pytest.mark.parametrize("open_issues", [{}, {8: "CI on main is failing"}])
+def test_lists_the_commits_merged_since_the_last_pass(tmp_path, open_issues):
+    commits = [
+        {"sha": "1111111111", "commit": {"message": "Add a field\n\nMore text"}},
+        {"sha": "2222222222", "commit": {"message": "Fix a query"}},
+    ]
+    (tmp_path / "compare.json").write_text(
+        json.dumps({"commits": commits}), encoding="utf-8"
+    )
+
+    call = _report(tmp_path, "CI on main", open_issues, passing_sha="good1")
+
+    assert _option(call, "--body").endswith(
+        "Merged since the last run that passed (good1):\n\n"
+        "- 222222222 Fix a query\n- 111111111 Add a field"
+    )
+
+
+def test_reports_when_the_commits_cannot_be_listed(tmp_path):
+    call = _report(tmp_path, "CI on main", {}, passing_sha="good1")
+
+    assert _opened_title(call) == "CI on main is failing"
+    assert "Merged since" not in _option(call, "--body")

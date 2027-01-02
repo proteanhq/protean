@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import re
 import shutil
 import sys
 import textwrap
@@ -95,6 +96,20 @@ PRODUCT_WITH_UNIQUE_SKU_AND_PRICE = (
 PRODUCT_WITH_UNIQUE_SKU_AND_DESC_INDEX = (
     MODELS / "product_with_unique_sku_and_desc_index.py"
 ).read_text(encoding="utf-8")
+
+# The ``product`` table of ``PRODUCT_WITH_PRICE``, as source for a migration.
+PRODUCT_TABLE_WITH_PRICE = (
+    "sa.Table('product', sa.MetaData(), "
+    "sa.Column('name', sa.String(length=50)), "
+    "sa.Column('price', sa.Integer()), "
+    "sa.Column('id', sa.String(length=36), nullable=False), "
+    "sa.Column('_version', sa.Integer()), "
+    "sa.PrimaryKeyConstraint('id'), sa.UniqueConstraint('id'))"
+)
+
+PRODUCT_TABLE_WITH_SKU = PRODUCT_TABLE_WITH_PRICE.replace(
+    "sa.Column('price', sa.Integer())", "sa.Column('sku', sa.String(length=20))"
+)
 
 # A ``Product`` whose ``phone`` value object is plain, then unique.
 PRODUCT_WITH_PHONE = (MODELS / "product_with_phone.py").read_text(encoding="utf-8")
@@ -559,6 +574,37 @@ def row_count(url: str, table: str) -> int:
             )
     finally:
         engine.dispose()
+
+
+def revision_id(migration: Path) -> str:
+    """Return the ``revision`` of a migration file."""
+    match = re.search(
+        r"^revision(?:: str)? = ['\"](\w+)['\"]",
+        migration.read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
+    assert match is not None
+    return match.group(1)
+
+
+def pass_copy_from(
+    migration: Path, table: str, *items: str, function: str = "upgrade"
+) -> None:
+    """Add ``copy_from=<table>`` to the one batch block in ``function``.
+
+    ``items`` are constraints and indexes to add to the table, as source.
+    """
+    source = migration.read_text(encoding="utf-8")
+    upgrade, separator, downgrade = source.partition("def downgrade()")
+    assert separator
+    bodies = {"upgrade": upgrade, "downgrade": downgrade}
+    call = "op.batch_alter_table('product', schema=None"
+    assert bodies[function].count(call) == 1
+    table = ", ".join([table.removesuffix(")"), *items]) + ")"
+    bodies[function] = bodies[function].replace(call, f"{call}, copy_from={table}")
+    migration.write_text(
+        bodies["upgrade"] + separator + bodies["downgrade"], encoding="utf-8"
+    )
 
 
 def execute(url: str, *statements: str) -> None:

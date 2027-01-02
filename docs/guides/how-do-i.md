@@ -224,6 +224,7 @@ need by what you're trying to accomplish.
 | Auto-fix stale IR during commit                 | [Compatibility Checking](./compatibility-checking.md#protean-check-staleness) |
 | Check multiple domains with one hook entry      | [Compatibility Checking](./compatibility-checking.md#multi-domain-support) |
 | Add IR compatibility checks to CI               | [Compatibility Checking](./compatibility-checking.md#step-4-add-ci-checks) |
+| Remove a deprecated element or field            | [Compatibility Checking](./compatibility-checking.md#remove-a-deprecated-element-or-field) |
 | Know whether a Protean upgrade will break me    | [Versioning Policy](../reference/versioning-policy.md) |
 | Fail CI on Protean deprecation warnings         | [Versioning Policy](../reference/versioning-policy.md#enforce-it-in-ci) |
 | Check whether an import is covered by the contract | [Stable Surface](../reference/stable-surface.md) |

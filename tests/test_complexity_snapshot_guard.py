@@ -187,6 +187,7 @@ def test_ci_runs_the_comparison_after_the_complexity_check():
     )
     assert step["env"]["BASE_SHA"] == (
         "${{ github.event_name == 'pull_request' && "
-        "github.event.pull_request.base.sha || github.event.before }}"
+        "github.event.pull_request.base.sha || "
+        "needs.changes.outputs.passing-sha || github.event.before }}"
     )
     assert "scripts/check_complexity_snapshot.py" in step["run"]

@@ -148,6 +148,20 @@ def diff(
             help="Output format: 'text' (default), 'json', or 'event-model'",
         ),
     ] = "text",
+    current_version: Annotated[
+        str,
+        typer.Option(
+            "--current-version",
+            help=(
+                "The version you are releasing (e.g. 2.3). Removing a deprecated "
+                "element or field is safe once this version reaches its "
+                "'removal' version, unless the removal causes another breaking "
+                "change. Without it, 'deprecated' does not make the removal "
+                "safe. Only numeric segments are compared, so leave out a 'v' "
+                "prefix."
+            ),
+        ),
+    ] = "",
 ) -> None:
     """Compare two IR snapshots and show the differences.
 
@@ -175,7 +189,7 @@ def diff(
         print("[dim]Compatibility checking is disabled (strictness=off).[/dim]")
         raise typer.Exit(code=EXIT_OK)
 
-    result, report = _compare(baseline_ir, current_ir)
+    result, report = _compare(baseline_ir, current_ir, current_version.strip() or None)
     _drop_excluded(report, config)
     _echo_diff(format, result, report, baseline_ir, current_ir)
     _exit_for_diff(result, report, config)
@@ -329,12 +343,16 @@ _IR_SHAPE_ERRORS = (AttributeError, KeyError, TypeError, ValueError)
 
 
 def _compare(
-    baseline_ir: dict[str, Any], current_ir: dict[str, Any]
+    baseline_ir: dict[str, Any],
+    current_ir: dict[str, Any],
+    current_version: str | None,
 ) -> tuple[dict[str, Any], CompatibilityReport]:
     """Diff and classify two loaded IRs, or exit 2 if either is not a valid IR."""
     try:
-        result = diff_ir(baseline_ir, current_ir)
-        report = classify_changes(result, baseline_ir, current_ir)
+        result = diff_ir(baseline_ir, current_ir, current_version=current_version)
+        report = classify_changes(
+            result, baseline_ir, current_ir, current_version=current_version
+        )
     except ConfigurationError as exc:
         emit_usage_error(
             as_json=False,
