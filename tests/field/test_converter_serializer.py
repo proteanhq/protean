@@ -862,18 +862,20 @@ class CouponUse(Projection):
 
 
 class TestRefusedDefaults:
-    """A converter or serializer refuses the default with Protean's `ValidationError`."""
+    """Checking a static default raises Protean's `ValidationError`."""
 
     @staticmethod
     def assert_names_the_default(
-        error: IncorrectUsageError, default: str = "'bad'"
+        error: IncorrectUsageError,
+        default: str = "'bad'",
+        reason: str = "{'code': ['is unknown']}",
     ) -> None:
-        message = str(error)
-        assert f"Field `coupon` has the default `{default}`" in message
-        assert "which the field rejects" in message
-        assert "is unknown" in message
+        assert str(error) == (
+            f"Field `coupon` has the default `{default}`, which the field rejects: "
+            f"{reason}. Pass a value the field accepts."
+        )
         assert type(error.__cause__) is ValidationError
-        assert error.__cause__.messages == {"code": ["is unknown"]}
+        assert str(error.__cause__) == reason
 
     @pytest.mark.parametrize(
         ("base", "keywords"),
@@ -893,6 +895,39 @@ class TestRefusedDefaults:
         with pytest.raises(IncorrectUsageError) as exc:
             declare(CouponCode, default, base, **keywords)
         self.assert_names_the_default(exc.value)
+
+    @pytest.mark.parametrize(
+        ("messages", "reason"),
+        [
+            (
+                {"code": ["is unknown", "is short"], "region": ["is missing"]},
+                "{'code': ['is unknown', 'is short'], 'region': ['is missing']}",
+            ),
+            ("is unknown", "is unknown"),
+        ],
+        ids=["two-keys", "string"],
+    )
+    def test_the_reason_is_the_whole_text_of_the_error(self, messages, reason):
+        def refuse(value: Any) -> CouponCode:
+            raise ValidationError(messages)
+
+        default = field(default="bad", converter=refuse, serializer=dump_coupon)
+        with pytest.raises(IncorrectUsageError) as exc:
+            declare(CouponCode, default)
+        self.assert_names_the_default(exc.value, reason=reason)
+
+    def test_a_value_object_in_a_list(self):
+        class Discount(ValueObject):
+            percent: int = field(min_value=3)
+
+        default = ({"percent": 1},)
+        with pytest.raises(IncorrectUsageError) as exc:
+            declare(list[Discount], default)
+        self.assert_names_the_default(
+            exc.value,
+            repr(default),
+            "{'percent': ['Input should be greater than or equal to 3']}",
+        )
 
     @pytest.mark.parametrize("place", ["body", "mixin"])
     def test_a_default_over_an_inherited_field(self, place):
