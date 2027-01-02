@@ -33,6 +33,7 @@ class Stops:
 class Moved(Stops, Event, part_of=Voyage):
     pass
 """
+FILES = "tests.field.clashing_names"
 LAZY = "from __future__ import annotations\n"
 FORMS = {
     "value object": "class Address(ValueObject):\n    line: str",
@@ -88,6 +89,17 @@ def initialize():
         domain.close()
 
 
+def address_of(module):
+    """Return a value object ``Address`` that belongs to the named module."""
+
+    class Address(ValueObject):
+        __module__ = module
+        __qualname__ = "Address"
+        street: str
+
+    return Address
+
+
 def with_part(base):
     """Return the bases and keywords of a class statement for the element ``base``."""
     return f"{base}, part_of=Voyage" if base in ("Command", "Event") else base
@@ -105,29 +117,11 @@ def assert_clash(
     assert f"import `Address` from `{names[0].rpartition('.')[0]}`" in message
 
 
-def test_two_files_that_bind_the_name_differently_raise(tmp_path, monkeypatch):
-    shared = f"from protean import ValueObject\n{PLACES}\n{SHARED}\n"
-    (tmp_path / "clash_shared.py").write_text(shared, encoding="utf-8")
-    trips = f"""
-from protean import Aggregate, Event, ValueObject
-from clash_shared import Places
+def test_two_files_that_bind_the_name_differently_raise():
+    with pytest.raises(IncorrectUsageError) as exc:
+        importlib.import_module(f"{FILES}.trips")
 
-{OTHER}
-
-class Voyage(Aggregate):
-    label: str
-
-{MOVED}
-"""
-    (tmp_path / "clash_trips.py").write_text(trips, encoding="utf-8")
-    monkeypatch.syspath_prepend(tmp_path)
-    try:
-        with pytest.raises(IncorrectUsageError) as exc:
-            importlib.import_module("clash_trips")
-    finally:
-        sys.modules.pop("clash_shared", None)
-
-    assert_clash(exc, names=("clash_shared.Address", "clash_trips.Address"))
+    assert_clash(exc, names=(f"{FILES}.shared.Address", f"{FILES}.trips.Address"))
 
 
 class TestTheClassStatementRaises:
@@ -279,7 +273,7 @@ class TestInitRaises:
         parts = [MOVED, OTHER] if late == "trips" else [OTHER, MOVED]
         trips = modules("trips", *parts, Places=shared.Places)
         if late == "shop":
-            exec("class Address(ValueObject):\n    street: str", vars(shared))
+            shared.Address = address_of("shop")
         found = {
             "none": [],
             "shop": [shared.Address],
@@ -691,10 +685,11 @@ def test_a_fact_event_and_a_copy_hold_the_class_of_the_statement(modules, initia
 
 
 def test_a_reloaded_module_gives_no_clash(modules, initialize):
-    shared = modules("shop", PLACES, SHARED)
-    first = shared.Address
-    exec("class Address(ValueObject):\n    street: str", vars(shared))
-    trips = modules("trips", MOVED, Places=shared.Places, Address=first)
+    shared = importlib.import_module(f"{FILES}.shared")
+    places, first = shared.Places, shared.Address
+    importlib.reload(shared)
+    assert shared.Address is not first
+    trips = modules("trips", MOVED, Places=places, Address=first)
     initialize(trips.Moved)
 
-    assert issubclass(item_type(trips.Moved), ValueObject)
+    assert item_type(trips.Moved) is first
