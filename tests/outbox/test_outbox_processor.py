@@ -1616,6 +1616,28 @@ class TestOutboxPeriodicCleanup:
         assert cleanup_called["count"] == 2
 
     @pytest.mark.asyncio
+    async def test_cleanup_interval_is_capped_at_10000_ticks(self, outbox_test_domain):
+        old_published = persist_outbox_messages(outbox_test_domain)[0]
+        old_published.status = OutboxStatus.PUBLISHED.value
+        old_published.published_at = datetime.now(UTC) - timedelta(days=30)
+        outbox_repo = outbox_test_domain._get_outbox_repo("default")
+        outbox_repo.add(old_published)
+
+        processor = OutboxProcessor(
+            MockEngine(outbox_test_domain), "default", "default"
+        )
+        processor.cleanup_config["cleanup_interval_ticks"] = 10001
+        await processor.initialize()
+        processor.tick_count = 9998
+
+        await processor.tick()
+        assert old_published.id in {m.id for m in outbox_repo.find_published()}
+
+        await processor.tick()
+        assert old_published.id not in {m.id for m in outbox_repo.find_published()}
+        assert processor.tick_count == 0
+
+    @pytest.mark.asyncio
     async def test_perform_cleanup_functionality(self, outbox_test_domain):
         engine = MockEngine(outbox_test_domain)
         processor = OutboxProcessor(engine, "default", "default")

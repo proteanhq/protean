@@ -88,14 +88,19 @@ class ConfigResolver:
         2. Handler class keyword ``subscription_type``
         3. Handler class keyword ``subscription_profile``
         4. Server-level handler-specific config (``server.subscriptions.HandlerName``)
-        5. Server-level defaults (``server.default_subscription_type``,
-           ``server.messages_per_tick`` and the other server settings)
+        5. Server-level defaults (``default_subscription_type``,
+           ``messages_per_tick``, ``tick_interval``, the ``stream_subscription``
+           settings and ``event_store_subscription.position_update_interval``, all
+           under ``server``)
         6. The profile that ``server.default_subscription_profile`` names, used only
            when no higher level names a profile
         7. Hardcoded defaults
 
-        A ``profile`` in the handler-specific config applies at level 4, below the
-        other settings there. It is ignored when the handler class names a profile.
+        A ``profile`` in ``subscription_config`` replaces ``subscription_profile`` and
+        applies at level 3, below ``subscription_type``. A ``profile`` in the
+        handler-specific config applies at level 4, below the other settings there. It
+        is ignored when the handler class names a profile. The ``source_stream`` class
+        keyword overrides an ``origin_stream`` from any level.
 
         Args:
             handler_cls: The handler class to resolve configuration for.
@@ -183,7 +188,8 @@ class ConfigResolver:
             )
 
         # Priorities 1 and 2: the handler's subscription_config and subscription_type.
-        # _get_handler_meta_config has already put subscription_config on top.
+        # _get_handler_meta_config has already put subscription_config over
+        # subscription_type.
         if handler_meta_config:
             resolved = self._merge_configs(resolved, handler_meta_config)
             logger.debug("After applying handler class keyword config: %s", resolved)

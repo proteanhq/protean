@@ -369,7 +369,8 @@ class SubscriptionConfig:
     Must be positive."""
 
     max_retries: int = field(default_factory=lambda: DEFAULT_CONFIG["max_retries"])
-    """Retry attempts before a message moves to the DLQ, for STREAM only."""
+    """Attempts in total before a message moves to the DLQ, the first included, for
+    STREAM only."""
 
     retry_delay_seconds: float = field(
         default_factory=lambda: DEFAULT_CONFIG["retry_delay_seconds"]

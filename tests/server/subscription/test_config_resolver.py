@@ -95,6 +95,15 @@ class EventStoreTypeWithProductionProfileHandler(
     pass
 
 
+class EventStoreTypeWithProfileInConfigHandler(
+    EventHandler,
+    part_of=Order,
+    subscription_type="event_store",
+    subscription_config={"profile": "production"},
+):
+    pass
+
+
 class FastProfileHandler(
     EventHandler, part_of=Order, subscription_profile=SubscriptionProfile.FAST
 ):
@@ -412,6 +421,18 @@ class TestConfigResolverPriorityOrder:
         assert config.messages_per_tick == production["messages_per_tick"]
         assert config.blocking_timeout_ms == production["blocking_timeout_ms"]
 
+    def test_handler_type_overrides_profile_in_subscription_config(self, test_domain):
+        handler = EventStoreTypeWithProfileInConfigHandler
+        test_domain.register(handler)
+
+        config = ConfigResolver(test_domain).resolve(handler)
+
+        production = PROFILE_DEFAULTS[SubscriptionProfile.PRODUCTION]
+        assert production["subscription_type"] == SubscriptionType.STREAM
+        assert config.subscription_type == SubscriptionType.EVENT_STORE
+        # The server default for this field differs, so the profile applied.
+        assert config.blocking_timeout_ms == production["blocking_timeout_ms"]
+
     def test_server_default_overrides_server_default_profile(self, test_domain):
         server = test_domain.config["server"]
         server["default_subscription_profile"] = "batch"
@@ -701,6 +722,26 @@ class TestConfigResolverCustomProfiles:
         assert config.blocking_timeout_ms == batch["blocking_timeout_ms"]
         assert config.max_retries != fast["max_retries"]
         assert config.blocking_timeout_ms != fast["blocking_timeout_ms"]
+
+    @pytest.mark.parametrize("named_at", ["server_default", "handler_server_config"])
+    def test_replaced_profile_sets_no_field(self, test_domain, named_at):
+        server = test_domain.config["server"]
+        server["profiles"]["lowprof"] = {
+            "inherits": "fast",
+            "origin_stream": "external",
+        }
+        if named_at == "server_default":
+            server["default_subscription_profile"] = "lowprof"
+        else:
+            server["subscriptions"]["BatchProfileHandler"] = {"profile": "lowprof"}
+            server["subscriptions"]["ProfHandler"] = {"profile": "lowprof"}
+        test_domain.register(BatchProfileHandler)
+        test_domain.register(ProfHandler)
+        resolver = ConfigResolver(test_domain)
+
+        # A handler that names no profile gets the field from the lower level.
+        assert resolver.resolve(ProfHandler).origin_stream == "external"
+        assert resolver.resolve(BatchProfileHandler).origin_stream is None
 
     def test_custom_profile_with_event_store_type(self, test_domain):
         test_domain.config["server"]["profiles"]["myproj"] = {
