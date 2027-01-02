@@ -4,7 +4,7 @@ table: cli
 **`protean eventstore dlq replay` records a command's idempotency key**
 
 When the replay of a command handler succeeds, the command's idempotency key is recorded as `success`.
-Until the entry's TTL ends, `domain.process()` treats a repeat of the key as a duplicate, and a subscription that reads the command again skips the handler.
+Until the entry's TTL ends, `domain.process()` treats a repeat of the key as a duplicate, and the command handler's subscription skips the command when it reads it again.
 In 0.18 a replay left the key's entry unchanged.
 
 ---fix---

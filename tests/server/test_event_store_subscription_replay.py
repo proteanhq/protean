@@ -78,11 +78,14 @@ class ToggleCommandHandler(CommandHandler, part_of=Order):
 class AuditHandler(EventHandler, stream_category="$all"):
     """Receives every message, commands included, and counts every call."""
 
+    should_fail = False
     calls = 0
 
     @handle("$any")
     def audit(self, message):
         type(self).calls += 1
+        if type(self).should_fail:
+            raise RuntimeError("boom")
 
 
 @pytest.fixture(autouse=True)
@@ -454,6 +457,16 @@ def _command_subscription(test_domain) -> EventStoreSubscription:
     )
 
 
+def _audit_subscription(test_domain) -> EventStoreSubscription:
+    return EventStoreSubscription(
+        Engine(domain=test_domain, test_mode=False),
+        "$all",
+        AuditHandler,
+        recovery_interval_seconds=0,
+        retry_delay_seconds=0,
+    )
+
+
 def _exhausted_command(
     test_domain,
     sub: EventStoreSubscription,
@@ -760,14 +773,65 @@ class TestReplayIdempotencyKey:
         command_sub = _command_subscription(test_domain)
         message = _exhausted_command(test_domain, command_sub, idempotency_key=KEY)
         store.record_accepted(KEY, ACCEPTED_RESULT)
-        audit_sub = EventStoreSubscription(
-            Engine(domain=test_domain, test_mode=False), "$all", AuditHandler
-        )
+        audit_sub = _audit_subscription(test_domain)
 
         outcome = _replay(audit_sub, message)
 
         assert outcome is ReplayOutcome.RESOLVED
         assert AuditHandler.calls == 1
+        assert store.check(KEY) == {"status": "accepted", "result": ACCEPTED_RESULT}
+
+        # The command's own subscription still runs the command.
+        try:
+            asyncio.run(command_sub.process_batch([message]))
+        finally:
+            command_sub.engine.loop.close()
+        assert ToggleCommandHandler.calls == 1
+
+    def test_event_handler_receives_the_command_after_a_command_handler_replay(
+        self, test_domain, store
+    ):
+        test_domain.register(AuditHandler)
+        AuditHandler.calls = 0
+        command_sub = _command_subscription(test_domain)
+        message = _exhausted_command(test_domain, command_sub, idempotency_key=KEY)
+        store.record_accepted(KEY, ACCEPTED_RESULT)
+        assert _replay(command_sub, message) is ReplayOutcome.RESOLVED
+        assert store.check(KEY)["status"] == "success"
+        audit_sub = _audit_subscription(test_domain)
+
+        try:
+            asyncio.run(audit_sub.process_batch([message]))
+        finally:
+            audit_sub.engine.loop.close()
+
+        assert AuditHandler.calls == 1
+        assert audit_sub.current_position == 1
+
+    @pytest.mark.parametrize("first_run_fails", [False, True])
+    def test_event_handler_run_of_a_command_leaves_the_key_accepted(
+        self, test_domain, store, first_run_fails
+    ):
+        test_domain.register(AuditHandler)
+        AuditHandler.calls = 0
+        AuditHandler.should_fail = first_run_fails
+        command_sub = _command_subscription(test_domain)
+        message = _exhausted_command(test_domain, command_sub, idempotency_key=KEY)
+        store.record_accepted(KEY, ACCEPTED_RESULT)
+        audit_sub = _audit_subscription(test_domain)
+
+        async def run_audit():
+            await audit_sub.process_batch([message])
+            AuditHandler.should_fail = False
+            return await audit_sub.run_recovery_pass()
+
+        try:
+            recovered = asyncio.run(run_audit())
+        finally:
+            audit_sub.engine.loop.close()
+
+        assert recovered == int(first_run_fails)
+        assert AuditHandler.calls == 1 + int(first_run_fails)
         assert store.check(KEY) == {"status": "accepted", "result": ACCEPTED_RESULT}
 
         # The command's own subscription still runs the command.

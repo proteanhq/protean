@@ -24,11 +24,19 @@ from uuid import uuid4
 
 import pytest
 
-from protean import Aggregate, Event, EventHandler, apply
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    apply,
+)
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import EventStoreSubscription
 from protean.utils import recovery_trace
 from protean.utils.eventing import EventStoreMeta, Message, Metadata
+from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
@@ -107,6 +115,11 @@ class Registered(Event, part_of="User"):
     name: str | None = None
 
 
+class Register(Command, part_of="User"):
+    id: str | None = None
+    name: str | None = None
+
+
 class User(Aggregate, event_sourced=True):
     email: str | None = None
     name: str | None = None
@@ -139,6 +152,12 @@ class AlwaysFailingHandler(EventHandler, part_of=User):
         raise RuntimeError("permanent failure")
 
 
+class AlwaysFailingCommandHandler(CommandHandler, part_of=User):
+    @handle(Register)
+    def handle_register(self, command):
+        raise RuntimeError("permanent failure")
+
+
 class SucceedingHandler(EventHandler, part_of=User):
     @handle(Registered)
     def handle_registered(self, event):
@@ -155,6 +174,8 @@ def _reset_budget():
 def register(test_domain):
     test_domain.register(User)
     test_domain.register(Registered)
+    test_domain.register(Register)
+    test_domain.register(AlwaysFailingCommandHandler)
     test_domain.register(BudgetedHandler)
     test_domain.register(AlwaysFailingHandler)
     test_domain.register(SucceedingHandler)
@@ -171,8 +192,13 @@ def _create_message(
     stream_name = f"test-{user_id}"
     user = User(id=user_id, email="test@example.com", name="Test")
     user.raise_(Registered(id=user_id, email="test@example.com", name="Test"))
-    event = user._events[-1]
-    message = Message.from_domain_object(event)
+    if idempotency_key is None:
+        message = Message.from_domain_object(user._events[-1])
+    else:
+        command = Register(id=user_id, name="Test")
+        message = Message.from_domain_object(
+            current_domain._enrich_command(command, asynchronous=True)
+        )
     metadata_dict = message.metadata.to_dict()
     metadata_dict["event_store"] = EventStoreMeta(
         position=stream_position, global_position=global_position
@@ -364,7 +390,7 @@ class _ActiveIdempotencyStore:
 async def test_idempotent_skip_emits_handle_ok(register, monkeypatch):
     # The store reports the message as processed, so the subscription never calls
     # the failing handler. The skip counts as a handled message.
-    sub = _make_subscription(register, AlwaysFailingHandler)
+    sub = _make_subscription(register, AlwaysFailingCommandHandler)
     monkeypatch.setattr(
         sub.engine.domain, "_idempotency_store", _ActiveIdempotencyStore()
     )

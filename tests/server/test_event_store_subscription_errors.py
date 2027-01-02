@@ -5,7 +5,14 @@ from uuid import uuid4
 
 import pytest
 
-from protean import Aggregate, Event, EventHandler, apply
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    apply,
+)
 from protean.exceptions import ConfigurationError
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import (
@@ -15,6 +22,7 @@ from protean.server.subscription.event_store_subscription import (
     write_recovery_checkpoint_record,
 )
 from protean.utils.eventing import EventStoreMeta, Message, Metadata
+from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 logger = logging.getLogger(__name__)
@@ -28,6 +36,11 @@ fail_count = 0
 class Registered(Event, part_of="User"):
     id: str | None = None
     email: str | None = None
+    name: str | None = None
+
+
+class Register(Command, part_of="User"):
+    id: str | None = None
     name: str | None = None
 
 
@@ -64,6 +77,17 @@ class TransientFailingEventHandler(EventHandler, part_of=User):
     def handle_registered(self, event):
         global handler_counter, fail_count
         handler_counter += 1
+        if fail_count > 0:
+            fail_count -= 1
+            raise RuntimeError("Transient failure")
+
+
+class TransientFailingCommandHandler(CommandHandler, part_of=User):
+    """Fails while ``fail_count`` is above zero, then succeeds."""
+
+    @handle(Register)
+    def handle_register(self, command):
+        global fail_count
         if fail_count > 0:
             fail_count -= 1
             raise RuntimeError("Transient failure")
@@ -106,6 +130,8 @@ def reset_counters():
 def register(test_domain):
     test_domain.register(User)
     test_domain.register(Registered)
+    test_domain.register(Register)
+    test_domain.register(TransientFailingCommandHandler)
     test_domain.register(AlwaysFailingEventHandler)
     test_domain.register(TransientFailingEventHandler)
     test_domain.register(SucceedingEventHandler)
@@ -121,7 +147,10 @@ def _create_message(
     asynchronous: bool = True,
     idempotency_key: str | None = None,
 ) -> Message:
-    """Build a Registered event message that carries event store positions.
+    """Build a message that carries event store positions.
+
+    The message holds a ``Registered`` event, or a ``Register`` command when
+    ``idempotency_key`` is given.
 
     Args:
         user_id: Generated when omitted.
@@ -139,8 +168,13 @@ def _create_message(
     user = User(id=user_id, email="test@example.com", name="Test")
     user.raise_(Registered(id=user_id, email="test@example.com", name="Test"))
 
-    event = user._events[-1]
-    message = Message.from_domain_object(event)
+    if idempotency_key is None:
+        message = Message.from_domain_object(user._events[-1])
+    else:
+        command = Register(id=user_id, name="Test")
+        message = Message.from_domain_object(
+            current_domain._enrich_command(command, asynchronous=asynchronous)
+        )
 
     metadata_dict = message.metadata.to_dict()
     metadata_dict["event_store"] = EventStoreMeta(
@@ -1426,7 +1460,7 @@ class TestIdempotencyRecording:
     async def test_success_records_idempotency_when_store_active(
         self, test_domain, monkeypatch
     ):
-        sub = _make_subscription(test_domain, SucceedingEventHandler)
+        sub = _make_subscription(test_domain, TransientFailingCommandHandler)
         stub = _StubIdempotencyStore()
         monkeypatch.setattr(sub.engine.domain, "_idempotency_store", stub)
 
@@ -1441,7 +1475,9 @@ class TestIdempotencyRecording:
 
     @pytest.mark.asyncio
     async def test_failure_does_not_record_idempotency(self, test_domain, monkeypatch):
-        sub = _make_subscription(test_domain, AlwaysFailingEventHandler)
+        global fail_count
+        fail_count = 1
+        sub = _make_subscription(test_domain, TransientFailingCommandHandler)
         stub = _StubIdempotencyStore()
         monkeypatch.setattr(sub.engine.domain, "_idempotency_store", stub)
 

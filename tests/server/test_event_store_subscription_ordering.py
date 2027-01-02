@@ -10,7 +10,14 @@ from uuid import uuid4
 
 import pytest
 
-from protean import Aggregate, Event, EventHandler, apply
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    EventHandler,
+    apply,
+)
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import (
     EventStoreSubscription,
@@ -18,10 +25,16 @@ from protean.server.subscription.event_store_subscription import (
 )
 from protean.utils import recovery_trace
 from protean.utils.eventing import EventStoreMeta, Message, Metadata
+from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
 class Registered(Event, part_of="User"):
+    id: str | None = None
+    name: str | None = None
+
+
+class Register(Command, part_of="User"):
     id: str | None = None
     name: str | None = None
 
@@ -42,6 +55,12 @@ class NameCheckingHandler(EventHandler, part_of=User):
     def handle_registered(self, event):
         if event.name == "bad":
             raise RuntimeError("handler failure")
+
+
+class RegisterHandler(CommandHandler, part_of=User):
+    @handle(Register)
+    def handle_register(self, command):
+        pass
 
 
 class _RecordingEngine(Engine):
@@ -87,6 +106,8 @@ class _ActiveIdempotencyStore:
 def register(test_domain):
     test_domain.register(User)
     test_domain.register(Registered)
+    test_domain.register(Register)
+    test_domain.register(RegisterHandler)
     test_domain.register(NameCheckingHandler)
     test_domain.init(traverse=False)
     return test_domain
@@ -101,7 +122,13 @@ def _message(
     user_id = str(uuid4())
     user = User(id=user_id, name=name)
     user.raise_(Registered(id=user_id, name=name))
-    message = Message.from_domain_object(user._events[-1])
+    if idempotency_key is None:
+        message = Message.from_domain_object(user._events[-1])
+    else:
+        command = Register(id=user_id, name=name)
+        message = Message.from_domain_object(
+            current_domain._enrich_command(command, asynchronous=asynchronous)
+        )
     metadata_dict = message.metadata.to_dict()
     metadata_dict["event_store"] = EventStoreMeta(
         position=0, global_position=global_position
@@ -123,7 +150,9 @@ def _write_event(test_domain, msg: Message) -> None:
     )
 
 
-def _subscription(test_domain, steps: list, **kwargs) -> _RecordingSubscription:
+def _subscription(
+    test_domain, steps: list, handler=NameCheckingHandler, **kwargs
+) -> _RecordingSubscription:
     engine = _RecordingEngine(domain=test_domain, test_mode=False)
     engine.steps = steps
     options = {
@@ -135,9 +164,7 @@ def _subscription(test_domain, steps: list, **kwargs) -> _RecordingSubscription:
         "retry_delay_seconds": 0,
     }
     options.update(kwargs)
-    subscription = _RecordingSubscription(
-        engine, "test", NameCheckingHandler, **options
-    )
+    subscription = _RecordingSubscription(engine, "test", handler, **options)
     subscription.steps = steps
     return subscription
 
@@ -217,7 +244,7 @@ async def test_idempotent_skip_moves_the_cursor_and_counts_as_handled(
     register, monkeypatch
 ):
     with recovery_trace.capture() as steps:
-        sub = _subscription(register, steps)
+        sub = _subscription(register, steps, handler=RegisterHandler)
         monkeypatch.setattr(
             sub.engine.domain, "_idempotency_store", _ActiveIdempotencyStore()
         )
