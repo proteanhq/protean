@@ -120,6 +120,27 @@ class TestEnvironmentSections:
             None, "the command cannot read the config file"
         )
 
+    def test_a_setting_named_like_the_environment(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("PROTEAN_ENV", "testing")
+        assert _of_config(tmp_path, f"testing = true\n{SQLITE}") == Adapter("sqlite")
+
+    def test_a_table_under_a_setting_named_like_the_environment(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setenv("PROTEAN_ENV", "testing")
+        config = f'{SQLITE}\n[testing.databases.default]\nprovider = "postgresql"\n'
+        assert _of_config(tmp_path, config) == Adapter("postgresql")
+
+    def test_an_absent_setting_named_like_the_environment(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("PROTEAN_ENV", "testing")
+        assert _of_config(tmp_path, SQLITE) == Adapter("sqlite")
+
+    def test_a_table_setting_named_like_the_environment(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("PROTEAN_ENV", "lint")
+        assert _of_config(tmp_path, f"lint = true\n{SQLITE}") == Adapter(
+            None, "the command cannot read the config file"
+        )
+
 
 class TestDomainCall:
     def test_a_dict_literal_replaces_the_config_file(self, tmp_path):
@@ -148,6 +169,22 @@ class TestDomainCall:
         assert _of_call(tmp_path, arguments, SQLITE) == Adapter(
             None, "the `Domain(...)` call of `shop` unpacks arguments"
         )
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ("True", Adapter("mysql")),
+            ("FLAG", Adapter(None, "the `config` of `shop` is not a dict literal")),
+            ("load()", Adapter(None, "the `config` of `shop` is not a dict literal")),
+        ],
+    )
+    def test_a_setting_named_like_the_environment(
+        self, tmp_path, monkeypatch, value, expected
+    ):
+        monkeypatch.setenv("PROTEAN_ENV", "testing")
+        databases = '"databases": {"default": {"provider": "mysql"}}'
+        arguments = f'config={{"testing": {value}, {databases}}}'
+        assert _of_call(tmp_path, arguments) == expected
 
     def test_no_config_argument_reads_the_file(self, tmp_path):
         assert _of_call(tmp_path, "config=None", SQLITE) == Adapter("sqlite")

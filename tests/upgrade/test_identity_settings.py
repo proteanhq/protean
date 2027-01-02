@@ -20,6 +20,7 @@ from tests.support.upgrade_roles import (
 )
 
 SECTION = "[tool.protean]\n"
+DOMAIN = "from protean import Domain\n\nshop = Domain(config={config})\n"
 
 
 def _add(folder: Path, *modules: str) -> Path:
@@ -27,6 +28,13 @@ def _add(folder: Path, *modules: str) -> Path:
     for module in modules:
         shutil.copy(ROLES / module, folder / module)
     return folder / modules[0]
+
+
+def _settings_of_dict(folder: Path, config: str) -> IdentitySettings | None:
+    """Return the settings read for a domain whose ``config=`` is that source text."""
+    path = _add(folder, "order.py")
+    (folder / "domain.py").write_text(DOMAIN.format(config=config))
+    return identity_settings(load_project(folder), path)
 
 
 def _annotation(result) -> str:
@@ -394,6 +402,45 @@ class TestEnvironment:
     def test_section_that_is_no_table(self, tmp_path, monkeypatch):
         monkeypatch.setenv("PROTEAN_ENV", "staging")
         _assert_unreadable(run(tmp_path, "order.py", config="staging = 5\n"))
+
+    def test_setting_named_like_the_environment(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("PROTEAN_ENV", "testing")
+        config = "testing = true\n" + INTEGER
+        assert _annotation(run(tmp_path, "order.py", config=config)) == "int"
+
+    @pytest.mark.parametrize(
+        ("environment", "value", "expected"),
+        [
+            ("testing", "True", IdentitySettings("uuid", "integer")),
+            ("testing", "FLAG", None),
+            ("testing", "load()", None),
+            ("lint", "True", None),
+        ],
+    )
+    def test_setting_of_the_dict_named_like_the_environment(
+        self, tmp_path, monkeypatch, environment, value, expected
+    ):
+        monkeypatch.setenv("PROTEAN_ENV", environment)
+        config = f'{{"{environment}": {value}, "identity_type": "integer"}}'
+        assert _settings_of_dict(tmp_path, config) == expected
+
+    @pytest.mark.parametrize(
+        ("config", "identity_type"),
+        [
+            (
+                '{"testing": {"identity_type": "integer"}, "identity_type": "string"}',
+                "integer",
+            ),
+            ('{"testing": {"identity_type": "integer"}, "testing": True}', "string"),
+            ('{"testing": True, "testing": {"identity_type": "integer"}}', "integer"),
+        ],
+    )
+    def test_table_of_the_dict_under_a_setting_named_like_the_environment(
+        self, tmp_path, monkeypatch, config, identity_type
+    ):
+        monkeypatch.setenv("PROTEAN_ENV", "testing")
+        expected = IdentitySettings("uuid", identity_type)
+        assert _settings_of_dict(tmp_path, config) == expected
 
     @pytest.mark.parametrize(
         "value, annotation", [(None, "int"), ("uuid", "uuid.UUID")]

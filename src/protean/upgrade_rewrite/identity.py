@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from protean.domain.config import Config2
+from protean.domain.config import Config2, _is_plain_setting
 from protean.upgrade_rewrite.config_writes import config_writes
 from protean.upgrade_rewrite.project import DomainInfo, Project
 from protean.upgrade_rewrite.providers import (
@@ -102,8 +102,10 @@ def _literal_config(
 ) -> dict[str, Any] | None:
     """Return the identity values of a dict literal, its ``environment`` section included.
 
-    ``None`` means the expression is not a dict literal, a key is not a constant, or
-    an identity value is not a string literal.
+    A constant under ``environment`` is skipped when the name is a plain setting,
+    such as ``testing``. ``None`` means the expression is not a dict literal, a key
+    is not a constant, an identity value is not a string literal, or any other value
+    under ``environment`` cannot be read.
     """
     if not isinstance(expression, ast.Dict):
         return None
@@ -114,14 +116,23 @@ def _literal_config(
         found: str | dict[str, Any] | None
         if key.value in _KEYS:
             found = _string_literal(value)
-        elif environment is not None and key.value == environment:
-            found = _literal_config(value, None)
-        else:
+        elif environment is None or key.value != environment:
             continue
+        elif _is_constant_setting(environment, value):
+            # Python keeps the last value of a repeated key, so an earlier table is void.
+            values.pop(environment, None)
+            continue
+        else:
+            found = _literal_config(value, None)
         if found is None:
             return None
         values[key.value] = found
     return values
+
+
+def _is_constant_setting(name: str, value: ast.expr) -> bool:
+    """Return whether ``value`` is a constant and ``name`` is a plain setting."""
+    return isinstance(value, ast.Constant) and _is_plain_setting(name)
 
 
 def _string_literal(expression: ast.expr) -> str | None:

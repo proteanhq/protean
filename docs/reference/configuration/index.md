@@ -84,21 +84,24 @@ Only a configuration file is substituted. In a dictionary passed as `config`,
 ### `debug`
 
 Protean stores `debug` on `domain.config` for the application's own use. It
-does not act on the key.
+acts only on a `[debug]` table, which it applies as an overlay when
+`PROTEAN_ENV` is `debug`. See [Multiple Environments](#multiple-environments).
 
 Default: `None`
 
 ### `testing`
 
 Protean stores `testing` on `domain.config` for the application's own use. It
-does not act on the key.
+acts only on a `[testing]` table, which it applies as an overlay when
+`PROTEAN_ENV` is `testing`. See [Multiple Environments](#multiple-environments).
 
 Default: `None`
 
 ### `secret_key`
 
 Protean stores `secret_key` on `domain.config` for the application's own use.
-It does not act on the key. A secret key should be a long random `bytes` or
+It acts only on a `[secret_key]` table, which it applies as an overlay when
+`PROTEAN_ENV` is `secret_key`. A secret key should be a long random `bytes` or
 `str`.
 
 You can generate a secret key with the following command:
@@ -884,6 +887,12 @@ configuration.
 
 When `PROTEAN_ENV` is unset, Protean uses the base configuration and applies
 no overlay.
+
+`PROTEAN_ENV` can name a setting whose default is not a table, such as
+[`testing`](#testing) or [`debug`](#debug). With `testing = true` and
+`PROTEAN_ENV=testing`, Protean reads the value as the setting and applies no
+overlay. A `[testing]` table applies as an overlay. Under any other name, a
+value that is not a table raises `ConfigurationError`.
 
 Protean has a default configuration that uses the memory and inline providers.
 Configurations in the `toml` file override it, and an environment-specific configuration can override
