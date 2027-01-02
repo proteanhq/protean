@@ -1973,23 +1973,24 @@ class TestRollbackInsideARefusedWrite:
     def test_change_to_an_unchanged_child_undone_after_a_save_is_written_back(
         self, machine, test_domain
     ):
-        def roll_back_save_and_refuse(machine):
+        def roll_back_save_and_refuse():
             uow.rollback()
             machine.units[0].note = "draft"
             repository.add(machine)
-            raise ValidationError({"_entity": ["Refused"]})
+            raise ValidationError({"code": ["Refused"]})
 
         repository = test_domain.repository_for(Machine)
         uow = UnitOfWork()
         uow.start()
         machine.speed = 2
         repository.add(machine)
-        pending_after.append(roll_back_save_and_refuse)
+        pending.append(_open_block)
+        pending_in_validator.append(roll_back_save_and_refuse)
 
-        with pytest.raises(ValidationError, match="Refused"), atomic_change(machine):
-            pass
+        with pytest.raises(ValidationError, match="Refused"):
+            machine.code = "x"
 
-        assert pending_after == []
+        assert pending == pending_in_validator == []
         assert machine.units[0].note is None
         repository.add(machine)
         assert _by_label(repository.get(machine.id)) == _by_label(machine)
@@ -2000,10 +2001,10 @@ class TestRollbackInsideARefusedWrite:
     ):
         """The unit that holds the new bolt is itself unchanged, so no save writes it."""
 
-        def roll_back_save_and_refuse(machine):
+        def roll_back_save_and_refuse():
             uow.rollback()
             repository.add(machine)
-            raise ValidationError({"_entity": ["Refused"]})
+            raise ValidationError({"code": ["Refused"]})
 
         repository = test_domain.repository_for(Machine)
         uow = UnitOfWork()
@@ -2011,14 +2012,21 @@ class TestRollbackInsideARefusedWrite:
         machine.speed = 2
         repository.add(machine)
         machine.units[0].bolts = [Bolt(name="m8")]
-        pending_after.append(roll_back_save_and_refuse)
+        pending.append(_open_block)
+        pending_in_validator.append(roll_back_save_and_refuse)
 
-        with pytest.raises(ValidationError, match="Refused"), atomic_change(machine):
-            pass
+        with pytest.raises(ValidationError, match="Refused"):
+            machine.code = "x"
 
-        assert pending_after == []
+        assert pending == pending_in_validator == []
         repository.add(machine)
         assert _by_label(repository.get(machine.id)) == _by_label(machine)
+
+
+def _open_block(machine):
+    """Open and close a block, so the write that runs this can undo a change to any entity."""
+    with atomic_change(machine):
+        pass
 
 
 def _without_version(machine):
