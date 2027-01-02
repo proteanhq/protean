@@ -296,6 +296,7 @@ class _EntitySnapshot(NamedTuple):
     has_joined: bool
     flags: tuple[bool, bool, bool]
     rollbacks: int
+    last_save: int
     changed_links: frozenset[str]
     cache: dict[str, Any]
     cache_items: dict[str, list[Any]]
@@ -364,6 +365,7 @@ def _snapshot_entity(entity: Any, copy_containers: bool = True) -> _EntitySnapsh
         has_joined=entity._has_joined,
         flags=(state._new, state._changed, state._destroyed),
         rollbacks=state.rollbacks,
+        last_save=state.last_save,
         changed_links=state.changed_links,
         cache=dict(cache),
         cache_items={
@@ -414,15 +416,20 @@ def _restore_entities(snapshots: list[_EntitySnapshot]) -> None:
     because one snapshot can sit in nested ``atomic_change`` blocks and be
     restored by each. Runs no validation and no invariants.
 
-    An entity that a Unit of Work rollback put back after its snapshot keeps the
-    flags that the rollback set. Its trackers then record what the next save has to
-    write for the restored children.
+    An entity that a save wrote, or a Unit of Work rollback put back, after its
+    snapshot keeps the flags that say whether its row exists. An entity that a save
+    wrote is also marked changed, because the row holds the undone values. The
+    trackers then record what the next save has to write for the restored children.
     """
+    saved = {id(each.entity) for each in snapshots if _was_saved(each)}
     # The flags and trackers show which rows exist only until the restore.
-    rolled_back = [
+    outdated = [
         (snapshot.entity, _stored_in_loaded_fields(snapshot))
         for snapshot in snapshots
-        if _was_rolled_back(snapshot)
+        if _was_saved(snapshot)
+        or _was_rolled_back(snapshot)
+        # A save can write a child and leave its unchanged parent out.
+        or any(id(child) in saved for child in _children_in(snapshot))
     ]
     for snapshot in snapshots:
         entity = snapshot.entity
@@ -453,7 +460,7 @@ def _restore_entities(snapshots: list[_EntitySnapshot]) -> None:
         )
 
     # The flags of every child are back, and the records depend on them.
-    for entity, rows in rolled_back:
+    for entity, rows in outdated:
         for name, children in rows.items():
             rebuild_changes(entity, name, children)
 
@@ -464,14 +471,31 @@ def _was_rolled_back(snapshot: _EntitySnapshot) -> bool:
     return rollbacks != snapshot.rollbacks
 
 
+def _was_saved(snapshot: _EntitySnapshot) -> bool:
+    """Return whether a save that was not rolled back wrote the entity after ``snapshot``."""
+    last_save: int = snapshot.entity._state.last_save
+    # A rollback puts back the number of an earlier save, which is not higher.
+    return last_save > snapshot.last_save
+
+
+def _children_in(snapshot: _EntitySnapshot) -> Iterator[Any]:
+    """Yield each child entity that the loaded association fields in ``snapshot`` hold."""
+    for name in association_fields(snapshot.entity):
+        if name in snapshot.cache_items:
+            yield from snapshot.cache_items[name]
+        elif snapshot.cache.get(name) is not None:
+            yield snapshot.cache[name]
+
+
 def _restore_flags(snapshot: _EntitySnapshot) -> None:
-    """Put back the flags in ``snapshot``, unless a rollback has set them since."""
+    """Put back the flags in ``snapshot``, unless a save or a rollback has set them since."""
     state = snapshot.entity._state
-    if not _was_rolled_back(snapshot):
+    was_saved = _was_saved(snapshot)
+    if not was_saved and not _was_rolled_back(snapshot):
         state._new, state._changed, state._destroyed = snapshot.flags
         state.changed_links = snapshot.changed_links
-    elif snapshot.flags[1] and not state._changed:
-        # A save after the rollback cleared the flag of an edit that came before it.
+    elif (was_saved or snapshot.flags[1]) and not state._changed:
+        # The save cleared the flag, and its row holds values that the restore undoes.
         state.mark_changed()
 
 
@@ -602,11 +626,16 @@ def _keep_save(captured: _SuppliedChild) -> _EntitySnapshot:
         snapshot = snapshot._replace(
             flags=(False, True, False),
             rollbacks=state.rollbacks,
+            last_save=state.last_save,
             values={**snapshot.values, id_name: getattr(entity, id_name)},
             fields_set=snapshot.fields_set | {id_name},
         )
     if state._destroyed:
-        return snapshot._replace(flags=(False, False, True), rollbacks=state.rollbacks)
+        return snapshot._replace(
+            flags=(False, False, True),
+            rollbacks=state.rollbacks,
+            last_save=state.last_save,
+        )
     return snapshot
 
 

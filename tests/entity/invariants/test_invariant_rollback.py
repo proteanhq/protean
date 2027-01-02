@@ -1940,6 +1940,86 @@ class TestRollbackInsideARefusedWrite:
         assert repository.get(machine.id).touched == 0
         assert _by_label(repository.get(machine.id)) == _by_label(machine)
 
+    @pytest.mark.parametrize("machine", ["stored"], indirect=True)
+    @pytest.mark.parametrize("rolls_back", [True, False])
+    def test_change_to_an_unchanged_aggregate_undone_after_a_save_is_written_back(
+        self, machine, rolls_back, test_domain
+    ):
+        def save_and_refuse():
+            if rolls_back:
+                uow.rollback()
+            machine.touched = 9
+            repository.add(machine)
+            raise ValidationError({"code": ["Refused"]})
+
+        repository = test_domain.repository_for(Machine)
+        uow = UnitOfWork()
+        uow.start()
+        repository.add(machine)
+        assert not machine.state_.is_changed
+        pending_in_validator.append(save_and_refuse)
+
+        with pytest.raises(ValidationError, match="Refused"):
+            machine.code = "x"
+
+        assert pending_in_validator == []
+        assert machine.touched == 0
+        repository.add(machine)
+        if not rolls_back:
+            uow.commit()
+        assert repository.get(machine.id).touched == 0
+
+    @pytest.mark.parametrize("machine", ["stored"], indirect=True)
+    def test_change_to_an_unchanged_child_undone_after_a_save_is_written_back(
+        self, machine, test_domain
+    ):
+        def roll_back_save_and_refuse(machine):
+            uow.rollback()
+            machine.units[0].note = "draft"
+            repository.add(machine)
+            raise ValidationError({"_entity": ["Refused"]})
+
+        repository = test_domain.repository_for(Machine)
+        uow = UnitOfWork()
+        uow.start()
+        machine.speed = 2
+        repository.add(machine)
+        pending_after.append(roll_back_save_and_refuse)
+
+        with pytest.raises(ValidationError, match="Refused"), atomic_change(machine):
+            pass
+
+        assert pending_after == []
+        assert machine.units[0].note is None
+        repository.add(machine)
+        assert _by_label(repository.get(machine.id)) == _by_label(machine)
+
+    @pytest.mark.parametrize("machine", ["stored"], indirect=True)
+    def test_child_first_stored_by_a_save_before_the_refusal_is_not_inserted_again(
+        self, machine, test_domain
+    ):
+        """The unit that holds the new bolt is itself unchanged, so no save writes it."""
+
+        def roll_back_save_and_refuse(machine):
+            uow.rollback()
+            repository.add(machine)
+            raise ValidationError({"_entity": ["Refused"]})
+
+        repository = test_domain.repository_for(Machine)
+        uow = UnitOfWork()
+        uow.start()
+        machine.speed = 2
+        repository.add(machine)
+        machine.units[0].bolts = [Bolt(name="m8")]
+        pending_after.append(roll_back_save_and_refuse)
+
+        with pytest.raises(ValidationError, match="Refused"), atomic_change(machine):
+            pass
+
+        assert pending_after == []
+        repository.add(machine)
+        assert _by_label(repository.get(machine.id)) == _by_label(machine)
+
 
 def _without_version(machine):
     """Return the values of ``machine`` without its version, which a rollback sets back."""
@@ -2003,6 +2083,56 @@ class TestSaveOfAShallowCopyInsideAnOpenChange:
         machine.label = "fine"
 
         assert pending_after == []
+        assert repository.get(machine.id).touched == 7
+
+    @pytest.mark.parametrize("machine", ["stored"], indirect=True)
+    @pytest.mark.parametrize(
+        "remove",
+        [
+            lambda machine: machine.units.remove(machine.units[0]),
+            lambda machine: setattr(machine, "plate", None),
+            lambda machine: setattr(machine, "plate", Plate(name="steel")),
+            lambda machine: setattr(machine.units[0], "cover", None),
+        ],
+        ids=["unit", "plate", "replaced_plate", "cover"],
+    )
+    def test_copy_with_a_removed_child_deletes_nothing(
+        self, machine, remove, test_domain
+    ):
+        def remove_and_save_copy(machine):
+            remove(machine)
+            shallow = copy.copy(machine)
+            with pytest.raises(IncorrectUsageError):
+                repository.add(shallow)
+            raise ValidationError({"_entity": ["Refused"]})
+
+        repository = test_domain.repository_for(Machine)
+        before = _by_label(repository.get(machine.id))
+        pending_after.append(remove_and_save_copy)
+
+        with UnitOfWork():
+            with pytest.raises(ValidationError, match="Refused"):
+                machine.label = "fine"
+
+        assert pending_after == []
+        assert _by_label(repository.get(machine.id)) == before
+
+    @pytest.mark.parametrize("machine", ["stored"], indirect=True)
+    def test_copy_with_a_child_added_back_and_saved_is_saved(
+        self, machine, test_domain
+    ):
+        repository = test_domain.repository_for(Machine)
+        unit = machine.units[0]
+        machine.units.remove(unit)
+        machine.units.append(unit)
+        test_domain.repository_for(Unit)._dao.save(unit)
+        assert not unit.state_.is_changed
+
+        with atomic_change(machine):
+            shallow = copy.copy(machine)
+            shallow.touched = 7
+            repository.add(shallow)
+
         assert repository.get(machine.id).touched == 7
 
 
