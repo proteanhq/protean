@@ -5312,10 +5312,13 @@ scalable message processing. This is the <strong>recommended subscription type f
 production workloads</strong>.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Setting <code>default_subscription_type = "stream"</code> in your domain configuration
-automatically enables the <a href="../../../concepts/async-processing/outbox/">transactional outbox</a>. The outbox is
-required so that domain events committed to your database are reliably
-published to Redis Streams.</p>
+<p>Under asynchronous processing, a handler with a stream subscription needs
+<code>enabled = true</code> under
+<a href="../../configuration/#outbox"><code>[outbox]</code></a>. The
+<a href="../../../concepts/async-processing/outbox/">transactional outbox</a> publishes the
+events committed to your database to Redis Streams. In a domain with
+synchronous processing, <code>enabled = false</code> is also valid, and the handler then
+runs in the process that raises the event.</p>
 </div>
 <h3 id="stream-how-it-works">How It Works</h3>
 <p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/38efc6fb9dab5473-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/38efc6fb9dab5473-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
@@ -5429,6 +5432,10 @@ steps.</p>
     <span class="p">},</span>
 <span class="p">):</span> <span class="o">...</span>
 </code></pre></div>
+<p>A stream subscription reads what the <a href="../../configuration/#outbox">outbox</a>
+publishes:</p>
+<div class="highlight"><pre><span></span><code><span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"outbox"</span><span class="p">][</span><span class="s2">"enabled"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
+</code></pre></div>
 <h3 id="streamsubscription-configuration-options">StreamSubscription Configuration Options</h3>
 <p>See <a href="../configuration/#streamsubscription-options">StreamSubscription
 Options</a> for each option and its
@@ -5436,9 +5443,11 @@ default.</p>
 <h4 id="stream-asynchronous-commands">Asynchronous commands</h4>
 <p>The first command handler registered for a stream category decides the
 <a href="../configuration/#streamsubscription-options">subscription type</a> of that category.
-When the outbox is active and that type is <code>stream</code>, <code>domain.process()</code> writes an
+When the outbox is on and that type is <code>stream</code>, <code>domain.process()</code> writes an
 asynchronous command to the event store and to the outbox, and the server runs its
-handler from the broker. When no Unit of Work is active and the outbox row
+handler from the broker. When the outbox is off and that type is <code>stream</code>,
+<code>domain.process()</code> <a href="../configuration/#asynchronous-command-with-the-outbox-off">raises <code>ConfigurationError</code></a>
+and stores nothing. When no Unit of Work is active and the outbox row
 cannot be saved, <code>domain.process()</code> raises <code>TransactionError</code>. The command is
 then stored and never handled. A command whose <code>sequential_by</code> value cannot name
 a partition <a href="../sequential-by/">raises <code>ValidationError</code></a> and is not stored.</p>

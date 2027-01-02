@@ -21,7 +21,7 @@ Protean provides two subscription types for connecting handlers to message sourc
 
 Note
 
-Setting `default_subscription_type = "stream"` in your domain configuration automatically enables the [transactional outbox](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/index.md). The outbox is required so that domain events committed to your database are reliably published to Redis Streams.
+Under asynchronous processing, a handler with a stream subscription needs `enabled = true` under [`[outbox]`](https://docs.proteanhq.com/dev/reference/configuration/#outbox). The [transactional outbox](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/index.md) publishes the events committed to your database to Redis Streams. In a domain with synchronous processing, `enabled = false` is also valid, and the handler then runs in the process that raises the event.
 
 ### How It Works
 
@@ -122,13 +122,19 @@ class RetryingHandler(
 ): ...
 ```
 
+A stream subscription reads what the [outbox](https://docs.proteanhq.com/dev/reference/configuration/#outbox) publishes:
+
+```
+domain.config["outbox"]["enabled"] = True
+```
+
 ### StreamSubscription Configuration Options
 
 See [StreamSubscription Options](https://docs.proteanhq.com/dev/reference/server/configuration/#streamsubscription-options) for each option and its default.
 
 #### Asynchronous commands
 
-The first command handler registered for a stream category decides the [subscription type](https://docs.proteanhq.com/dev/reference/server/configuration/#streamsubscription-options) of that category. When the outbox is active and that type is `stream`, `domain.process()` writes an asynchronous command to the event store and to the outbox, and the server runs its handler from the broker. When no Unit of Work is active and the outbox row cannot be saved, `domain.process()` raises `TransactionError`. The command is then stored and never handled. A command whose `sequential_by` value cannot name a partition [raises `ValidationError`](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md) and is not stored.
+The first command handler registered for a stream category decides the [subscription type](https://docs.proteanhq.com/dev/reference/server/configuration/#streamsubscription-options) of that category. When the outbox is on and that type is `stream`, `domain.process()` writes an asynchronous command to the event store and to the outbox, and the server runs its handler from the broker. When the outbox is off and that type is `stream`, `domain.process()` [raises `ConfigurationError`](https://docs.proteanhq.com/dev/reference/server/configuration/#asynchronous-command-with-the-outbox-off) and stores nothing. When no Unit of Work is active and the outbox row cannot be saved, `domain.process()` raises `TransactionError`. The command is then stored and never handled. A command whose `sequential_by` value cannot name a partition [raises `ValidationError`](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md) and is not stored.
 
 #### Stream retention
 

@@ -5252,8 +5252,9 @@ does not retry it.</p>
 <p>Each subscription type handles failures differently based on its
 underlying transport, but all share the same configuration model.</p>
 <h3 id="streamsubscription">StreamSubscription</h3>
-<p>Used with Redis Streams for event and command handlers when
-<code>default_subscription_type = "stream"</code>.</p>
+<p>Used with Redis Streams for an event or command handler whose subscription type
+is <code>stream</code>. The type comes from the handler's options or from the
+<a href="../../../reference/server/configuration/#configuration-methods">server configuration</a>.</p>
 <p><strong>Flow</strong>: Handler fails &rarr; NACK + retry &rarr; DLQ after exhaustion</p>
 <ol>
 <li>Handler raises an exception.</li>
@@ -5290,8 +5291,8 @@ time stays pending until an operator removes it.</p>
 <span class="n">enable_dlq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 </code></pre></div>
 <h3 id="eventstoresubscription">EventStoreSubscription</h3>
-<p>Used with event stores (Memory, MessageDB) for event and command handlers
-when <code>default_subscription_type = "event_store"</code> (the default).</p>
+<p>Used for a handler that reads the event store, which is the default. It works with every
+event store adapter.</p>
 <p><strong>Flow</strong>: Handler fails &rarr; position recorded &rarr; recovery pass retries</p>
 <ol>
 <li>Handler raises an exception. The read position advances normally so the

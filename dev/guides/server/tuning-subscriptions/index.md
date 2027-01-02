@@ -16,6 +16,16 @@ A profile is a named bundle of subscription settings. Naming one is the shortest
 profile = "batch"
 ```
 
+The `production`, `fast`, `batch` and `debug` profiles select a stream subscription, which reads what the [outbox](https://docs.proteanhq.com/dev/guides/server/outbox/#enable-the-outbox) publishes. Turn the outbox on in the same file, or `init()` raises `ConfigurationError`:
+
+```
+# domain.toml
+[outbox]
+enabled = true
+```
+
+Every example on this page that names one of these profiles needs that setting. In a domain with synchronous processing, [`enabled = false`](https://docs.proteanhq.com/dev/guides/server/outbox/#run-stream-handlers-without-an-outbox) is also valid.
+
 Protean has five built-in profiles. [Profile Defaults](https://docs.proteanhq.com/dev/reference/server/configuration/#profile-defaults) lists the values each one sets.
 
 | Profile      | Reach for it when                                                                                 |

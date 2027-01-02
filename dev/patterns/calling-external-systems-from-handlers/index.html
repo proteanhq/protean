@@ -3543,7 +3543,11 @@ so the caller's own version retry does not send again. The same deferral
 applies inside a <code>@use_case</code> method, a <code>with UnitOfWork():</code> block and an
 explicit <code>UnitOfWork.start()</code>. Outside any Unit of Work,
 <code>domain.process(command, asynchronous=True)</code> handles the command at once and
-returns its result. See <a href="../../adr/0031-handlers-persist-or-call-out/#when-the-call-comes-first-and-the-write-needs-its-result">ADR-0031</a>
+returns its result.</p>
+<p>When a stream subscription reads the stream category of <code>RecordDispatchResult</code>, set
+<code>enabled = true</code> under <a href="../../reference/configuration/#outbox"><code>[outbox]</code></a>.
+With the outbox off, <code>domain.process(command, asynchronous=True)</code> raises
+<code>ConfigurationError</code> after the channel has sent the message. See <a href="../../adr/0031-handlers-persist-or-call-out/#when-the-call-comes-first-and-the-write-needs-its-result">ADR-0031</a>
 for the reasons.</p>
 <p>A process that stops after the commit and before the command runs leaves the
 command stored and not handled, the same risk that events handled in sync mode

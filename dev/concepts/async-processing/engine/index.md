@@ -137,14 +137,15 @@ class ExternalEventSubscriber(Subscriber, broker="default", stream="external_eve
 
 ### Outbox Processors
 
-When the outbox is enabled (via `default_subscription_type = "stream"`), the Engine creates `OutboxProcessor`s, which publish outbox rows to the configured broker. [How It Works](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/#how-it-works) explains which database providers get one. This configuration turns the outbox on:
+When the outbox is on (`enabled = true` under `[outbox]`), the Engine creates `OutboxProcessor`s, which publish outbox rows to the configured broker. [How It Works](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/#how-it-works) explains which database providers get one. This configuration turns the outbox on:
 
 ```
 # Configuration in domain.toml
 [server]
-default_subscription_type = "stream"   # Enables outbox
+default_subscription_type = "stream"
 
 [outbox]
+enabled = true
 broker = "default"
 messages_per_tick = 10
 tick_interval = 1

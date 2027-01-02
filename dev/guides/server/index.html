@@ -5016,8 +5016,12 @@ protean<span class="w"> </span>server<span class="w"> </span>--domain<span class
 protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="o">=</span>my_domain<span class="w"> </span>--workers<span class="w"> </span><span class="m">4</span>
 </code></pre></div>
 <p>Multi-worker mode requires stream subscriptions so that Redis consumer groups
-can distribute messages across workers. Set this in your <code>domain.toml</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="k">[server]</span>
+can distribute messages across workers. Stream subscriptions read what the
+<a href="outbox/">outbox</a> publishes. Set both in your <code>domain.toml</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[outbox]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+
+<span class="k">[server]</span>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span>
 </code></pre></div>
 <p>See <a href="../../reference/server/supervisor/">Multi-Worker Mode</a> for how the

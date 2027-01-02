@@ -14,6 +14,9 @@ Add the `[server.priority_lanes]` section to your domain configuration:
 # domain.toml
 command_processing = "sync"
 
+[outbox]
+enabled = true
+
 [server]
 default_subscription_type = "stream"
 
@@ -168,6 +171,7 @@ domain = Domain(
     name="CRM",
     config={
         "command_processing": "sync",
+        "outbox": {"enabled": True},
         "server": {
             "default_subscription_type": "stream",
             "priority_lanes": {"enabled": True, "threshold": 0},

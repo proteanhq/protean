@@ -5154,11 +5154,14 @@ uses a deferred command.</p>
 describes both paths.</p>
 <p>When you use a broker, follow these rules:</p>
 <ul>
-<li>Set <code>default_subscription_type</code> to <code>"stream"</code> for the domain before you select <code>stream</code>
-  for one command handler. That setting turns on the
-  <a href="../../../concepts/async-processing/outbox/">outbox</a>. In any other domain, the server
-  never receives the handler's asynchronous commands.
-  <a href="https://github.com/proteanhq/protean/issues/3043">Issue 3043</a> tracks this limit.</li>
+<li>Set <code>enabled = true</code> under <a href="../../server/outbox/#enable-the-outbox"><code>[outbox]</code></a>. The
+  outbox publishes an asynchronous command when a <code>stream</code> subscription reads the
+  command's stream category. With the outbox off, <code>domain.process()</code> raises
+  <code>ConfigurationError</code> for such a command and stores nothing.</li>
+<li>Set <code>default_subscription_type = "stream"</code> under <code>[server]</code> in a process that submits
+  a command and has no command handler for its stream category. When the configuration of
+  that process chooses <code>event_store</code> for the category, the command gets no outbox row, and
+  a <code>stream</code> handler in another process never receives it.</li>
 <li>Give every command handler of an aggregate the same subscription type. Command
   handlers in one stream category share one subscription, and it takes its settings from
   the first handler registered.</li>

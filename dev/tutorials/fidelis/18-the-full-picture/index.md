@@ -95,6 +95,9 @@ URI = "${REDIS_URL}"
 provider = "message_db"
 database_uri = "${MESSAGE_DB_URL}"
 
+[outbox]
+enabled = true
+
 [server]
 default_subscription_type = "stream"
 # Fills only fields the server defaults leave unset, such as circuit_breaker_threshold

@@ -8,7 +8,7 @@ ______________________________________________________________________
 
 ## Prerequisites
 
-- A running Protean domain with the outbox enabled (`default_subscription_type = "stream"`)
+- A running Protean domain with the outbox enabled (`enabled = true` under `[outbox]`)
 - At least one event marked `published=True`
 - An external broker configured in `domain.toml`
 
@@ -59,7 +59,7 @@ Define the external broker beside your internal broker in `domain.toml`, and nam
 ```
 # domain.toml
 [server]
-default_subscription_type = "stream"     # Turns on the outbox
+default_subscription_type = "stream"     # Handlers read from the internal broker
 
 [brokers.default]
 provider = "redis"
@@ -70,6 +70,7 @@ provider = "redis"
 URI = "redis://partner-redis:6379/0"
 
 [outbox]
+enabled = true                           # Turns on the outbox
 broker = "default"                       # Internal broker
 external_brokers = ["partner_events"]    # External broker(s) for published events
 messages_per_tick = 50
@@ -254,6 +255,7 @@ provider = "redis"
 URI = "redis://analytics-redis:6379/0"
 
 [outbox]
+enabled = true
 broker = "default"
 external_brokers = ["fulfillment_broker", "analytics_broker"]
 ```

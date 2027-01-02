@@ -3578,15 +3578,15 @@ instances that connect to the configured message broker:</p>
         <span class="n">received</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">payload</span><span class="p">)</span>
 </code></pre></div>
 <h3 id="outbox-processors">Outbox Processors</h3>
-<p>When the outbox is enabled (via <code>default_subscription_type = "stream"</code>), the
-Engine creates <code>OutboxProcessor</code>s, which publish outbox rows to the configured
+<p>When the outbox is on (<code>enabled = true</code> under <code>[outbox]</code>), the Engine creates <code>OutboxProcessor</code>s, which publish outbox rows to the configured
 broker. <a href="../outbox/#how-it-works">How It Works</a> explains which database
 providers get one. This configuration turns the outbox on:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Configuration in domain.toml</span>
 <span class="k">[server]</span>
-<span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span><span class="w">   </span><span class="c1"># Enables outbox</span>
+<span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span>
 
 <span class="k">[outbox]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 <span class="n">broker</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"default"</span>
 <span class="n">messages_per_tick</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10</span>
 <span class="n">tick_interval</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>

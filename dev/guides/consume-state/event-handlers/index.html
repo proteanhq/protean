@@ -5477,6 +5477,10 @@ the <a href="../../../concepts/async-processing/">Protean server</a> reads the m
     <span class="nd">@handle</span><span class="p">(</span><span class="n">OrderPlaced</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">send_confirmation</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">):</span> <span class="o">...</span>
 </code></pre></div>
+<p>A stream subscription reads what the
+<a href="../../server/outbox/">outbox</a> publishes, so turn the outbox on:</p>
+<div class="highlight"><pre><span></span><code><span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"outbox"</span><span class="p">][</span><span class="s2">"enabled"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
+</code></pre></div>
 <p><a href="../../../reference/server/configuration/">Server Configuration</a> lists the profiles and the
 keys of <code>subscription_config</code>.</p>
 <p>To handle the events that share one value in order, set

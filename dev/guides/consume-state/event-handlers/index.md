@@ -344,6 +344,12 @@ class OrderEventHandler(
     def send_confirmation(self, event): ...
 ```
 
+A stream subscription reads what the [outbox](https://docs.proteanhq.com/dev/guides/server/outbox/index.md) publishes, so turn the outbox on:
+
+```
+domain.config["outbox"]["enabled"] = True
+```
+
 [Server Configuration](https://docs.proteanhq.com/dev/reference/server/configuration/index.md) lists the profiles and the keys of `subscription_config`.
 
 To handle the events that share one value in order, set [`sequential_by`](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md).

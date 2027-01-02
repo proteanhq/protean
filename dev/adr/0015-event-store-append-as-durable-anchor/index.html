@@ -3350,7 +3350,7 @@
 <h1 id="adr-0015-event-store-append-as-the-durable-anchor-in-the-commit-sequence">ADR-0015: Event-Store Append as the Durable Anchor in the Commit Sequence</h1>
 <p><strong>Status:</strong> Accepted</p>
 <blockquote>
-<p>Amended November and December 2026, see the amendments to decision 1 and
+<p>Amended November and December 2026 and January 2027, see the amendments to decision 1 and
 <a href="../0048-sql-event-store/">ADR-0048</a>.</p>
 </blockquote>
 <p><strong>Date:</strong> June 2026</p>
@@ -3445,6 +3445,28 @@ sequence, and make the relational commit and outbox follow it.</p>
    command's aggregate when the transaction writes none, or when the command
    is partitioned by <code>sequential_by</code>. Reconciliation does not rebuild command
    rows, because a stored command with no row can come from a rollback.</em></p>
+<p><em>Amended (January 2027, #3043): <code>[outbox] enabled</code> turns the outbox on, and
+   it has no default value. Before this amendment, a stream
+   <code>default_subscription_type</code> turned the outbox on, and a handler that set
+   <code>stream</code> itself did not. Such a handler initialized without an error and
+   never ran under asynchronous processing. The outbox also costs tables, a row
+   for each event and a running processor, so the developer states the choice.
+   A stated value takes precedence over every other setting. <code>enable_outbox</code>
+   and the effect of a stream default on the outbox are deprecated, and 0.21.0
+   removes both.</em></p>
+<p><em><code>init()</code> raises <code>ConfigurationError</code> when a domain has a stream handler and
+   no setting turns the outbox on or off, or when the outbox is off and the handler's messages are
+   asynchronous. It also raises when the outbox is on and nothing reads what it
+   publishes. <code>domain.process()</code> raises before it stores an asynchronous command
+   that a stream subscription reads while the outbox is off. A domain can mix
+   event-store and stream subscriptions when the outbox is on.</em></p>
+<p><em>These errors start in 0.19.0 with no release that only warns, which is an
+   exception to the transition steps of
+   <a href="../0004-release-workflow-and-breaking-change-policy/">ADR-0004</a>. Under
+   asynchronous processing, they replace a handler that never ran. Under
+   synchronous processing, the handler did run, and the error stops a working
+   domain until it states <code>enabled = false</code>. In both cases the fix is one line of
+   configuration, and the error gives that line.</em></p>
 <ol>
 <li><strong>Idempotent on retry</strong>: Because a commit can be retried after a partial
    failure (the append succeeds, the relational commit fails), the append must be

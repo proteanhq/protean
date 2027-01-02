@@ -2486,6 +2486,9 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"message_db"</span>
 <span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${MESSAGE_DB_URL}"</span>
 
+<span class="k">[outbox]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+
 <span class="k">[server]</span>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span>
 <span class="c1"># Fills only fields the server defaults leave unset, such as circuit_breaker_threshold</span>

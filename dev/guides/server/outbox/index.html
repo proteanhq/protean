@@ -3083,6 +3083,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#use-streams-for-some-handlers-only" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Use streams for some handlers only
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-stream-handlers-without-an-outbox" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run stream handlers without an outbox
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#create-the-outbox-table" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4944,6 +4966,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#use-streams-for-some-handlers-only" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Use streams for some handlers only
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-stream-handlers-without-an-outbox" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run stream handlers without an outbox
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#create-the-outbox-table" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5161,14 +5205,14 @@ and cleanup behaviour. For the end-to-end sequence,
 lifecycle states, and rationale, see
 <a href="../../../concepts/async-processing/outbox/">Outbox Pattern</a>.</p>
 <h2 id="enable-the-outbox">Enable the outbox</h2>
-<p>The outbox is activated by setting the default subscription type to
-<code>stream</code>. The <code>OutboxProcessor</code> then starts automatically inside the
-Engine:</p>
+<p>Set <code>enabled = true</code> under <code>[outbox]</code>. Set the default subscription type to
+<code>stream</code>, so that your handlers read what the outbox publishes:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># domain.toml</span>
 <span class="k">[server]</span>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span>
 
 <span class="k">[outbox]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 <span class="n">broker</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"default"</span><span class="w">          </span><span class="c1"># Which configured broker to publish to</span>
 <span class="n">messages_per_tick</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10</span><span class="w">      </span><span class="c1"># Batch size per cycle</span>
 <span class="n">tick_interval</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="w">           </span><span class="c1"># Seconds between cycles</span>
@@ -5177,18 +5221,60 @@ Engine:</p>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis"</span>
 <span class="n">URI</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis://localhost:6379/0"</span>
 </code></pre></div>
+<p>The setting has these effects:</p>
+<ul>
+<li><strong>Writes</strong>: Protean writes each event to an outbox table in the caller's
+  transaction. It also writes each asynchronous command that the server reads
+  from the broker. The outbox processor publishes the rows to the broker.</li>
+<li><strong>Cost</strong>: Each managed database provider needs an outbox table. Each event adds
+  one row, and one more row per external broker when the event is published. An
+  outbox processor has to run, and the Engine starts it.</li>
+</ul>
 <p>You also need a database provider that can hold the outbox table. Any
 relational provider works (PostgreSQL, SQLite, MSSQL). The <code>memory</code> provider
 keeps outbox rows in the memory of the process that wrote them. A separate
 <code>protean server</code> process never sees those rows, and a restart loses them.</p>
-<div class="admonition note">
-<p class="admonition-title">Event store subscriptions don't use the outbox</p>
-<p>The outbox pattern is for <code>stream</code> subscriptions. If your server
-runs on <code>event_store</code> subscriptions, events flow through the event
-store's own durable log instead. A domain that still sets the legacy
-<code>enable_outbox</code> flag can fail at startup. See
-<a href="../../../reference/server/configuration/#outbox-subscription-type-conflict">Outbox / Subscription Type Conflict</a>.</p>
-</div>
+<h2 id="use-streams-for-some-handlers-only">Use streams for some handlers only</h2>
+<p>An <code>event_store</code> subscription reads the event store and needs no outbox. To move
+one handler to the broker, keep the <code>event_store</code> default, turn the outbox on and
+set the type on that handler:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># domain.toml</span>
+<span class="k">[outbox]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+
+<span class="k">[server.subscriptions.OrderEventHandler]</span>
+<span class="n">subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span>
+</code></pre></div>
+<p>The server then reads the other handlers' messages from the event store.</p>
+<p>The command handlers of one stream category share one subscription. A section named
+after a command handler does not set the type of that subscription. Name the section
+after the stream category:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># domain.toml</span>
+<span class="k">[server.subscriptions.</span><span class="s2">"Commands:shop::order:command"</span><span class="k">]</span>
+<span class="n">subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span>
+</code></pre></div>
+<p>You can also set <code>subscription_type</code> on the first command handler registered for the
+category.</p>
+<h2 id="run-stream-handlers-without-an-outbox">Run stream handlers without an outbox</h2>
+<p>Set <code>enabled = false</code> when every stream handler runs under synchronous
+processing:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># domain.toml</span>
+<span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+
+<span class="k">[outbox]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+</code></pre></div>
+<p>Each handler then runs in the process that raises the event or submits the
+command. When <code>event_processing</code> or <code>command_processing</code> is <code>"async"</code>, <code>init()</code>
+raises <code>ConfigurationError</code> for each stream handler whose messages that setting
+covers. With no <code>enabled</code> line, <code>init()</code> raises for a stream handler in both
+modes, unless a <a href="../../../reference/configuration/#outbox">deprecated setting</a>
+turns the outbox on. <a href="../../../reference/server/configuration/#stream-handler-without-an-outbox">Stream handler without an outbox</a>
+shows the error.</p>
+<p>Keep <code>enabled = false</code> in such a domain when you run a server. With <code>enabled = true</code> and
+<code>event_processing = "sync"</code>, each stream event handler, projector and process manager
+runs twice for one event: once in the calling process and once in the server.</p>
 <hr />
 <h2 id="create-the-outbox-table">Create the outbox table</h2>
 <p>Before the server starts, create the outbox table alongside your other
@@ -5196,12 +5282,15 @@ tables:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Creates all tables (aggregates, entities, projections, outbox)</span>
 $<span class="w"> </span>protean<span class="w"> </span>db<span class="w"> </span>setup<span class="w"> </span>--domain<span class="o">=</span>my_domain
 </code></pre></div>
-<p>If you're adding the outbox to an existing application, set
-<code>default_subscription_type = "stream"</code> first, then run <code>protean db setup</code>
-again. It creates every missing table, the outbox table included, and leaves
-the existing tables untouched. With the outbox off, it creates no outbox table
-and raises no error. On a database under schema migrations, run
-<code>protean db migrate</code> and <code>protean db upgrade</code> instead.</p>
+<p>If you're adding the outbox to an existing application, set <code>enabled = true</code>
+under <code>[outbox]</code> first, then run <code>protean db setup</code> again. It creates every
+missing table, the outbox table included, and leaves the existing tables
+untouched. On a database under schema migrations, run <code>protean db migrate</code> and
+<code>protean db upgrade</code> instead.</p>
+<p>With the outbox off, <code>protean db setup</code> creates no outbox table. It raises
+<code>ConfigurationError</code> when <code>init()</code> refuses a
+<a href="../../../reference/server/configuration/#stream-handler-without-an-outbox">stream handler without an outbox</a>.
+Otherwise it reports success.</p>
 <p>The server refuses to start when a managed provider's outbox table is
 missing. It raises a <code>ConfigurationError</code> that names the provider:</p>
 <div class="highlight"><pre><span></span><code>ConfigurationError: Outbox table not found for provider 'default'. Run
@@ -5260,8 +5349,8 @@ characters of the message ID. The
 lists the events the processor logs.</p>
 <p>If no <code>outbox.batch_completed</code> lines appear, check that:</p>
 <ul>
-<li>The outbox table exists. With <code>default_subscription_type = "stream"</code> set,
-  run <code>protean db setup</code> again to create it, or <code>protean db migrate</code> and
+<li>The outbox table exists. With <code>enabled = true</code> set under <code>[outbox]</code>, run
+  <code>protean db setup</code> again to create it, or <code>protean db migrate</code> and
   <code>protean db upgrade</code> on a database under schema migrations. <code>protean db setup</code>
   creates every missing table and leaves existing tables untouched.</li>
 <li>A broker is configured and reachable.</li>
@@ -5390,7 +5479,10 @@ a larger <code>limit</code>. <code>limit=None</code> does not lift the cap: it s
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span>
     <span class="n">name</span><span class="o">=</span><span class="s2">"Shop"</span><span class="p">,</span>
-    <span class="n">config</span><span class="o">=</span><span class="p">{</span><span class="s2">"server"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"default_subscription_type"</span><span class="p">:</span> <span class="s2">"stream"</span><span class="p">}},</span>
+    <span class="n">config</span><span class="o">=</span><span class="p">{</span>
+        <span class="s2">"outbox"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"enabled"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span>
+        <span class="s2">"server"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"default_subscription_type"</span><span class="p">:</span> <span class="s2">"stream"</span><span class="p">},</span>
+    <span class="p">},</span>
 <span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">print_abandoned</span><span class="p">():</span>
     <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
@@ -5519,8 +5611,16 @@ Brokers</a>.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>ConfigurationError</code> at startup: "<code>enable_outbox</code> is True but subscription type is <code>event_store</code>"</td>
-<td>You have the legacy <code>enable_outbox = true</code> flag set, but <code>default_subscription_type</code> is <code>event_store</code>. The outbox publishes to brokers; event-store subscriptions never read from brokers. Remove <code>enable_outbox</code> or switch the subscription type to <code>stream</code>.</td>
+<td><code>ConfigurationError</code> at <code>init()</code>: "These handlers use a stream subscription, and <code>[outbox] enabled</code> is not set"</td>
+<td>Set <code>enabled = true</code> under <code>[outbox]</code>. In a domain with synchronous processing, <code>enabled = false</code> also works. See <a href="#run-stream-handlers-without-an-outbox">Run stream handlers without an outbox</a>.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code> at <code>init()</code>: "<code>[outbox] enabled = true</code> turns the outbox on, and nothing reads what it publishes"</td>
+<td>No handler uses a stream subscription, and <code>external_brokers</code> lists no configured broker. Set <code>enabled = false</code>, or give the outbox a reader.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code> from <code>domain.process()</code>: "cannot be processed asynchronously"</td>
+<td>A stream subscription reads the command's stream category and the outbox is off. Protean did not store the command. Set <code>enabled = true</code> under <code>[outbox]</code>. When the command's handler is registered in the calling process, <code>asynchronous=False</code> also works.</td>
 </tr>
 <tr>
 <td>No rows appear in the outbox after raising events</td>

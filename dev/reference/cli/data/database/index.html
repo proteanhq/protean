@@ -5706,7 +5706,10 @@ protean<span class="w"> </span>db<span class="w"> </span>setup<span class="w"> <
 protean<span class="w"> </span>db<span class="w"> </span>truncate<span class="w"> </span>--domain<span class="o">=</span>my_package.domain<span class="w"> </span>--yes
 </code></pre></div>
 <h3 id="migrate-to-stream-subscriptions">Migrate to Stream Subscriptions</h3>
-<div class="highlight"><pre><span></span><code><span class="c1"># Enable stream subscriptions in domain.toml:</span>
+<div class="highlight"><pre><span></span><code><span class="c1"># Turn on the outbox and stream subscriptions in domain.toml:</span>
+<span class="c1"># [outbox]</span>
+<span class="c1"># enabled = true</span>
+<span class="c1">#</span>
 <span class="c1"># [server]</span>
 <span class="c1"># default_subscription_type = "stream"</span>
 

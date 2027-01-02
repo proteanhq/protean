@@ -4827,7 +4827,10 @@ does not change those reads.</p>
 <code>aggregates=[Customer, Order]</code> with <code>sequential_by="customer_id"</code>, gets one
 partitioned subscription per category. A <code>Customer</code> event and an <code>Order</code> event
 for the same customer can still be processed at the same time.</p>
-<p>On a <strong>process manager</strong>, <code>sequential_by</code> is a boolean opt-in. A process
+<p>On a <strong>process manager</strong>, <code>sequential_by</code> is a boolean opt-in. On Redis, such a
+process manager always reads streams, whatever its <code>subscription_type</code>. Under
+asynchronous processing it therefore needs the
+<a href="../../configuration/#outbox">outbox</a> on. A process
 manager already declares its serialization domain through its <code>correlate</code>
 specs. So <code>sequential_by=True</code> partitions each subscribed category by the field
 that category's <code>correlate</code> maps to the correlation value. Here the <code>payment</code>

@@ -70,9 +70,12 @@ Run multiple Engine processes from a single command using `--workers`:
 protean server --domain=my_domain --workers 4
 ```
 
-Multi-worker mode requires stream subscriptions so that Redis consumer groups can distribute messages across workers. Set this in your `domain.toml`:
+Multi-worker mode requires stream subscriptions so that Redis consumer groups can distribute messages across workers. Stream subscriptions read what the [outbox](https://docs.proteanhq.com/dev/guides/server/outbox/index.md) publishes. Set both in your `domain.toml`:
 
 ```
+[outbox]
+enabled = true
+
 [server]
 default_subscription_type = "stream"
 ```

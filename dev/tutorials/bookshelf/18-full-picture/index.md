@@ -118,6 +118,9 @@ URI = "${REDIS_URL}"
 provider = "message_db"
 database_uri = "${MESSAGE_DB_URL}"
 
+[outbox]
+enabled = true
+
 [server]
 default_subscription_type = "stream"
 messages_per_tick = 100

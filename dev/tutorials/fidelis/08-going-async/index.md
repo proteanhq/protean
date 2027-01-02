@@ -40,6 +40,9 @@ URI = "${REDIS_URL|redis://localhost:6379/0}"
 provider = "message_db"
 database_uri = "${MESSAGE_DB_URL|postgresql://message_store@localhost:5433/message_store}"
 
+[outbox]
+enabled = true
+
 [server]
 default_subscription_type = "stream"
 messages_per_tick = 100
@@ -57,7 +60,8 @@ Key settings:
 - **`databases.default`**: A SQLite file, `fidelis.db`, holds the outbox table and the `AccountSummary` projection. Your script and the server run as separate processes and both read this file.
 - **`brokers.default`**: Redis is the message broker. The Redis broker reads its address from `URI`.
 - **`event_store`**: Message DB stores the events and commands, so every process sees the same streams.
-- **`default_subscription_type = "stream"`**: Use `StreamSubscription` (Redis Streams with consumer groups) for each handler that does not set its own type. This setting also turns on the outbox.
+- **`default_subscription_type = "stream"`**: Use `StreamSubscription` (Redis Streams with consumer groups) for each handler that does not set its own type.
+- **`outbox.enabled = true`**: Protean writes each event to an outbox table, and the server publishes the rows to Redis.
 - **`enable_dlq = true`**: Failed messages go to a dead-letter queue instead of being lost.
 
 ## Starting Docker Services
@@ -503,6 +507,9 @@ URI = "${REDIS_URL|redis://localhost:6379/0}"
 [event_store]
 provider = "message_db"
 database_uri = "${MESSAGE_DB_URL|postgresql://message_store@localhost:5433/message_store}"
+
+[outbox]
+enabled = true
 
 [server]
 default_subscription_type = "stream"

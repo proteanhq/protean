@@ -6348,9 +6348,11 @@ raises <code>IncorrectUsageError</code> at runtime.</p>
 </tbody>
 </table>
 <p><strong>Why.</strong> Events marked <code>published</code> are meant to leave the bounded context, but
-with no external broker configured they are only dispatched internally.</p>
-<p><strong>Fix.</strong> Configure <code>outbox.external_brokers</code>, or remove <code>published=True</code> if the
-events are internal.</p>
+with no external broker configured they are only dispatched internally. The check
+also reports a domain that lists external brokers and sets <code>[outbox] enabled</code> to
+<code>false</code>, because the outbox dispatches the events.</p>
+<p><strong>Fix.</strong> Configure <code>outbox.external_brokers</code> and turn the outbox on, or remove
+<code>published=True</code> if the events are internal.</p>
 <h3 id="aggregate-without-command-handler">AGGREGATE_WITHOUT_COMMAND_HANDLER</h3>
 <table>
 <thead>

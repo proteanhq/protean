@@ -5066,6 +5066,16 @@ way to change how a handler consumes, and it is usually enough:</p>
 <span class="k">[server.subscriptions.OrderReportProjector]</span>
 <span class="n">profile</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"batch"</span>
 </code></pre></div>
+<p>The <code>production</code>, <code>fast</code>, <code>batch</code> and <code>debug</code> profiles select a stream subscription,
+which reads what the <a href="../outbox/#enable-the-outbox">outbox</a> publishes. Turn the outbox
+on in the same file, or <code>init()</code> raises <code>ConfigurationError</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># domain.toml</span>
+<span class="k">[outbox]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+</code></pre></div>
+<p>Every example on this page that names one of these profiles needs that setting. In a
+domain with synchronous processing, <a href="../outbox/#run-stream-handlers-without-an-outbox"><code>enabled = false</code></a>
+is also valid.</p>
 <p>Protean has five built-in profiles. <a href="../../../reference/server/configuration/#profile-defaults">Profile
 Defaults</a> lists the
 values each one sets.</p>

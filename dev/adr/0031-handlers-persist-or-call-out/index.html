@@ -3599,9 +3599,11 @@ cannot pass the result on through an event either.</p>
 <p>In a domain with <code>command_processing = "sync"</code>, a call to
 <code>domain.process(command, asynchronous=True)</code> inside an active unit of work
 stores the command and returns <code>None</code> when the command has a registered
-handler. A command with no registered handler still goes to the engine. The command is
-handled after the caller's unit of work commits, in its own unit of work with
-its own version retry. The same applies whoever opened the unit of work: a
+handler. A command with no registered handler still goes to the engine. The call raises
+<code>ConfigurationError</code> when a stream subscription reads the command's stream category and
+the outbox is off (<a href="../0015-event-store-append-as-durable-anchor/">ADR-0015</a>). The
+command is handled after the caller's unit of work commits, in its own unit of work
+with its own version retry. The same applies whoever opened the unit of work: a
 handler, a <code>@use_case</code> method, a <code>with UnitOfWork():</code> block or an explicit
 <code>UnitOfWork.start()</code>. It applies under
 both <code>event_processing</code> settings. This is how sync event processing already runs

@@ -3927,11 +3927,15 @@ the event went to the backfill stream and not the primary one:</p>
 <span class="w">    </span><span class="sd">"""Route events through the outbox to broker streams, with priority lanes."""</span>
     <span class="n">server</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"server"</span><span class="p">]</span>
     <span class="n">saved</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">server</span><span class="p">)</span>
+    <span class="n">saved_outbox</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"outbox"</span><span class="p">])</span>
     <span class="n">server</span><span class="p">[</span><span class="s2">"default_subscription_type"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"stream"</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"outbox"</span><span class="p">][</span><span class="s2">"enabled"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
     <span class="n">server</span><span class="p">[</span><span class="s2">"priority_lanes"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"enabled"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"threshold"</span><span class="p">:</span> <span class="n">Priority</span><span class="o">.</span><span class="n">NORMAL</span><span class="p">}</span>
     <span class="k">yield</span>
     <span class="n">server</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
     <span class="n">server</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">saved</span><span class="p">)</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"outbox"</span><span class="p">]</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"outbox"</span><span class="p">]</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">saved_outbox</span><span class="p">)</span>
 
 
 <span class="nd">@pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">usefixtures</span><span class="p">(</span><span class="s2">"priority_lanes"</span><span class="p">)</span>

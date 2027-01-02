@@ -20,7 +20,7 @@ Each subscription type handles failures differently based on its underlying tran
 
 ### StreamSubscription
 
-Used with Redis Streams for event and command handlers when `default_subscription_type = "stream"`.
+Used with Redis Streams for an event or command handler whose subscription type is `stream`. The type comes from the handler's options or from the [server configuration](https://docs.proteanhq.com/dev/reference/server/configuration/#configuration-methods).
 
 **Flow**: Handler fails → NACK + retry → DLQ after exhaustion
 
@@ -42,7 +42,7 @@ enable_dlq = true
 
 ### EventStoreSubscription
 
-Used with event stores (Memory, MessageDB) for event and command handlers when `default_subscription_type = "event_store"` (the default).
+Used for a handler that reads the event store, which is the default. It works with every event store adapter.
 
 **Flow**: Handler fails → position recorded → recovery pass retries
 

@@ -2957,10 +2957,32 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#outbox-subscription-type-conflict" class="md-nav__link">
+  <a href="#stream-handler-without-an-outbox" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Outbox / subscription type conflict
+        Stream handler without an outbox
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#outbox-with-no-reader" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Outbox with no reader
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#asynchronous-command-with-the-outbox-off" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Asynchronous command with the outbox off
       
     </span>
   </a>
@@ -5225,10 +5247,32 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#outbox-subscription-type-conflict" class="md-nav__link">
+  <a href="#stream-handler-without-an-outbox" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Outbox / subscription type conflict
+        Stream handler without an outbox
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#outbox-with-no-reader" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Outbox with no reader
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#asynchronous-command-with-the-outbox-off" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Asynchronous command with the outbox off
       
     </span>
   </a>
@@ -5745,8 +5789,8 @@ For one event handler, projector or process manager, set them under
 keyword. See <a href="#configuration-methods">Configuration Methods</a>.</p>
 <p>The command handlers of one stream category share a subscription. It takes its
 settings, such as <code>subscription_type</code>, from the first handler registered. A
-<code>[server.subscriptions.&lt;HandlerName&gt;]</code> block has no effect for a command
-handler.</p>
+<code>[server.subscriptions.&lt;HandlerName&gt;]</code> block named after a command handler does
+not change that subscription.</p>
 <p>See <a href="../hardening/#circuit-breaker">Server Hardening → Circuit breaker</a> for
 the state machine, the metric, and the trace events. See
 <a href="../../../guides/server/tuning-subscriptions/">Tuning subscriptions</a> for how to
@@ -5905,6 +5949,10 @@ in the domain, and a subscriber cannot override them.</p>
     <span class="nd">@handle</span><span class="p">(</span><span class="n">OrderCreated</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">handle_order_created</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">):</span> <span class="o">...</span>
 </code></pre></div>
+<p>Under asynchronous processing, a handler with a stream subscription needs the
+<a href="../../configuration/#outbox">outbox</a> on:</p>
+<div class="highlight"><pre><span></span><code><span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"outbox"</span><span class="p">][</span><span class="s2">"enabled"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
+</code></pre></div>
 <p>The options combine with priority:</p>
 <ol>
 <li><code>subscription_config</code> values override everything</li>
@@ -5916,7 +5964,10 @@ in the domain, and a subscriber cannot override them.</p>
 option on this page. The key has no effect.</p>
 <h3 id="2-domain-configuration-file">2. Domain configuration file</h3>
 <p>Configure in <code>domain.toml</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="k">[server]</span>
+<div class="highlight"><pre><span></span><code><span class="k">[outbox]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+
+<span class="k">[server]</span>
 <span class="c1"># Default settings for all handlers</span>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span>
 <span class="n">default_subscription_profile</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"production"</span>
@@ -5972,6 +6023,9 @@ settings:</p>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"event_store"</span>
 
 <span class="c1"># Production overrides</span>
+<span class="k">[prod.outbox]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+
 <span class="k">[prod.server]</span>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span>
 <span class="n">messages_per_tick</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">200</span>
@@ -5981,6 +6035,9 @@ settings:</p>
 <span class="n">enable_dlq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 
 <span class="c1"># Staging overrides</span>
+<span class="k">[staging.outbox]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+
 <span class="k">[staging.server]</span>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span>
 <span class="n">messages_per_tick</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">50</span>
@@ -6093,18 +6150,72 @@ the <a href="#custom-profiles">caveat</a> on <code>default_subscription_profile<
 </code></pre></div>
 <h2 id="configuration-validation">Configuration validation</h2>
 <p>Protean validates configuration and provides helpful error messages:</p>
-<h3 id="outbox-subscription-type-conflict">Outbox / subscription type conflict</h3>
-<p>Setting <code>enable_outbox = true</code> with <code>default_subscription_type = "event_store"</code>
-is a configuration error.  The outbox publishes events to Redis Streams, but
-event-store subscriptions never read from them, resulting in a broken pipeline.</p>
-<div class="highlight"><pre><span></span><code>ConfigurationError: Configuration conflict: 'enable_outbox' is True but
-'server.default_subscription_type' is 'event_store'. When outbox is enabled,
-subscription type must be 'stream' so that subscriptions read from the broker
-where the outbox publishes. Either set server.default_subscription_type = 'stream'
-or remove enable_outbox.
+<h3 id="stream-handler-without-an-outbox">Stream handler without an outbox</h3>
+<p>Stream subscriptions read what the outbox publishes. <code>init()</code> raises when a
+handler uses a stream subscription and no setting turns the
+<a href="../../configuration/#outbox">outbox</a> on or off:</p>
+<div class="highlight"><pre><span></span><code>ConfigurationError: These handlers use a stream subscription, and `[outbox]
+enabled` is not set: `OrderEventHandler` (the handler's `subscription_type`).
+The outbox writes each event, and each asynchronous command that a stream
+subscription reads, to an outbox table in the caller's transaction. The outbox
+processor publishes the rows to the broker that stream subscriptions read. Set
+one of these values. `[outbox] enabled = false` keeps this domain running
+without an outbox. With the outbox off, stream handlers run only under
+synchronous processing, in the process that raises the event or submits the
+command, and `init()` raises when their messages are asynchronous. `[outbox]
+enabled = true` turns the outbox on. It costs outbox tables, one row per event
+and per such command, one more row per external broker for a published event,
+and a running outbox processor. Under `event_processing = "sync"`, a running
+server then also runs each stream event handler, projector and process manager a
+second time for the same event.
 </code></pre></div>
-<p>Setting <code>default_subscription_type = "stream"</code> automatically enables the outbox
-without needing to set <code>enable_outbox</code> at all.</p>
+<p>The text after each handler name says which setting selected the stream
+subscription. With asynchronous processing, <code>enabled = false</code> raises too, and the
+error names the settings that the domain can use.</p>
+<p>A process manager with <code>sequential_by</code> reads streams in two cases:</p>
+<ul>
+<li>Its own options or the server configuration choose <code>stream</code>.</li>
+<li>The default broker partitions streams, whatever type the settings choose.</li>
+</ul>
+<p><code>init()</code> checks the second case after it connects the brokers. <code>protean check</code> connects
+no broker, so it checks only the first case.</p>
+<h3 id="outbox-with-no-reader">Outbox with no reader</h3>
+<p><code>init()</code> raises when the outbox is on and nothing reads what it publishes:</p>
+<div class="highlight"><pre><span></span><code>ConfigurationError: `[outbox] enabled = true` turns the outbox on, and nothing
+reads what it publishes: `server.default_subscription_type` is not `"stream"`,
+no handler uses a stream subscription, and `[outbox] external_brokers` lists no
+broker configured under `[brokers]`. The outbox writes each event, and each
+asynchronous command that a stream subscription reads, to an outbox table in the
+caller's transaction. The outbox processor publishes the rows to the broker that
+stream subscriptions read. It costs outbox tables, one row per event and per
+such command, one more row per external broker for a published event, and a
+running outbox processor. Set `[outbox] enabled = false` to turn it off. With
+the outbox off, stream handlers run only under synchronous processing, in the
+process that raises the event or submits the command, and `init()` raises when
+their messages are asynchronous. To keep it, set `subscription_type="stream"` on
+a handler, set `default_subscription_type = "stream"` under `[server]`, or list
+a configured broker in `external_brokers`.
+</code></pre></div>
+<h3 id="asynchronous-command-with-the-outbox-off">Asynchronous command with the outbox off</h3>
+<p><code>domain.process()</code> raises for an asynchronous command when a stream subscription
+reads the command's stream category and the outbox is off. Protean does not store
+the command:</p>
+<div class="highlight"><pre><span></span><code>ConfigurationError: `PlaceOrder` cannot be processed asynchronously: a stream
+subscription reads its stream category `shop::order:command`, and the outbox is
+off, so nothing publishes the command to the broker. The command was not stored.
+`OrderCommandHandler` is the first command handler registered for that category
+and chose the subscription (the handler's `subscription_type`). The outbox
+writes each event, and each asynchronous command that a stream subscription
+reads, to an outbox table in the caller's transaction. The outbox processor
+publishes the rows to the broker that stream subscriptions read. With the outbox
+off, stream handlers run only under synchronous processing, in the process that
+raises the event or submits the command, and `init()` raises when their messages
+are asynchronous. Set `[outbox] enabled = true`, process the command with
+`asynchronous=False`, or set `subscription_type = "event_store"` on
+`OrderCommandHandler`. It costs outbox tables, one row per event and per such
+command, one more row per external broker for a published event, and a running
+outbox processor.
+</code></pre></div>
 <h3 id="missing-external-broker">Missing external broker</h3>
 <p>Configuring an <code>external_brokers</code> entry that doesn't match a registered broker
 is a startup error. This configuration is wrong on purpose:
@@ -6148,7 +6259,7 @@ at startup.</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderEventHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">,</span> <span class="n">subscription_profile</span><span class="o">=</span><span class="s2">"nonexistent"</span><span class="p">):</span>
     <span class="o">...</span>
 </code></pre></div>
-<p>The engine raises this error when it builds the handler's subscription:</p>
+<p><code>init()</code> raises this error:</p>
 <div class="highlight"><pre><span></span><code>ConfigurationError: Unknown subscription profile 'nonexistent'.
 Valid profiles: batch, debug, fast, production, projection
 </code></pre></div>

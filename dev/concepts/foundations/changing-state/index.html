@@ -3647,8 +3647,7 @@ reasons.</p>
 <p><strong>Write outbox rows</strong>: Each event gets one outbox row for the internal broker. An
    event with <code>published=True</code> gets one more row for each broker in
    <code>outbox.external_brokers</code>. The rows are saved in the same database transaction.
-   This step runs only when the outbox is on, which is when
-   <code>server.default_subscription_type</code> is <code>"stream"</code> or <code>enable_outbox</code> is <code>true</code>. The
+   This step runs only when the outbox is on, which <code>[outbox] enabled = true</code> sets. The
    rows carry the current processing priority. An asynchronous command submitted in
    the transaction gets a row too when the server reads it from the broker, and that
    row keeps the priority of the command. The Unit of Work builds the rows before

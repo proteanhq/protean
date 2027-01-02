@@ -77,7 +77,7 @@ The ordering applies only to stream subscriptions. The event-store subscription 
 
 Ordering is per stream category. A projector over several aggregates, such as `aggregates=[Customer, Order]` with `sequential_by="customer_id"`, gets one partitioned subscription per category. A `Customer` event and an `Order` event for the same customer can still be processed at the same time.
 
-On a **process manager**, `sequential_by` is a boolean opt-in. A process manager already declares its serialization domain through its `correlate` specs. So `sequential_by=True` partitions each subscribed category by the field that category's `correlate` maps to the correlation value. Here the `payment` category is partitioned by `order_id`:
+On a **process manager**, `sequential_by` is a boolean opt-in. On Redis, such a process manager always reads streams, whatever its `subscription_type`. Under asynchronous processing it therefore needs the [outbox](https://docs.proteanhq.com/dev/reference/configuration/#outbox) on. A process manager already declares its serialization domain through its `correlate` specs. So `sequential_by=True` partitions each subscribed category by the field that category's `correlate` maps to the correlation value. Here the `payment` category is partitioned by `order_id`:
 
 ```
 class Payment(Aggregate):

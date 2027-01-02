@@ -15,10 +15,13 @@ Multiple workers are most effective with **StreamSubscription**, where Redis con
 
 Prerequisite: Stream subscriptions
 
-Multi-worker mode requires every event handler, command handler, projector and process manager to resolve to a stream subscription, through `default_subscription_type = "stream"` in your domain configuration or a per-handler setting. Stream subscriptions use the [transactional outbox](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/index.md) and Redis Stream-based consumer groups that distribute messages across workers.
+Multi-worker mode requires every event handler, command handler, projector and process manager to resolve to a stream subscription, through `default_subscription_type = "stream"` in your domain configuration or a per-handler setting. Stream subscriptions read what the [transactional outbox](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/index.md) publishes, through Redis consumer groups that distribute messages across workers.
 
 ```
 # domain.toml
+[outbox]
+enabled = true
+
 [server]
 default_subscription_type = "stream"
 ```

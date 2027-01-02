@@ -6,7 +6,7 @@ Here is how to enable the outbox, confirm it is working, and tune its retry and 
 
 ## Enable the outbox
 
-The outbox is activated by setting the default subscription type to `stream`. The `OutboxProcessor` then starts automatically inside the Engine:
+Set `enabled = true` under `[outbox]`. Set the default subscription type to `stream`, so that your handlers read what the outbox publishes:
 
 ```
 # domain.toml
@@ -14,6 +14,7 @@ The outbox is activated by setting the default subscription type to `stream`. Th
 default_subscription_type = "stream"
 
 [outbox]
+enabled = true
 broker = "default"          # Which configured broker to publish to
 messages_per_tick = 10      # Batch size per cycle
 tick_interval = 1           # Seconds between cycles
@@ -23,11 +24,54 @@ provider = "redis"
 URI = "redis://localhost:6379/0"
 ```
 
+The setting has these effects:
+
+- **Writes**: Protean writes each event to an outbox table in the caller's transaction. It also writes each asynchronous command that the server reads from the broker. The outbox processor publishes the rows to the broker.
+- **Cost**: Each managed database provider needs an outbox table. Each event adds one row, and one more row per external broker when the event is published. An outbox processor has to run, and the Engine starts it.
+
 You also need a database provider that can hold the outbox table. Any relational provider works (PostgreSQL, SQLite, MSSQL). The `memory` provider keeps outbox rows in the memory of the process that wrote them. A separate `protean server` process never sees those rows, and a restart loses them.
 
-Event store subscriptions don't use the outbox
+## Use streams for some handlers only
 
-The outbox pattern is for `stream` subscriptions. If your server runs on `event_store` subscriptions, events flow through the event store's own durable log instead. A domain that still sets the legacy `enable_outbox` flag can fail at startup. See [Outbox / Subscription Type Conflict](https://docs.proteanhq.com/dev/reference/server/configuration/#outbox-subscription-type-conflict).
+An `event_store` subscription reads the event store and needs no outbox. To move one handler to the broker, keep the `event_store` default, turn the outbox on and set the type on that handler:
+
+```
+# domain.toml
+[outbox]
+enabled = true
+
+[server.subscriptions.OrderEventHandler]
+subscription_type = "stream"
+```
+
+The server then reads the other handlers' messages from the event store.
+
+The command handlers of one stream category share one subscription. A section named after a command handler does not set the type of that subscription. Name the section after the stream category:
+
+```
+# domain.toml
+[server.subscriptions."Commands:shop::order:command"]
+subscription_type = "stream"
+```
+
+You can also set `subscription_type` on the first command handler registered for the category.
+
+## Run stream handlers without an outbox
+
+Set `enabled = false` when every stream handler runs under synchronous processing:
+
+```
+# domain.toml
+event_processing = "sync"
+command_processing = "sync"
+
+[outbox]
+enabled = false
+```
+
+Each handler then runs in the process that raises the event or submits the command. When `event_processing` or `command_processing` is `"async"`, `init()` raises `ConfigurationError` for each stream handler whose messages that setting covers. With no `enabled` line, `init()` raises for a stream handler in both modes, unless a [deprecated setting](https://docs.proteanhq.com/dev/reference/configuration/#outbox) turns the outbox on. [Stream handler without an outbox](https://docs.proteanhq.com/dev/reference/server/configuration/#stream-handler-without-an-outbox) shows the error.
+
+Keep `enabled = false` in such a domain when you run a server. With `enabled = true` and `event_processing = "sync"`, each stream event handler, projector and process manager runs twice for one event: once in the calling process and once in the server.
 
 ______________________________________________________________________
 
@@ -40,7 +84,9 @@ Before the server starts, create the outbox table alongside your other tables:
 $ protean db setup --domain=my_domain
 ```
 
-If you're adding the outbox to an existing application, set `default_subscription_type = "stream"` first, then run `protean db setup` again. It creates every missing table, the outbox table included, and leaves the existing tables untouched. With the outbox off, it creates no outbox table and raises no error. On a database under schema migrations, run `protean db migrate` and `protean db upgrade` instead.
+If you're adding the outbox to an existing application, set `enabled = true` under `[outbox]` first, then run `protean db setup` again. It creates every missing table, the outbox table included, and leaves the existing tables untouched. On a database under schema migrations, run `protean db migrate` and `protean db upgrade` instead.
+
+With the outbox off, `protean db setup` creates no outbox table. It raises `ConfigurationError` when `init()` refuses a [stream handler without an outbox](https://docs.proteanhq.com/dev/reference/server/configuration/#stream-handler-without-an-outbox). Otherwise it reports success.
 
 The server refuses to start when a managed provider's outbox table is missing. It raises a `ConfigurationError` that names the provider:
 
@@ -91,7 +137,7 @@ Each line also starts with a timestamp, and `message_id` holds the first eight c
 
 If no `outbox.batch_completed` lines appear, check that:
 
-- The outbox table exists. With `default_subscription_type = "stream"` set, run `protean db setup` again to create it, or `protean db migrate` and `protean db upgrade` on a database under schema migrations. `protean db setup` creates every missing table and leaves existing tables untouched.
+- The outbox table exists. With `enabled = true` set under `[outbox]`, run `protean db setup` again to create it, or `protean db migrate` and `protean db upgrade` on a database under schema migrations. `protean db setup` creates every missing table and leaves existing tables untouched.
 - A broker is configured and reachable.
 - The aggregate that raised the event was persisted through a repository (the outbox row is written in the same transaction as the aggregate).
 
@@ -192,7 +238,10 @@ from protean.fields import auto, field
 
 domain = Domain(
     name="Shop",
-    config={"server": {"default_subscription_type": "stream"}},
+    config={
+        "outbox": {"enabled": True},
+        "server": {"default_subscription_type": "stream"},
+    },
 )
 def print_abandoned():
     with domain.domain_context():
@@ -279,12 +328,14 @@ ______________________________________________________________________
 
 ## Common errors
 
-| Condition                                                                                         | Behavior                                                                                                                                                                                                                                                       |
-| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ConfigurationError` at startup: "`enable_outbox` is True but subscription type is `event_store`" | You have the legacy `enable_outbox = true` flag set, but `default_subscription_type` is `event_store`. The outbox publishes to brokers; event-store subscriptions never read from brokers. Remove `enable_outbox` or switch the subscription type to `stream`. |
-| No rows appear in the outbox after raising events                                                 | The aggregate was likely not persisted through a repository. The outbox write happens in the same transaction as the aggregate `add()`, direct model writes bypass it.                                                                                         |
-| Messages stuck in `PROCESSING` long after worker restart                                          | A worker crashed while holding the lock. The row is released a few minutes after the claim, when `locked_until` passes. No manual cleanup is required.                                                                                                         |
-| `ABANDONED` rows accumulating                                                                     | The publish to the broker is failing persistently. Inspect `last_error` on the row. The common causes are schema drift, missing broker streams, or downstream authentication failures.                                                                         |
+| Condition                                                                                                              | Behavior                                                                                                                                                                                                                                                     |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ConfigurationError` at `init()`: "These handlers use a stream subscription, and `[outbox] enabled` is not set"        | Set `enabled = true` under `[outbox]`. In a domain with synchronous processing, `enabled = false` also works. See [Run stream handlers without an outbox](#run-stream-handlers-without-an-outbox).                                                           |
+| `ConfigurationError` at `init()`: "`[outbox] enabled = true` turns the outbox on, and nothing reads what it publishes" | No handler uses a stream subscription, and `external_brokers` lists no configured broker. Set `enabled = false`, or give the outbox a reader.                                                                                                                |
+| `ConfigurationError` from `domain.process()`: "cannot be processed asynchronously"                                     | A stream subscription reads the command's stream category and the outbox is off. Protean did not store the command. Set `enabled = true` under `[outbox]`. When the command's handler is registered in the calling process, `asynchronous=False` also works. |
+| No rows appear in the outbox after raising events                                                                      | The aggregate was likely not persisted through a repository. The outbox write happens in the same transaction as the aggregate `add()`, direct model writes bypass it.                                                                                       |
+| Messages stuck in `PROCESSING` long after worker restart                                                               | A worker crashed while holding the lock. The row is released a few minutes after the claim, when `locked_until` passes. No manual cleanup is required.                                                                                                       |
+| `ABANDONED` rows accumulating                                                                                          | The publish to the broker is failing persistently. Inspect `last_error` on the row. The common causes are schema drift, missing broker streams, or downstream authentication failures.                                                                       |
 
 ______________________________________________________________________
 

@@ -4812,10 +4812,13 @@ redelivers it, so a handler can see a message twice.</p>
 <p>Multi-worker mode requires every event handler, command handler, projector
 and process manager to resolve to a stream subscription, through
 <code>default_subscription_type = "stream"</code> in your domain configuration or a
-per-handler setting. Stream subscriptions use the
-<a href="../../../concepts/async-processing/outbox/">transactional outbox</a> and
-Redis Stream-based consumer groups that distribute messages across workers.</p>
+per-handler setting. Stream subscriptions read what the
+<a href="../../../concepts/async-processing/outbox/">transactional outbox</a> publishes,
+through Redis consumer groups that distribute messages across workers.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># domain.toml</span>
+<span class="k">[outbox]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+
 <span class="k">[server]</span>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span>
 </code></pre></div>

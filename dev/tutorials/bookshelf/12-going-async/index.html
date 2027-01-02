@@ -2375,6 +2375,9 @@ Message DB as the event store. Install the extras:</p>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"message_db"</span>
 <span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${MESSAGE_DB_URL|postgresql://message_store@localhost:5433/message_store}"</span>
 
+<span class="k">[outbox]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+
 <span class="k">[server]</span>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span>
 <span class="n">messages_per_tick</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span>
@@ -2414,8 +2417,10 @@ two only at the top of the file.</p>
   their own processes, and they read the same events from Message DB. An
   in-memory event store holds events in one process only.</li>
 <li><strong><code>default_subscription_type = "stream"</code></strong>: Use <code>StreamSubscription</code>
-  (Redis Streams with consumer groups) for all handlers. This setting also
-  turns on the outbox.</li>
+  (Redis Streams with consumer groups) for all handlers.</li>
+<li><strong><code>outbox.enabled = true</code></strong>: Protean writes each event to an outbox table in
+  the same transaction as the aggregate. The server publishes the rows to
+  Redis.</li>
 <li><strong><code>max_retries = 3</code></strong>: The server runs a failing handler three times in
   all, <code>retry_delay_seconds</code> apart, before it gives up on the message.</li>
 <li><strong><code>enable_dlq = true</code></strong>: Failed messages go to a dead-letter queue
@@ -2496,8 +2501,8 @@ returns without running the handler:</p>
     <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">AddBook</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Gatsby"</span><span class="p">,</span> <span class="n">author</span><span class="o">=</span><span class="s2">"Fitzgerald"</span><span class="p">,</span> <span class="n">price_amount</span><span class="o">=</span><span class="mf">12.99</span><span class="p">))</span>
 </code></pre></div>
 <p>Protean stores a queued command in the event store, in the aggregate's command
-stream. With <code>default_subscription_type = "stream"</code>, Protean also writes the
-command to the outbox. The outbox processor publishes the command to Redis
+stream. With the outbox on and a stream subscription for the handler, Protean also
+writes the command to the outbox. The outbox processor publishes the command to Redis
 Streams, and the server runs the command handler.</p>
 <p>This tutorial keeps <code>command_processing = "sync"</code>. The API then runs the
 command handler itself, and a client learns at once when a command fails.</p>

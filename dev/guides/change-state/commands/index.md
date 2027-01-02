@@ -131,7 +131,8 @@ The server reads commands from the event store or from a broker, as [`default_su
 
 When you use a broker, follow these rules:
 
-- Set `default_subscription_type` to `"stream"` for the domain before you select `stream` for one command handler. That setting turns on the [outbox](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/index.md). In any other domain, the server never receives the handler's asynchronous commands. [Issue 3043](https://github.com/proteanhq/protean/issues/3043) tracks this limit.
+- Set `enabled = true` under [`[outbox]`](https://docs.proteanhq.com/dev/guides/server/outbox/#enable-the-outbox). The outbox publishes an asynchronous command when a `stream` subscription reads the command's stream category. With the outbox off, `domain.process()` raises `ConfigurationError` for such a command and stores nothing.
+- Set `default_subscription_type = "stream"` under `[server]` in a process that submits a command and has no command handler for its stream category. When the configuration of that process chooses `event_store` for the category, the command gets no outbox row, and a `stream` handler in another process never receives it.
 - Give every command handler of an aggregate the same subscription type. Command handlers in one stream category share one subscription, and it takes its settings from the first handler registered.
 - Submit the command again when `domain.process()` raises `TransactionError` outside a Unit of Work. The write to the outbox failed, and the server never runs the stored command.
 

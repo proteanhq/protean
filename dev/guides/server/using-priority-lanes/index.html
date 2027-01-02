@@ -5287,6 +5287,9 @@ Lanes</a>.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># domain.toml</span>
 <span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 
+<span class="k">[outbox]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+
 <span class="k">[server]</span>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span>
 
@@ -5440,6 +5443,7 @@ for its outbox:</p>
     <span class="n">name</span><span class="o">=</span><span class="s2">"CRM"</span><span class="p">,</span>
     <span class="n">config</span><span class="o">=</span><span class="p">{</span>
         <span class="s2">"command_processing"</span><span class="p">:</span> <span class="s2">"sync"</span><span class="p">,</span>
+        <span class="s2">"outbox"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"enabled"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span>
         <span class="s2">"server"</span><span class="p">:</span> <span class="p">{</span>
             <span class="s2">"default_subscription_type"</span><span class="p">:</span> <span class="s2">"stream"</span><span class="p">,</span>
             <span class="s2">"priority_lanes"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"enabled"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"threshold"</span><span class="p">:</span> <span class="mi">0</span><span class="p">},</span>

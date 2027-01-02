@@ -5570,8 +5570,8 @@ manager's method does not rerun.</p>
 failure is first recorded to the recovery stream. The cursor is saved every
 <code>position_update_interval</code> messages, so a crash re-delivers up to that many.
 Handlers have to tolerate duplicates. Read models update through the
-event-store subscription. With <code>default_subscription_type = "stream"</code>, they
-update from the internal broker that the outbox publishes to.</p>
+event-store subscription. With a stream subscription, they update from the
+internal broker that the outbox publishes to.</p>
 <h3 id="failure-handling">Failure handling</h3>
 <p>A failed message is retried up to <code>max_retries</code> times, every
 <code>recovery_interval_seconds</code>. After the last retry the subscription marks the
@@ -5684,8 +5684,8 @@ start a second worker while one is registered. The operator can override this
 with <code>acknowledge_event_store_risk</code>. If the domain cannot be classified at
 startup, the check lets the workers start. To scale an event handler, projector
 or process manager across workers, use a stream subscription with Redis consumer
-groups. A command handler that runs asynchronous commands can use one when the
-domain's <code>default_subscription_type</code> is <code>"stream"</code>.</p>
+groups, and turn the <a href="#outbox">outbox</a> on. The same applies to a command handler
+that runs asynchronous commands.</p>
 <hr />
 <h2 id="outbox">Outbox</h2>
 <p>When a Unit of Work commits, it writes one outbox row for the internal broker

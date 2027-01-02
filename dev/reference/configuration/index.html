@@ -5162,7 +5162,13 @@ synchronously. The framework default is <code>async</code>.</p>
 </div>
 <p>The <code>asynchronous</code> argument of <code>domain.process()</code> changes the result as follows:</p>
 <ul>
-<li>With <code>sync</code>, Protean itself handles every command that has a registered handler,
+<li>A command is asynchronous when you pass <code>asynchronous=True</code>, or when you omit the
+  argument and the mode is <code>async</code>. For an asynchronous command, <code>process</code> raises
+  <code>ConfigurationError</code> and stores nothing when a stream subscription reads the command's
+  stream category and the <a href="#outbox">outbox</a> is off. The first command handler registered
+  for the category chooses the subscription. When the process has no command handler for
+  the category, its <a href="../server/configuration/">server configuration</a> chooses it.</li>
+<li>With <code>sync</code>, Protean itself handles every other command that has a registered handler,
   also one submitted with <code>asynchronous=True</code>. Inside a Unit of Work, a command
   submitted with <code>asynchronous=True</code> runs after the commit and <code>process</code> returns
   <code>None</code>.</li>
@@ -5394,7 +5400,10 @@ connection pool used for event reads and writes.</p>
 <p>This section configures the Protean server (async message processing engine).
 It controls subscription behavior, outbox processing, and handler-specific
 settings.</p>
-<div class="highlight"><pre><span></span><code><span class="k">[server]</span>
+<div class="highlight"><pre><span></span><code><span class="k">[outbox]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">                            </span><span class="c1"># Stream subscriptions read what the outbox publishes</span>
+
+<span class="k">[server]</span>
 <span class="c1"># Default subscription settings (example values)</span>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span><span class="w">      </span><span class="c1"># "stream" or "event_store"</span>
 <span class="c1"># The profile fills only fields the server defaults leave unset, such as circuit_breaker_threshold</span>
@@ -5787,10 +5796,66 @@ bulk/migration messages are routed to a separate backfill stream. It is
 <p>Read more in <a href="../../concepts/async-processing/priority-lanes/">Priority Lanes</a>
 and <a href="../../guides/server/using-priority-lanes/">Using Priority Lanes</a>.</p>
 <h3 id="outbox"><code>outbox</code></h3>
-<p>This section configures the transactional outbox pattern for reliable message
-delivery. The outbox is automatically enabled when
-<code>server.default_subscription_type</code> is set to <code>"stream"</code>. The legacy
-<code>enable_outbox = true</code> flag still works for backward compatibility.</p>
+<p>This section configures the transactional outbox. <code>enabled</code> turns it on or off:</p>
+<ul>
+<li><strong>On</strong>: Protean writes each event to an outbox table in the caller's
+  transaction. It also writes each asynchronous command that the server reads
+  from the broker. The outbox processor publishes the rows to the broker, and
+  stream subscriptions read them there.</li>
+<li><strong>Cost of on</strong>: Each managed database provider needs an outbox table. Each
+  event adds one row, and a published event adds one more per external broker.
+  An outbox processor has to run.</li>
+<li><strong>On with <code>event_processing = "sync"</code></strong>: A running server runs each stream event
+  handler, projector and process manager a second time for the same event.</li>
+<li><strong>Off</strong>: Stream handlers run only under synchronous processing, in the process
+  that raises the event or submits the command.</li>
+</ul>
+<p><code>enabled</code> has no default value. When it is unset and no deprecated setting turns the
+outbox on, the outbox is off and a stream handler raises <code>ConfigurationError</code> at
+<code>init()</code>:</p>
+<table>
+<thead>
+<tr>
+<th><code>enabled</code></th>
+<th>Stream handler, synchronous processing</th>
+<th>Stream handler, asynchronous processing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>true</code></td>
+<td>Accepted</td>
+<td>Accepted</td>
+</tr>
+<tr>
+<td><code>false</code></td>
+<td>Accepted</td>
+<td>Raises</td>
+</tr>
+<tr>
+<td>unset, and no deprecated setting turns the outbox on</td>
+<td>Raises</td>
+<td>Raises</td>
+</tr>
+</tbody>
+</table>
+<p><code>command_processing</code> sets the mode of a command handler. <code>event_processing</code> sets
+the mode of an event handler, a projector and a process manager. The check covers
+a handler that takes <code>stream</code> from its own options, from a profile or from a server
+setting. A subscriber reads a broker directly and needs no
+outbox.</p>
+<p>An outbox that nothing reads also raises <code>ConfigurationError</code> at <code>init()</code>. A
+stream <code>default_subscription_type</code>, a stream handler or a configured broker listed in
+<code>external_brokers</code> counts as a reader. <a href="../server/configuration/#configuration-validation">Configuration
+validation</a> shows each error.</p>
+<div class="admonition warning">
+<p class="admonition-title">Deprecated settings</p>
+<p>While <code>enabled</code> is unset, <code>enable_outbox = true</code> and
+<code>default_subscription_type = "stream"</code> each turn the outbox on and emit
+<code>RemovedInProtean021Warning</code>. Protean 0.21.0 removes both switches. Set
+<code>enabled = true</code> under <code>[outbox]</code> instead. <code>default_subscription_type</code> keeps
+its effect on subscriptions.</p>
+</div>
 <p>With the outbox on, the server raises <code>ConfigurationError</code> at startup when a
 managed database provider has no outbox table. The check includes a provider
 that stores no aggregate. <a href="../cli/data/database/"><code>protean db setup</code></a> creates
@@ -5799,10 +5864,11 @@ the table.</p>
 names in its <code>database</code> option. An aggregate with no <code>database</code> option counts for the
 <code>default</code> provider. An event-sourced aggregate counts too.</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server]</span>
-<span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span><span class="w">  </span><span class="c1"># Turns the outbox on</span>
+<span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span><span class="w">  </span><span class="c1"># Handlers read what the outbox publishes</span>
 
-<span class="c1"># Every value below is the default.</span>
+<span class="c1"># Every value below except `enabled` is the default.</span>
 <span class="k">[outbox]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">             </span><span class="c1"># Turns the outbox on</span>
 <span class="n">broker</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"default"</span><span class="w">         </span><span class="c1"># Target broker for publishing</span>
 <span class="n">external_brokers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[]</span><span class="w">      </span><span class="c1"># Brokers that also receive published events</span>
 <span class="n">messages_per_tick</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">50</span><span class="w">     </span><span class="c1"># Messages per processing cycle</span>
@@ -5834,6 +5900,12 @@ names in its <code>database</code> option. An aggregate with no <code>database</
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>enabled</code></td>
+<td>bool | None</td>
+<td><code>None</code></td>
+<td>Whether the outbox is on. A string such as <code>"true"</code> or <code>"off"</code> also works, so an environment variable can set it.</td>
+</tr>
 <tr>
 <td><code>broker</code></td>
 <td>str</td>

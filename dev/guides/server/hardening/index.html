@@ -5217,6 +5217,11 @@ time:</p>
     <span class="n">subscription_profile</span><span class="o">=</span><span class="n">SubscriptionProfile</span><span class="o">.</span><span class="n">PRODUCTION</span><span class="p">,</span>
 <span class="p">):</span> <span class="o">...</span>
 </code></pre></div>
+<p>The <code>production</code> profile selects a stream subscription. A stream
+subscription reads what the <a href="../outbox/">outbox</a> publishes, so turn the
+outbox on:</p>
+<div class="highlight"><pre><span></span><code><span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"outbox"</span><span class="p">][</span><span class="s2">"enabled"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
+</code></pre></div>
 <p>Override individual fields without abandoning the profile:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">BulkOrderHandler</span><span class="p">(</span>
     <span class="n">EventHandler</span><span class="p">,</span>

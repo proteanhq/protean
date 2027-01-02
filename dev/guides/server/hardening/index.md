@@ -123,6 +123,12 @@ class OrderEventHandler(
 ): ...
 ```
 
+The `production` profile selects a stream subscription. A stream subscription reads what the [outbox](https://docs.proteanhq.com/dev/guides/server/outbox/index.md) publishes, so turn the outbox on:
+
+```
+domain.config["outbox"]["enabled"] = True
+```
+
 Override individual fields without abandoning the profile:
 
 ```
