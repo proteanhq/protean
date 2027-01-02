@@ -172,7 +172,8 @@ class ConfigResolver:
 
         Raises:
             ConfigurationError: A profile is unknown, or ``[server.profiles]``
-                is invalid.
+                is invalid. Also when ``[server.subscriptions]``, or the
+                handler's section in it, is not a table.
         """
         value, source = next(
             (layer.settings["subscription_type"], layer.type_source)
@@ -186,7 +187,8 @@ class ConfigResolver:
 
         Raises:
             ConfigurationError: A profile is unknown, or ``[server.profiles]``
-                is invalid.
+                is invalid. Also when ``[server.subscriptions]``, or the
+                handler's section in it, is not a table.
         """
         # Build (and validate) the profile registry up front so an invalid
         # [server.profiles] section fails fast, even if this handler names no

@@ -388,10 +388,13 @@ The text after each handler name says which setting selected the stream
 subscription. With asynchronous processing, `enabled = false` raises too, and the
 error names the settings that the domain can use.
 
-A process manager with `sequential_by` reads streams only when the default broker
-partitions them. `init()` checks such a process manager after it connects the brokers.
-`protean check` connects no broker, so it reports the process manager only when its
-own options or the server configuration choose `stream`.
+A process manager with `sequential_by` reads streams in two cases:
+
+- Its own options or the server configuration choose `stream`.
+- The default broker partitions streams, whatever type the settings choose.
+
+`init()` checks the second case after it connects the brokers. `protean check` connects
+no broker, so it checks only the first case.
 
 ### Outbox with no reader
 

@@ -78,8 +78,8 @@ enable_dlq = true
 
 ### EventStoreSubscription
 
-Used with event stores (Memory, MessageDB) for an event or command handler whose
-subscription type is `event_store`, the default.
+Used for a handler that reads the event store, which is the default. It works with every
+event store adapter.
 
 **Flow**: Handler fails &rarr; position recorded &rarr; recovery pass retries
 

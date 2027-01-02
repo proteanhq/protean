@@ -117,8 +117,13 @@ $ protean db setup --domain=my_domain
 If you're adding the outbox to an existing application, set `enabled = true`
 under `[outbox]` first, then run `protean db setup` again. It creates every
 missing table, the outbox table included, and leaves the existing tables
-untouched. With the outbox off, it creates no outbox table and raises no error. On a database under schema migrations, run
-`protean db migrate` and `protean db upgrade` instead.
+untouched. On a database under schema migrations, run `protean db migrate` and
+`protean db upgrade` instead.
+
+With the outbox off, `protean db setup` creates no outbox table. It raises
+`ConfigurationError` when `init()` refuses a
+[stream handler without an outbox](../../reference/server/configuration.md#stream-handler-without-an-outbox).
+Otherwise it reports success.
 
 The server refuses to start when a managed provider's outbox table is
 missing. It raises a `ConfigurationError` that names the provider:

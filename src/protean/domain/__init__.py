@@ -439,9 +439,10 @@ class Domain:
         not a string.
 
         Raises:
-            ConfigurationError: ``[outbox] enabled`` is not a boolean or an
-                accepted spelling of one. Also when it is not set and
-                ``enable_outbox`` is a string that spells no boolean.
+            ConfigurationError: ``[outbox]`` is not a table, or ``enabled`` in it
+                is not a boolean or an accepted spelling of one. Also when
+                ``enabled`` is not set and ``enable_outbox`` is a string that
+                spells no boolean.
         """
         return outbox_is_on(self.config)
 
@@ -730,8 +731,9 @@ class Domain:
                 later entity of the same name replaced. Also when a handler
                 uses a stream subscription and no setting turns the outbox on
                 or off, or ``[outbox] enabled`` is ``False`` while the
-                handler's messages are asynchronous. Also when the outbox is on and nothing reads it,
-                and when a handler names an unknown subscription profile.
+                handler's messages are asynchronous. Also when the outbox is on
+                and nothing reads it, and when the outbox or subscription
+                settings are invalid, such as an unknown subscription profile.
             PermissionError: When ``traverse`` is on and the process cannot list
                 or search the domain's folder, or a subfolder that the traversal
                 does not skip. The error names the folder whose permissions to

@@ -55,8 +55,10 @@ def planned_subscriptions(
             choose a stream subscription.
 
     Raises:
-        ConfigurationError: A handler or ``[server]`` names an unknown profile, or
-            ``[server.profiles]`` is invalid.
+        ConfigurationError: A handler or the server configuration names an unknown
+            profile, or ``[server.profiles]`` is invalid. Also when
+            ``[server.subscriptions]``, or a handler's section in it, is not a
+            table.
     """
     registry = domain.registry
     resolver = ConfigResolver(domain)
@@ -127,8 +129,10 @@ def command_subscription(domain: Domain, stream_category: str) -> PlannedSubscri
     because the handler runs in another process. ``handler_name`` is then empty.
 
     Raises:
-        ConfigurationError: The handler or ``[server]`` names an unknown profile,
-            or ``[server.profiles]`` is invalid.
+        ConfigurationError: The handler or the server configuration names an
+            unknown profile, or ``[server.profiles]`` is invalid. Also when
+            ``[server.subscriptions]``, or the category's section in it, is not a
+            table.
     """
     handler_cls = next(
         (

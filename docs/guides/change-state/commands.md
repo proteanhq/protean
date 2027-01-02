@@ -124,9 +124,9 @@ When you use a broker, follow these rules:
   command's stream category. With the outbox off, `domain.process()` raises
   `ConfigurationError` for such a command and stores nothing.
 - Set `default_subscription_type = "stream"` under `[server]` in a process that submits
-  a command and has no command handler for its stream category. With an `event_store`
-  type there, the command gets no outbox row, and a `stream` handler in another process
-  never receives it.
+  a command and has no command handler for its stream category. When the configuration of
+  that process chooses `event_store` for the category, the command gets no outbox row, and
+  a `stream` handler in another process never receives it.
 - Give every command handler of an aggregate the same subscription type. Command
   handlers in one stream category share one subscription, and it takes its settings from
   the first handler registered.

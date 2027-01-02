@@ -66,8 +66,9 @@ def outbox_is_on(config: dict[str, Any]) -> bool:
     """Return whether the configuration turns the outbox on.
 
     Raises:
-        ConfigurationError: ``[outbox] enabled`` is invalid. Also when it is not
-            set and ``enable_outbox`` is a string that spells no boolean.
+        ConfigurationError: ``[outbox]`` is not a table, or ``enabled`` in it is
+            invalid. Also when ``enabled`` is not set and ``enable_outbox`` is a
+            string that spells no boolean.
     """
     stated = stated_outbox_setting(config)
     return bool(_deprecated_switches(config)) if stated is None else stated
@@ -104,14 +105,15 @@ def published_events_stay_internal(config: dict[str, Any]) -> str | None:
 def check_outbox_setting(domain: Domain, *, brokers_connected: bool) -> None:
     """Check the outbox setting against the subscriptions the engine would build.
 
-    A ``sequential_by`` process manager reads streams only when the default broker
-    partitions them. Without connected brokers, the check makes no claim that
-    depends on that, so call it again once they are connected.
+    When no setting chooses ``stream`` for a ``sequential_by`` process manager, the
+    default broker decides whether it reads streams. Without connected brokers, the
+    check raises nothing that depends on such a process manager, so call it again once
+    they are connected.
 
     Raises:
-        ConfigurationError: ``[outbox] enabled`` is invalid, a handler names an
-            unknown subscription profile, a stream handler has no outbox that
-            the domain accounts for, or nothing reads the outbox.
+        ConfigurationError: The outbox or subscription settings are invalid, a
+            stream handler has no outbox that the domain accounts for, or nothing
+            reads the outbox.
     """
     # A module-level import is circular: the server package imports the domain.
     from protean.server.subscription.planned import (  # noqa: PLC0415

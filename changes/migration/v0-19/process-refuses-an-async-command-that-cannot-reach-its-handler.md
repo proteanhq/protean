@@ -5,6 +5,7 @@ table: server
 
 `domain.process()` raises `ConfigurationError` for an asynchronous command when a stream subscription reads its stream category and the outbox is off.
 The first command handler registered for the category chooses the subscription.
+When the calling process has no command handler for the category, its server configuration chooses the subscription.
 Protean does not store the command.
 The error also covers `asynchronous=True` in a domain with `command_processing = "sync"`, where 0.18 ran the handler in the calling process.
 

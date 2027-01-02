@@ -16,4 +16,6 @@ On a database under migrations, run `protean db migrate` and `protean db upgrade
 With `enabled = true` and `event_processing = "sync"`, a running server runs each stream event handler, projector and process manager a second time for the same event.
 To read the event store instead, set `subscription_type = "event_store"` on the handler.
 When the handler's `subscription_config` holds `subscription_type`, change it there, because it overrides the option.
+For a command handler, set the type on the first handler registered for its stream category.
+The type has no effect on a process manager with `sequential_by` when the default broker partitions streams, as the `redis` broker does. Such a process manager always reads streams.
 The [`outbox` reference](../../reference/configuration/index.md#outbox) lists what each value does.
