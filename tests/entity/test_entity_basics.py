@@ -253,7 +253,7 @@ class TestEntityState:
         assert product.state_.is_changed is False
         assert product.state_.is_destroyed is False
 
-    def test_mark_retrieved_makes_a_new_entity_persisted_and_unchanged(self):
+    def test_mark_retrieved_makes_a_new_entity_persisted(self):
         product = Product(name="Widget", price=10.0)
 
         product.state_.mark_retrieved()
@@ -262,6 +262,18 @@ class TestEntityState:
         assert product.state_.is_persisted is True
         assert product.state_.is_changed is False
         assert product.state_.is_destroyed is False
+
+    def test_mark_retrieved_makes_an_edited_entity_unchanged(self):
+        product = Product(name="Widget", price=10.0)
+        warehouse = Warehouse(name="North", products=[product])
+        current_domain.repository_for(Warehouse).add(warehouse)
+        product.quantity = 5
+        assert product.state_.is_changed is True
+
+        product.state_.mark_retrieved()
+
+        assert product.state_.is_persisted is True
+        assert product.state_.is_changed is False
 
     @pytest.mark.parametrize(
         "name", ["mark_new", "mark_saved", "mark_changed", "mark_destroyed"]

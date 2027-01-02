@@ -663,7 +663,9 @@ how to use it.
 ## Entity state tracking
 
 When the repository/DAO layer loads, saves, or deletes entities, each entity's
-`state_` property (an `_EntityState` instance) tracks its lifecycle state:
+`state_` property (an `_EntityState` instance) tracks its lifecycle state. The
+table covers each object that has a database row: a state-stored aggregate, its
+entities, and a projection stored in a database.
 
 | State | Meaning | Triggered by |
 |-------|---------|-------------|
@@ -674,6 +676,9 @@ When the repository/DAO layer loads, saves, or deletes entities, each entity's
 
 Application code reads these flags. Only the framework and database adapters
 set them.
+
+An event-sourced aggregate, its entities and a cache-backed projection have no
+database row. Each of them stays `is_new` after a save and after a load.
 
 The repository uses these flags to determine persistence strategy:
 

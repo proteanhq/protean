@@ -1364,6 +1364,32 @@ class TestPreCheckChangeRollsBack:
         assert child.state_.is_changed is False
         assert _state_of(machine) == before
 
+    @pytest.mark.parametrize("machine", ["stored"], indirect=True)
+    @pytest.mark.parametrize("write", ["replace_plate", "reorder_units"])
+    def test_failed_association_change_restores_a_child_the_post_check_deleted(
+        self, machine, write, test_domain
+    ):
+        child = machine.plate if write == "replace_plate" else machine.units[0]
+        before = _state_of(machine)
+        destroyed = []
+
+        def delete_and_fail(machine):
+            test_domain.repository_for(type(child))._dao.delete(child)
+            destroyed.append(child.state_.is_destroyed)
+            raise ValidationError({"_entity": ["Refused"]})
+
+        pending_after.append(delete_and_fail)
+
+        with pytest.raises(ValidationError, match="Refused"):
+            if write == "replace_plate":
+                machine.plate = Plate(name="new")
+            else:
+                machine.units = list(reversed(machine.units))
+
+        assert destroyed == [True]
+        assert child.state_.is_destroyed is False
+        assert _state_of(machine) == before
+
     def test_post_check_of_an_add_cannot_save_its_own_aggregate(
         self, machine, test_domain
     ):

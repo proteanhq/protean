@@ -131,7 +131,7 @@ def registered(test_domain):
 
 
 def _loaded(cls=PersonView, **values):
-    """Build ``cls`` and return it in the state of a projection loaded from a store."""
+    """Build ``cls`` and return it after saving it through its repository."""
     view = cls(person_id="1", **values)
     current_domain.repository_for(type(view)).add(view)
     return view
