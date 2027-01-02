@@ -68,9 +68,10 @@ handles delivery semantics from that point.
 
 ### Core Principles
 
-1. **Transactional atomicity**: Internal and external outbox rows are written
-   in the same database transaction as the aggregate mutation. No event is
-   ever partially published.
+1. **Transactional atomicity**: On a database with transactions, internal and
+   external outbox rows are written in one transaction, together with the
+   change to a state-based aggregate. An event-sourced aggregate's events can
+   be [stored before their outbox rows](../concepts/async-processing/outbox.md#the-event-store-is-the-durable-anchor).
 
 2. **Independent failure isolation**: External broker downtime does not block
    internal event processing. Each outbox row advances through the lifecycle

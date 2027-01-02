@@ -49,9 +49,17 @@ Use any supported broker adapter for the external broker: Redis Streams, Redis P
 or a custom broker.
 
 When a Unit of Work commits a published event, Protean writes one outbox row for the
-internal broker and one for each external broker. It writes them in the same database
-transaction as the aggregate. An event without `published=True` gets only the internal
-row.
+internal broker and one for each external broker. An event without `published=True`
+gets only the internal row.
+
+For a state-based aggregate on a database with transactions, Protean writes the rows in
+the same transaction as the aggregate. The events of an event-sourced aggregate go to the
+event store first. Unless the event store shares the aggregate's database transaction, a
+crash or a failed save can leave a stored event without its outbox rows.
+[The event store is the durable anchor](../../concepts/async-processing/outbox.md#the-event-store-is-the-durable-anchor)
+explains when this happens, and
+[reconciliation](./outbox.md#recover-from-a-crash-reconciliation) rebuilds the missing
+rows.
 
 ---
 

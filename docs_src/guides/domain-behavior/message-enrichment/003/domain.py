@@ -9,7 +9,7 @@ domain = Domain()
 
 class Audited(Aggregate, abstract=True, auto_add_id_field=False):
     created_at: datetime = timestamp(on="create")  # set once, when built
-    updated_at: datetime = timestamp(on="save")  # set when built and on every save
+    updated_at: datetime = timestamp(on="save")  # when built and when a change is saved
     created_by: str | None = field(max_length=50, default=None)
     updated_by: str | None = field(max_length=50, default=None)
 
