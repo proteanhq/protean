@@ -4991,7 +4991,12 @@ with <code>None</code> too.</p>
             <td class="doc-raises-details">
               <div class="doc-md-description">
                 <p>The aggregate was loaded at a version or a
-time, or the event has no <code>@apply</code> handler.</p>
+time, or the event has no <code>@apply</code> handler. Also raised when
+a <code>post</code> invariant saves the aggregate after the handler ran.
+For the first event, the <code>post</code> invariants also run on a
+copy of the aggregate. This check does not cover a save of
+that copy, which can store an event that the invariant raised
+on the copy.</p>
               </div>
             </td>
           </tr>
@@ -5110,7 +5115,12 @@ fails.</p>
 <span class="normal">603</span>
 <span class="normal">604</span>
 <span class="normal">605</span>
-<span class="normal">606</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@override</span>
+<span class="normal">606</span>
+<span class="normal">607</span>
+<span class="normal">608</span>
+<span class="normal">609</span>
+<span class="normal">610</span>
+<span class="normal">611</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@override</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">raise_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Raise a domain event on this aggregate.</span>
 
@@ -5152,7 +5162,12 @@ fails.</p>
 <span class="sd">    Raises:</span>
 <span class="sd">        ConfigurationError: The event belongs to another aggregate.</span>
 <span class="sd">        IncorrectUsageError: The aggregate was loaded at a version or a</span>
-<span class="sd">            time, or the event has no ``@apply`` handler.</span>
+<span class="sd">            time, or the event has no ``@apply`` handler. Also raised when</span>
+<span class="sd">            a ``post`` invariant saves the aggregate after the handler ran.</span>
+<span class="sd">            For the first event, the ``post`` invariants also run on a</span>
+<span class="sd">            copy of the aggregate. This check does not cover a save of</span>
+<span class="sd">            that copy, which can store an event that the invariant raised</span>
+<span class="sd">            on the copy.</span>
 <span class="sd">        InvalidOperationError: The handler assigns an identifier other than</span>
 <span class="sd">            the one the aggregate holds.</span>
 <span class="sd">        ValidationError: The first event leaves such a field unset or gives</span>
@@ -5268,12 +5283,7 @@ the field refuses.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/aggregate.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 976</span>
-<span class="normal"> 977</span>
-<span class="normal"> 978</span>
-<span class="normal"> 979</span>
-<span class="normal"> 980</span>
-<span class="normal"> 981</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 981</span>
 <span class="normal"> 982</span>
 <span class="normal"> 983</span>
 <span class="normal"> 984</span>
@@ -5297,7 +5307,12 @@ the field refuses.</p>
 <span class="normal">1002</span>
 <span class="normal">1003</span>
 <span class="normal">1004</span>
-<span class="normal">1005</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="normal">1005</span>
+<span class="normal">1006</span>
+<span class="normal">1007</span>
+<span class="normal">1008</span>
+<span class="normal">1009</span>
+<span class="normal">1010</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">from_events</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">events</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">typing</span><span class="o">.</span><span class="n">Self</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Rebuild an event-sourced aggregate from its events.</span>
 
@@ -5373,8 +5388,9 @@ When the block body raises, the block checks no status field on exit and
 runs the <code>post</code> invariants. When they pass, the changes stay and the
 exception propagates. When one fails, the block undoes its changes, and
 the error of the invariant replaces the exception from the body.</p>
-<p>A save of the aggregate, or of one of its entities, inside the block
-raises <code>IncorrectUsageError</code>. So does a <code>UnitOfWork</code> commit after
+<p>A save of the aggregate, or of one of its entities, inside the block or
+inside a <code>post</code> invariant that runs as the block exits raises
+<code>IncorrectUsageError</code>. So does a <code>UnitOfWork</code> commit after
 <code>repository.add()</code> saved the aggregate. Save and commit after the block
 exits. When the error leaves the block and the exit check also fails, the
 block undoes its changes and raises the <code>IncorrectUsageError</code>.
@@ -5419,12 +5435,12 @@ exit check fails.</p>
 
                   <details class="mkdocstrings-source">
                     <summary>Source code in <code>src/protean/core/aggregate.py</code></summary>
-                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1367</span>
-<span class="normal">1368</span>
-<span class="normal">1369</span>
-<span class="normal">1370</span>
-<span class="normal">1371</span>
-<span class="normal">1372</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">aggregate</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1373</span>
+<span class="normal">1374</span>
+<span class="normal">1375</span>
+<span class="normal">1376</span>
+<span class="normal">1377</span>
+<span class="normal">1378</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">aggregate</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">aggregate</span> <span class="o">=</span> <span class="n">aggregate</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_entity_snapshots</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">_EntitySnapshot</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_event_mark</span><span class="p">:</span> <span class="n">_EventMark</span> <span class="o">=</span> <span class="p">([],</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>

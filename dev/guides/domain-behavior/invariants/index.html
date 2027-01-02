@@ -5185,8 +5185,9 @@ In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span 
 <code>ValidationError</code>, because the third item is not in the order yet.</p>
 <p>On an event-sourced aggregate, each <code>raise_()</code> call inside the block runs the <code>post</code>
 invariants too. Put changes that are valid only together in one event.</p>
-<p>Save the aggregate after the block. Inside it, <code>repository.add()</code> raises
-<code>IncorrectUsageError</code> and stores nothing. The
+<p>Save the aggregate after the block. Inside the block, <code>repository.add()</code> raises
+<code>IncorrectUsageError</code> and stores nothing. It raises the same error inside a <code>post</code>
+invariant that runs when the block ends. The
 <a href="../../../reference/api/aggregate/#atomic_change"><code>atomic_change</code> reference</a> says
 what the block undoes when a check fails.</p>
 <h2 id="replace-an-inherited-invariant">Replace an inherited invariant</h2>

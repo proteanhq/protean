@@ -5214,7 +5214,8 @@ one did. The transaction is rolled back first.</p>
 inside an open <code>atomic_change</code> block. Also raised inside a
 <code>pre</code> invariant that a write to that aggregate runs, and
 inside a <code>post</code> invariant that assigning
-one child or changing a child list runs. Also raised when
+one child, changing a child list or ending an
+<code>atomic_change</code> block runs. Also raised when
 an event-sourced aggregate's events would be appended to a store
 that commits on its own connection while another database write
 ran in this transaction, or beside a state-based aggregate's
@@ -5298,7 +5299,8 @@ aggregates is appended, and the UnitOfWork stays in progress.</p>
 <span class="normal">958</span>
 <span class="normal">959</span>
 <span class="normal">960</span>
-<span class="normal">961</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">commit</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">961</span>
+<span class="normal">962</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">commit</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Commit all changes, persist outbox messages, and dispatch events.</span>
 
 <span class="sd">    When an event-sourced aggregate's events are appended to a store that</span>
@@ -5322,7 +5324,8 @@ aggregates is appended, and the UnitOfWork stays in progress.</p>
 <span class="sd">            inside an open ``atomic_change`` block. Also raised inside a</span>
 <span class="sd">            ``pre`` invariant that a write to that aggregate runs, and</span>
 <span class="sd">            inside a ``post`` invariant that assigning</span>
-<span class="sd">            one child or changing a child list runs. Also raised when</span>
+<span class="sd">            one child, changing a child list or ending an</span>
+<span class="sd">            ``atomic_change`` block runs. Also raised when</span>
 <span class="sd">            an event-sourced aggregate's events would be appended to a store</span>
 <span class="sd">            that commits on its own connection while another database write</span>
 <span class="sd">            ran in this transaction, or beside a state-based aggregate's</span>
@@ -5429,8 +5432,7 @@ rolled back, and the UnitOfWork stays in progress.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/unit_of_work.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1348</span>
-<span class="normal">1349</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1349</span>
 <span class="normal">1350</span>
 <span class="normal">1351</span>
 <span class="normal">1352</span>
@@ -5481,7 +5483,8 @@ rolled back, and the UnitOfWork stays in progress.</p>
 <span class="normal">1397</span>
 <span class="normal">1398</span>
 <span class="normal">1399</span>
-<span class="normal">1400</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rollback</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">1400</span>
+<span class="normal">1401</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rollback</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Roll back all changes and close sessions.</span>
 
 <span class="sd">    Raises:</span>
@@ -5587,8 +5590,7 @@ domain context does not raise, and neither does a call with no
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/unit_of_work.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1415</span>
-<span class="normal">1416</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1416</span>
 <span class="normal">1417</span>
 <span class="normal">1418</span>
 <span class="normal">1419</span>
@@ -5608,7 +5610,8 @@ domain context does not raise, and neither does a call with no
 <span class="normal">1433</span>
 <span class="normal">1434</span>
 <span class="normal">1435</span>
-<span class="normal">1436</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_session</span><span class="p">(</span>
+<span class="normal">1436</span>
+<span class="normal">1437</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_session</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span> <span class="n">provider_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">domain</span><span class="p">:</span> <span class="s2">"Domain | None"</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"SessionProtocol"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the session for ``provider_name``, opening one on first use.</span>
@@ -5656,15 +5659,15 @@ domain context does not raise, and neither does a call with no
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/unit_of_work.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1483</span>
-<span class="normal">1484</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1484</span>
 <span class="normal">1485</span>
 <span class="normal">1486</span>
 <span class="normal">1487</span>
 <span class="normal">1488</span>
 <span class="normal">1489</span>
 <span class="normal">1490</span>
-<span class="normal">1491</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register_message</span><span class="p">(</span>
+<span class="normal">1491</span>
+<span class="normal">1492</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register_message</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span> <span class="n">stream</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">broker_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Queue ``message`` for publishing on ``stream`` after the commit.</span>

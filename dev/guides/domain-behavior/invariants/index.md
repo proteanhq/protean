@@ -212,7 +212,7 @@ Without the block, the assignment `order.total_amount = 120.0` raises `Validatio
 
 On an event-sourced aggregate, each `raise_()` call inside the block runs the `post` invariants too. Put changes that are valid only together in one event.
 
-Save the aggregate after the block. Inside it, `repository.add()` raises `IncorrectUsageError` and stores nothing. The [`atomic_change` reference](https://docs.proteanhq.com/dev/reference/api/aggregate/#atomic_change) says what the block undoes when a check fails.
+Save the aggregate after the block. Inside the block, `repository.add()` raises `IncorrectUsageError` and stores nothing. It raises the same error inside a `post` invariant that runs when the block ends. The [`atomic_change` reference](https://docs.proteanhq.com/dev/reference/api/aggregate/#atomic_change) says what the block undoes when a check fails.
 
 ## Replace an inherited invariant
 

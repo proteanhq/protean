@@ -176,7 +176,7 @@ Inside an active Unit of Work, the changes are written in its transaction and co
 
 | RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                                                                       |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `IncorrectUsageError` | The aggregate is inside an open atomic_change block. Also raised inside a pre invariant that a write to the aggregate runs, and inside a post invariant that assigning one child or changing a child list runs. No row is written.                                                                                                |
+| `IncorrectUsageError` | The aggregate is inside an open atomic_change block. Also raised inside a pre invariant that a write to the aggregate runs, and inside a post invariant that assigning one child, changing a child list or ending an atomic_change block runs. No row is written.                                                                 |
 | `ValidationError`     | A new object in a single child field has the identity of the stored child, or one in a child list has the identity of a child removed from that list of the same entity, and an invariant fails without the stored entities that the save deletes. The same check covers each new entity under such an object. No row is written. |
 | `TransactionError`    | The active Unit of Work started in another domain, or no Unit of Work is active and another domain's context is. No row is written.                                                                                                                                                                                               |
 
@@ -197,7 +197,8 @@ def add(self, item: Any) -> Any:
         IncorrectUsageError: The aggregate is inside an open ``atomic_change``
             block. Also raised inside a ``pre`` invariant that a write to the
             aggregate runs, and inside a ``post`` invariant that assigning
-            one child or changing a child list runs. No row is written.
+            one child, changing a child list or ending an
+            ``atomic_change`` block runs. No row is written.
         ValidationError: A new object in a single child field has the identity of
             the stored child, or one in a child list has the identity of a child
             removed from that list of the same entity, and an invariant fails
@@ -359,7 +360,7 @@ An aggregate without events is left out. Outside a Unit of Work, `add()` starts 
 
 | RAISES                | DESCRIPTION                                                                                                                          |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `IncorrectUsageError` | aggregate is inside an open atomic_change block. No event is stored.                                                                 |
+| `IncorrectUsageError` | aggregate is inside an open atomic_change block, or inside a post invariant that runs when such a block ends. No event is stored.    |
 | `TransactionError`    | The active Unit of Work started in another domain, or no Unit of Work is active and another domain's context is. No event is stored. |
 
 Source code in `src/protean/core/event_sourced_repository.py`
@@ -375,7 +376,8 @@ def add(self, aggregate: Aggregate) -> None:
 
     Raises:
         IncorrectUsageError: ``aggregate`` is inside an open
-            ``atomic_change`` block. No event is stored.
+            ``atomic_change`` block, or inside a ``post`` invariant that
+            runs when such a block ends. No event is stored.
         TransactionError: The active Unit of Work started in another
             domain, or no Unit of Work is active and another domain's
             context is. No event is stored.

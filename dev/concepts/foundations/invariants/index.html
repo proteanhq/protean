@@ -3345,9 +3345,11 @@ aggregate.</p>
 <p>Protean also removes from the aggregate the events that it raised during the failed
 change. After a failed change to a field that holds no child entities, the events
 stay when a <code>post</code> invariant saved the aggregate during the change and that save was
-not rolled back. A failed <code>atomic_change</code> block or <code>raise_()</code> call removes them even
-after such a save. During a change to a child entity field, such as
-<code>order.items.append(item)</code>, a save of the aggregate raises <code>IncorrectUsageError</code>.</p>
+not rolled back. A save of the aggregate raises <code>IncorrectUsageError</code> during a change
+to a child entity field, such as <code>order.items.append(item)</code>. It raises the same error
+inside an <code>atomic_change</code> block and inside a <code>post</code> invariant that runs when the block
+or a <code>raise_()</code> call ends. The <a href="../../../reference/guarantees/#no-save-inside-an-open-change">save guarantee</a>
+states the exception for the first event of an event-sourced aggregate.</p>
 <p>The same rollback happens when an invariant raises an error other than
 <code>ValidationError</code>, such as a <code>TypeError</code> from comparing <code>None</code>.</p>
 <p>Each assignment is a change of its own. When a method sets two fields and the

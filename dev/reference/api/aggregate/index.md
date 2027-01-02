@@ -101,12 +101,12 @@ The first event on an event-sourced aggregate must set the identifier, whatever 
 
 The first event's handler runs once when each value of the aggregate has the type of a blank aggregate's value and equals (`==`) it, the aggregate holds no child entity, and the constructor received no identifier. An identifier that Protean generated or that `_create_new()` set does not count as a difference. In every other case the handler runs twice, first on a blank aggregate. An error that the handler raises in that first run propagates unchanged, whatever invariant the handler broke, and leaves this aggregate's fields unchanged. The identifier, even one with a constant default, reads as `None` in the handler until the handler assigns it. A load starts it with `None` too.
 
-| RAISES                  | DESCRIPTION                                                                                                             |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `ConfigurationError`    | The event belongs to another aggregate.                                                                                 |
-| `IncorrectUsageError`   | The aggregate was loaded at a version or a time, or the event has no @apply handler.                                    |
-| `InvalidOperationError` | The handler assigns an identifier other than the one the aggregate holds.                                               |
-| `ValidationError`       | The first event leaves such a field unset or gives a state that a load refuses, or an invariant or a field check fails. |
+| RAISES                  | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                    |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ConfigurationError`    | The event belongs to another aggregate.                                                                                                                                                                                                                                                                                                                        |
+| `IncorrectUsageError`   | The aggregate was loaded at a version or a time, or the event has no @apply handler. Also raised when a post invariant saves the aggregate after the handler ran. For the first event, the post invariants also run on a copy of the aggregate. This check does not cover a save of that copy, which can store an event that the invariant raised on the copy. |
+| `InvalidOperationError` | The handler assigns an identifier other than the one the aggregate holds.                                                                                                                                                                                                                                                                                      |
+| `ValidationError`       | The first event leaves such a field unset or gives a state that a load refuses, or an invariant or a field check fails.                                                                                                                                                                                                                                        |
 
 Source code in `src/protean/core/aggregate.py`
 
@@ -153,7 +153,12 @@ def raise_(self, event: Any) -> None:
     Raises:
         ConfigurationError: The event belongs to another aggregate.
         IncorrectUsageError: The aggregate was loaded at a version or a
-            time, or the event has no ``@apply`` handler.
+            time, or the event has no ``@apply`` handler. Also raised when
+            a ``post`` invariant saves the aggregate after the handler ran.
+            For the first event, the ``post`` invariants also run on a
+            copy of the aggregate. This check does not cover a save of
+            that copy, which can store an event that the invariant raised
+            on the copy.
         InvalidOperationError: The handler assigns an identifier other than
             the one the aggregate holds.
         ValidationError: The first event leaves such a field unset or gives
@@ -262,7 +267,7 @@ A block nested in another one on the same aggregate skips the `pre` invariants, 
 
 When the checks on exit fail, the aggregate, its child entities, and the children linked inside the block go back to their state from block entry. Events raised inside the block are discarded, and `_version` and `_event_position` go back to their values from block entry. When the block body raises, the block checks no status field on exit and runs the `post` invariants. When they pass, the changes stay and the exception propagates. When one fails, the block undoes its changes, and the error of the invariant replaces the exception from the body.
 
-A save of the aggregate, or of one of its entities, inside the block raises `IncorrectUsageError`. So does a `UnitOfWork` commit after `repository.add()` saved the aggregate. Save and commit after the block exits. When the error leaves the block and the exit check also fails, the block undoes its changes and raises the `IncorrectUsageError`. `DAO.delete()`, `DAO.update_all()` and `DAO.delete_all()` run no such check, so a row deleted inside the block stays deleted when the exit check fails.
+A save of the aggregate, or of one of its entities, inside the block or inside a `post` invariant that runs as the block exits raises `IncorrectUsageError`. So does a `UnitOfWork` commit after `repository.add()` saved the aggregate. Save and commit after the block exits. When the error leaves the block and the exit check also fails, the block undoes its changes and raises the `IncorrectUsageError`. `DAO.delete()`, `DAO.update_all()` and `DAO.delete_all()` run no such check, so a row deleted inside the block stays deleted when the exit check fails.
 
 | PARAMETER   | DESCRIPTION                                           |
 | ----------- | ----------------------------------------------------- |

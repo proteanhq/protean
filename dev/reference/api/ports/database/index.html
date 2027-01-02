@@ -15338,7 +15338,8 @@ optimistic-concurrency version check still applies.</p>
                 <p>The entity's aggregate is inside an open
 <code>atomic_change</code> block. Also raised inside a <code>pre</code> invariant that a
 write to the aggregate runs, and inside a <code>post</code> invariant that assigning
-one child or changing a child list runs.
+one child, changing a child list or ending an
+<code>atomic_change</code> block runs.
 Nothing is written and no hook runs.</p>
               </div>
             </td>
@@ -15384,7 +15385,8 @@ validation.</p>
 <span class="normal">1201</span>
 <span class="normal">1202</span>
 <span class="normal">1203</span>
-<span class="normal">1204</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">apply_hooks</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="normal">1204</span>
+<span class="normal">1205</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">apply_hooks</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Write a fully formed entity: insert it when never saved, else update it.</span>
 
 <span class="sd">    Args:</span>
@@ -15401,7 +15403,8 @@ validation.</p>
 <span class="sd">        IncorrectUsageError: The entity's aggregate is inside an open</span>
 <span class="sd">            ``atomic_change`` block. Also raised inside a ``pre`` invariant that a</span>
 <span class="sd">            write to the aggregate runs, and inside a ``post`` invariant that assigning</span>
-<span class="sd">            one child or changing a child list runs.</span>
+<span class="sd">            one child, changing a child list or ending an</span>
+<span class="sd">            ``atomic_change`` block runs.</span>
 <span class="sd">            Nothing is written and no hook runs.</span>
 <span class="sd">        ValidationError: A field value or a uniqueness constraint fails</span>
 <span class="sd">            validation.</span>
@@ -15562,7 +15565,8 @@ store with no such index, such as Elasticsearch, keeps both rows.</p>
                 <p>The entity's aggregate is inside an open
 <code>atomic_change</code> block. Also raised inside a <code>pre</code> invariant that a
 write to the aggregate runs, and inside a <code>post</code> invariant that assigning
-one child or changing a child list runs.
+one child, changing a child list or ending an
+<code>atomic_change</code> block runs.
 Nothing is written, even when another row holds the unique key.</p>
               </div>
             </td>
@@ -15601,8 +15605,7 @@ this method flushes the session first.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/infra/dao.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1206</span>
-<span class="normal">1207</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1207</span>
 <span class="normal">1208</span>
 <span class="normal">1209</span>
 <span class="normal">1210</span>
@@ -15659,7 +15662,9 @@ this method flushes the session first.</p>
 <span class="normal">1261</span>
 <span class="normal">1262</span>
 <span class="normal">1263</span>
-<span class="normal">1264</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save_if_absent</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">apply_hooks</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="normal">1264</span>
+<span class="normal">1265</span>
+<span class="normal">1266</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save_if_absent</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">apply_hooks</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Save ``entity_obj`` unless another row already holds its unique key.</span>
 
 <span class="sd">    The unique key is the values of the fields of each ``Index`` declared</span>
@@ -15708,7 +15713,8 @@ this method flushes the session first.</p>
 <span class="sd">        IncorrectUsageError: The entity's aggregate is inside an open</span>
 <span class="sd">            ``atomic_change`` block. Also raised inside a ``pre`` invariant that a</span>
 <span class="sd">            write to the aggregate runs, and inside a ``post`` invariant that assigning</span>
-<span class="sd">            one child or changing a child list runs.</span>
+<span class="sd">            one child, changing a child list or ending an</span>
+<span class="sd">            ``atomic_change`` block runs.</span>
 <span class="sd">            Nothing is written, even when another row holds the unique key.</span>
 <span class="sd">        ValidationError: ``save`` rejected the entity, and no other row</span>
 <span class="sd">            holds the unique key.</span>
@@ -15887,7 +15893,8 @@ version check still applies. See :meth:<code>save</code>.</p>
                 <p>The entity's aggregate is inside an open
 <code>atomic_change</code> block. Also raised inside a <code>pre</code> invariant that a
 write to the aggregate runs, and inside a <code>post</code> invariant that assigning
-one child or changing a child list runs.
+one child, changing a child list or ending an
+<code>atomic_change</code> block runs.
 Nothing is applied or written.</p>
               </div>
             </td>
@@ -15948,10 +15955,7 @@ validation.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/infra/dao.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1291</span>
-<span class="normal">1292</span>
-<span class="normal">1293</span>
-<span class="normal">1294</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1294</span>
 <span class="normal">1295</span>
 <span class="normal">1296</span>
 <span class="normal">1297</span>
@@ -16000,7 +16004,11 @@ validation.</p>
 <span class="normal">1340</span>
 <span class="normal">1341</span>
 <span class="normal">1342</span>
-<span class="normal">1343</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@deprecated_from_registry</span><span class="p">(</span><span class="s2">"dao_update"</span><span class="p">)</span>
+<span class="normal">1343</span>
+<span class="normal">1344</span>
+<span class="normal">1345</span>
+<span class="normal">1346</span>
+<span class="normal">1347</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@deprecated_from_registry</span><span class="p">(</span><span class="s2">"dao_update"</span><span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
@@ -16043,7 +16051,8 @@ validation.</p>
 <span class="sd">        IncorrectUsageError: The entity's aggregate is inside an open</span>
 <span class="sd">            ``atomic_change`` block. Also raised inside a ``pre`` invariant that a</span>
 <span class="sd">            write to the aggregate runs, and inside a ``post`` invariant that assigning</span>
-<span class="sd">            one child or changing a child list runs.</span>
+<span class="sd">            one child, changing a child list or ending an</span>
+<span class="sd">            ``atomic_change`` block runs.</span>
 <span class="sd">            Nothing is applied or written.</span>
 <span class="sd">        ObjectNotFoundError: ``entity_obj`` was never persisted.</span>
 <span class="sd">        TransactionError: The Unit of Work started in another domain than</span>
@@ -16125,16 +16134,16 @@ validation.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/infra/dao.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1362</span>
-<span class="normal">1363</span>
-<span class="normal">1364</span>
-<span class="normal">1365</span>
-<span class="normal">1366</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1366</span>
 <span class="normal">1367</span>
 <span class="normal">1368</span>
 <span class="normal">1369</span>
 <span class="normal">1370</span>
-<span class="normal">1371</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">delete</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="normal">1371</span>
+<span class="normal">1372</span>
+<span class="normal">1373</span>
+<span class="normal">1374</span>
+<span class="normal">1375</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">delete</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Delete ``entity_obj``'s row unless it is destroyed, then mark it destroyed.</span>
 
 <span class="sd">    Returns:</span>
