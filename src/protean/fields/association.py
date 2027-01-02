@@ -127,12 +127,12 @@ class _ReferenceField(_Field):
             # Another field of the parent reads this link. The reference's own
             # link stays as it is.
             before = self.reference.link_identifiers(instance)
-            if value:
+            if _holds_identifier(value):
                 instance.__dict__[self.field_name] = value
             else:
                 instance.__dict__.pop(self.field_name, None)
             self.reference.drop_parent_if_moved(instance, before)
-        elif value:
+        elif _holds_identifier(value):
             self.reference.drop_stale_link(instance, value)
             instance.__dict__[self.field_name] = value
         else:
