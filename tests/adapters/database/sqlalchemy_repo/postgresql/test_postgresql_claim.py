@@ -1654,6 +1654,34 @@ class TestARefusedClaimRestoresASavedAggregate:
 
         assert _stored_ids(LedgerEntry) == ["e1"]
 
+    def test_a_save_outside_the_unit_of_work_stays_after_a_refusal(
+        self, jobs, refused, monkeypatch
+    ):
+        dao = current_domain.repository_for(ClaimLedger)._dao
+        dao.save(ClaimLedger(id="L"))
+        ledger = ClaimLedger(id="L", claims=1)
+
+        def save_outside():
+            standalone = dao.outside_uow()
+            standalone.delete_all()
+            standalone.save(ledger)
+
+        monkeypatch.setitem(CLAIM_ACTIONS, "outside", save_outside)
+        refused("outside")
+
+        with UnitOfWork():
+            # The row with the same id refuses this save.
+            with pytest.raises(ValidationError):
+                dao.save(ledger)
+
+            _refuse_claim(jobs)
+
+            assert ledger.state_.is_persisted
+            ledger.claims = 2
+            dao.save(ledger)
+
+        assert dao.get("L").claims == 2
+
     def test_a_claim_that_no_invariant_refuses_commits_the_save(self, jobs, ledgers):
         jobs.add(GuardedClaimJob(id="a", seq=0, note="noted-entry"))
 

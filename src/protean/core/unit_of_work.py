@@ -232,8 +232,12 @@ class _StateUndo:
         ``left_out`` holds the ``id()`` of each entity.
         """
         since = _StateUndo()
-        for key, (provider_name, entity, _) in self._flags.items():
-            if key not in left_out:
+        for key, record in self._flags.items():
+            # ``record_flags`` always stores a new tuple. An entity with the tuple of
+            # the mark had no save here since, and a save outside the Unit of Work
+            # can have committed its row.
+            if key not in left_out and record is not mark.flags.get(key):
+                provider_name, entity, _ = record
                 flags, last_save = self._state_before_saves_since(mark, key)
                 since._flags[key] = (provider_name, entity, flags)
                 since._last_saves[key] = (provider_name, entity, last_save)

@@ -109,3 +109,20 @@ def test_an_earlier_saved_object_takes_back_its_flags_from_the_mark(uow):
     assert parcel.state_.is_persisted
     assert parcel.state_.is_changed
     assert parcel.state_.last_save == last_save
+
+
+def test_an_object_with_no_save_since_the_mark_keeps_its_flags(uow):
+    parcel = Parcel(label="first")
+    undo = uow._state_undo
+    undo.record_flags("default", parcel)
+    mark = undo.mark()
+    # A save outside the Unit of Work marks the object and records nothing.
+    parcel.state_.mark_saved()
+    parcel.state_.number_save()
+    last_save = parcel.state_.last_save
+
+    undo.return_to(mark, "default", ())
+
+    assert parcel.state_.is_persisted
+    assert not parcel.state_.is_changed
+    assert parcel.state_.last_save == last_save
