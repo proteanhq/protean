@@ -177,16 +177,18 @@ on every database, so its negation is true:
 - **One condition**: `~Q(country="US")` matches a record with no `country`.
 - **Nested conditions**: `~(Q(country="US") & Q(age__gte=18))` matches an adult with no
   `country`. `~~Q(country="US")` matches the same records as `Q(country="US")`.
-- **`F` comparisons**: `~Q(country=F("home"))` matches a record in which either field is
-  unset.
+- **`F` comparisons**: On the memory adapter and the SQL databases,
+  `~Q(country=F("home"))` matches a record in which either field is unset.
+  Elasticsearch raises `NotImplementedError` for an `F` comparison.
 - **Value objects**: `~Q(address__city="Paris")` matches a record with no `address`.
 - **`None` as the value**: On the memory adapter and the SQL databases,
   `exclude(country=None)` returns the records that have a `country`.
 - **`None` in an `in` list**: On the memory adapter and the SQL databases, `None` matches
   no record. `exclude(country__in=["US", None])` returns the same records as
   `exclude(country__in=["US"])`.
-- **`None` in a stored list**: On the memory adapter and PostgreSQL, a `None` item matches
-  no value. `exclude(tags__any="x")` returns a record whose `tags` is `["a", None]`.
+- **`None` in a stored list**: On the memory adapter and PostgreSQL, a `None` item does not
+  match a value such as `"x"`. `exclude(tags__any="x")` returns a record whose
+  `tags` is `["a", None]`.
 - **`isnull`**: `exclude(country__isnull=True)` returns the records that have a `country`.
 
 `exclude(country="US").filter(country__isnull=False)` returns only records with a

@@ -32,7 +32,8 @@ The author of a domain had to know which database ran a query to know what
    result depend on how the author grouped the conditions.
 3. The rule covers every form of an unset value.
 
-    - Either side of an `F` comparison can be unset.
+    - Either side of an `F` comparison can be unset. Elasticsearch has no `F`
+      comparison, so there this case does not arise.
     - A value object can be unset, which leaves each of its attributes unset.
     - A `dict` or list field can hold `None`. The column can store it as SQL
       `NULL` or as JSON `null`.
@@ -43,14 +44,15 @@ The author of a domain had to know which database ran a query to know what
    Elasticsearch has no comparison with `None`, so there only `isnull` applies.
 5. `None` inside an `in` list matches no record and has no effect on the
    negation. On the memory and SQL adapters, `exclude(country__in=["US", None])`
-   returns Bob and Cy. A `None` item in a stored list counts as no match for
-   `any`.
+   returns Bob and Cy. When `any` looks for a value such as `"x"`, a `None` item
+   in the stored list counts as no match.
 6. The SQL adapters add a null check to a comparison only inside a negation, and
-   only on a column that can hold SQL `NULL` or JSON `null`. A negated `any`
-   counts an unknown result as false on every list column, because an item can be
-   `NULL` in a column that cannot. Every other query keeps its SQL, so its query
-   plan stays the same. A lookup class that answers for an unset field itself
-   declares `null_safe = True` and gets no check.
+   only on a column that can hold SQL `NULL` or JSON `null`. A negated `any` with
+   a value counts an unknown result as false on every array column, because an
+   item can be `NULL` in a column that cannot. A comparison outside a negation
+   gets no null check, so the rule adds nothing to the SQL of a plain filter. A
+   lookup class that answers for an unset field itself declares `null_safe = True`
+   and gets no check.
 7. An `Index(where=...)` predicate keeps SQL's own logic. The predicate is part
    of the schema, so the rule would change the schema of a deployed database.
 8. The change has no flag and no warning period. Section 6 of
@@ -80,8 +82,8 @@ The author of a domain had to know which database ran a query to know what
   `exclude(settings=None)` return the records with no value too.
 - A database finds two JSON `null` values equal. `filter(settings=F("defaults"))`
   therefore returns a record in which both fields hold JSON `null`, and
-  `exclude(settings=F("defaults"))` returns it too. A check in the filter would
-  change the SQL that decision 6 keeps.
+  `exclude(settings=F("defaults"))` returns it too. Decision 6 adds no check to
+  the filter.
 - The author of a SQL lookup that matches `NULL` has to declare `null_safe`.
   Without it, a filter and its negation return the same record.
 - A negated comparison on a nullable column has a longer SQL condition.
