@@ -76,6 +76,18 @@ class TestGetByIdentity:
                 repository.get("2")
 
 
+class TestExcludeAndAnUnsetField:
+    def test_exclude_keeps_a_person_with_no_country(self):
+        module = load_example("guides/change-state/retrieve-aggregates/007/domain.py")
+
+        assert sorted(names(module.outside_us)) == ["Bob", "Cy"]
+
+    def test_an_isnull_filter_leaves_out_a_person_with_no_country(self):
+        module = load_example("guides/change-state/retrieve-aggregates/007/domain.py")
+
+        assert names(module.people) == ["Bob"]
+
+
 class TestTheShownQueries:
     def test_and_finds_the_adults_named_doe(self, queries):
         assert sorted(names(queries.adults_named_doe)) == ["Jane Doe", "John Doe"]

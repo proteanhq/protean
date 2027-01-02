@@ -831,13 +831,13 @@ class MemoryDatabase(RegisterLookupMixin, RawQueryDatabasePort):
             source_value = record_value[stripped_key]
             target_value = record_value[target_name] if target_is_column else value
 
-            # A comparison against NULL on either side is UNKNOWN in SQL and
-            # never matches, even when negated. ``isnull`` is the null_safe
-            # exception that intentionally tests for NULL.
+            # A comparison with an unset field is false, so its negation is true.
+            # ``isnull`` is ``null_safe`` and evaluates an unset field itself.
             if (source_value is None and not null_safe) or (
                 target_is_column and target_value is None
             ):
-                match = False
+                # ``exclude(field=None)`` keeps only the records with a value.
+                match = negated and (target_is_column or value is not None)
             else:
                 result = lookup_class(source_value, target_value).evaluate()
                 match = not result if negated else result
@@ -1135,10 +1135,7 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         """
         # The negation is pushed down to each condition (De Morgan): ``NOT``
         # flips the connector, and a condition is negated when exactly one of
-        # the outer negation and this node's own negation applies. A negated
-        # comparison never matches NULL, and a negated ``isnull`` flips
-        # plainly because SQL never evaluates ``IS NULL`` to UNKNOWN, so the
-        # result equals SQL's three-valued ``NOT`` of the whole expression.
+        # the outer negation and this node's own negation applies.
         child_negated = negated != criteria.negated
         is_and = (criteria.connector == criteria.AND) != negated
 

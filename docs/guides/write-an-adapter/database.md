@@ -133,6 +133,20 @@ lookups](../../reference/adapters/database/index.md#required-lookups). The
 database registry raises `ConfigurationError` for a provider class that
 lacks one of them.
 
+A comparison with an unset field is false, so its negation is true. Your DAO
+class applies this rule to each negated node of the criteria, at every depth:
+
+- `~Q(country="US")` matches a record with no `country`.
+- `~Q(country=F("home"))` matches a record in which either field is unset.
+- `isnull` compares with the unset field itself, so its negation is the opposite
+  test.
+
+A store with three-valued logic, such as a SQL database, needs a null check on
+each comparison inside a negation.
+[Negated conditions](../../reference/api/queryset.md#negated-conditions) lists
+the cases, and [ADR-0056](../../adr/0056-keep-records-with-an-unset-field-in-a-negated-filter.md)
+gives the reasons.
+
 The [`DatabasePort` reference](../../reference/api/ports/database.md) lists each
 member's signature and what it returns or raises, for the four Ports and
 their sub-protocols.

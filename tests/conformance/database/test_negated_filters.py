@@ -1,6 +1,6 @@
 import pytest
 
-from protean import Aggregate
+from protean import Aggregate, F, ValueObject
 from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
@@ -11,27 +11,45 @@ class Pet(Aggregate):
     name: str | None = field(max_length=20, default=None)
 
 
+class Address(ValueObject):
+    city: str = field(max_length=20)
+
+
+class Person(Aggregate):
+    name: str = field(max_length=20)
+    country: str | None = field(max_length=20, default=None)
+    home: str | None = field(max_length=20, default=None)
+    age: int | None = None
+    address: Address | None = None
+    settings: dict[str, int] | None = None
+    defaults: dict[str, int] | None = None
+
+
+class Limits(ValueObject):
+    sizes: dict[str, int]
+
+
+class Plan(Aggregate):
+    name: str = field(max_length=20)
+    sizes: dict[str, int]
+    limits: Limits | None = None
+
+
+class Note(Aggregate):
+    name: str = field(max_length=20)
+    tags: list[str | None] | None = None
+    marks: list[str | None] = field(default_factory=list)
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(Pet)
+    for element in (Pet, Address, Person, Limits, Plan, Note):
+        test_domain.register(element)
+    test_domain.init(traverse=False)
 
 
-def _on_elasticsearch(test_domain):
-    return test_domain.config["databases"]["default"]["provider"] == "elasticsearch"
-
-
-@pytest.fixture
-def skip_on_elasticsearch(test_domain):
-    # Elasticsearch matches a document with a missing field on a negated
-    # condition, unlike SQL's three-valued NOT.
-    if _on_elasticsearch(test_domain):
-        pytest.skip("Elasticsearch matches NULL on a negated condition")
-
-
-@pytest.fixture
-def only_on_elasticsearch(test_domain):
-    if not _on_elasticsearch(test_domain):
-        pytest.skip("Only Elasticsearch matches NULL on a negated condition")
+def _provider(test_domain):
+    return test_domain.config["databases"]["default"]["provider"]
 
 
 def _create(test_domain, **values):
@@ -74,14 +92,7 @@ class TestNegatedOr:
         assert kinds["cat"] in negated_or
         assert negated_or == and_of_negations
 
-    def test_negated_or_leaves_out_null(
-        self, test_domain, kinds, skip_on_elasticsearch
-    ):
-        assert _ids(test_domain, ~(Q(kind="dog") | Q(kind="fish"))) == {kinds["cat"]}
-
-    def test_negated_or_matches_a_missing_field_on_elasticsearch(
-        self, test_domain, kinds, only_on_elasticsearch
-    ):
+    def test_negated_or_keeps_a_record_with_an_unset_field(self, test_domain, kinds):
         assert _ids(test_domain, ~(Q(kind="dog") | Q(kind="fish"))) == {
             kinds["cat"],
             kinds["none"],
@@ -110,15 +121,15 @@ class TestNegatedAnd:
     def test_exclude_with_one_keyword(self, test_domain, pets):
         assert _ids(test_domain, exclude=True, kind="dog") == {pets["cat_rex"]}
 
-    def test_negated_and_with_null(self, test_domain, pets, skip_on_elasticsearch):
+    def test_negated_and_with_an_unset_field(self, test_domain, pets):
         nameless_cat = _create(test_domain, kind="cat")
 
-        # NOT dog holds, so NOT (dog AND Rex) holds.
         assert nameless_cat in _ids(test_domain, ~(Q(kind="dog") & Q(name="Rex")))
-        # NOT cat is false and NOT (name = 'Rex') is unknown on NULL.
+        # ``name = "Rex"`` is false for the unset name.
         assert _ids(test_domain, ~(Q(kind="cat") & Q(name="Rex"))) == {
             pets["dog_rex"],
             pets["dog_max"],
+            nameless_cat,
         }
 
 
@@ -218,3 +229,224 @@ class TestEmptyQ:
             pets["dog_rex"],
             pets["dog_max"],
         }
+
+
+def _query(test_domain, aggregate_cls=Person):
+    return test_domain.repository_for(aggregate_cls)._dao.query
+
+
+def _names(query):
+    return {item.name for item in query.all().items}
+
+
+def _add(test_domain, *items):
+    for item in items:
+        test_domain.repository_for(type(item)).add(item)
+
+
+@pytest.fixture
+def people(test_domain, db):
+    _add(
+        test_domain,
+        Person(name="Ann", country="US", age=30),
+        Person(name="Bob", country="CA", age=15),
+        Person(name="Cy"),
+    )
+
+
+US, ADULT = Q(country="US"), Q(age__gte=18)
+
+
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
+@pytest.mark.usefixtures("people")
+class TestAnUnsetField:
+    @pytest.mark.parametrize(
+        "criteria", [US, Q(country__in=["US"]), ADULT, Q(country__contains="US")]
+    )
+    def test_a_negated_comparison_keeps_the_record(self, test_domain, criteria):
+        query = _query(test_domain)
+
+        assert _names(query.filter(criteria)) == {"Ann"}
+        assert _names(query.exclude(criteria)) == {"Bob", "Cy"}
+        assert _names(query.filter(~criteria)) == {"Bob", "Cy"}
+        assert _names(query.filter(~~criteria)) == {"Ann"}
+
+    def test_exclude_by_keyword_keeps_the_record(self, test_domain):
+        query = _query(test_domain)
+
+        assert _names(query.exclude(country="US")) == {"Bob", "Cy"}
+        assert _names(query.exclude(country__in=["US"])) == {"Bob", "Cy"}
+        assert _names(query.exclude(age__gte=18)) == {"Bob", "Cy"}
+
+    @pytest.mark.parametrize(
+        ("criteria", "expected"),
+        [
+            (~(US | ADULT), {"Bob", "Cy"}),
+            (~Q(country="US", age__gte=18), {"Bob", "Cy"}),
+            (~(US | (Q(country="CA") & Q(age__lt=18))), {"Cy"}),
+            (~(US & ~ADULT), {"Ann", "Bob", "Cy"}),
+            (~(~US & Q(name="Cy")), {"Ann", "Bob"}),
+        ],
+    )
+    def test_the_rule_holds_at_every_depth(self, test_domain, criteria, expected):
+        assert _names(_query(test_domain).filter(criteria)) == expected
+
+    def test_isnull_is_unchanged(self, test_domain):
+        query = _query(test_domain)
+
+        assert _names(query.exclude(country__isnull=True)) == {"Ann", "Bob"}
+        assert _names(query.exclude(country__isnull=False)) == {"Cy"}
+
+    def test_isnull_false_leaves_out_the_record(self, test_domain):
+        query = _query(test_domain).exclude(country="US")
+
+        assert _names(query.filter(country__isnull=False)) == {"Bob"}
+
+    def test_none_as_the_filter_value(self, test_domain):
+        if _provider(test_domain) == "elasticsearch":
+            pytest.skip("Elasticsearch has no comparison with `None`")
+        query = _query(test_domain)
+
+        assert _names(query.exclude(country=None)) == {"Ann", "Bob"}
+        nested = ~(Q(country=None) | Q(name="Ann"))
+        assert _names(query.filter(nested)) == {"Bob"}
+
+    def test_none_in_a_list_matches_no_record(self, test_domain):
+        if _provider(test_domain) == "elasticsearch":
+            pytest.skip("Elasticsearch has no comparison with `None`")
+        query = _query(test_domain)
+
+        assert _names(query.filter(country__in=["US", None])) == {"Ann"}
+        assert _names(query.exclude(country__in=["US", None])) == {"Bob", "Cy"}
+        assert _names(query.exclude(country__in=[None])) == {"Ann", "Bob", "Cy"}
+
+    def test_excluding_an_empty_list_drops_no_record(self, test_domain):
+        query = _query(test_domain)
+
+        assert _names(query.exclude(country__in=[])) == {"Ann", "Bob", "Cy"}
+
+    def test_an_unset_value_object(self, test_domain):
+        _add(
+            test_domain,
+            Person(name="Dee", address=Address(city="Paris")),
+            Person(name="Eve", address=Address(city="Rome")),
+        )
+
+        assert _names(_query(test_domain).exclude(address__city="Paris")) == {
+            "Ann",
+            "Bob",
+            "Cy",
+            "Eve",
+        }
+
+
+@pytest.mark.requires(
+    DatabaseCapabilities.CRUD,
+    DatabaseCapabilities.FILTER,
+    DatabaseCapabilities.BULK_OPERATIONS,
+)
+@pytest.mark.usefixtures("people")
+class TestABulkWrite:
+    def test_update_changes_the_records_the_query_returns(self, test_domain):
+        query = _query(test_domain)
+
+        assert query.exclude(country="US").update(home="Oslo") == 2
+        assert _names(query.filter(home="Oslo")) == {"Bob", "Cy"}
+
+    def test_delete_removes_the_records_the_query_returns(self, test_domain):
+        query = _query(test_domain)
+
+        assert query.exclude(country="US").delete() == 2
+        assert _names(query) == {"Ann"}
+
+
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
+@pytest.mark.usefixtures("db")
+class TestAnUnsetFieldReference:
+    @pytest.fixture(autouse=True)
+    def compares_fields(self, test_domain):
+        if _provider(test_domain) == "elasticsearch":
+            pytest.skip("Elasticsearch has no field-to-field comparison")
+
+    def test_either_side_unset_keeps_the_record(self, test_domain):
+        _add(
+            test_domain,
+            Person(name="same", country="US", home="US"),
+            Person(name="other", country="US", home="CA"),
+            Person(name="left", home="US"),
+            Person(name="right", country="US"),
+            Person(name="both"),
+        )
+        query = _query(test_domain)
+
+        assert _names(query.filter(country=F("home"))) == {"same"}
+        assert _names(query.exclude(country=F("home"))) == {
+            "other",
+            "left",
+            "right",
+            "both",
+        }
+
+    def test_two_dict_fields(self, test_domain):
+        if _provider(test_domain) == "postgresql":
+            pytest.skip("PostgreSQL has no equality operator for `JSON`")
+        _add(
+            test_domain,
+            Person(name="same", settings={"k": 1}, defaults={"k": 1}),
+            Person(name="other", settings={"k": 1}, defaults={"k": 2}),
+            Person(name="left", defaults={"k": 1}),
+            Person(name="right", settings={"k": 1}),
+            Person(name="both"),
+        )
+
+        assert _names(_query(test_domain).exclude(settings=F("defaults"))) == {
+            "other",
+            "left",
+            "right",
+            "both",
+        }
+
+    def test_a_required_dict_of_an_unset_value_object(self, test_domain):
+        if _provider(test_domain) == "postgresql":
+            pytest.skip("PostgreSQL has no equality operator for `JSON`")
+        _add(
+            test_domain,
+            Plan(name="same", sizes={"k": 1}, limits=Limits(sizes={"k": 1})),
+            Plan(name="unset", sizes={"k": 1}),
+        )
+
+        query = _query(test_domain, Plan)
+        assert _names(query.exclude(limits__sizes=F("sizes"))) == {"unset"}
+
+
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
+@pytest.mark.usefixtures("db")
+class TestACollectionThatHoldsNone:
+    def test_an_unset_dict(self, test_domain):
+        if _provider(test_domain) in ("postgresql", "elasticsearch"):
+            pytest.skip("The adapter does not compare a whole `dict`")
+        _add(
+            test_domain,
+            Person(name="one", settings={"k": 1}),
+            Person(name="two", settings={"k": 2}),
+            Person(name="none"),
+        )
+        query = _query(test_domain)
+
+        assert _names(query.filter(settings={"k": 1})) == {"one"}
+        assert _names(query.exclude(settings={"k": 1})) == {"two", "none"}
+
+    def test_any_on_a_list_that_holds_none(self, test_domain):
+        if _provider(test_domain) not in ("memory", "postgresql"):
+            pytest.skip("The adapter does not filter a list with `None` by item")
+        _add(
+            test_domain,
+            Note(name="x", tags=["x"], marks=["x"]),
+            Note(name="a_none", tags=["a", None], marks=["a", None]),
+            Note(name="unset"),
+        )
+        query = _query(test_domain, Note)
+
+        assert _names(query.filter(tags__any="x")) == {"x"}
+        assert _names(query.exclude(tags__any="x")) == {"a_none", "unset"}
+        assert _names(query.exclude(marks__any="x")) == {"a_none", "unset"}

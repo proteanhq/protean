@@ -19,10 +19,6 @@ The adapters used to read these filters in different ways:
   field filtered by the same items in another order found no row either.
 - SQL Server ignored case for `in` on a list, set or `dict` field. It now
   compares case.
-- On SQLite, MySQL and MariaDB, a negated `exact` or `in`, such as
-  `exclude(settings={"k": 1})`, returned the rows that hold `None` in a `dict`
-  field or a required optional list field. It now leaves them out, as the memory
-  adapter does.
 
 On every adapter, `exact` and `in` on a list or set field now raise
 [`IncorrectUsageError` for a single item](../../reference/adapters/database/index.md#lookups-on-list-set-and-dict-fields), such as `tags="a"` or

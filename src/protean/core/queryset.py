@@ -354,8 +354,8 @@ class QuerySet:
         conditions join the existing ones by AND. ``exclude(a=1, b=2)`` keeps
         ``NOT a=1 AND NOT b=2``. A positional ``Q`` with several conditions is
         negated as a whole. ``exclude(Q(a=1, b=2))`` drops only the records that
-        match both. An empty ``Q`` drops nothing. A key follows the rule of
-        :meth:`filter`.
+        match both. An empty ``Q`` drops nothing. ``exclude(a=1)`` keeps a record
+        whose ``a`` is unset. A key follows the rule of :meth:`filter`.
         """
         return self._filter_or_exclude(True, *args, **kwargs)
 

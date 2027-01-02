@@ -171,23 +171,31 @@ a top-level export: `from protean import Q`.
 
 ### Negated conditions
 
-`~Q(...)` and `exclude()` negate a condition. The database decides what a negated
-comparison does with an empty field:
+`~Q(...)` and `exclude()` negate a condition. A comparison with an unset field is false
+on every database, so its negation is true:
 
-- **Memory and SQL databases**: A negated comparison does not match an empty field.
-  `~Q(country="US")` leaves out a record with no `country`.
-  `~(Q(country="US") & Q(age__gte=18))` leaves out an adult with no `country`, because
-  the database cannot tell that the adult is outside the US.
-- **Elasticsearch**: A negated condition matches a document with no value for the
-  field.
+- **One condition**: `~Q(country="US")` matches a record with no `country`.
+- **Nested conditions**: `~(Q(country="US") & Q(age__gte=18))` matches an adult with no
+  `country`. `~~Q(country="US")` matches the same records as `Q(country="US")`.
+- **`F` comparisons**: `~Q(country=F("home"))` matches a record in which either field is
+  unset.
+- **Value objects**: `~Q(address__city="Paris")` matches a record with no `address`.
+- **`None` as the value**: On the memory adapter and the SQL databases,
+  `exclude(country=None)` returns the records that have a `country`.
+- **`None` in an `in` list**: On the memory adapter and the SQL databases, `None` matches
+  no record. `exclude(country__in=["US", None])` returns the same records as
+  `exclude(country__in=["US"])`.
+- **`isnull`**: `exclude(country__isnull=True)` returns the records that have a `country`.
+
+`exclude(country="US").filter(country__isnull=False)` returns only records with a
+`country`.
 
 `exclude()` with two conditions drops a record that matches either one.
 `exclude(country="US", age=30)` drops every US record and every record with age 30. To
 drop only the records that match both, pass one `Q`:
 `exclude(Q(country="US") & Q(age=30))`.
 
-`exclude(country__in=[])` drops nothing on a SQL database, so it also returns records
-with no `country`. The memory adapter leaves those records out.
+`exclude(country__in=[])` drops nothing.
 
 ---
 
