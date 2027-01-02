@@ -185,7 +185,69 @@ migration on. Always pass the range for a database that has tables. After
 the SQL of each migration, the script updates `alembic_version`, so the
 database records the revision it is at once the script has run.
 
-Review `upgrade.sql` and run it with the database's own client.
+Review `upgrade.sql` and run it with the database's own client. On SQLite, run
+the script in one transaction:
+
+```bash
+sqlite3 -bail shop.db BEGIN ".read upgrade.sql" COMMIT
+```
+
+`shop.db` is the database file. The script starts no transaction of its own.
+`-bail` stops the shell at the first error. SQLite then rolls back the whole
+script, and the database is unchanged.
+
+On SQLite, autogenerate writes a change to a column or a unique constraint
+inside `op.batch_alter_table(...)`. A block that makes only these changes prints
+its SQL:
+
+- It creates or drops an index.
+- It adds a plain column. A plain column is not a generated column, and it has no
+  foreign key or unique constraint. Its type creates no check constraint.
+  `sa.Boolean(create_constraint=True)` is a type that does. Its server default, if
+  it has one, is a string such as `"0"` and not a SQL expression such as `sa.text("0")`.
+
+For most other changes, Alembic copies the table. It has to read the table from
+the database first, and with `--sql` it cannot. The command exits 1 with an
+error that starts `This operation cannot proceed in --sql mode` and names the
+`copy_from` argument. The database is unchanged. `upgrade.sql` is incomplete and
+ends with the error, so delete the file.
+
+Take one of two ways forward:
+
+- Pass the table to the block as `copy_from=`, then print the SQL again.
+- [Run `protean db upgrade` from the deploy job](#run-protean-db-upgrade-from-the-deploy-job).
+  That command connects to the database and needs no `copy_from=`. Take this way
+  for a table with a `Decimal` field. The `sqlite3` shell
+  [lacks the collation](../../reference/adapters/database/sqlite.md#other-tools)
+  that the copy of such a table names.
+
+This migration widens `product.name` from 50 to 100 characters. `copy_from=`
+takes the table as it is before the change:
+
+```python
+--8<-- "guides/compose-a-domain/schema-migrations/002/migration.py:copy_from"
+```
+
+List every column, constraint and index the table has. Give each column its
+exact type, its nullability and its server default. Take them from the
+`op.create_table(...)` call, from the `create_index(...)` calls in the same file,
+from the `op.execute(...)` calls there that create an index, and from every later
+migration of that table. An `Index.from_sql` index is in an `op.execute(...)` call.
+When several blocks change one table, pass each block the table as the block
+before it leaves it. When a block drops a unique constraint, give that constraint
+in the table the `name=` that `batch_op.drop_constraint(...)` uses.
+
+When the block in `downgrade()` copies the table, it needs its own `copy_from=`
+before `protean db downgrade --sql` can print its SQL. Pass it the table as it is
+after the upgrade.
+
+A connected `protean db upgrade` also reads the table from `copy_from=` and not
+from the database. Without a warning, the upgrade deletes each column you leave
+out, with its data. It also drops each constraint you leave out. An index you
+leave out is lost too, unless the migration creates it again after the block.
+`protean db migrate` writes that step for some indexes. The
+[`protean db migrate` reference](../../reference/cli/data/database.md#protean-db-migrate)
+lists them.
 
 ### Run `protean db upgrade` from the deploy job
 

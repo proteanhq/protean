@@ -211,7 +211,8 @@ On SQLite, a `unique=True` constraint made inside the table definition has no
 name in the database. The migration finds the one you removed by its columns.
 The upgrade copies the table without that constraint and keeps the rows. The
 copy names every other unnamed unique constraint of the table
-`<table>_<columns>_key`. The downgrade adds the removed constraint again under a
+`<table>_<columns>_key`, unless you pass the table to the batch block as
+`copy_from=`. The downgrade adds the removed constraint again under a
 name of that form.
 
 On SQLite, `protean db migrate` stops with an error when it adds or removes a
@@ -234,9 +235,10 @@ migration drops no index. Drop an index you remove from such a table by hand.
 
 The table copy on SQLite loses an expression index and the DESC order of an
 index column. The migration rebuilds these indexes after each copy. In the
-upgrade, it drops and creates again each named `Index.from_sql` index and each
-index with a `desc=` column. It does the same for each partial index whose
-condition reads a `Decimal` column that the upgrade
+upgrade, it drops and creates again each named `Index.from_sql` index, each
+index with a `desc=` column and each
+[sort index](../../domain-elements/indexes.md#sort-indexes). It does the same for
+each partial index whose condition reads a `Decimal` column that the upgrade
 [converts to text](../../../guides/migration/v0-19.md#convert-the-column). The column's
 type can come from the field or from a custom model. The upgrade cannot rebuild
 an unnamed `Index.from_sql` index, so a table copy can lose it. Give each one on
@@ -281,6 +283,12 @@ With `--sql`, the command prints the SQL and does not connect to the database,
 so it works while the database is unreachable. A range such as `base:head`
 names where the SQL starts and ends.
 
+On SQLite, a batch block that copies the table needs `copy_from=` to print its
+SQL. A block that only creates or drops indexes, or adds plain columns, makes no
+copy. Most other changes copy the table. The guide says which added columns are
+plain. See
+[Print the SQL and run it by hand](../../../guides/compose-a-domain/schema-migrations.md#print-the-sql-and-run-it-by-hand).
+
 **Options**
 
 | Option | Description | Default |
@@ -307,6 +315,12 @@ With `--sql`, the revision must be a range such as `head:base`, because the
 command does not read the database to learn where it is. Without a range, the
 command stops with Alembic's message:
 `downgrade with --sql requires <fromrev>:<torev>`.
+
+On SQLite, the downgrade of a migration that added a column drops that column.
+Its batch block in `downgrade()` then needs `copy_from=` to print its SQL, even
+when the upgrade needs none. The other changes that need `copy_from=` are the
+same as for an upgrade. See
+[Print the SQL and run it by hand](../../../guides/compose-a-domain/schema-migrations.md#print-the-sql-and-run-it-by-hand).
 
 Without a revision, the command takes the first word it does not know as the
 revision. This lets `-1` through. The command also takes a mistyped option,
