@@ -14,6 +14,7 @@ from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import field
 from protean.fields.association import _Reference
+from protean.utils.globals import current_domain
 
 
 class Money(ValueObject):
@@ -229,6 +230,20 @@ class Machine(Aggregate):
             raise ValidationError({"_entity": ["Machine has no main unit"]})
 
 
+class Tray(Aggregate):
+    note: str = "old"
+    cups: list["Cup"] = field(default_factory=list)
+
+    @invariant.post
+    def run_pending_change_after(self):
+        if pending_after:
+            pending_after.pop()(self)
+
+
+class Cup(Entity, part_of=Tray):
+    size: int = 1
+
+
 class GaugeRead(Event, part_of="Gauge"):
     level: int | None = None
 
@@ -298,6 +313,8 @@ def register_elements(test_domain):
         Plate,
         Gauge,
         GaugeRead,
+        Tray,
+        Cup,
     ):
         test_domain.register(element)
     test_domain.init(traverse=False)
@@ -306,22 +323,21 @@ def register_elements(test_domain):
 @pytest.fixture
 def account():
     account = Account(name="Main", balance=10.0)
-    account.state_.mark_saved()
+    current_domain.repository_for(type(account)).add(account)
     return account
 
 
-@pytest.fixture
-def order():
-    order = Order(
+def _new_order():
+    return Order(
         total=20.0,
         items=[OrderItem(quantity=2, price=5.0), OrderItem(quantity=1, price=10.0)],
         note=OrderNote(text="Leave at the door"),
     )
-    order.state_.mark_saved()
-    for item in order.items:
-        item.state_.mark_saved()
-    order.note.state_.mark_saved()
-    return order
+
+
+@pytest.fixture
+def order():
+    return current_domain.repository_for(Order).add(_new_order())
 
 
 class TestDirectAssignmentRollsBack:
@@ -409,7 +425,7 @@ class TestValueObjectAssignmentRollsBack:
     def test_value_object_keeps_its_old_value(self, account):
         old_limit = Money(amount=100.0, currency="USD")
         account.limit = old_limit
-        account.state_.mark_saved()
+        current_domain.repository_for(type(account)).add(account)
 
         with pytest.raises(ValidationError) as exc:
             account.limit = Money(amount=-1.0, currency="EUR")
@@ -435,7 +451,7 @@ class TestReferenceAssignmentRollsBack:
         good = Customer(name="Good")
         blocked = Customer(name="blocked")
         invoice = Invoice(amount=10.0, customer=good)
-        invoice.state_.mark_saved()
+        current_domain.repository_for(type(invoice)).add(invoice)
 
         with pytest.raises(ValidationError) as exc:
             invoice.customer = blocked
@@ -448,7 +464,7 @@ class TestReferenceAssignmentRollsBack:
     def test_never_set_reference_returns_to_unset(self):
         blocked = Customer(name="blocked")
         invoice = Invoice(amount=10.0)
-        invoice.state_.mark_saved()
+        current_domain.repository_for(type(invoice)).add(invoice)
 
         with pytest.raises(ValidationError):
             invoice.customer = blocked
@@ -460,7 +476,7 @@ class TestReferenceAssignmentRollsBack:
     def test_reference_set_to_none_keeps_old_values(self):
         good = Customer(name="Good")
         invoice = Invoice(amount=500.0, customer=good)
-        invoice.state_.mark_saved()
+        current_domain.repository_for(type(invoice)).add(invoice)
 
         with pytest.raises(ValidationError) as exc:
             invoice.customer = None
@@ -516,7 +532,7 @@ class TestValueObjectSetToNoneRollsBack:
     def test_value_object_set_to_none_keeps_old_values(self):
         old_limit = Money(amount=50.0, currency="USD")
         credit = CreditLine(limit=old_limit)
-        credit.state_.mark_saved()
+        current_domain.repository_for(type(credit)).add(credit)
 
         with pytest.raises(ValidationError):
             credit.limit = None
@@ -535,7 +551,7 @@ def basket():
             )
         ]
     )
-    basket.state_.mark_saved()
+    current_domain.repository_for(type(basket)).add(basket)
     return basket
 
 
@@ -555,7 +571,7 @@ class TestAssociationAssignmentRollsBack:
 
     def test_never_assigned_has_one_returns_to_unset(self):
         order = Order(total=0.0)
-        order.state_.mark_saved()
+        current_domain.repository_for(type(order)).add(order)
         assert "note" not in order._temp_cache
 
         with pytest.raises(ValidationError):
@@ -592,7 +608,7 @@ class TestAssociationAssignmentRollsBack:
             order.items.append(OrderItem(quantity=1, price=1.0))
 
         assert order.items == old_items
-        assert len(order._temp_cache["items"].added) == 2
+        assert order._temp_cache["items"].added == {}
 
     def test_failed_remove_keeps_the_children(self, order):
         old_items = list(order.items)
@@ -680,34 +696,42 @@ def _assign(order):
     order.items = [order.items[0], OrderItem(quantity=1, price=1.0)]
 
 
+def _record(order):
+    changes = order._temp_cache["items"]
+    return dict(changes.added), dict(changes.updated), dict(changes.removed)
+
+
 class TestChildListChangeRollsBack:
+    @pytest.mark.parametrize("is_saved", [False, True], ids=["new", "saved"])
     @pytest.mark.parametrize("in_block", [False, True], ids=["alone", "in_block"])
     @pytest.mark.parametrize(
         "change", [_extend, _pop, _clear, _delete_first, _delete_slice, _assign]
     )
     def test_failed_change_restores_the_list_and_its_record(
-        self, order, change, in_block
+        self, change, in_block, is_saved
     ):
+        order = _new_order()
+        if is_saved:
+            current_domain.repository_for(Order).add(order)
         items = order.items
         children = list(items)
-        added_before = dict(order._temp_cache["items"].added)
+        before = _record(order)
 
         with pytest.raises(ValidationError) as exc:
             if in_block:
                 with atomic_change(order):
                     change(order)
-                    added_in_block = dict(order._temp_cache["items"].added)
+                    in_the_block = _record(order)
             else:
                 change(order)
 
         if in_block:
-            assert added_in_block != added_before
+            assert in_the_block != before
         assert exc.value.messages == {"_entity": ["Total must match the items"]}
         assert order.items is items
         assert len(items) == 2
         assert all(item is child for item, child in zip(items, children, strict=True))
-        assert order._temp_cache["items"].added == added_before
-        assert order._temp_cache["items"].removed == {}
+        assert _record(order) == before
         assert [item.order_id for item in items] == [order.id, order.id]
         assert order.state_.is_changed is False
 
@@ -716,7 +740,6 @@ class TestValueObjectOnChildEntityRollsBack:
     def test_child_value_object_keeps_the_old_value(self, basket):
         line = basket.lines[0]
         old_price = line.price
-        line.state_.mark_saved()
 
         with pytest.raises(ValidationError) as exc:
             line.price = Money(amount=-1.0, currency="USD")
@@ -739,7 +762,7 @@ class TestListFieldAssignmentRollsBack:
 class TestNonValidationErrorRollsBack:
     def test_invariant_raising_another_error_still_undoes_the_assignment(self):
         score = Score(points=1)
-        score.state_.mark_saved()
+        current_domain.repository_for(type(score)).add(score)
 
         with pytest.raises(TypeError):
             score.points = None
@@ -760,7 +783,7 @@ class TestControls:
 
     def test_pre_check_failure_leaves_the_value_untouched(self):
         account = Account(name="frozen", balance=10.0)
-        account.state_.mark_saved()
+        current_domain.repository_for(type(account)).add(account)
 
         with pytest.raises(ValidationError) as exc:
             account.balance = 4.0
@@ -889,7 +912,7 @@ class TestAtomicChangeRollsBack:
 
     def test_in_place_changes_to_list_and_dict_fields_are_undone(self):
         playlist = Playlist(tags=["rock"], settings={"shuffle": True})
-        playlist.state_.mark_saved()
+        current_domain.repository_for(type(playlist)).add(playlist)
 
         with pytest.raises(ValidationError):
             with atomic_change(playlist):
@@ -1318,14 +1341,18 @@ class TestPreCheckChangeRollsBack:
         self, machine, write
     ):
         machine.units.append(_good_unit())
-        child = machine.plate if write == "replace_plate" else machine.units[0]
+        child, name = (
+            (machine.plate, "name")
+            if write == "replace_plate"
+            else (machine.units[0], "note")
+        )
         before = _state_of(machine)
 
-        def mark_and_fail(machine):
-            child.state_.mark_destroyed()
+        def edit_and_fail(machine):
+            setattr(child, name, "edited")
             raise ValidationError({"_entity": ["Refused"]})
 
-        pending_after.append(mark_and_fail)
+        pending_after.append(edit_and_fail)
 
         with pytest.raises(ValidationError, match="Refused"):
             if write == "replace_plate":
@@ -1334,7 +1361,7 @@ class TestPreCheckChangeRollsBack:
                 machine.units = list(reversed(machine.units))
 
         assert pending_after == []
-        assert child.state_.is_destroyed is False
+        assert child.state_.is_changed is False
         assert _state_of(machine) == before
 
     def test_post_check_of_an_add_cannot_save_its_own_aggregate(
@@ -1819,3 +1846,44 @@ class TestStatusCheckOfABlock:
             unit.state = UnitState.IDLE
 
         assert unit.state is UnitState.IDLE
+
+
+def _flags(entity):
+    state = entity.state_
+    return state.is_new, state.is_persisted, state.is_changed, state.is_destroyed
+
+
+class TestInvariantThatMarksAChild:
+    @pytest.mark.parametrize(
+        "name", ["mark_new", "mark_saved", "mark_changed", "mark_destroyed"]
+    )
+    @pytest.mark.parametrize(
+        "write",
+        [
+            lambda tray: tray.cups.append(Cup(size=3)),
+            lambda tray: tray.cups.remove(tray.cups[1]),
+            lambda tray: setattr(tray, "note", "new"),
+        ],
+        ids=["append", "remove", "assign"],
+    )
+    def test_the_write_raises_and_changes_nothing(self, test_domain, write, name):
+        """An invariant that sets a flag of a child fails the write (#3277)."""
+        repository = test_domain.repository_for(Tray)
+        tray = repository.add(Tray(cups=[Cup(size=1), Cup(size=2)]))
+        tray = repository.get(tray.id)
+        cups = list(tray.cups)
+        assert len(cups) == 2
+        pending_after.append(lambda tray: getattr(tray.cups[0].state_, name)())
+
+        with pytest.raises(AttributeError, match=name):
+            write(tray)
+
+        assert pending_after == []
+        assert tray.cups == cups
+        assert tray.note == "old"
+        assert _flags(cups[0]) == (False, True, False, False)
+
+        repository.add(tray)
+        stored = repository.get(tray.id)
+        assert sorted(cup.size for cup in stored.cups) == [1, 2]
+        assert stored.note == "old"

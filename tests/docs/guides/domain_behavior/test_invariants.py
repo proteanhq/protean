@@ -207,7 +207,7 @@ def test_a_frozen_account_rejects_a_withdrawal_before_the_change(accounts):
 
 def test_an_overdraw_is_rolled_back_with_the_changed_flag(accounts):
     account = accounts.Account(account_number="A1", balance=100.0)
-    account.state_.mark_saved()
+    accounts.domain.repository_for(accounts.Account).add(account)
 
     with pytest.raises(ValidationError) as exc:
         account.withdraw(150.0)

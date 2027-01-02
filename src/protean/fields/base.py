@@ -209,7 +209,7 @@ class _Field(_FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
             instance._root._postcheck()
 
         if hasattr(instance, "state_"):
-            instance.state_.mark_changed()
+            instance.state_._mark_changed()
 
     @override
     def __delete__(self, instance: Any) -> None:

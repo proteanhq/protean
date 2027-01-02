@@ -10,6 +10,7 @@ from protean.exceptions import (
 from protean.fields import field
 from protean.utils import _fully_qualified_name
 from protean.utils.from_dict import UNDERSCORE_KEY_MESSAGE
+from protean.utils.globals import current_domain
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME
 
 
@@ -242,16 +243,33 @@ class TestProjectionState:
         assert person.state_ is not None
         assert person.state_.is_new is True
 
-    def test_mark_saved(self):
+    def test_a_saved_projection_is_persisted(self):
         person = Person(person_id="123", first_name="John")
-        person.state_.mark_saved()
+        current_domain.repository_for(type(person)).add(person)
         assert person.state_.is_new is False
         assert person.state_.is_persisted is True
 
-    def test_mark_destroyed(self):
+    def test_a_deleted_projection_is_destroyed(self):
         person = Person(person_id="123", first_name="John")
-        person.state_.mark_destroyed()
+        repository = current_domain.repository_for(Person)
+        repository.add(person)
+
+        repository._dao.delete(person)
+
         assert person.state_.is_destroyed is True
+
+    @pytest.mark.parametrize(
+        "name", ["mark_new", "mark_saved", "mark_changed", "mark_destroyed"]
+    )
+    def test_application_code_cannot_set_a_flag(self, name):
+        person = Person(person_id="123", first_name="John")
+
+        with pytest.raises(AttributeError, match=name):
+            getattr(person.state_, name)
+
+        assert person.state_.is_new is True
+        assert person.state_.is_changed is False
+        assert person.state_.is_destroyed is False
 
     def test_state_setter(self):
         proj = Person(person_id="p-1", first_name="Alice")

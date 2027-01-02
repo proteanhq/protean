@@ -383,7 +383,7 @@ class Projection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         ):
             # ``tags += [...]`` ends by assigning the field its own list. The
             # ``+=`` call already checked the change.
-            self._state.mark_changed()
+            self._state._mark_changed()
             return
         if name == getattr(type(self), _ID_FIELD_NAME, None):
             existing = getattr(self, name, None)
@@ -399,7 +399,7 @@ class Projection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         self.__dict__[name] = bind(self.__dict__[name], self, name)
 
         # Mark projection as changed so repository persists updates
-        self._state.mark_changed()
+        self._state._mark_changed()
 
     @override
     def __delattr__(self, name: str) -> None:

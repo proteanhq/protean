@@ -196,7 +196,7 @@ def _apply_values(
             entity.__dict__.pop(field_name, None)
     for reference, before in links:
         reference.drop_parent_if_moved(entity, before)
-    entity.state_.mark_changed()
+    entity.state_._mark_changed()
 
 
 def _materialized(value: Any, items_as: type = list) -> Any:

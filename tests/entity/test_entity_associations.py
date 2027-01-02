@@ -6,6 +6,7 @@ from protean import Aggregate, Entity
 from protean.fields import field
 from protean.fields.association import _HasMany, _HasOne, _Reference
 from protean.utils import _fully_qualified_name
+from protean.utils.globals import current_domain
 from protean.utils.reflection import (
     _FIELDS,
     association_fields,
@@ -295,7 +296,7 @@ class TestStateTracking:
 
     def test_setting_has_one_marks_changed(self):
         order = Order(order_number="ORD-031")
-        order._state.mark_saved()
+        current_domain.repository_for(type(order)).add(order)
         assert not order._state.is_changed
 
         order.shipping = ShippingInfo(address="123 Main St")

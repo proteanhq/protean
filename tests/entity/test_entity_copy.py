@@ -15,6 +15,7 @@ from protean.exceptions import (
     ValidationError,
 )
 from protean.fields import auto, field
+from protean.utils.globals import current_domain
 
 
 class OrderPacked(Event, part_of="Order"):
@@ -157,14 +158,9 @@ def shallow_copy(request):
 
 @pytest.fixture
 def order():
-    """Return an order that holds one item with one part, with everything marked saved."""
+    """Return a saved order that holds one item with one part."""
     order = Order(name="a", items=[Item(sku="s", qty=2, parts=[Part(code="p")])])
-    item = order.items[0]
-    for entity in (order, item, item.parts[0]):
-        for changes in entity._temp_cache.values():
-            changes.clear()
-        entity.state_.mark_saved()
-    return order
+    return current_domain.repository_for(Order).add(order)
 
 
 @pytest.fixture
@@ -224,16 +220,16 @@ class TestShallowCopy:
 
         assert copy_.tags == ["rush", "banned"]
 
-    @pytest.mark.parametrize("mark", ["mark_new", "mark_saved"])
+    @pytest.mark.parametrize("is_saved", [False, True], ids=["new", "saved"])
     def test_the_copy_has_its_own_state_with_an_equal_persisted_flag(
-        self, source, shallow_copy, mark
+        self, source, shallow_copy, is_saved
     ):
-        getattr(source.state_, mark)()
+        item = source if is_saved else Item(sku="s", qty=2)
 
-        copy_ = shallow_copy(source)
+        copy_ = shallow_copy(item)
 
-        assert copy_._state is not source._state
-        assert copy_._state.is_persisted is (mark == "mark_saved")
+        assert copy_._state is not item._state
+        assert copy_._state.is_persisted is is_saved
 
     def test_a_valid_write_marks_only_the_copy_changed(
         self, order, source, shallow_copy
@@ -462,10 +458,7 @@ class TestUpdateOfAnAssociation:
     def source(self, order):
         item = order.items[0]
         item.sticker = Sticker(text="old")
-        for changes in item._temp_cache.values():
-            changes.clear()
-        for entity in (order, item, item.sticker):
-            entity.state_.mark_saved()
+        current_domain.repository_for(Order).add(order)
         return item
 
     @pytest.mark.parametrize(

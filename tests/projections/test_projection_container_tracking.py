@@ -14,6 +14,7 @@ from protean import Domain, Projection
 from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import ValidationError
 from protean.fields import auto, field
+from protean.utils.globals import current_domain
 from tests.shared import provider_adapter
 
 
@@ -132,7 +133,7 @@ def registered(test_domain):
 def _loaded(cls=PersonView, **values):
     """Build ``cls`` and return it in the state of a projection loaded from a store."""
     view = cls(person_id="1", **values)
-    view.state_.mark_saved()
+    current_domain.repository_for(type(view)).add(view)
     return view
 
 
@@ -368,7 +369,7 @@ class TestChecks:
         old = view.tags
 
         view.tags = ["b"]
-        view.state_.mark_saved()
+        current_domain.repository_for(type(view)).add(view)
         old.append("c")
 
         assert view.tags == ["b"]
@@ -425,7 +426,7 @@ class TestCopies:
 
     def test_model_copy_with_an_update_tracks_the_new_value(self):
         second = _loaded(tags=["a"]).model_copy(update={"tags": ["b"]})
-        second.state_.mark_saved()
+        current_domain.repository_for(type(second)).add(second)
 
         second.tags.append("c")
 

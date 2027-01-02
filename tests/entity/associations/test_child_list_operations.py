@@ -909,7 +909,7 @@ class TestInvariantThatChangesAnotherEntity:
         before = depot.to_dict()
         crane = depot.cranes[1]
         hooks = list(crane.hooks)
-        depot.state_.mark_saved()
+        current_domain.repository_for(type(depot)).add(depot)
         depot_changes.append((stage, change))
 
         with pytest.raises(ValidationError, match="Hook too big"):
@@ -1271,7 +1271,7 @@ class TestAssignment:
     def test_assigning_the_held_list_changes_nothing(self):
         order = stored_order("a")
         items = order.items
-        order.state_.mark_saved()
+        current_domain.repository_for(type(order)).add(order)
         checks.clear()
 
         order.items = order.items

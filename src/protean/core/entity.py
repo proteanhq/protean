@@ -766,7 +766,7 @@ class _EntityState:
     def is_destroyed(self) -> bool:
         return self._destroyed
 
-    def mark_new(self) -> None:
+    def _mark_new(self) -> None:
         # A child deleted and then reinserted in one save, such as one moved
         # to another parent, must accept later edits and deletes.
         self._new = True
@@ -777,21 +777,24 @@ class _EntityState:
         """Give the save that wrote the row a number higher than every earlier save."""
         self.last_save = next(_save_numbers)
 
-    def mark_saved(self) -> None:
+    def _mark_saved(self) -> None:
         self._new = False
         self._changed = False
         self.changed_links = frozenset()
 
-    mark_retrieved = (
-        mark_saved  # A separate name lets retrieval diverge from saving later.
-    )
+    def mark_retrieved(self) -> None:
+        """Mark an entity loaded from a store as persisted and unchanged.
 
-    def mark_changed(self) -> None:
+        A database adapter calls it for the rows it loads itself.
+        """
+        self._mark_saved()
+
+    def _mark_changed(self) -> None:
         if not (self._new or self._destroyed):
             self._changed = True
         self.changed_links = frozenset()
 
-    def mark_destroyed(self) -> None:
+    def _mark_destroyed(self) -> None:
         self._destroyed = True
         self._changed = False
         self.changed_links = frozenset()
@@ -1635,7 +1638,7 @@ class Entity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
                 # The ``+=`` call already checked the change, and a second
                 # check would take the changed value for the value before the
                 # change.
-                self._state.mark_changed()
+                self._state._mark_changed()
                 _note_apply_assignment(self, name)
                 return
             target, undo = _precheck_model_field(self, name, value)
@@ -1655,7 +1658,7 @@ class Entity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
             with undo.on_failure():
                 check_after(target)
 
-            self._state.mark_changed()
+            self._state._mark_changed()
             _note_apply_assignment(self, name)
         elif getattr(self, "_initialized", False) and (
             (descriptor := self._get_class_descriptor(type(self), name)) is not None
@@ -2708,7 +2711,7 @@ def _set_descriptor_field(
         if value is None or value is not descriptor.get_cached_value(entity, None):
             # The field checks and undoes the change itself.
             object.__setattr__(entity, name, value)
-            entity._state.mark_changed()
+            entity._state._mark_changed()
         return
     if isinstance(descriptor, Association):
         # A refused child must raise before its snapshot joins an open block.
@@ -2733,7 +2736,7 @@ def _set_descriptor_field(
         else:
             object.__setattr__(entity, name, value)
             check_after(target)
-    entity._state.mark_changed()
+    entity._state._mark_changed()
 
 
 def _is_field_name(entity: Entity, name: str) -> bool:
@@ -2814,7 +2817,7 @@ def _set_shadow_field(entity: Entity, name: str, value: Any) -> None:
     _drop_stale_links(entity, name, entity.__dict__.get(name), value)
     entity.__dict__[name] = value  # pyright: ignore[reportIndexIssue]
     if hasattr(entity, "_state"):
-        entity._state.mark_changed()
+        entity._state._mark_changed()
 
 
 def _takes_none(entity_cls: type[Entity], name: str) -> bool:

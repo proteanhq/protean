@@ -668,9 +668,12 @@ When the repository/DAO layer loads, saves, or deletes entities, each entity's
 | State | Meaning | Triggered by |
 |-------|---------|-------------|
 | `is_new` | Not yet persisted | Entity creation |
-| `is_persisted` | Has been saved at least once | `mark_saved()` / `mark_retrieved()` |
-| `is_changed` | Has unsaved modifications | `mark_changed()` (via `__setattr__`) |
-| `is_destroyed` | Has been deleted | `mark_destroyed()` |
+| `is_persisted` | Has been saved at least once | A repository save, or a load, which calls `mark_retrieved()` |
+| `is_changed` | Has unsaved modifications | A change to a field of a stored entity |
+| `is_destroyed` | Has been deleted | A delete, such as a repository save after `order.items.remove(item)` |
+
+Application code reads these flags. Only the framework and database adapters
+set them.
 
 The repository uses these flags to determine persistence strategy:
 

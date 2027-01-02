@@ -203,7 +203,7 @@ def create(dao: DAO, /, *args: Any, **kwargs: Any) -> Entity:
         _record_state(dao, entity_obj)
         _write_insert(dao, entity_obj, if_absent=False)
 
-        entity_obj.state_.mark_saved()
+        entity_obj.state_._mark_saved()
 
         # The Unit of Work tracks an aggregate written on the Unit of Work's
         # session, so its commit can persist the events the aggregate raised.
@@ -319,7 +319,7 @@ def _save(dao: DAO, entity_obj: Any, *, apply_hooks: bool, if_absent: bool) -> A
         if apply_hooks:
             dao.apply_pre_persist_hooks(entity_obj)
             # A hook's change is undone with the write, so record it before
-            # ``mark_saved`` clears it.
+            # ``_mark_saved`` clears it.
             _record_state(dao, entity_obj)
 
         if entity_obj.state_.is_persisted:
@@ -345,7 +345,7 @@ def _save(dao: DAO, entity_obj: Any, *, apply_hooks: bool, if_absent: bool) -> A
 
 def _mark_written(dao: DAO, entity_obj: Any) -> None:
     """Mark ``entity_obj`` saved once its row is written."""
-    entity_obj.state_.mark_saved()
+    entity_obj.state_._mark_saved()
     entity_obj.state_.number_save()
 
     # A standalone write is already committed, so match what a reload
@@ -709,7 +709,7 @@ def delete(dao: DAO, entity_obj: Any) -> Any:
             with dao._write_scope() as session:
                 dao._adapter.delete(session, model_obj)
 
-            entity_obj.state_.mark_destroyed()
+            entity_obj.state_._mark_destroyed()
 
         return entity_obj
     except Exception as exc:

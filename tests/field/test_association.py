@@ -4,6 +4,7 @@ from protean import Aggregate, Entity
 from protean.exceptions import NotSupportedError, ValidationError
 from protean.fields import FieldSpec, field
 from protean.fields.association import _HasOne
+from protean.utils.globals import current_domain
 
 
 class Blog(Aggregate):
@@ -19,6 +20,11 @@ class BlogMeta(Entity, part_of=Blog):
 class BlogPost(Entity, part_of=Blog):
     content: str = field(max_length=1000)
     likes: int = 0
+
+
+def _load_alone(child):
+    """Load the row of a saved child, with no parent object."""
+    return current_domain.repository_for(type(child))._dao.get(child.id)
 
 
 class TestAssociationDelete:
@@ -71,9 +77,7 @@ class TestHasOneSetEdgeCases:
 
         meta = BlogMeta(description="About blog")
         blog = Blog(title="My Blog", meta=meta)
-        meta.state_.mark_saved()
-        blog.state_.mark_saved()
-        blog._temp_cache["meta"].change = None
+        current_domain.repository_for(Blog).add(blog)
 
         blog.meta = meta
 
@@ -87,8 +91,11 @@ class TestHasOneSetEdgeCases:
         test_domain.register(BlogPost)
         test_domain.init(traverse=False)
 
-        meta = BlogMeta(description="About blog", blog_id="first")
-        meta.state_.mark_saved()
+        meta = BlogMeta(description="About blog")
+        first = Blog(title="First Blog", meta=meta)
+        current_domain.repository_for(Blog).add(first)
+        meta = _load_alone(meta)
+        assert meta.blog_id == first.id
 
         second = Blog(title="Second Blog")
         second.meta = meta
@@ -105,9 +112,10 @@ class TestHasOneSetEdgeCases:
         test_domain.register(BlogPost)
         test_domain.init(traverse=False)
 
-        blog = Blog(title="My Blog")
-        meta = BlogMeta(description="About blog", blog_id=blog.id)
-        meta.state_.mark_saved()
+        meta = BlogMeta(description="About blog")
+        repository = current_domain.repository_for(Blog)
+        blog = repository.get(repository.add(Blog(title="My Blog", meta=meta)).id)
+        meta = _load_alone(meta)
 
         blog.meta = meta
 
@@ -124,8 +132,8 @@ class TestHasOneSetEdgeCases:
         meta = BlogMeta(description="About blog")
         blog = Blog(title="My Blog", meta=meta)
 
-        meta.state_.mark_retrieved()
-        meta.state_.mark_changed()
+        current_domain.repository_for(Blog).add(blog)
+        meta.description = "Edited"
         assert meta.state_.is_changed is True
 
         blog.meta = meta
@@ -163,8 +171,7 @@ class TestHasManyRemoveEdgeCases:
     def test_removing_a_re_added_stored_child_keeps_it_removed(self, blog_domain):
         post = BlogPost(content="Hello")
         blog = Blog(title="My Blog", posts=[post])
-        post.state_.mark_saved()
-        blog._temp_cache["posts"].clear()
+        current_domain.repository_for(Blog).add(blog)
 
         blog.posts.remove(post)
         blog.posts.append(post)
@@ -180,7 +187,9 @@ class TestHasManyRemoveEdgeCases:
 
     def test_removing_an_added_stored_child_records_it_removed(self, blog_domain):
         post = BlogPost(content="Hello")
-        post.state_.mark_saved()
+        first = Blog(title="First Blog", posts=[post])
+        current_domain.repository_for(Blog).add(first)
+        post = _load_alone(post)
         blog = Blog(title="My Blog")
         blog.posts.append(post)
         assert blog._temp_cache["posts"].removed == {}
@@ -195,7 +204,9 @@ class TestHasManyRemoveEdgeCases:
         self, blog_domain
     ):
         post = BlogPost(content="Hello")
-        post.state_.mark_saved()
+        first = Blog(title="First Blog", posts=[post])
+        current_domain.repository_for(Blog).add(first)
+        post = _load_alone(post)
         blog = Blog(title="My Blog")
         blog.posts.append(post)
 
@@ -209,10 +220,10 @@ class TestHasManyRemoveEdgeCases:
     def test_removing_an_edited_stored_child_drops_its_update(self, blog_domain):
         post = BlogPost(content="Hello")
         blog = Blog(title="My Blog", posts=[post])
-        post.state_.mark_saved()
-        blog._temp_cache["posts"].clear()
+        current_domain.repository_for(Blog).add(blog)
         post.content = "Edited"
-        blog.posts = [post]
+        blog.posts.remove(post)
+        blog.posts.append(post)
         assert post.id in blog._temp_cache["posts"].updated
 
         blog.posts.remove(post)
@@ -274,7 +285,7 @@ class TestHasOneSetContract:
     ):
         old = BlogMeta(description="Old")
         blog = Blog(title="My Blog", meta=old)
-        old.state_.mark_saved()
+        current_domain.repository_for(Blog).add(blog)
         blog.meta = BlogMeta(description="New")
 
         cache = blog._temp_cache["meta"]
@@ -286,7 +297,7 @@ class TestHasOneSetContract:
     ):
         old = BlogMeta(description="Old")
         blog = Blog(title="My Blog", meta=old)
-        old.state_.mark_saved()
+        current_domain.repository_for(Blog).add(blog)
         blog.meta = None
 
         cache = blog._temp_cache["meta"]
@@ -317,7 +328,7 @@ class TestHasOneSetContract:
     def test_a_second_replacement_keeps_the_stored_old_child(self, blog_domain):
         stored = BlogMeta(description="Stored")
         blog = Blog(title="My Blog", meta=stored)
-        stored.state_.mark_saved()
+        current_domain.repository_for(Blog).add(blog)
         blog.meta = BlogMeta(description="Unsaved")
         latest = BlogMeta(description="Latest")
         blog.meta = latest
@@ -332,7 +343,7 @@ class TestHasOneSetContract:
     ):
         stored = BlogMeta(description="Stored")
         blog = Blog(title="My Blog", meta=stored)
-        stored.state_.mark_saved()
+        current_domain.repository_for(Blog).add(blog)
         blog.meta = BlogMeta(description="Unsaved")
         blog.meta = None
 
@@ -343,8 +354,7 @@ class TestHasOneSetContract:
     def test_assigning_the_stored_child_back_records_no_delete(self, blog_domain):
         stored = BlogMeta(description="Stored")
         blog = Blog(title="My Blog", meta=stored)
-        stored.state_.mark_saved()
-        blog.state_.mark_saved()
+        current_domain.repository_for(Blog).add(blog)
         blog.meta = BlogMeta(description="Unsaved")
         blog.meta = stored
 
@@ -355,10 +365,11 @@ class TestHasOneSetContract:
 
     def test_removing_a_child_keeps_the_entities_linked_under_it(self, library_domain):
         desk = Desk(floor=2)
+        first = Library(name="First", librarian=Librarian(name="Ann", desk=desk))
+        current_domain.repository_for(Library).add(first)
+        desk = _load_alone(desk)
         librarian = Librarian(name="Jane", desk=desk)
         library = Library(name="City", librarian=librarian)
-
-        desk.state_.mark_saved()
 
         library.librarian = None
 
@@ -372,7 +383,7 @@ class TestHasOneSetContract:
         librarian = Librarian(name="Jane", desk=desk)
         library = Library(name="City", librarian=librarian)
 
-        librarian.state_.mark_saved()
+        current_domain.repository_for(Library).add(library)
 
         library.librarian = None
 

@@ -1,6 +1,7 @@
 import pytest
 
 from protean.exceptions import IncorrectUsageError, NotSupportedError, ValidationError
+from protean.utils.globals import current_domain
 from protean.utils.reflection import attributes, declared_fields
 
 from .elements import (
@@ -226,7 +227,7 @@ class TestEmailVOEmbedding:
 
     def test_that_assigning_a_flattened_name_raises(self):
         user = User(email=Email.from_address("john.doe@gmail.com"), name="John Doe")
-        user._state.mark_saved()
+        current_domain.repository_for(type(user)).add(user)
 
         with pytest.raises(ValidationError) as exc:
             user.email_address = "jane.doe@gmail.com"

@@ -25,7 +25,7 @@ def test_reassigned_child_is_saved_after_its_changed_flag_clears(test_domain):
     meta = post.post_meta
     meta.likes = 42
     post.post_meta = meta
-    meta.state_.mark_saved()
+    meta.state_.mark_retrieved()
 
     post_repo.add(post)
 

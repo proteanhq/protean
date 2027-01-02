@@ -10,6 +10,7 @@ from protean.core.aggregate import apply, atomic_change
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import auto, field
+from protean.utils.globals import current_domain
 
 
 class BoxPacked(Event, part_of="Box"):
@@ -100,14 +101,29 @@ def shallow_copy(request):
 
 @pytest.fixture
 def source():
-    """Return a box that holds one item and a label, with everything marked saved."""
-    box = Box(
+    """Return a saved box that holds one item and a label."""
+    return _saved_box()
+
+
+def _box():
+    return Box(
         name="a", tags=["t"], items=[Item(sku="first")], label=Label(text="fragile")
     )
-    for changes in box._temp_cache.values():
-        changes.clear()
-    for entity in (box, box.items[0], box.label):
-        entity.state_.mark_saved()
+
+
+def _saved_box():
+    return current_domain.repository_for(Box).add(_box())
+
+
+def _changed_box():
+    box = _saved_box()
+    box.name = "b"
+    return box
+
+
+def _deleted_box():
+    box = _saved_box()
+    current_domain.repository_for(Box)._dao.delete(box)
     return box
 
 
@@ -166,13 +182,20 @@ class TestLifecycleAttributes:
         assert source._owner is source
 
     @pytest.mark.parametrize(
-        "mark",
-        ["mark_new", "mark_saved", "mark_changed", "mark_destroyed"],
+        ("build", "raised"),
+        [
+            (_box, "is_new"),
+            (_saved_box, "is_persisted"),
+            (_changed_box, "is_changed"),
+            (_deleted_box, "is_destroyed"),
+        ],
+        ids=["new", "saved", "changed", "deleted"],
     )
     def test_the_copy_has_its_own_state_with_equal_flags(
-        self, source, shallow_copy, mark
+        self, shallow_copy, build, raised
     ):
-        getattr(source.state_, mark)()
+        source = build()
+        assert getattr(source.state_, raised) is True
 
         copy_ = shallow_copy(source)
 

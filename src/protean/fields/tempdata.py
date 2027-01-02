@@ -146,7 +146,7 @@ def _settle_has_many(entity: Any, field_name: str, changes: HasManyChanges) -> N
             changes.updated[key] = child
             if child is not removed:
                 # The row can hold other values than the copy.
-                child.state_.mark_changed()
+                child.state_._mark_changed()
         else:
             changes.added[key] = child
 

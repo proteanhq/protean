@@ -13,6 +13,7 @@ import pytest
 from protean import Aggregate, Event, ProcessManager, Projection, handle
 from protean.exceptions import IncorrectUsageError
 from protean.fields import auto, field
+from protean.utils.globals import current_domain
 
 
 class Order(Aggregate):
@@ -104,7 +105,7 @@ def test_a_nested_list_on_a_projection_accepts_a_change(projection_cls, event):
     holder = projection_cls(order_id="1")
     holder.lines = event.lines
     holder.prefs = event.prefs
-    holder.state_.mark_saved()
+    current_domain.repository_for(type(holder)).add(holder)
 
     holder.lines[0].append("ink")
     holder.prefs["days"].append("tue")
@@ -172,7 +173,7 @@ def test_a_nested_list_on_a_loaded_process_manager_refuses_a_change(event):
 
 def test_a_nested_list_from_a_projection_still_belongs_to_the_projection():
     summary = OrderSummary(order_id="1", lines=[["pen"]])
-    summary.state_.mark_saved()
+    current_domain.repository_for(type(summary)).add(summary)
     holder = OrderFulfillment(order_id="1")
     holder.lines = summary.lines
 

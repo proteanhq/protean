@@ -7,6 +7,7 @@ from protean.exceptions import ValidationError
 from protean.fields import field
 from protean.fields.embedded import embedded_value_object_cls
 from protean.utils import _fully_qualified_name
+from protean.utils.globals import current_domain
 from protean.utils.reflection import (
     _FIELDS,
     attributes,
@@ -226,7 +227,7 @@ class TestVOAssignment:
 class TestVOStateTracking:
     def test_setting_vo_marks_changed(self):
         customer = Customer(name="Alice")
-        customer._state.mark_saved()
+        current_domain.repository_for(type(customer)).add(customer)
         assert not customer._state.is_changed
 
         customer.billing_address = Address(street="789 Oak Ln")

@@ -850,7 +850,6 @@ class TestPersistChildAndRemoveChild:
         )
         comment = Comment(content="persisted via helper")
         comment.post_id = post.id
-        comment.state_.mark_new()
 
         repo = test_domain.repository_for(Post)
         repo._persist_child(Comment, comment)
@@ -865,7 +864,6 @@ class TestPersistChildAndRemoveChild:
         )
         comment = Comment(content="to be removed")
         comment.post_id = post.id
-        comment.state_.mark_new()
 
         repo = test_domain.repository_for(Post)
         repo._persist_child(Comment, comment)

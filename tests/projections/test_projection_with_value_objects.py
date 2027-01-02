@@ -4,6 +4,7 @@ from protean import Projection, ValueObject
 from protean.exceptions import ValidationError
 from protean.fields import auto, field
 from protean.fields.embedded import embedded_value_object_cls
+from protean.utils.globals import current_domain
 from protean.utils.reflection import (
     _FIELDS,
     attributes,
@@ -133,7 +134,7 @@ class TestVOInitialization:
     def test_assigning_a_flattened_name_raises(self):
         addr = Address(street="123 Main St", city="Springfield", zip_code="62704")
         view = CustomerView(customer_id="C1", name="Alice", billing_address=addr)
-        view._state.mark_saved()
+        current_domain.repository_for(type(view)).add(view)
 
         with pytest.raises(ValidationError) as exc:
             view.billing_address_city = "Shelbyville"
@@ -185,7 +186,7 @@ class TestVOMutation:
 
     def test_vo_mutation_marks_changed(self):
         view = CustomerView(customer_id="C1", name="Alice")
-        view._state.mark_saved()
+        current_domain.repository_for(type(view)).add(view)
         assert not view._state.is_changed
 
         view.billing_address = Address(street="789 Oak Ln")
