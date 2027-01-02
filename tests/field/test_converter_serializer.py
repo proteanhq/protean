@@ -22,6 +22,7 @@ from protean import (
     ProcessManager,
     Projection,
     Q,
+    Query,
     ValueObject,
     handle,
 )
@@ -837,6 +838,129 @@ class TestSharedTypes:
         assert [item.by_name for item in found.all().items] == [
             {"a": CouponCode("SAVE10")}
         ]
+
+
+def parse_coupon(value: Any) -> CouponCode:
+    if value == "bad":
+        raise ValidationError({"code": ["is unknown"]})
+    if value == 10:
+        raise TypeError("text only")
+    return CouponCode(value)
+
+
+def refuse_to_dump(coupon: CouponCode) -> int:
+    raise ValidationError({"code": ["is unknown"]})
+
+
+type CheckedCoupon = Annotated[
+    CouponCode, field(converter=parse_coupon, serializer=dump_coupon)
+]
+
+
+class CouponUse(Projection):
+    use_id: str = field(identifier=True, max_length=36)
+
+
+class TestRefusedDefaults:
+    """A converter or serializer refuses the default with Protean's `ValidationError`."""
+
+    @staticmethod
+    def assert_names_the_default(
+        error: IncorrectUsageError, default: str = "'bad'"
+    ) -> None:
+        message = str(error)
+        assert f"Field `coupon` has the default `{default}`" in message
+        assert "which the field rejects" in message
+        assert "is unknown" in message
+        assert type(error.__cause__) is ValidationError
+        assert error.__cause__.messages == {"code": ["is unknown"]}
+
+    @pytest.mark.parametrize(
+        ("base", "keywords"),
+        [
+            (Aggregate, {}),
+            (Entity, {"part_of": Order}),
+            (ValueObject, {}),
+            (Command, {"part_of": Order}),
+            (Event, {"part_of": Order}),
+            (Projection, {}),
+            (Query, {"part_of": CouponUse}),
+            (ProcessManager, {"stream_categories": ["test::order"]}),
+        ],
+    )
+    def test_every_element_names_the_field_at_class_creation(self, base, keywords):
+        default = field(default="bad", converter=parse_coupon, serializer=dump_coupon)
+        with pytest.raises(IncorrectUsageError) as exc:
+            declare(CouponCode, default, base, **keywords)
+        self.assert_names_the_default(exc.value)
+
+    @pytest.mark.parametrize("place", ["body", "mixin"])
+    def test_a_default_over_an_inherited_field(self, place):
+        class Basket(Aggregate):
+            coupon: CouponCode = field(converter=parse_coupon, serializer=dump_coupon)
+
+        class Defaults:
+            coupon = "bad"
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            if place == "body":
+                type("Rush", (Basket,), {"__module__": __name__, "coupon": "bad"})
+            else:
+                type("Rush", (Defaults, Basket), {"__module__": __name__})
+        self.assert_names_the_default(exc.value)
+
+    @pytest.mark.parametrize(
+        ("annotation", "default"),
+        [(CheckedCoupon, "bad"), (list[CheckedCoupon], ("bad",))],
+        ids=["single", "list"],
+    )
+    def test_a_shared_type(self, annotation, default):
+        with pytest.raises(IncorrectUsageError) as exc:
+            declare(annotation, default)
+        self.assert_names_the_default(exc.value, repr(default))
+
+    def test_an_annotation_that_resolves_later_raises_at_init(
+        self, test_domain, monkeypatch
+    ):
+        cls = declare(
+            "NamedLater",
+            field(default="bad", converter=parse_coupon, serializer=dump_coupon),
+        )
+        test_domain.register(cls)
+        monkeypatch.setitem(globals(), "NamedLater", CouponCode)
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+        self.assert_names_the_default(exc.value)
+
+    def test_a_serializer_of_a_bounded_field(self):
+        default = CouponCode("SAVE10")
+        with pytest.raises(IncorrectUsageError) as exc:
+            declare(
+                CouponCode,
+                field(
+                    default=default,
+                    min_value=1,
+                    converter=parse_coupon,
+                    serializer=refuse_to_dump,
+                ),
+            )
+        self.assert_names_the_default(exc.value, repr(default))
+
+    def test_a_type_error_escapes_class_creation(self):
+        with pytest.raises(TypeError, match="text only"):
+            declare(
+                CouponCode,
+                field(default=10, converter=parse_coupon, serializer=dump_coupon),
+            )
+
+    def test_an_accepted_default_converts(self, held):
+        cls = held(
+            declare(
+                CouponCode,
+                field(default="SAVE10", converter=parse_coupon, serializer=dump_coupon),
+            )
+        )
+        assert cls().coupon == CouponCode("SAVE10")
 
 
 class TestKeys:
