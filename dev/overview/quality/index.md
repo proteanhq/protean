@@ -182,8 +182,8 @@ Each pull request runs these gates, all in CI so none can be bypassed by a missi
 
 1. **Lint**: `ruff check`, `ruff format --check` and the cognitive complexity check, the same checks as the pre-commit hook.
 1. **Type check**: `mypy --strict` over `src/protean`, and mypy and pyright with no plugin over the docs examples.
-1. **Test suite**: the in-memory core suite (`protean test`) on every supported Python version, and the `Adapters` check: PostgreSQL and Redis always, plus each adapter whose files the pull request changes (`tests/adapters.toml`). A push to `main` runs the core suite and every adapter's tests (`protean test -c FULL --no-core`) on Python 3.15, and the nightly run extends the full suite to every version.
-1. **Coverage**: Codecov requires 96% of a pull request's changed lines to be covered (`codecov/patch`). The overall floor of 94% (`coverage report --fail-under=94`) is enforced on every push to `main`, the only run that sees every adapter.
+1. **Test suite**: the in-memory core suite (`protean test`) on every supported Python version, and the `Adapters` check: PostgreSQL and Redis always, plus each adapter whose files the pull request changes (`tests/adapters.toml`). Every two hours, when `main` has a new commit, CI runs the core suite and every adapter's tests (`protean test -c FULL --no-core`) on Python 3.15. The nightly run extends the full suite to every version.
+1. **Coverage**: Codecov requires 96% of a pull request's changed lines to be covered (`codecov/patch`). The overall floor of 94% (`coverage report --fail-under=94`) is enforced in the two-hourly run on `main`, which sees every adapter.
 1. **Security scanning**: CodeQL (SAST) and a dependency-review check on any changed dependencies.
 
 Each merge to `main` and each release tag publishes the documentation.

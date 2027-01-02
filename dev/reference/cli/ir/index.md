@@ -96,6 +96,9 @@ protean ir diff --domain my_app.domain --base HEAD
 
 # Compare two explicit files
 protean ir diff --left baseline.json --right current.json
+
+# Rate the removal of deprecated elements and fields for release 2.3
+protean ir diff --domain my_app.domain --base HEAD --current-version 2.3
 ```
 
 **Model diff (`--format=event-model`).** The default `text` and `json` formats report changes in IR vocabulary: elements, fields, handlers, contracts. `--format=event-model` renders the same diff in EventModeling slice vocabulary instead, so a pull-request reviewer reads it as slices. An added command is a new slice, a removed projection is a removed read model, and a projection that gained a field is a changed slice. The event-model format reports only the participants the event model draws: commands, the aggregate, non-fact events, read models, and automations. For a change confined to anything else, it prints `No model changes.`.
@@ -114,14 +117,15 @@ protean ir diff --left baseline.json --right current.json --format=event-model
 
 **Options**
 
-| Option           | Description                                     | Default    |
-| ---------------- | ----------------------------------------------- | ---------- |
-| `--domain`, `-d` | Domain module path                              |            |
-| `--left`, `-l`   | Path to baseline IR JSON file                   |            |
-| `--right`, `-r`  | Path to current IR JSON file                    |            |
-| `--base`, `-b`   | Git commit/branch/tag for baseline              |            |
-| `--dir`          | Path to `.protean/` directory                   | `.protean` |
-| `--format`, `-f` | Output format: `text`, `json`, or `event-model` | `text`     |
+| Option              | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Default    |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| `--domain`, `-d`    | Domain module path                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |            |
+| `--left`, `-l`      | Path to baseline IR JSON file                                                                                                                                                                                                                                                                                                                                                                                                                                                      |            |
+| `--right`, `-r`     | Path to current IR JSON file                                                                                                                                                                                                                                                                                                                                                                                                                                                       |            |
+| `--base`, `-b`      | Git commit/branch/tag for baseline                                                                                                                                                                                                                                                                                                                                                                                                                                                 |            |
+| `--dir`             | Path to `.protean/` directory                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `.protean` |
+| `--format`, `-f`    | Output format: `text`, `json`, or `event-model`                                                                                                                                                                                                                                                                                                                                                                                                                                    | `text`     |
+| `--current-version` | The version you are releasing, such as `2.3`. The removal of a deprecated element or field is safe when this version has reached its `removal` version, except for [the removals that stay breaking](https://docs.proteanhq.com/dev/guides/compatibility-checking/#removals-that-stay-breaking). Without the option, `deprecated` does not make the removal safe. See [Deprecation grace](https://docs.proteanhq.com/dev/reference/compatibility/#evolution-aware-classification). |            |
 
 **Exit codes (CI-friendly)**
 

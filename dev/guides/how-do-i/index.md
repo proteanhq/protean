@@ -215,17 +215,18 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 
 ## Check Compatibility
 
-| I want to...                                       | Guide                                                                                                               |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Detect breaking changes in my domain model         | [Compatibility Checking](https://docs.proteanhq.com/dev/guides/compatibility-checking/index.md)                     |
-| Configure compatibility check strictness           | [Compatibility Checking](https://docs.proteanhq.com/dev/guides/compatibility-checking/#step-2-configure-strictness) |
-| Set up pre-commit hooks for IR checks              | [Compatibility Checking](https://docs.proteanhq.com/dev/guides/compatibility-checking/#step-3-add-pre-commit-hooks) |
-| Auto-fix stale IR during commit                    | [Compatibility Checking](https://docs.proteanhq.com/dev/guides/compatibility-checking/#protean-check-staleness)     |
-| Check multiple domains with one hook entry         | [Compatibility Checking](https://docs.proteanhq.com/dev/guides/compatibility-checking/#multi-domain-support)        |
-| Add IR compatibility checks to CI                  | [Compatibility Checking](https://docs.proteanhq.com/dev/guides/compatibility-checking/#step-4-add-ci-checks)        |
-| Know whether a Protean upgrade will break me       | [Versioning Policy](https://docs.proteanhq.com/dev/reference/versioning-policy/index.md)                            |
-| Fail CI on Protean deprecation warnings            | [Versioning Policy](https://docs.proteanhq.com/dev/reference/versioning-policy/#enforce-it-in-ci)                   |
-| Check whether an import is covered by the contract | [Stable Surface](https://docs.proteanhq.com/dev/reference/stable-surface/index.md)                                  |
+| I want to...                                       | Guide                                                                                                                        |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Detect breaking changes in my domain model         | [Compatibility Checking](https://docs.proteanhq.com/dev/guides/compatibility-checking/index.md)                              |
+| Configure compatibility check strictness           | [Compatibility Checking](https://docs.proteanhq.com/dev/guides/compatibility-checking/#step-2-configure-strictness)          |
+| Set up pre-commit hooks for IR checks              | [Compatibility Checking](https://docs.proteanhq.com/dev/guides/compatibility-checking/#step-3-add-pre-commit-hooks)          |
+| Auto-fix stale IR during commit                    | [Compatibility Checking](https://docs.proteanhq.com/dev/guides/compatibility-checking/#protean-check-staleness)              |
+| Check multiple domains with one hook entry         | [Compatibility Checking](https://docs.proteanhq.com/dev/guides/compatibility-checking/#multi-domain-support)                 |
+| Add IR compatibility checks to CI                  | [Compatibility Checking](https://docs.proteanhq.com/dev/guides/compatibility-checking/#step-4-add-ci-checks)                 |
+| Remove a deprecated element or field               | [Compatibility Checking](https://docs.proteanhq.com/dev/guides/compatibility-checking/#remove-a-deprecated-element-or-field) |
+| Know whether a Protean upgrade will break me       | [Versioning Policy](https://docs.proteanhq.com/dev/reference/versioning-policy/index.md)                                     |
+| Fail CI on Protean deprecation warnings            | [Versioning Policy](https://docs.proteanhq.com/dev/reference/versioning-policy/#enforce-it-in-ci)                            |
+| Check whether an import is covered by the contract | [Stable Surface](https://docs.proteanhq.com/dev/reference/stable-surface/index.md)                                           |
 
 ## Enforce Architecture
 

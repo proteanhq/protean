@@ -4783,16 +4783,20 @@ and CI integration, see
 <td>Safe (<code>invariant_removed</code>)</td>
 </tr>
 <tr>
-<td>Remove an element</td>
-<td><strong>Breaking</strong></td>
+<td>Remove a persisted element</td>
+<td><strong>Breaking</strong>, unless the next row applies</td>
+</tr>
+<tr>
+<td>Remove a persisted element deprecated past its removal version</td>
+<td>Safe (expected removal). An entity, value object, command, event or database model removed with its aggregate or projection needs its own <code>deprecated</code>.</td>
 </tr>
 <tr>
 <td>Add a new element</td>
 <td>Safe</td>
 </tr>
 <tr>
-<td>Move a value object to another cluster, or between a cluster and the IR's <a href="../ir-specification/#unplaced-value-objects"><code>value_objects</code></a> section</td>
-<td><strong>Breaking</strong> (<code>element_removed</code>, beside a safe <code>element_added</code>)</td>
+<td>Move an element to another cluster or projection, or a value object between a cluster and the IR's <a href="../ir-specification/#unplaced-value-objects"><code>value_objects</code></a> section</td>
+<td><strong>Breaking</strong> (<code>element_removed</code>, beside a safe <code>element_added</code>), even when the element is deprecated past its removal version</td>
 </tr>
 <tr>
 <td>Visibility public to internal</td>
@@ -4863,7 +4867,9 @@ breaking <code>required_field_added</code> for <code>items.&lt;field&gt;</code> 
 the <code>Item</code> entity.</p>
 <p>The built value object drops <code>renamed_from</code> and <code>deprecated</code> from each entity field. A
 field renamed on the entity with <code>renamed_from</code> is a removed field and an added field
-there, and the removal is breaking.</p>
+there, and the removal is breaking. The report reads <code>deprecated</code> from the entity
+itself, so removing a deprecated field from the entity gets the same rating on the
+fact event.</p>
 <p>When a fact event field gets another value object class, and at least one of the two
 classes is such an unregistered value object, the report compares the fields of the
 two classes. It does so for a list, set or dict too. A field that only the old class
@@ -5494,7 +5500,7 @@ names the key under <code>contracts</code> that holds each entry:</p>
 <tr>
 <td><code>contract_field_removed</code></td>
 <td><code>expected_removals</code></td>
-<td>A deprecated field is removed at or after its removal version, and the caller passed <code>current_version</code> to <code>diff_ir()</code>. This is not a break. <code>protean ir diff</code> and the <code>protean-check-compat</code> hook do not pass <code>current_version</code>, so there the removal is a <code>premature_removal</code> in <code>breaking_changes</code>.</td>
+<td>A deprecated field is removed at or after its removal version. This is not a break. The version comes from <code>--current-version</code> on <code>protean ir diff</code> and the <code>protean-check-compat</code> hook, or from the <code>current_version</code> argument of <code>diff_ir()</code>. Without a version, the removal is a <code>premature_removal</code> in <code>breaking_changes</code>.</td>
 <td><code>fqn</code>, <code>field</code>, <code>classification</code> (always <code>expected_removal</code>), <code>deprecated</code>, <code>message</code></td>
 </tr>
 <tr>
@@ -5534,12 +5540,19 @@ reported again here: a change to the identity field's <em>type</em> is a
 <code>field_type_changed</code>, and an event removed from the domain outright is an
 <code>element_removed</code> on that event. Deleting an event class and its <code>@apply</code>
 method together is one act, so it reports once, as the removal.</p>
+<p>That entry is safe when the event is
+<a href="#evolution-aware-classification">deprecated past its removal version</a>. A load that
+reads a stored event of the deleted class still raises <code>DeserializationError</code>.
+Keep the class and its handler while any stream holds such an event.</p>
 <h3 id="evolution-aware-classification">Evolution-aware classification</h3>
 <p>The checker understands three evolution mechanisms:</p>
 <ul>
 <li><strong>Reserved field on an event-sourced aggregate</strong>: Removing a field from an
-  event-sourced aggregate is safe only when the aggregate declares the field name
-  in <code>reserved</code>. The <code>reserved</code> declaration does the migration: during
+  event-sourced aggregate is safe when the aggregate declares the field name in
+  <code>reserved</code>. The removal is also safe when the field is deprecated past its
+  removal version. Without <code>reserved</code>, a kept <code>@apply</code> handler that assigns the
+  removed field then raises <code>ValidationError</code> on replay.
+  The <code>reserved</code> declaration does the migration: during
   replay, Protean drops an assignment to a reserved name (from a retained
   <code>@apply</code> handler for a retired event) instead of raising, so the aggregate
   still rebuilds. Protean also drops a list call that adds or removes a child:
@@ -5561,23 +5574,51 @@ method together is one act, so it reports once, as the removal.</p>
   replay raises when no event sets a required field. The checker still reports
   the <a href="#replay-hazards-on-an-event-sourced-aggregate">replay hazards</a> above on
   their own. Reusing a reserved name for a live field raises at registration.</li>
-<li><strong>Deprecation grace</strong>: A field marked <code>deprecated</code> and removed at or past its
-  <code>removal</code> version is an <em>expected removal</em> (safe), not a breaking one. This
-  applies to every persisted element, including internal and event-sourced
-  events (not only published event contracts). On an event at the same
+<li>
+<p><strong>Deprecation grace</strong>: A persisted element or field marked <code>deprecated</code> and removed
+  at or past its <code>removal</code> version is an <em>expected removal</em>, which is safe.
+  This includes internal and event-sourced events as well as published event
+  contracts. On an event at the same
   <code>__version__</code>, an expected removal can still move the Protobuf numbers of the
   fields that sort after it, and the checker reports that as a breaking
-  <code>field_number_changed</code>. The checker compares the
-  <code>removal</code> version against the release version. The <code>protean ir diff</code> CLI does
-  not yet supply a release version, so this downgrade applies when the diff is
-  run with an explicit current version. Write the <code>removal</code> version as a
-  string, such as <code>"0.20"</code>, because a number loses its trailing zeros.
-  <code>deprecated=</code> refuses a number when the element or field is declared. The
-  diff checks every <code>deprecated</code> block in both IR files before comparing them.
-  When a hand-written file holds a malformed block, such as a version written
-  as a number, the diff raises <code>ConfigurationError</code> naming the element or
-  field. <code>protean ir diff</code> then prints the error on stderr and exits 2.</li>
-<li><strong>Upcaster mitigation</strong>: When an event's <code>__version__</code> bumps and a registered
+  <code>field_number_changed</code>.</p>
+<p>The checker compares the <code>removal</code> version with the version you are releasing.
+Pass that version with <code>--current-version</code> on
+<a href="../cli/ir/#protean-ir-diff"><code>protean ir diff</code></a> or the <code>protean-check-compat</code>
+hook. Without that version, <code>deprecated</code> does not make a removal safe. The message
+of a breaking removal then names the option when the <code>deprecated</code> block has a
+<code>removal</code> version. A <code>deprecated</code> block with no <code>removal</code> version does not make a
+removal safe at any version. <code>reserved</code> and an upcaster can each make a field
+removal safe without <code>deprecated</code>.</p>
+<p>A missing version segment counts as zero, so <code>2.3</code> equals <code>2.3.0</code>. The first
+segments that differ decide the order, and both must be numbers. So <code>v2.3</code> and
+<code>2.3rc1</code> do not reach the removal version <code>2.3</code>, and <code>v9.9</code> does not reach
+<code>v10.0</code>. <code>deprecated</code> then does not make the removal safe, and the message of a
+breaking removal says that the two versions cannot be compared.</p>
+<p>When the removal of an aggregate or a projection is expected, the checker rates
+each entity, value object, command, event and database model removed with it by
+that element's own <code>deprecated</code>. One with no <code>deprecated</code> is a breaking
+<code>element_removed</code> under its own name. To leave it out of the report, list that
+name in <code>exclude</code>. <code>exclude</code> does not clear the
+<a href="#published-event-contracts">contract breaks</a> of a published event. An element
+that moves to another cluster or section is a breaking <code>element_removed</code> too. The
+generated fact event of the aggregate gets no entry. When the removal of the
+aggregate or projection is breaking, the report holds that one entry.</p>
+<p>A generated fact event copies the fields of the aggregate and its child
+entities. The checker rates the removal of a deprecated field on the copy by the
+<code>deprecated</code> of the original field. <code>reserved</code> covers only the aggregate's own
+field. When only <code>reserved</code> makes that removal safe, the removal on the fact
+event is breaking.</p>
+<p>When the old IR is <a href="#comparing-with-an-older-ir">older than schema v0.5.0</a>, the
+checker compares no table or stored names. The expected removal of a database
+model is then safe even when it moves the element to another table.</p>
+<p>Write the <code>removal</code> version as a string, such as <code>"0.20"</code>, because a number
+loses its trailing zeros. <code>deprecated=</code> refuses a number when the element or
+field is declared. The diff checks every <code>deprecated</code> block in both IR files
+before comparing them. When a hand-written file holds a malformed block, such as
+a version written as a number, the diff raises <code>ConfigurationError</code> naming the
+element or field. <code>protean ir diff</code> then prints the error on stderr and exits 2.
+- <strong>Upcaster mitigation</strong>: When an event's <code>__version__</code> bumps and a registered
   <a href="../../patterns/event-versioning-and-evolution/">upcaster</a> chain covers the
   old→new version path, the schema-transformation changes that make up that
   bump, field removals, type changes, fields that stop accepting <code>None</code>,
@@ -5587,7 +5628,8 @@ method together is one act, so it reports once, as the removal.</p>
   no Avro default also cites it, and the upcaster makes adding that field
   <code>BACKWARD</code>. Two cases stay breaking: an unrelated change made in the same bump
   (for example a public→internal visibility flip), and a version bump with an
-  upcaster <em>gap</em> (a prior version with no path to the new one).</li>
+  upcaster <em>gap</em> (a prior version with no path to the new one).</p>
+</li>
 </ul>
 <hr />
 <h2 id="breaking-changes-in-protean-itself">Breaking changes in Protean itself</h2>
@@ -5607,9 +5649,11 @@ of breaking change and how each one reaches you.</p>
    <a href="#published-event-contracts">Published event contracts</a>.</li>
 <li><strong>Remove</strong> in a later release, once the declared removal version has
    arrived and has been announced.</li>
+<li><strong>Pass the version you are releasing</strong> to the compatibility checks with
+   <code>--current-version</code>, as
+   <a href="../../guides/compatibility-checking/#remove-a-deprecated-element-or-field">Remove a deprecated element or field</a>
+   shows. The checks then rate the removal as expected.</li>
 </ol>
-<p>The <code>protean ir diff</code> command distinguishes expected removals (deprecated
-elements past their removal version) from unexpected removals.</p>
 <p>Events additionally accept a <code>superseded_by</code> option naming the replacement (an
 Event class or a name string):</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span>
@@ -5685,6 +5729,10 @@ committed at <code>--base</code>, which defaults to <code>HEAD</code>. It does n
 On a breaking change, the hook exits 1 under <code>"strict"</code>, and prints the change and exits
 0 under <code>"warn"</code>. Under both settings, it exits 1 when a domain does not load, or when the
 baseline cannot be loaded or compared. Under <code>"off"</code> it skips the comparison.</p>
+<p>The hook takes the version you are releasing from <code>--current-version</code>, and uses it for
+every domain in the <code>[domains]</code> table. That version decides the rating of a removed
+deprecated element or field, as <a href="#evolution-aware-classification">Deprecation grace</a>
+describes. Without the option, <code>deprecated</code> does not make the removal safe.</p>
 <h3 id="staleness"><code>[staleness]</code></h3>
 <table>
 <thead>

@@ -3823,6 +3823,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#remove-a-deprecated-element-or-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Remove a deprecated element or field
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Remove a deprecated element or field">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#removals-that-stay-breaking" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Removals that stay breaking
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#stored-events-of-a-removed-event-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stored events of a removed event class
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#landing-a-deliberate-breaking-change" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5174,6 +5213,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#remove-a-deprecated-element-or-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Remove a deprecated element or field
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Remove a deprecated element or field">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#removals-that-stay-breaking" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Removals that stay breaking
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#stored-events-of-a-removed-event-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stored events of a removed event class
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#landing-a-deliberate-breaking-change" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5471,7 +5549,8 @@ regenerates the baseline and clears the diagnostic. When no command resolves
 the failure, the diagnostic omits the field and you follow the prose fix.</p>
 <h3 id="protean-check-compat"><code>protean-check-compat</code></h3>
 <p>Blocks the commit if breaking IR changes are detected against the baseline
-in <code>HEAD</code>.</p>
+in <code>HEAD</code>. To let it pass the removal of a deprecated element, see
+<a href="#remove-a-deprecated-element-or-field">Remove a deprecated element or field</a>.</p>
 <h3 id="multi-domain-support">Multi-domain support</h3>
 <p>When your <code>config.toml</code> has a <code>[domains]</code> table, omit the <code>--domain</code>
 argument. Both hooks iterate over all configured domains automatically:</p>
@@ -5509,6 +5588,79 @@ If safe changes should pass, allow exit code 3.</p>
 <h3 id="pytest-warning-filters">pytest warning filters</h3>
 <p>To turn Protean deprecation warnings into test failures, add the filter in
 <a href="../../reference/versioning-policy/#enforce-it-in-ci">Enforce it in CI</a>.</p>
+<hr />
+<h2 id="remove-a-deprecated-element-or-field">Remove a deprecated element or field</h2>
+<p>An element or field declared with
+<code>deprecated={"since": "2.0", "removal": "2.3"}</code> may be removed in release 2.3.
+The checks use <code>deprecated</code> to rate the removal as safe only when you tell them which
+version you are releasing. To remove the element or field:</p>
+<ol>
+<li>Delete the element or field. When you delete an aggregate or a projection,
+   check that each entity, value object, command, event and database model you
+   delete with it has its own <code>deprecated</code>. When you delete a child entity, check
+   that the field that holds it has its own <code>deprecated</code> too.</li>
+<li>
+<p>Add <code>--current-version</code> to the hook's <code>entry</code> in <code>.pre-commit-config.yaml</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">protean-check-compat</span>
+<span class="w">  </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Check IR compatibility</span>
+<span class="w">  </span><span class="nt">entry</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">uv run protean-check-compat --domain=myapp.domain --current-version=2.3</span>
+<span class="w">  </span><span class="nt">language</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">system</span>
+<span class="w">  </span><span class="nt">pass_filenames</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
+<span class="w">  </span><span class="nt">always_run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</code></pre></div>
+<p>When the project has a <code>[domains]</code> table, leave <code>--domain</code> out of the <code>entry</code>.
+The hook then checks every domain in the table with this version.</p>
+</li>
+<li>
+<p>Add the same option to the CI step. A safe removal exits 3, so the step has to
+   accept that code:</p>
+<div class="highlight"><pre><span></span><code><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Check IR compatibility</span>
+<span class="w">  </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">|</span>
+<span class="w">    </span><span class="no">protean ir diff --domain myapp.domain --base origin/main \</span>
+<span class="w">      </span><span class="no">--current-version 2.3 || [ $? -eq 3 ]</span>
+</code></pre></div>
+</li>
+<li>
+<p>Update the version in both places when you start work on the next release.</p>
+</li>
+</ol>
+<p>To check the removal on the command line first:</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span>ir<span class="w"> </span>diff<span class="w"> </span>--domain<span class="w"> </span>myapp.domain<span class="w"> </span>--base<span class="w"> </span>HEAD<span class="w"> </span>--current-version<span class="w"> </span><span class="m">2</span>.3
+</code></pre></div>
+<p>The reference describes
+<a href="../../reference/compatibility/#evolution-aware-classification">how the two versions are compared</a>.</p>
+<h3 id="removals-that-stay-breaking">Removals that stay breaking</h3>
+<p>After the version is reached, these changes are still breaking:</p>
+<ul>
+<li><strong>An event field that moves a Protobuf number</strong>: The check reports
+  <code>field_number_changed</code> when a field that sorts after the removed one gets another
+  number. Bump the event's <code>__version__</code> and register an upcaster.</li>
+<li><strong>A field that holds a value object you keep</strong>: When the value object has no
+  <code>part_of</code> and no other field places it in the cluster, it moves to another section
+  of the IR. The check reports <code>element_removed</code> for the value object.</li>
+<li><strong>A deprecated element that you move</strong>: The check reports <code>element_removed</code> when
+  the element moves to another aggregate or projection.</li>
+<li><strong>A database model that sets a stored name</strong>: The check reports
+  <code>stored_name_changed</code> when the table or a column gets another name without the
+  model, such as when the model's <code>schema_name</code> differs from the default table name.
+  Set the same name in another database model of the element, or rename the
+  table or column in a database migration.</li>
+<li><strong>A child with no <code>deprecated</code> of its own</strong>: The check reports <code>element_removed</code>
+  for each one you delete with its aggregate or projection.</li>
+<li><strong>A field that holds a deleted child entity</strong>: The entity's <code>deprecated</code> does not
+  cover the field. The check reports <code>field_removed</code> for a field with no
+  <code>deprecated</code> of its own, unless the field is declared on an event-sourced
+  aggregate that lists it in <code>reserved</code>.</li>
+</ul>
+<p>To ship one of them, see
+<a href="#landing-a-deliberate-breaking-change">Landing a deliberate breaking change</a>.</p>
+<h3 id="stored-events-of-a-removed-event-class">Stored events of a removed event class</h3>
+<p>The check rates the removal of a deprecated event as safe without looking at the
+event store. A load of an event-sourced aggregate raises <code>DeserializationError</code> when
+it reads a stored event of the deleted class. A load that starts from a snapshot reads
+only the events after the snapshot. Any other load of the latest version reads the
+whole stream. Keep the class and its <code>@apply</code> handler while any stream holds such an
+event.</p>
 <hr />
 <h2 id="landing-a-deliberate-breaking-change">Landing a deliberate breaking change</h2>
 <p>You may decide to ship a change that the check reports as breaking. One
@@ -5554,6 +5706,9 @@ protean<span class="w"> </span>ir<span class="w"> </span>diff<span class="w"> </
 
 <span class="c1"># Compare two explicit files</span>
 protean<span class="w"> </span>ir<span class="w"> </span>diff<span class="w"> </span>--left<span class="w"> </span>baseline.json<span class="w"> </span>--right<span class="w"> </span>current.json
+
+<span class="c1"># Rate the removal of deprecated elements and fields for release 2.3</span>
+protean<span class="w"> </span>ir<span class="w"> </span>diff<span class="w"> </span>--domain<span class="w"> </span>myapp.domain<span class="w"> </span>--base<span class="w"> </span>HEAD<span class="w"> </span>--current-version<span class="w"> </span><span class="m">2</span>.3
 </code></pre></div>
 <p>The CLI reference lists the <a href="../../reference/cli/ir/#protean-ir-diff">exit codes</a>,
 including how <code>strictness</code> changes them. The command also prints an Avro

@@ -4793,6 +4793,9 @@ protean<span class="w"> </span>ir<span class="w"> </span>diff<span class="w"> </
 
 <span class="c1"># Compare two explicit files</span>
 protean<span class="w"> </span>ir<span class="w"> </span>diff<span class="w"> </span>--left<span class="w"> </span>baseline.json<span class="w"> </span>--right<span class="w"> </span>current.json
+
+<span class="c1"># Rate the removal of deprecated elements and fields for release 2.3</span>
+protean<span class="w"> </span>ir<span class="w"> </span>diff<span class="w"> </span>--domain<span class="w"> </span>my_app.domain<span class="w"> </span>--base<span class="w"> </span>HEAD<span class="w"> </span>--current-version<span class="w"> </span><span class="m">2</span>.3
 </code></pre></div>
 <p><strong>Model diff (<code>--format=event-model</code>).</strong> The default <code>text</code> and <code>json</code> formats
 report changes in IR vocabulary: elements, fields, handlers, contracts.
@@ -4872,6 +4875,11 @@ message shows on each field that does not set a message for the same key.</p>
 <td><code>--format</code>, <code>-f</code></td>
 <td>Output format: <code>text</code>, <code>json</code>, or <code>event-model</code></td>
 <td><code>text</code></td>
+</tr>
+<tr>
+<td><code>--current-version</code></td>
+<td>The version you are releasing, such as <code>2.3</code>. The removal of a deprecated element or field is safe when this version has reached its <code>removal</code> version, except for <a href="../../../guides/compatibility-checking/#removals-that-stay-breaking">the removals that stay breaking</a>. Without the option, <code>deprecated</code> does not make the removal safe. See <a href="../../compatibility/#evolution-aware-classification">Deprecation grace</a>.</td>
+<td></td>
 </tr>
 </tbody>
 </table>

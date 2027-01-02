@@ -2245,13 +2245,13 @@ missing pre-commit hook, a <code>--no-verify</code>, or a web edit:</p>
 <li><strong>Test suite</strong>: the in-memory core suite (<code>protean test</code>) on every supported
    Python version, and the <code>Adapters</code> check: PostgreSQL and Redis always, plus
    each adapter whose files the pull request changes (<code>tests/adapters.toml</code>).
-   A push to <code>main</code> runs the core suite and every adapter's tests
-   (<code>protean test -c FULL --no-core</code>) on Python 3.15, and the
+   Every two hours, when <code>main</code> has a new commit, CI runs the core suite and
+   every adapter's tests (<code>protean test -c FULL --no-core</code>) on Python 3.15. The
    nightly run extends the full suite to every version.</li>
 <li><strong>Coverage</strong>: Codecov requires 96% of a pull request's changed lines to be
    covered (<code>codecov/patch</code>). The overall floor of 94%
-   (<code>coverage report --fail-under=94</code>) is enforced on every push to <code>main</code>,
-   the only run that sees every adapter.</li>
+   (<code>coverage report --fail-under=94</code>) is enforced in the two-hourly run on
+   <code>main</code>, which sees every adapter.</li>
 <li><strong>Security scanning</strong>: CodeQL (SAST) and a dependency-review check on any
    changed dependencies.</li>
 </ol>
