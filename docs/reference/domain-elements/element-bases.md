@@ -299,14 +299,11 @@ waits until the outermost entity joins the aggregate.
 ### Failed writes { #failed-writes }
 
 When an assignment or a list call fails a check, Protean restores the aggregate and
-its child entities. It undoes the change itself and these changes:
-
-- What a `pre` invariant changed for that write, including a field it deleted.
-- What a `post` invariant changed during a failed list call or a failed assignment
-  to a child entity field.
+its child entities. It undoes the change itself. It also undoes what a `pre` or a
+`post` invariant changed for that write, including a field that the invariant deleted.
 
 Protean also discards the events raised on the aggregate during the failed write.
-The events stay when a `post` invariant saved the aggregate in that write and the
+The events stay when a field validator saved the aggregate in that write and the
 save was not rolled back before the write failed.
 
 Two other writes are undone the same way:
@@ -326,10 +323,8 @@ Protean does not restore a change that an invariant made in one of these ways:
 - An invariant changed another aggregate.
 - A `pre` invariant changed the aggregate, or raised an event on it, when an
   `atomic_change` block started.
-- During a write to a field that holds no child entity, a `post` invariant changed a
-  child entity, or changed another list, dict or set field in place.
-- During an assignment to a field of a child entity, a `post` invariant changed the
-  aggregate or another child entity.
+- During a write to a field that holds no child entity, a `post` invariant changed
+  another list, dict or set field of the assigned entity in place.
 
 ---
 

@@ -108,11 +108,9 @@ When a check fails, Protean undoes the change that ran it:
   child entities is undone. A change that the block made to another aggregate stays.
 
 Protean also removes from the aggregate the events that it raised during the failed
-change. After a failed change to a field that holds no child entities, the events
-stay when a `post` invariant saved the aggregate during the change and that save was
-not rolled back. A failed `atomic_change` block or `raise_()` call removes them even
-after such a save. During a change to a child entity field, such as
-`order.items.append(item)`, a save of the aggregate raises `IncorrectUsageError`.
+change. A failed `atomic_change` block or `raise_()` call removes them even when a
+`post` invariant saved the aggregate during the change. Inside an invariant that an
+assignment or a list call runs, a save of the aggregate raises `IncorrectUsageError`.
 
 The same rollback happens when an invariant raises an error other than
 `ValidationError`, such as a `TypeError` from comparing `None`.
@@ -122,16 +120,13 @@ second assignment fails, the first one stays. An `atomic_change` block makes the
 one change.
 
 An invariant can itself change the aggregate, and Protean undoes those changes
-with the failed one. Four kinds of change stay:
+with the failed one. Three kinds of change stay:
 
 - A change to another aggregate.
 - A change that a `pre` invariant made as an `atomic_change` block started.
-- A change that a `post` invariant made to a second entity of the same aggregate.
 - An in-place change that a `post` invariant made to another list, dict or set field of
-  the same entity, such as `self.tags.append("late")`.
-
-The last two stay when they passed their own checks and the failed change was to a
-field that holds no child entities.
+  the assigned entity, such as `self.tags.append("late")`. It stays when it passed its
+  own checks and the failed change was to a field that holds no child entities.
 
 When a constructor raises, Protean restores the child entities passed to it. A
 child that another aggregate holds stays with that aggregate and keeps its values.

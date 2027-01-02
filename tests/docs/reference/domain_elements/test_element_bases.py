@@ -614,7 +614,10 @@ class TestFailedWrites:
         ordering.close()
 
     def test_an_in_place_change_stays_after_a_failed_simple_assignment(self, order):
-        assert "changed another list, dict or set field in place" in FLAT_PAGE
+        assert (
+            "a `post` invariant changed another list, dict or set field of the "
+            "assigned entity in place"
+        ) in FLAT_PAGE
         order.changes.append(lambda self: self.tags.append("late"))
 
         with pytest.raises(ValidationError):
@@ -623,24 +626,27 @@ class TestFailedWrites:
         assert order.total == 0
         assert order.tags == ["late"]
 
-    def test_a_child_change_stays_after_a_failed_simple_assignment(self, order):
+    def test_a_failed_simple_assignment_undoes_a_child_change(self, order):
+        assert (
+            "It also undoes what a `pre` or a `post` invariant changed for that write"
+            in FLAT_PAGE
+        )
         order.changes.append(lambda self: setattr(self.lines[0], "quantity", 5))
 
         with pytest.raises(ValidationError):
             order.total = 1
 
         assert order.total == 0
-        assert order.lines[0].quantity == 5
+        assert order.lines[0].quantity == 1
 
-    def test_an_aggregate_change_stays_after_a_failed_child_assignment(self, order):
-        assert "During an assignment to a field of a child entity" in FLAT_PAGE
+    def test_a_failed_child_assignment_undoes_an_aggregate_change(self, order):
         order.changes.append(lambda self: setattr(self, "note", "late"))
 
         with pytest.raises(ValidationError):
             order.lines[0].quantity = 7
 
         assert order.lines[0].quantity == 1
-        assert order.note == "late"
+        assert order.note is None
 
     def test_a_failed_list_call_undoes_the_invariant_s_changes(self, order):
         order.changes.append(lambda self: self.tags.append("late"))

@@ -339,8 +339,8 @@ def _snapshot_entity(entity: Any, copy_containers: bool = True) -> _EntitySnapsh
 
     Pass ``copy_containers=False`` for a snapshot that undoes one assignment.
     Restoring it puts back the field's old container. It keeps an in-place
-    change made to another field's list, dict or set after the snapshot, such as
-    one a validator or a ``post`` invariant makes. Copying every container on
+    change made to another list, dict or set field of ``entity`` after the snapshot,
+    such as one a validator or a ``post`` invariant makes. Copying every container on
     each assignment would slow the assignments of every entity. A snapshot that
     has to outlast arbitrary code, such as an ``atomic_change`` block, needs the
     copies.
@@ -655,8 +655,8 @@ class _WriteUndo:
 
     Create it before the ``pre`` invariants run. It then also drops the events
     raised during the write, because they can describe the undone changes. It keeps
-    them when the aggregate was saved during the write and that save was not rolled
-    back before the write failed.
+    them when a field validator saved the aggregate during the write and that save was
+    not rolled back before the write failed. An invariant of the write cannot save it.
     """
 
     def __init__(self, target: Any) -> None:
@@ -708,7 +708,7 @@ class _WriteUndo:
         """Put back what the write changed, and drop the events raised during it."""
         _restore_entities(self.snapshots)
         mark = self._event_mark
-        # A ``post`` invariant can save the aggregate. The events then belong to
+        # A field validator can save the aggregate. The events then belong to
         # that save, and dropping them would leave its row without them. A
         # rollback puts back the number of an earlier save, which is not higher.
         if mark is not None and self._target._state.last_save <= self._last_save:
@@ -1650,9 +1650,9 @@ class Entity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
             # The snapshot holds the link, so a failed post-check restores it.
             _drop_stale_links(self, name, before, self.__dict__[name])
 
-            # A failed post-check undoes this assignment and the changes of its
-            # ``pre`` invariants.
-            with undo.on_failure():
+            # A failed post-check undoes this assignment and the changes that its
+            # invariants made to the same aggregate.
+            with undo.on_failure(), undo.collect_changes():
                 check_after(target)
 
             self._state.mark_changed()
@@ -2699,9 +2699,11 @@ def _set_descriptor_field(
 ) -> None:
     """Write a descriptor field through the descriptor protocol, with checks.
 
-    The write, and what the ``pre`` invariants changed in the same aggregate, is
-    undone when the write or the post-check raises. Assigning a ``_HasMany`` field the list it holds
-    changes nothing, so ``items += [item]`` records one add.
+    The write, and what its invariants changed in the same aggregate, is undone when
+    the write or the post-check raises. After a ``_Reference`` write, an in-place
+    change that a ``post`` invariant made to a list, dict or set field of ``entity`` can
+    stay. Assigning a ``_HasMany`` field the list it holds changes nothing, so
+    ``items += [item]`` records one add.
     """
     refuse_frozen_child_change(entity, name)
     if isinstance(descriptor, _HasMany):
@@ -2732,7 +2734,8 @@ def _set_descriptor_field(
                 object.__setattr__(entity, name, value)
         else:
             object.__setattr__(entity, name, value)
-            check_after(target)
+            with undo.collect_changes():
+                check_after(target)
     entity._state.mark_changed()
 
 

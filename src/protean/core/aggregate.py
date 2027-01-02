@@ -1512,9 +1512,8 @@ class _SaveInsideAtomicChangeError(IncorrectUsageError):
 def _reject_save_inside_atomic_change(entity_obj: Any) -> None:
     """Raise ``IncorrectUsageError`` when ``entity_obj``'s aggregate is inside an open ``atomic_change`` block or write.
 
-    A write is open while its ``pre`` invariants run. An assignment of
-    one child is open until it returns, and a change to a child list is open while its ``post``
-    invariants run too.
+    A write is open while its ``pre`` and ``post`` invariants run. An assignment of
+    one child is open until it returns.
 
     A projection, or an entity saved on its own, has no aggregate, so it passes.
     """

@@ -99,10 +99,9 @@ A change is open in these places:
 - Inside an `atomic_change` block. Protean runs aggregate enrichers inside one.
   When an aggregate raises an event, `raise_()` runs the `@apply` method inside
   one too. A replay, such as the load of an event-sourced aggregate, opens no block.
-- Inside an `@invariant.pre` method that a field assignment, or a list call on a
-  child list field, runs.
-- Inside an `@invariant.post` method that a list call on a child list field, or an
-  assignment to a child list field or a single child field, runs.
+- Inside an `@invariant.pre` or `@invariant.post` method that a field assignment, or a
+  list call on a child list field, runs. An in-place change to a list, dict or set
+  field counts as an assignment.
 
 ### No double claim
 
