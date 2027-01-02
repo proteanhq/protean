@@ -1,7 +1,14 @@
 import inspect
+import os
 import re
+import shlex
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
+import redis
 
 from protean import (
     Aggregate,
@@ -9,17 +16,29 @@ from protean import (
     CommandHandler,
     Domain,
     Event,
+    EventHandler,
     apply,
     current_domain,
     handle,
 )
 from protean.fields import auto, field
+from protean.port.broker import DLQ_SUFFIX
 from protean.server import Engine
 from protean.utils.outbox import reconcile_outbox
 from protean.utils.processing import Priority, current_priority, processing_priority
-from tests.docs.support import DOCS, load_example
+from tests.docs.support import (
+    DOCS,
+    DOCS_SRC,
+    domain_from_config,
+    load_example,
+    set_protean_env,
+)
+from tests.shared import REDIS_URI
 
 pytestmark = pytest.mark.no_test_domain
+
+FOLDER = "guides/server/using-priority-lanes"
+PROJECT_CHECKS = Path(__file__).parent / "project_checks"
 
 STREAMS = (
     "crm::customer",
@@ -321,3 +340,332 @@ def test_an_event_published_before_the_outbox_was_lost_is_published_again(ledger
         [payload["data"]["account_id"] for _, payload in broker.read(stream, "t", 10)]
         for stream in ("ledger::account", "ledger::account:backfill")
     ] == [["acc-1"], ["acc-1"]]
+
+
+@pytest.fixture
+def migration():
+    module = load_example("guides/server/using-priority-lanes/002/domain.py")
+    with module.domain.domain_context():
+        yield module
+
+
+def _add_customers(migration, spends):
+    repo = migration.domain.repository_for(migration.Customer)
+    for index, spend in enumerate(spends):
+        repo.add(migration.Customer(name=f"c{index}", lifetime_spend=spend))
+
+
+def _published_by_migration(migration):
+    published = _published(migration, lambda _: None)
+    return {
+        stream: published[stream]
+        for stream in ("crm::customer", "crm::customer:backfill")
+    }
+
+
+@pytest.mark.parametrize(
+    ("spend", "tier"),
+    [(12000, "platinum"), (5000, "gold"), (4999.99, "silver"), (0, "bronze")],
+)
+def test_determine_tier_uses_the_highest_threshold_reached(migration, spend, tier):
+    assert migration.determine_tier(spend) == tier
+
+
+def test_migration_events_go_to_the_backfill_stream(migration):
+    _add_customers(migration, [12000, 300])
+
+    migration.run_migration()
+
+    published = _published_by_migration(migration)
+    assert sorted(e["loyalty_tier"] for e in published["crm::customer:backfill"]) == [
+        "bronze",
+        "platinum",
+    ]
+    assert published["crm::customer"] == []
+    assert current_priority() == Priority.NORMAL
+
+
+def test_a_second_run_publishes_every_event_again(migration):
+    _add_customers(migration, [12000, 300])
+
+    migration.run_migration()
+    migration.run_migration()
+
+    published = _published_by_migration(migration)
+    assert sorted(e["loyalty_tier"] for e in published["crm::customer:backfill"]) == [
+        "bronze",
+        "bronze",
+        "platinum",
+        "platinum",
+    ]
+
+
+def test_a_production_command_stays_on_the_primary_stream(migration):
+    _add_customers(migration, [1500])
+    (customer,) = migration.domain.repository_for(migration.Customer).query.all().items
+
+    migration.domain.process(
+        migration.UpdateCustomerTier(
+            customer_id=customer.customer_id, loyalty_tier="silver"
+        )
+    )
+
+    published = _published_by_migration(migration)
+    assert [e["customer_id"] for e in published["crm::customer"]] == [
+        customer.customer_id
+    ]
+    assert published["crm::customer:backfill"] == []
+
+
+def test_migration_reaches_every_customer_past_the_default_query_limit(migration):
+    _add_customers(migration, [1000] * 120)
+
+    migration.run_migration(batch_size=50)
+
+    tiers = [
+        c.loyalty_tier
+        for c in migration.domain.repository_for(migration.Customer)
+        .query.limit(None)
+        .all()
+        .items
+    ]
+    assert len(tiers) == 120
+    assert set(tiers) == {"silver"}
+
+
+def test_dry_run_changes_nothing(migration):
+    _add_customers(migration, [12000])
+
+    migration.run_migration(dry_run=True)
+
+    (customer,) = migration.domain.repository_for(migration.Customer).query.all().items
+    assert customer.loyalty_tier is None
+    assert _published_by_migration(migration) == {
+        "crm::customer": [],
+        "crm::customer:backfill": [],
+    }
+
+
+def test_paging_reaches_every_customer_when_an_earlier_one_is_deleted(migration):
+    _add_customers(migration, [100] * 4)
+    repo = migration.domain.repository_for(migration.Customer)
+
+    seen = []
+    for page in migration.customers_in_batches(batch_size=2):
+        if not seen:
+            repo._dao.delete(page.items[0])
+        seen.extend(c.customer_id for c in page.items)
+
+    expected = sorted(c.customer_id for c in repo.query.limit(None).all().items)
+    assert len(expected) == 3
+    assert set(expected) <= set(seen)
+
+
+@pytest.fixture
+def crm(tmp_path):
+    """Write the page's two blocks as it says, and yield the domain's module.
+
+    ``crm.py`` holds the model on a SQLite database. The script imports it.
+    """
+    source = (DOCS_SRC / FOLDER / "002" / "domain.py").read_text(encoding="utf-8")
+    model, script = source.split("# --8<-- [end:model]\n")
+    database = {"provider": "sqlite", "database_uri": f"sqlite:///{tmp_path}/crm.db"}
+    assert model.count("    config={\n") == 1
+    (tmp_path / "crm.py").write_text(
+        model.replace(
+            "    config={\n",
+            f'    config={{\n        "databases": {{"default": {database!r}}},\n',
+        ),
+        encoding="utf-8",
+    )
+    module = load_example("crm.py", root=tmp_path)
+    # Loading the domain imports every file in its folder, so add the script after.
+    imports = (PROJECT_CHECKS / "migration_script_imports.py").read_text(
+        encoding="utf-8"
+    )
+    (tmp_path / "migrate_loyalty_tiers.py").write_text(
+        imports + script, encoding="utf-8"
+    )
+    with module.domain.domain_context():
+        module.domain.setup_database()
+        yield module
+
+
+def _shell_lines(section: str) -> list[str]:
+    """Return the commands in one section of the page's shell file."""
+    text = (DOCS_SRC / FOLDER / "commands.sh").read_text(encoding="utf-8")
+    body = text.split(f"[start:{section}]\n")[1].split(f"# --8<-- [end:{section}]")[0]
+    return [line for line in body.splitlines() if line and not line.startswith("#")]
+
+
+def _run_script(section: str, folder: Path) -> str:
+    """Run the script command in ``section`` and return what it logs."""
+    [line] = _shell_lines(section)
+    program, *args = shlex.split(line)
+    assert program == "python"
+    result = subprocess.run(
+        [sys.executable, *args],
+        cwd=folder,
+        env={**os.environ, "PROTEAN_LOG_LEVEL": "INFO", "NO_COLOR": "1"},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    return result.stderr
+
+
+def test_the_displayed_commands_run_the_migration_script(crm, tmp_path):
+    domain = crm.domain
+    customers = domain.repository_for(crm.Customer)
+    for spend in (12000, 300):
+        customers.add(crm.Customer(name="c", lifetime_spend=spend))
+
+    def tiers() -> list[str | None]:
+        items = customers.query.order_by("-lifetime_spend").all().items
+        return [customer.loyalty_tier for customer in items]
+
+    log = _run_script("dry_run", tmp_path)
+    assert "Found 2 customers to migrate" in log
+    assert tiers() == [None, None]
+
+    log = _run_script("migrate", tmp_path)
+    assert "Migration complete: 2/2 migrated, 0 errors" in log
+    assert tiers() == ["platinum", "bronze"]
+
+    with sqlite3.connect(tmp_path / "crm.db") as connection:
+        query = (DOCS_SRC / FOLDER / "outbox.sql").read_text(encoding="utf-8")
+        rows = connection.execute(query).fetchall()
+    assert [priority for _, priority, _ in rows] == [Priority.LOW] * 2
+    assert all(stream.startswith("crm::customer-") for _, _, stream in rows)
+
+
+def test_the_script_exits_with_status_0_when_a_customer_fails(crm, tmp_path):
+    customers = crm.domain.repository_for(crm.Customer)
+    customers.add(crm.Customer(name="c", lifetime_spend=300))
+    with sqlite3.connect(tmp_path / "crm.db") as connection:
+        connection.execute(
+            "CREATE TRIGGER refuse BEFORE UPDATE ON customer "
+            "BEGIN SELECT RAISE(ABORT, 'refused'); END"
+        )
+
+    # ``_run_script`` asserts the exit status.
+    log = _run_script("migrate", tmp_path)
+
+    assert "Migration complete: 0/1 migrated, 1 errors" in log
+
+
+def test_the_example_domain_finds_no_customers(migration, caplog):
+    with caplog.at_level("INFO"):
+        migration.run_migration(dry_run=True)
+
+    assert "Found 0 customers to migrate" in caplog.text
+    assert migration.domain.config["databases"]["default"]["provider"] == "memory"
+
+
+def test_the_outbox_query_returns_the_ten_newest_rows(crm, tmp_path):
+    _add_customers(crm, [100] * 12)
+    _run_script("migrate", tmp_path)
+
+    query = (DOCS_SRC / FOLDER / "outbox.sql").read_text(encoding="utf-8")
+    with sqlite3.connect(tmp_path / "crm.db") as connection:
+        shown = [row[0] for row in connection.execute(query)]
+        stored = connection.execute("SELECT created_at, message_id FROM outbox")
+        newest_first = [message_id for _, message_id in sorted(stored, reverse=True)]
+
+    assert len(newest_first) == 12
+    assert shown == newest_first[:10]
+
+
+@pytest.mark.parametrize("section", ["lag", "groups", "dead_letters"])
+def test_the_redis_commands_name_the_streams_of_the_example(migration, section):
+    primary = migration.Customer.meta_.stream_category
+    lanes = migration.domain.config["server"]["priority_lanes"]
+    backfill = f"{primary}:{lanes['backfill_suffix']}"
+    expected = {
+        "lag": [primary, backfill],
+        "groups": [backfill],
+        "dead_letters": [f"{backfill}{DLQ_SUFFIX}"],
+    }
+
+    lines = _shell_lines(section)
+
+    assert [shlex.split(line)[0] for line in lines] == ["redis-cli"] * len(lines)
+    streams = [
+        next(word for word in shlex.split(line) if "::" in word) for line in lines
+    ]
+    assert streams == expected[section]
+
+
+@pytest.fixture
+def redis_migration():
+    """Yield the migration example on a Redis broker, with a handler that fails."""
+    module = load_example("guides/server/using-priority-lanes/002/domain.py")
+    domain = module.domain
+
+    class WelcomeGift(EventHandler, part_of=module.Customer):
+        @handle(module.LoyaltyTierAssigned)
+        def send(self, event) -> None:
+            raise RuntimeError("the gift service is down")
+
+    domain.register(WelcomeGift)
+    uri = f"{REDIS_URI}/13"
+    domain.config["brokers"]["default"] = {"provider": "redis", "URI": uri}
+    domain.config["server"]["stream_subscription"].update(
+        max_retries=1, retry_delay_seconds=0, blocking_timeout_ms=100
+    )
+    with redis.Redis.from_url(uri, decode_responses=True) as client:
+        client.flushdb()
+        domain.init(traverse=False)
+        with domain.domain_context():
+            yield module, client
+        client.flushdb()
+
+
+@pytest.mark.redis
+def test_the_redis_commands_show_the_groups_and_the_dead_letters(redis_migration):
+    migration, client = redis_migration
+
+    def run(section):
+        return [
+            client.execute_command(*shlex.split(line)[1:])
+            for line in _shell_lines(section)
+        ]
+
+    _add_customers(migration, [12000, 300])
+    migration.run_migration()
+    Engine(migration.domain, test_mode=True).run()
+
+    [primary], [backfill] = run("lag")
+    assert run("groups") == [[backfill]]
+    assert "WelcomeGift" in backfill["name"]
+    assert primary["name"] == backfill["name"]
+    assert (primary["entries-read"] or 0, backfill["entries-read"]) == (0, 2)
+    assert (backfill["lag"], backfill["pending"]) == (0, 0)
+    [dead_letters] = run("dead_letters")
+    assert len(dead_letters) == 2
+
+
+def test_the_configuration_turns_the_lanes_on(tmp_path):
+    domain = domain_from_config(f"{FOLDER}/domain.toml", tmp_path)
+
+    assert domain.config["command_processing"] == "sync"
+    assert domain.config["server"]["default_subscription_type"] == "stream"
+    assert domain.config["server"]["priority_lanes"] == {
+        "enabled": True,
+        "threshold": 0,
+        "backfill_suffix": "backfill",
+    }
+
+
+@pytest.mark.parametrize(("env", "enabled"), [(None, False), ("production", True)])
+def test_the_overlay_turns_the_lanes_on_in_production_only(
+    tmp_path, monkeypatch, env, enabled
+):
+    set_protean_env(monkeypatch, env)
+
+    domain = domain_from_config(f"{FOLDER}/production_only.toml", tmp_path)
+
+    lanes = domain.config["server"]["priority_lanes"]
+    assert (lanes["enabled"], lanes["threshold"]) == (enabled, 0)

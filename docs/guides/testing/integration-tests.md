@@ -228,8 +228,8 @@ tests/
     ```
 
     No test code or fixture changes needed. The flag replaces a `PROTEAN_ENV`
-    already set in your shell. See the
-    [Dual-Mode Testing](../../patterns/dual-mode-testing.md) pattern for the
+    already set in your shell. See
+    [Dual-Mode Testing](./fixtures-and-patterns.md#dual-mode-testing) for the
     complete setup.
 
 To switch one adapter at a time, pick it from an environment variable. See
@@ -242,13 +242,9 @@ Run your full test suite with coverage to verify you're hitting the 100%
 target on business logic:
 
 ```shell
-# Run all tests with coverage, the integration folder in its own run
-pytest --cov=myapp tests/ --ignore=tests/integration
-pytest --cov=myapp --cov-append --cov-report=html tests/integration/
-
-# Fail when the combined coverage is below a threshold
-coverage report --fail-under=100
+--8<-- "guides/testing/fixtures-and-patterns/commands.sh:coverage_two_runs"
 ```
 
-[Coverage reporting](./fixtures-and-patterns.md#coverage-reporting) shows how to
-leave setup files out of the measurement.
+[Coverage reporting](./fixtures-and-patterns.md#coverage-reporting) gives the
+settings these commands read. They name the package to measure and leave out its setup
+files.

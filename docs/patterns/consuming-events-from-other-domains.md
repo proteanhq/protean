@@ -96,7 +96,7 @@ The subscriber:
     producer is a Protean domain publishing through its outbox, the event
     fields are in `payload["data"]` and the event type is in
     `payload["metadata"]["headers"]["type"]`.
-    [Publishing Events to External Brokers](publishing-events-to-external-brokers.md#step-4-consume-on-the-other-side)
+    [Read the event in the consuming domain](../guides/server/external-event-dispatch.md#read-the-event-in-the-consuming-domain)
     shows a subscriber that reads that shape.
 
 !!!note

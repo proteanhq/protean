@@ -73,8 +73,7 @@ line with `pytest -W error::UserWarning` or in your pytest configuration. Either
 form makes every `UserWarning` an error, not only this one:
 
 ```toml
-[tool.pytest.ini_options]
-filterwarnings = ["error::UserWarning"]
+--8<-- "guides/testing/fixtures-and-patterns/warnings_as_errors.toml"
 ```
 
 ## The Root `conftest.py`
@@ -94,13 +93,14 @@ looks like this. Here `domain` is your application's domain
 --8<-- "guides/testing/fixtures-and-patterns/minimal/conftest.py:conftest"
 ```
 
-The examples in this section use the `User` aggregate from that domain:
+The examples on this page use the `User` and `Order` aggregates from that domain:
 
-??? example "The `User` aggregate under test"
+??? example "The `User` and `Order` aggregates under test"
 
     ```python
     # fragment
     --8<-- "guides/testing/myapp/models.py:user"
+    --8<-- "guides/testing/myapp/models.py:order"
     ```
 
 The session-scoped `app_fixture` initializes the domain **once** for the
@@ -109,10 +109,18 @@ and automatically resets all data (providers, brokers, event store) after
 each test. `domain.init()` (called inside `setup()`) registers each element
 class in the domain's folder and wires them automatically.
 
+Two tests that each expect an empty store show the reset. Whichever test runs
+second fails if the first test's order is still there:
+
+```python
+# fragment
+--8<-- "guides/testing/fixtures-and-patterns/minimal/test_orders.py:tests"
+```
+
 !!!tip "Use `domain.toml` for test configuration"
     Instead of setting `event_processing` and `command_processing` in code,
     you can set both to `"sync"` in a `[test]` overlay. See
-    [the overlays in `domain.toml`](../../patterns/dual-mode-testing.md#2-environment-overlays-in-domaintoml).
+    [Add a `[memory]` overlay](#add-a-memory-overlay) for a file with both overlays.
     The pytest plugin sets `PROTEAN_ENV=test` by default, so these overrides
     are applied when the domain is constructed. A `PROTEAN_ENV` already set in
     your shell wins over that default.
@@ -137,14 +145,7 @@ store after each test.
 Switch adapters from the command line:
 
 ```shell
-# Default: in-memory
-pytest tests/
-
-# With PostgreSQL
-TEST_DB=postgresql DATABASE_URL=postgresql://localhost/myapp_test pytest tests/
-
-# With SQLite
-TEST_DB=sqlite pytest tests/
+--8<-- "guides/testing/fixtures-and-patterns/commands.sh:switch_adapters"
 ```
 
 A test that reads the provider back confirms the switch took effect, so a typo
@@ -231,42 +232,20 @@ Override specific configuration for a subset of tests using a separate
 
 ```python
 # fragment
-# tests/integration/conftest.py
-import pytest
-
-from protean.integrations.pytest import DomainFixture
-
-from myapp import domain
-
-
-@pytest.fixture(scope="session")
-def app_fixture():
-    domain.config["databases"]["default"] = {
-        "provider": "postgresql",
-        "database_uri": "postgresql://postgres:postgres@localhost:5432/myapp_test",
-    }
-    domain.config["brokers"]["default"] = {
-        "provider": "redis",
-        "URI": "redis://localhost:6379/0",
-    }
-    domain.config["event_processing"] = "sync"
-    domain.config["command_processing"] = "sync"
-
-    fixture = DomainFixture(domain)
-    fixture.setup()
-    yield fixture
-    fixture.teardown()
-
-
-@pytest.fixture(autouse=True)
-def _ctx(app_fixture):
-    with app_fixture.domain_context():
-        yield
+--8<-- "guides/testing/fixtures-and-patterns/custom_config/conftest.py:conftest"
 ```
 
 This overrides the root-level domain fixture for all tests under
-`tests/integration/`. `DomainFixture` creates the schema, drops it at
+`tests/integration/`. Set `DATABASE_URL` and `REDIS_URL` to servers used only for
+tests. `DomainFixture` creates the schema, drops it at
 teardown, and cleans up data after each test.
+
+A test in the folder can check the adapters it runs on:
+
+```python
+# fragment
+--8<-- "guides/testing/fixtures-and-patterns/custom_config/test_provider.py:provider"
+```
 
 The override writes to the one `domain.config` that every test shares, and
 nothing restores it. In a single `pytest` run, tests outside
@@ -274,8 +253,7 @@ nothing restores it. In a single `pytest` run, tests outside
 Redis. Run the integration folder in its own pytest run:
 
 ```shell
-pytest tests/ --ignore=tests/integration
-pytest tests/integration/
+--8<-- "guides/testing/fixtures-and-patterns/commands.sh:integration_folder"
 ```
 
 ### Per-Test Global State Reset
@@ -348,44 +326,74 @@ consistency:
 
 ## Dual-Mode Testing
 
-Protean's recommended approach for switching between in-memory and real
-infrastructure is `--protean-env`, which selects a `domain.toml` environment
-overlay. Test code and fixtures stay the same in both modes:
+The `--protean-env` option selects a `domain.toml` environment overlay. The base
+configuration names your real adapters. The default `[test]` overlay gives the database,
+the event store and the broker a URI used only for tests, because
+[`DomainFixture`](#domainfixture) clears all three after each test. A `[memory]` overlay
+names the in-memory adapters. The same tests and the same `conftest.py` then run in both
+modes:
 
 ```shell
-# Memory mode — fast, no Docker needed
-pytest --protean-env memory
-
-# Real mode — default (test), requires infrastructure
-pytest
+--8<-- "guides/testing/fixtures-and-patterns/commands.sh:modes"
 ```
 
-This works by activating different `domain.toml` environment overlays. Add a
-`[memory]` overlay that names the in-memory provider for each adapter. The
-[Dual-Mode Testing](../../patterns/dual-mode-testing.md#2-environment-overlays-in-domaintoml)
-pattern has the TOML.
+The option applies before pytest loads `conftest.py`, so no folder needs its own
+`conftest.py` to switch adapters. The [Dual-Mode Testing](../../patterns/dual-mode-testing.md)
+pattern explains which tests work in both modes and when the modes differ.
 
-Because `--protean-env` applies before pytest loads `conftest.py`, a single
-`conftest.py` works for both modes, with no per-directory overrides. The
-"Integration-Ready conftest" recipe above still works, but `--protean-env` is
-the cleaner approach for most projects.
+### Add a `[memory]` overlay
 
-See the [Dual-Mode Testing](../../patterns/dual-mode-testing.md) pattern for
-the complete setup, CI configuration, and multi-domain guidance.
+Add a `[memory]` section to your `domain.toml` for each adapter that the base
+configuration names. This file has one database, one event store and one broker:
+
+```toml
+--8<-- "guides/testing/fixtures-and-patterns/dual_mode/domain.toml"
+```
+
+Before the first run on real adapters, create the databases `myapp_test` and
+`message_store_test`, and install Message DB in `message_store_test`.
+
+An adapter without a `[memory]` section keeps its real provider. For a second database
+named `reporting`, add `[memory.databases.reporting]` with `provider = "memory"`. For a
+cache named `default`, add `[memory.caches.default]` with `provider = "memory"`.
+
+If your application has several bounded contexts, add `[memory]` sections to each
+domain's `domain.toml`, one for each adapter that domain uses.
+
+### Run the tests in memory
+
+Pass `--protean-env memory` to any pytest command:
+
+```shell
+--8<-- "guides/testing/fixtures-and-patterns/commands.sh:memory"
+```
+
+### Add Makefile targets
+
+Add a target for each command you run often:
+
+```makefile
+--8<-- "guides/testing/fixtures-and-patterns/dual_mode/Makefile"
+```
+
+### Add a CI fast lane
+
+Add a CI job that runs the tests in memory. The job has no service containers,
+so it starts sooner than the job that runs on real adapters:
+
+```yaml
+--8<-- "guides/testing/fixtures-and-patterns/dual_mode/ci.yml"
+```
+
+Keep the CI job that runs on real adapters. The two jobs run in parallel, and
+the real-adapter job finds the problems that only a real adapter has.
 
 ## Running Tests Selectively
 
 ### By Directory
 
 ```shell
-# Unit tests only (fast)
-pytest tests/unit/
-
-# BDD application tests only
-pytest tests/bdd/
-
-# Integration tests only
-pytest tests/integration/
+--8<-- "guides/testing/fixtures-and-patterns/commands.sh:by_directory"
 ```
 
 ### By Gherkin Tag
@@ -396,14 +404,7 @@ Gherkin tags become pytest markers, so `-m` selects scenarios. See
 ### By Keyword
 
 ```shell
-# Run tests matching a pattern
-pytest tests/ -k "test_order"
-
-# Run a specific test file
-pytest tests/unit/test_book.py
-
-# Run a specific test function
-pytest tests/unit/test_book.py::test_publish_changes_status
+--8<-- "guides/testing/fixtures-and-patterns/commands.sh:by_keyword"
 ```
 
 ### Useful pytest Flags
@@ -419,23 +420,19 @@ pytest tests/unit/test_book.py::test_publish_changes_status
 
 ## Coverage Reporting
 
-Run your test suite with coverage to verify that your business logic meets the
-100% coverage target:
-
-```shell
-# Run all tests with coverage
-pytest --cov=myapp --cov-report=html tests/
-
-# Run with a minimum coverage threshold
-pytest --cov=myapp --cov-fail-under=100 tests/
-```
-
-Exclude setup files from coverage in your `pyproject.toml`:
+Name your package as the coverage source in your `pyproject.toml`, and leave out its setup
+files:
 
 ```toml
-[tool.coverage.run]
-source = ["myapp"]
-omit = ["myapp/__init__.py", "myapp/config.py"]
+--8<-- "guides/testing/fixtures-and-patterns/coverage.toml"
+```
+
+Then run your tests with [coverage.py](https://coverage.readthedocs.io/), which
+`pytest-cov` also installs. The last command checks the 100% coverage target for your
+business logic:
+
+```shell
+--8<-- "guides/testing/fixtures-and-patterns/commands.sh:coverage"
 ```
 
 ## Freezing Time
@@ -478,35 +475,14 @@ supported place where a test can replace the time.
 
 ```python
 # fragment
-# BAD: Mocking hides real behavior
-user = Mock(spec=User)
-user.status = "ACTIVE"
-
-# GOOD: Use real objects
-user = User(name="John", email="john@example.com")
-user.activate()
-assert user.status == "ACTIVE"
+--8<-- "guides/testing/fixtures-and-patterns/minimal/test_anti_patterns.py:mock"
 ```
 
 ### Don't Share State Between Tests
 
 ```python
 # fragment
-# BAD: Module-level state without cleanup
-users_created = []
-
-def test_one():
-    users_created.append(User(name="Alice"))
-
-def test_two():
-    # users_created still has Alice from test_one!
-    assert users_created == []  # fails after test_one
-
-# GOOD: Use fixtures for cleanup
-@pytest.fixture(autouse=True)
-def reset_state():
-    users_created.clear()
-    yield
+--8<-- "guides/testing/fixtures-and-patterns/minimal/test_anti_patterns.py:shared_state"
 ```
 
 ### Don't Test Framework Mechanics
@@ -516,21 +492,5 @@ correctly. Don't waste tests on behavior the framework already ensures:
 
 ```python
 # fragment
-# BAD: Testing that a required field is required
-def test_string_required():
-    with pytest.raises(ValidationError):
-        User()  # name is required -- Protean already guarantees this
-
-# BAD: Testing value object immutability
-def test_money_is_immutable():
-    m = Money(amount=10.0)
-    with pytest.raises(InvalidOperationError):
-        m.amount = 20.0  # Protean guarantees immutability
-
-# GOOD: Test YOUR business rules and custom logic
-def test_user_cannot_activate_without_email():
-    user = User(name="John")
-    with pytest.raises(ValidationError) as exc:
-        user.activate()
-    assert "email required for activation" in str(exc.value.messages)
+--8<-- "guides/testing/fixtures-and-patterns/minimal/test_anti_patterns.py:framework"
 ```

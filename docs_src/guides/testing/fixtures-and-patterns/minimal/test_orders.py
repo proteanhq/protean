@@ -1,5 +1,6 @@
 # --8<-- [start:tests]
-from orderdesk import Order, domain
+from myapp import domain
+from myapp.models import Order
 
 
 # Each test starts by checking the store is empty, so whichever runs second
@@ -18,9 +19,9 @@ def test_second_order_is_saved():
     assert repo.query.all().total == 1
 
 
+# --8<-- [end:tests]
+
+
 def test_the_domain_runs_events_and_commands_in_process():
     assert domain.config["event_processing"] == "sync"
     assert domain.config["command_processing"] == "sync"
-
-
-# --8<-- [end:tests]

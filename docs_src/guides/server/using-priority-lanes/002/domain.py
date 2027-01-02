@@ -4,7 +4,7 @@ from protean.fields import auto
 from protean.utils.globals import current_domain
 
 domain = Domain(
-    name="Identity",
+    name="CRM",
     config={
         "command_processing": "sync",
         "server": {

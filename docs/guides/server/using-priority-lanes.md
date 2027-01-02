@@ -15,16 +15,7 @@ Lanes](../../concepts/async-processing/priority-lanes.md).
 Add the `[server.priority_lanes]` section to your domain configuration:
 
 ```toml
-# domain.toml
-command_processing = "sync"
-
-[server]
-default_subscription_type = "stream"
-
-[server.priority_lanes]
-enabled = true
-threshold = 0              # Priority < 0 goes to backfill
-backfill_suffix = "backfill"
+--8<-- "guides/server/using-priority-lanes/domain.toml"
 ```
 
 The command handlers run in the calling process (`command_processing =
@@ -63,14 +54,7 @@ database before you run a batch.
 If you use environment overlays, you can enable lanes only in production:
 
 ```toml
-# Development: disabled by default
-[server.priority_lanes]
-enabled = false
-
-# Production: enabled
-[production.server.priority_lanes]
-enabled = true
-threshold = 0
+--8<-- "guides/server/using-priority-lanes/production_only.toml"
 ```
 
 After changing the configuration, restart the Engine so it picks up the new
@@ -135,6 +119,54 @@ The explicit parameter takes precedence over any active context manager:
 
 ---
 
+## Run a Data Migration
+
+### Write the migration script
+
+This script backfills a `loyalty_tier` field on the existing customers. It works
+on this `Customer` aggregate, and the domain's configuration turns priority
+lanes on. Your domain also needs the [durable database](#enable-priority-lanes)
+for its outbox:
+
+```python
+--8<-- "guides/server/using-priority-lanes/002/domain.py:model"
+```
+
+The script wraps every `domain.process()` call in
+`processing_priority(Priority.LOW)`. It reads the customers one page at a time,
+because a query returns at most 100 records unless you set a limit:
+
+```python
+--8<-- "guides/server/using-priority-lanes/002/domain.py:script"
+```
+
+Save the script as `migrate_loyalty_tiers.py`. At the top, import `domain`, `Customer` and
+`UpdateCustomerTier` from the module that defines and initializes your domain. That
+domain's configuration must name the database that holds your customers and the broker your
+Engine reads. The example domain above names neither. It starts with an empty in-memory
+database, so a script that imports it finds no customers.
+
+### Run the script
+
+Do a dry run first. It logs the number of customers and changes nothing:
+
+```bash
+--8<-- "guides/server/using-priority-lanes/commands.sh:dry_run"
+```
+
+Then run the migration while production is running:
+
+```bash
+--8<-- "guides/server/using-priority-lanes/commands.sh:migrate"
+```
+
+The script logs the customers it migrated and the errors after each page. It exits with
+status 0 even when some customers failed, so check the error count in the last line of the
+log. A second run migrates every customer again and publishes every event again. Check the
+two streams as the next section shows.
+
+---
+
 ## Verify That Routing Works
 
 ### Check Consumer Group Lag
@@ -144,11 +176,7 @@ the `CRM` domain is `crm::customer`. Watch the consumer groups on both
 streams:
 
 ```bash
-# Primary -- lag should stay near 0
-redis-cli XINFO GROUPS crm::customer
-
-# Backfill -- lag grows during the batch, then drains
-redis-cli XINFO GROUPS crm::customer:backfill
+--8<-- "guides/server/using-priority-lanes/commands.sh:lag"
 ```
 
 `lag` (Redis 7 and later) is the number of entries the group has not read
@@ -174,14 +202,18 @@ unpublished records and the dead-letter stream holds no batch events.
 Verify that events are tagged with the expected priority:
 
 ```sql
-SELECT message_id, priority, stream_name
-FROM outbox
-ORDER BY created_at DESC
-LIMIT 10;
+--8<-- "guides/server/using-priority-lanes/outbox.sql"
 ```
 
 Batch events should have a negative priority value (e.g., `-50` for
 `Priority.LOW`).
+
+### Watch the Observatory
+
+The [Observatory](../../reference/server/observability.md) shows an
+`outbox.published` trace for each event as it is published. The `stream` field of
+the trace holds the stream category (`crm::customer`) for both lanes. Use
+`XINFO GROUPS` to find the lane an event went to.
 
 ---
 
@@ -219,7 +251,7 @@ Batch events should have a negative priority value (e.g., `-50` for
 2. Check that the backfill consumer group exists:
 
 ```bash
-redis-cli XINFO GROUPS crm::customer:backfill
+--8<-- "guides/server/using-priority-lanes/commands.sh:groups"
 ```
 
 If no groups are listed, restart the Engine. It creates the backfill consumer
@@ -231,7 +263,7 @@ Events may have been produced by a different version of the domain model. Check
 the dead letter queue:
 
 ```bash
-redis-cli XRANGE crm::customer:backfill:dlq - + COUNT 5
+--8<-- "guides/server/using-priority-lanes/commands.sh:dead_letters"
 ```
 
 If the events have an outdated schema, write an
@@ -245,7 +277,7 @@ current schema.
 - [Priority Lanes](../../concepts/async-processing/priority-lanes.md): How
   priority lanes work, configuration options, and ordering guarantees.
 - [Running Data Migrations with Priority Lanes](../../patterns/running-data-migrations-with-priority-lanes.md):
-  A complete worked example of migrating data without blocking production.
+  Why a migration needs its own lane, and when it does not.
 - [Outbox Pattern](../../concepts/async-processing/outbox.md): How the outbox
   ensures reliable message delivery.
 - [Observability](../../reference/server/observability.md): The Observatory

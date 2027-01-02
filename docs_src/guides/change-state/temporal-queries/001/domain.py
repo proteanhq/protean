@@ -87,6 +87,19 @@ with domain.domain_context():
     assert order_v5._version == 5
 # --8<-- [end:at_version]
 
+# --8<-- [start:read_only]
+from protean.exceptions import IncorrectUsageError
+
+with domain.domain_context():
+    repo = cast(EventSourcedRepository, domain.repository_for(Order))
+    order_v5 = repo.get("order-123", at_version=5)
+
+    try:
+        order_v5.add_item("eraser", quantity=1)
+    except IncorrectUsageError as exc:
+        print(f"Not saved: {exc}")
+# --8<-- [end:read_only]
+
 # --8<-- [start:is_temporal]
 assert order_v5._is_temporal is True
 # --8<-- [end:is_temporal]

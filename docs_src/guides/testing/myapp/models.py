@@ -158,6 +158,7 @@ class OrderPlaced(Event, part_of="Order"):
 domain.register(OrderPlaced)
 
 
+# --8<-- [start:order]
 class Order(Aggregate):
     order_id: OrderId = auto(identifier=True)
     customer_id: CustomerId
@@ -174,6 +175,9 @@ class Order(Aggregate):
             OrderPlaced(order_id=order.order_id, customer_id=customer_id, items=items)
         )
         return order
+
+
+# --8<-- [end:order]
 
 
 domain.register(Order)

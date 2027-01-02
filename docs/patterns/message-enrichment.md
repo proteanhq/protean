@@ -94,6 +94,11 @@ class.
 
 ## Applying the Pattern
 
+The guide gives the steps to [register the enrichers](../guides/domain-behavior/message-enrichment.md#registration),
+[read the metadata in a handler](../guides/domain-behavior/message-enrichment.md#use-the-metadata-in-a-handler),
+[set fields on the aggregate itself](../guides/domain-behavior/message-enrichment.md#aggregate-pre-persist-enrichers)
+and [test an enricher](../guides/domain-behavior/message-enrichment.md#test-an-enricher).
+
 ### Setting Up Tenant Context
 
 In a multi-tenant SaaS application, every request arrives with a tenant
@@ -105,17 +110,10 @@ early in the request lifecycle.
 --8<-- "patterns/message-enrichment/002/domain.py:middleware"
 ```
 
-### Registering Enrichers
-
-With tenant context in `g`, register enrichers that copy `tenant_id`, `user_id`
-and `request_id` into every event and command, as
-[Message Enrichment](../guides/domain-behavior/message-enrichment.md#registration)
-shows.
-
 ### Clean Domain Model
 
-With enrichers handling cross-cutting metadata, the domain model carries only
-business data:
+The enrichers copy `tenant_id`, `user_id` and `request_id` from `g` into every event
+and command, so the domain model carries only business data:
 
 ```python
 --8<-- "patterns/message-enrichment/001/domain.py:model_imports"
@@ -128,34 +126,13 @@ enrichers. The resulting event has:
 - **Payload:** `order_id`, `customer_id`, `items`, `total`
 - **Extensions:** `tenant_id`, `user_id`, `request_id`
 
-### Consuming Enriched Metadata
-
-Downstream handlers access extensions from the message metadata. In async
-processing, the server deserializes the stored message and enriched extensions
-are available on the message object.
-
-#### Tenant-Scoped Event Handler
-
-The handler belongs to `Inventory` but reacts to an `Order` event, so it sets
-`stream_category` to the order stream:
-
-```python
---8<-- "patterns/message-enrichment/003/domain.py:handler"
-```
-
-#### Audit-Aware Projector
-
-```python
---8<-- "patterns/message-enrichment/003/domain.py:projector"
-```
-
 ### Conditional Enrichment
 
 Enrichers can inspect the event or aggregate to decide what metadata to add.
 This is useful when different event types need different extensions:
 
 ```python
---8<-- "patterns/message-enrichment/004/domain.py:feature_flags"
+--8<-- "patterns/message-enrichment/003/domain.py:feature_flags"
 ```
 
 ### Combining Enrichers with Correlation IDs
@@ -166,34 +143,12 @@ IDs in `metadata.domain` and sets them automatically. Extensions hold
 *additional* context that the framework does not manage:
 
 ```python
---8<-- "patterns/message-enrichment/004/domain.py:tracing"
+--8<-- "patterns/message-enrichment/003/domain.py:tracing"
 ```
 
 This lets you correlate domain events with infrastructure spans in tools like
 Jaeger, Zipkin, or Datadog, while keeping the domain model free of tracing
 infrastructure.
-
-### Functional Registration
-
-For enrichers that you define in a separate module or register conditionally,
-call the
-[`register_*` methods](../guides/domain-behavior/message-enrichment.md#registration)
-in place of the decorators.
-
-### Stamping Fields on the Aggregate
-
-Command and event enrichers add to message metadata. To set fields on the
-aggregate itself, such as `updated_by`, register an aggregate enricher with
-`@domain.aggregate_enricher`. It receives the aggregate just before a
-repository saves it and sets fields on it in place. See
-[Stamp fields on an aggregate before a save](../guides/domain-behavior/message-enrichment.md#aggregate-pre-persist-enrichers)
-and [Track Audit and Lifecycle Fields](track-audit-fields.md).
-
-### Testing with Enrichers
-
-A test that checks enriched metadata sets the values on `g` first and then
-reads the event's
-[extensions](../guides/domain-behavior/message-enrichment.md#accessing-extensions).
 
 ### End-to-End: Multi-Tenant SaaS
 
@@ -353,6 +308,7 @@ never knows, and never needs to know, about the infrastructure.
 !!! tip "Related reading"
     **Patterns:**
 
+    - [Track Audit and Lifecycle Fields](track-audit-fields.md): Who created and last changed an aggregate.
     - [Message Tracing](message-tracing.md): Correlation and causation IDs for traceability.
     - [Consuming Events from Other Domains](consuming-events-from-other-domains.md): Enriching external events during translation.
 

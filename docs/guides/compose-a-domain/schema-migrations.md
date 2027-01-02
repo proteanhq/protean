@@ -130,7 +130,7 @@ alembic -c migrations/alembic.ini revision -m "split full name"
 Tests do not run migrations. The test fixtures and `protean db setup` create
 the tables straight from the model with SQLAlchemy's `create_all`, which is
 fast and needs no migration history. See
-[Setting Up and Tearing Down Databases for Tests](../../patterns/setting-up-and-tearing-down-database-for-tests.md).
+[Fixtures and Patterns](../testing/fixtures-and-patterns.md).
 
 CI checks that the committed migrations match the model. Point the domain at a
 database with no tables, then run:

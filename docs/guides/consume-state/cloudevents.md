@@ -51,7 +51,7 @@ Set `source_uri` in the domain configuration. Other systems use it to tell which
 sent an event:
 
 ```toml title="domain.toml"
-source_uri = "https://orders.example.com"
+--8<-- "guides/consume-state/cloudevents/source.toml"
 ```
 
 [`source_uri`](../../reference/configuration/index.md#source_uri) states the value that

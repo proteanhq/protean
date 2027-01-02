@@ -34,60 +34,18 @@ Let the framework fill them in:
 The base aggregate and the enricher supply the audit fields, so the aggregate's
 own code contains only its business behavior.
 
-## How Protean Supports This
-
-### An abstract audit base
-
-```python
---8<-- "patterns/track-audit-fields/001/domain.py:base"
-```
-
-Protean sets both fields from the domain clock when it builds the article, so
-an unsaved article already holds the time it was built. Each save sets
-`updated_at` to the clock time again. `created_at` keeps its first value. A
-repository load keeps the stored values.
-
-### A pre-persist enricher for the acting user
-
-Register a callback that stamps the audit users just before an aggregate is
-saved. It **mutates the aggregate in place** (unlike event/command enrichers,
-which return metadata), and it runs on both create and update:
-
-```python
---8<-- "patterns/track-audit-fields/001/domain.py:enricher"
-```
-
-Setting `created_by` only when the aggregate is new keeps it stable across
-later updates, even when the create ran with no user. `updated_by` refreshes
-every time. The enricher runs each time a repository saves an aggregate to a
-database. Event-sourced aggregates are stored as events, so the enricher never
-runs for them. It never runs for the records Protean saves for itself, such as
-outbox rows. The `hasattr` check skips any aggregate without audit fields.
-
-### Supplying the acting user
-
-The enricher reads `current_user` from the domain context, so set it where a
-request enters your application (an HTTP middleware, a CLI entry point,
-a worker):
-
-```python
---8<-- "patterns/track-audit-fields/001/domain.py:supply"
-```
-
 ## Applying the Pattern
 
-Create and update, end to end:
-
-```python
---8<-- "patterns/track-audit-fields/001/domain.py:round_trip"
-```
+[Stamp fields on an aggregate before a save](../guides/domain-behavior/message-enrichment.md#aggregate-pre-persist-enrichers)
+gives the steps: the base class, the enricher, the acting user, and a create and an
+update.
 
 ## Where it applies
 
 Protean refreshes `timestamp(on="save")` fields and runs the enricher on the
 `repository.add()` → save path (the same place Protean manages aggregate
 versions). To change an aggregate, load it, call a behaviour method, and save
-it with `repository.add()`, as the round trip above does. Two notes:
+it with `repository.add()`. Two notes:
 
 - **Bulk / raw updates**: `DAO.update()` and `QuerySet.update()` are
   deprecated and emit `RemovedInProtean020Warning` (see the
@@ -104,8 +62,8 @@ it with `repository.add()`, as the round trip above does. Two notes:
   [timestamp](../reference/fields/simple-fields.md#timestamp) for the rules.
   Record who acted *in the events* themselves (see
   [Message Enrichment](../guides/domain-behavior/message-enrichment.md) for
-  event-level metadata). The enricher in this recipe runs on state-based
-  (DDD/CQRS) aggregates.
+  event-level metadata). The enricher runs on state-based (DDD/CQRS)
+  aggregates only.
 
 ## Anti-Patterns
 
@@ -134,5 +92,5 @@ your application layer.
 !!! seealso "See also"
     - [Simple Fields, timestamp](../reference/fields/simple-fields.md#timestamp):
       The `timestamp()` reference
-    - [Message Enrichment](../guides/domain-behavior/message-enrichment.md#aggregate-pre-persist-enrichers): The aggregate enricher alongside event/command enrichers
+    - [Message Enrichment](../guides/domain-behavior/message-enrichment.md#aggregate-pre-persist-enrichers): The steps for this pattern, and the event and command enrichers
     - [Multi-Tenancy](multi-tenancy.md): The same context-propagation approach applied to tenant isolation

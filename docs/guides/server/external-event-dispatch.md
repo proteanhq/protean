@@ -27,57 +27,48 @@ public API:
 --8<-- "guides/server/external-event-dispatch/001/domain.py:event"
 ```
 
-Events without `published=True` are dispatched only to the internal broker.
+Protean sends an event without `published=True` only to the internal broker. Keep an
+event internal when it is a detail of your own domain:
+
+```python
+--8<-- "guides/server/external-event-dispatch/001/domain.py:internal_event"
+```
 
 ---
 
-## 2. Register the external broker
+## 2. Configure the external broker
 
-Define the external broker alongside your internal broker in `domain.toml`:
+Define the external broker beside your internal broker in `domain.toml`, and name it
+in `external_brokers` under `[outbox]`:
 
 ```toml
-[brokers.default]
-provider = "redis"
-URI = "redis://localhost:6379/0"
-
-[brokers.partner_events]
-provider = "redis"
-URI = "redis://partner-redis:6379/0"
+--8<-- "guides/server/external-event-dispatch/partner_broker.toml"
 ```
 
-The external broker can be any supported broker adapter (Redis Streams, Redis
-PubSub, or a custom broker).
+Use any supported broker adapter for the external broker: Redis Streams, Redis PubSub
+or a custom broker.
+
+When a Unit of Work commits a published event, Protean writes one outbox row for the
+internal broker and one for each external broker. An event without `published=True`
+gets only the internal row.
+
+For a state-based aggregate on a database with transactions, Protean writes the rows in
+the same transaction as the aggregate. The events of an event-sourced aggregate go to the
+event store first. Unless the event store shares the aggregate's database transaction, a
+crash or a failed save can leave a stored event without its outbox rows.
+[The event store is the durable anchor](../../concepts/async-processing/outbox.md#the-event-store-is-the-durable-anchor)
+explains when this happens, and
+[reconciliation](./outbox.md#recover-from-a-crash-reconciliation) rebuilds the missing
+rows.
 
 ---
 
-## 3. Configure external dispatch
-
-Add `external_brokers` to the `[outbox]` section:
-
-```toml
-[outbox]
-broker = "default"                       # Internal broker (existing)
-external_brokers = ["partner_events"]    # NEW: external broker(s)
-messages_per_tick = 50
-tick_interval = 1
-```
-
-You can list multiple external brokers:
-
-```toml
-external_brokers = ["fulfillment_broker", "analytics_broker"]
-```
-
-Each published event will create one outbox row per external broker.
-
----
-
-## 4. Set up the outbox table
+## 3. Set up the outbox table
 
 If you haven't already, create the outbox table:
 
 ```bash
-protean db setup --domain my_domain
+--8<-- "guides/server/external-event-dispatch/commands.sh:setup"
 ```
 
 The outbox table includes a `target_broker` column that routes each row to
@@ -85,10 +76,10 @@ the correct processor.
 
 ---
 
-## 5. Start the server
+## 4. Start the server
 
 ```bash
-protean --log-level DEBUG server --domain=my_domain
+--8<-- "guides/server/external-event-dispatch/commands.sh:server"
 ```
 
 The Engine creates one `OutboxProcessor` per broker per managed database
@@ -103,7 +94,7 @@ shows one line for each processor:
 
 ---
 
-## 6. Verify
+## 5. Verify
 
 Raise a published event through your normal domain flow. Each processor
 publishes its own row and logs an `outbox.message_published` line, so the
@@ -129,35 +120,43 @@ Both rows advance through the outbox lifecycle independently. If the external
 broker is temporarily down, the internal row publishes successfully while the
 external row retries on its own schedule.
 
+[Priority lanes](./using-priority-lanes.md) apply only to the internal row. The external
+processor publishes every event to the stream category of the event's aggregate, such as
+`myapp::order`.
+
 ---
 
 ## What the external consumer receives
 
 The external envelope strips internal metadata. A published `OrderShipped`
-event arrives as:
+event arrives in this form:
 
 ```json
 {
   "data": {
-    "order_id": "ord-123",
-    "shipped_at": "2026-03-05T10:30:00Z",
+    "order_id": "060aa532-e604-4f68-92f0-836300772789",
+    "shipped_at": "2027-01-01T22:06:28.487038+00:00",
     "tracking_number": "1Z999AA10123456784"
   },
   "metadata": {
     "headers": {
-      "id": "evt-abc-123",
-      "type": "MyApp.Order.v1.OrderShipped.v1",
-      "time": "2026-03-05T10:30:00.123456Z",
-      "stream": "myapp::order-ord-123"
+      "id": "myapp::order-060aa532-e604-4f68-92f0-836300772789-0.1",
+      "time": "2027-01-01T22:06:28.487077+00:00",
+      "type": "MyApp.OrderShipped.v1",
+      "stream": "myapp::order-060aa532-e604-4f68-92f0-836300772789",
+      "traceparent": null,
+      "idempotency_key": null,
+      "deadline": null
     },
     "domain": {
       "fqn": "myapp.orders.OrderShipped",
       "kind": "EVENT",
+      "origin_stream": null,
+      "stream_category": "myapp::order",
       "version": 1,
-      "sequence_id": 3,
-      "correlation_id": "corr-xyz",
-      "causation_id": "cmd-456",
-      "stream_category": "myapp::order"
+      "sequence_id": "0.1",
+      "correlation_id": "02b39459cbb748469012e0b4e5bda7c0",
+      "causation_id": "2b8f2193-470d-4768-9349-70fa8c7a38fc"
     },
     "envelope": {
       "specversion": "1.0"
@@ -170,21 +169,56 @@ event arrives as:
 ```
 
 Fields like `expected_version`, `asynchronous`, `priority`, and
-`event_store` positions are removed. Consumers should use `headers.id` as
-the deduplication key.
+`event_store` positions are removed. The `extensions` key appears only when an
+[enricher](../domain-behavior/message-enrichment.md) adds a value. Consumers should use
+`headers.id` as the deduplication key.
+
+---
+
+## Read the event in the consuming domain
+
+In the `domain.toml` of the domain that receives the event, give the `default` broker
+the URI of the producer's external broker:
+
+```toml
+--8<-- "guides/server/external-event-dispatch/consumer_broker.toml"
+```
+
+Write a subscriber that names this broker and the producer's stream.
+It checks the event type, and it turns the event into a command of its own domain:
+
+```python
+--8<-- "guides/server/external-event-dispatch/002/domain.py:subscriber"
+```
+
+Start the consuming domain's server, which reads the stream and calls the subscriber:
+
+```bash
+--8<-- "guides/server/external-event-dispatch/commands.sh:consumer_server"
+```
+
+A broker can deliver the same message twice. This subscriber then creates a second
+shipment. Before you process the command, check whether you already handled `headers.id`.
+[Idempotent Event Handlers](../../patterns/idempotent-event-handlers.md) shows how to
+record the messages you handled.
+
+The subscriber reads the event as a `dict`, so the consuming domain does not import
+the producer's event classes.
+[Consuming Events from Other Domains](../../patterns/consuming-events-from-other-domains.md)
+gives the reasons for this translation.
 
 ---
 
 ## Multiple external brokers
 
-When you configure multiple external brokers, each published event creates
-one outbox row per external broker. Each row is processed and retried
-independently:
+List every external broker in `external_brokers`:
 
 ```toml
-[outbox]
-external_brokers = ["fulfillment_broker", "analytics_broker"]
+--8<-- "guides/server/external-event-dispatch/two_external_brokers.toml"
 ```
+
+Each published event gets one outbox row per broker. The Engine processes and retries
+each row independently:
 
 ```
 Published event: OrderShipped

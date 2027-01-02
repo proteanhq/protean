@@ -16,15 +16,6 @@ def _assert_passed(result, count):
     assert outcome_counts(result) == {"passed": count}
 
 
-def test_the_in_memory_conftest_resets_data_between_tests():
-    _assert_passed(
-        run_example_tests(
-            "patterns/setting-up-and-tearing-down-database-for-tests/in_memory/test_orders.py"
-        ),
-        3,
-    )
-
-
 # The memory event store keeps its messages in its own list, so only
 # clean_data's event-store line empties it, and the event-store pair checks
 # that line ran.

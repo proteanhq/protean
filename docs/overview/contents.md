@@ -153,7 +153,7 @@ in detail.
 - [Mutating Aggregates](../guides/domain-behavior/aggregate-mutation.md): Modify state through named methods reflecting actions and events.
 - [Status Transitions](../guides/domain-behavior/status-transitions.md): Enforce lifecycle state machines with an Enum field and its `transitions`.
 - [Raising Events](../guides/domain-behavior/raising-events.md): Notify other parts of the system through domain events.
-- [Message Enrichment](../guides/domain-behavior/message-enrichment.md): Register hooks that add custom metadata to every event and command.
+- [Message Enrichment](../guides/domain-behavior/message-enrichment.md): Add custom metadata to every event and command, and stamp audit fields on aggregates before a save.
 - [Isolate Tenants by Row](../guides/domain-behavior/multi-tenancy.md): Set the tenant per request, filter queries by it, and read it in async handlers.
 - [Correlation and Causation IDs](../guides/observability/correlation-and-causation.md): Track the causal chain of commands and events, traverse it programmatically, and follow the IDs across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.
 - [Explore Your Domain in the Observatory](../guides/observability/exploring-your-domain.md): Use the Observatory's Domain Visualizer (topology, event flows, process managers) and Timeline (event browser, correlation chains, traces) to navigate a running domain.
@@ -169,7 +169,7 @@ in detail.
 - [Repositories](../guides/change-state/repositories.md): Define custom repositories with query methods, and serve one kind of database.
 - [Persist Aggregates](../guides/change-state/persist-aggregates.md): Save aggregates using a repository's `add` method.
 - [Retrieve Aggregates](../guides/change-state/retrieve-aggregates.md): QuerySets, filtering, Q objects, bulk operations, and result navigation.
-- [Temporal Queries](../guides/change-state/temporal-queries.md): Reconstitute event-sourced aggregates at a specific version or point in time.
+- [Temporal Queries](../guides/change-state/temporal-queries.md): Reconstitute event-sourced aggregates at a specific version or point in time, and serve past states from an API.
 - [Unit of Work](../guides/change-state/unit-of-work.md): Automatic transaction management for aggregate changes.
 - [Custom Database Models](../guides/change-state/database-models.md): Override auto-generated storage schemas with adapter-specific tuning.
 - [Event Store Setup](../guides/change-state/event-store-setup.md): Choose, configure, and operate an event store.
@@ -221,14 +221,14 @@ in detail.
 - [Production Deployment](../guides/server/production-deployment.md): Process management, containers, scaling, and health checks for the server.
 - [Harden the Server](../guides/server/hardening.md): Raise pool limits, enable K8s health probes, run DLQ maintenance, pick subscription profiles, emit OTEL metrics, and shut down gracefully.
 - [Tuning Subscriptions](../guides/server/tuning-subscriptions.md): Pick a profile, override one setting, cap stream growth, use the circuit breaker, process events for one entity in order, and check consumer lag.
-- [Using Priority Lanes](../guides/server/using-priority-lanes.md): Enable priority lanes and route workloads through the backfill lane.
+- [Using Priority Lanes](../guides/server/using-priority-lanes.md): Enable priority lanes, route workloads through the backfill lane, and run a data migration.
 - [Server Hardening Reference](../reference/server/hardening.md): Health endpoints, connection pools, circuit breaker, metrics, shutdown and optimistic locking settings, with links to the subscription and dead-letter queue options.
 - [Sequential Processing by Partition Key](../reference/server/sequential-by.md): Process events that share a partition key one at a time, in publish order.
 - [Multi-Worker Mode](../reference/server/supervisor.md): Run several Engine worker processes from one command with `--workers`.
 - [Error Handling](../guides/server/error-handling.md): Retry logic, dead letter queues, and recovery mechanisms for message processing failures.
 - [Dead Letter Queues](../guides/server/dead-letter-queues.md): Discover, inspect, replay, and purge messages that failed after retries were exhausted.
 - [Using the Outbox](../guides/server/outbox.md): Reliably publish domain events via the outbox pattern; configuration, retries, cleanup.
-- [Dispatching Published Events to External Brokers](../guides/server/external-event-dispatch.md): Configure external brokers to deliver published events to other bounded contexts.
+- [Dispatching Published Events to External Brokers](../guides/server/external-event-dispatch.md): Configure external brokers to deliver published events to other bounded contexts, and read the events there.
 
 **Scaling and Operations**
 
@@ -283,7 +283,7 @@ in detail.
 - [Event Sourcing Tests](../guides/testing/event-sourcing-tests.md): Fluent test DSL for event-sourced aggregates using `protean.testing.given`.
 - [Integration Tests](../guides/testing/integration-tests.md): Verify behavior with real infrastructure.
 - [Test Query Shape](../guides/testing/query-shape-tests.md): Assert query count and shape to catch query-cost regressions.
-- [Fixtures and Patterns](../guides/testing/fixtures-and-patterns.md): Reusable pytest fixtures and conftest recipes.
+- [Fixtures and Patterns](../guides/testing/fixtures-and-patterns.md): Reusable pytest fixtures and conftest recipes, and the setup that runs one suite on memory and real adapters.
 - [Pytest Plugin Reference](../reference/testing/pytest-plugin.md): `--protean-env`, `--update-snapshots`, and the registered markers.
 
 ### Write an Adapter

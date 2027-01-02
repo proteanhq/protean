@@ -3,6 +3,7 @@ from protean.fields import auto, field
 
 domain = Domain()
 
+# --8<-- [start:user]
 type UserId = str
 
 
@@ -17,6 +18,9 @@ class User(Aggregate):
 
     def register(self):
         self.raise_(UserRegistered(user_id=self.user_id, email=self.email))
+
+
+# --8<-- [end:user]
 
 
 class RegisterUser(Command, part_of=User):
@@ -115,5 +119,18 @@ def round_trip(event):
 
 
 # --8<-- [end:round_trip]
+
+
+# --8<-- [start:test]
+def test_events_carry_the_tenant():
+    with domain.domain_context(tenant_id="acme-corp"):
+        user = User(email="jane@example.com")
+        user.register()
+
+    extensions = user._events[0]._metadata.extensions
+    assert extensions["tenant_id"] == "acme-corp"
+
+
+# --8<-- [end:test]
 
 domain.init()

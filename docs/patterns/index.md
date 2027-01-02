@@ -148,6 +148,8 @@ If you are new to these patterns, these sequences build on each other:
   every event and command via enrichment hooks. Keeps the domain model clean
   while ensuring all messages carry operational context in
   `metadata.extensions`.
+  [Message Enrichment](../guides/domain-behavior/message-enrichment.md)
+  gives the steps.
 
 - **[Multi-Tenancy in Event-Driven Systems](multi-tenancy.md)**:
   Carry tenant context in `metadata.extensions` and keep it out of event
@@ -161,6 +163,8 @@ If you are new to these patterns, these sequences build on each other:
   boundaries. Keep internal metadata DDD-native; use `to_cloudevent()` and
   `from_cloudevent()` as an anti-corruption layer for interoperability with
   external systems, Kafka topics, and webhooks.
+  [CloudEvents Interoperability](../guides/consume-state/cloudevents.md)
+  gives the steps.
 
 ## Architecture & Quality
 
@@ -191,6 +195,8 @@ If you are new to these patterns, these sequences build on each other:
   methods. Put them on an abstract base with `timestamp(on="create")` and
   `timestamp(on="save")` fields, and stamp the audit users with a pre-persist
   enricher that reads the acting user from the domain context.
+  [Stamp Fields on an Aggregate](../guides/domain-behavior/message-enrichment.md#aggregate-pre-persist-enrichers)
+  gives the steps.
 
 - **[Thin Handlers, Rich Domain](thin-handlers-rich-domain.md)**: Handlers
   orchestrate (load, call, save). Aggregates and domain services contain all
@@ -228,6 +234,8 @@ If you are new to these patterns, these sequences build on each other:
   against in-memory adapters for fast feedback and real infrastructure for
   final validation. Switch modes with a single configuration flag, zero code
   changes.
+  [Dual-Mode Testing](../guides/testing/fixtures-and-patterns.md#dual-mode-testing)
+  gives the steps.
 
 - **[Test Event-Driven Flows End-to-End](testing-event-driven-flows.md)**:
   Three testing levels for event chains: domain model tests for business logic,
@@ -238,6 +246,8 @@ If you are new to these patterns, these sequences build on each other:
   Separate the schema lifecycle (create once, drop once) from the data
   lifecycle (reset after every test). Applies to all infrastructure, not just
   databases.
+  [Fixtures and Patterns](../guides/testing/fixtures-and-patterns.md)
+  gives the steps.
 
 ## Identity & Communication
 
@@ -274,13 +284,17 @@ If you are new to these patterns, these sequences build on each other:
   Each external broker gets its own outbox row with independent retry and a
   stripped metadata envelope. Internal processing is never blocked by external
   broker failures.
+  [Dispatching Published Events to External Brokers](../guides/server/external-event-dispatch.md)
+  gives the steps.
 
 ## Operations
 
 - **[Running Data Migrations with Priority Lanes](running-data-migrations-with-priority-lanes.md)**:
   Route migration events to a separate backfill lane so they do not block
-  production event processing. Covers the migration script pattern, monitoring,
-  and anti-patterns for data backfills.
+  production event processing. Covers when a migration needs its own lane, and
+  anti-patterns for data backfills.
+  [Run a Data Migration](../guides/server/using-priority-lanes.md#run-a-data-migration)
+  gives the steps.
 
 - **[Moving Between Event Stores](moving-between-event-stores.md)**: Copy an
   application's events and commands to a new event store at the same stream
@@ -302,6 +316,8 @@ If you are new to these patterns, these sequences build on each other:
   Use `at_version` and `as_of` on event-sourced repositories as ordinary
   operations for compliance audits, incident investigation, and customer support.
   Returned aggregates are read-only, safe to expose through API endpoints.
+  [Temporal Queries](../guides/change-state/temporal-queries.md)
+  gives the steps.
 
 - **[Designing for Concurrent Event Processing](designing-for-concurrent-event-processing.md)**:
   Prevent race conditions when multiple event handlers process events for

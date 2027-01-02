@@ -1,9 +1,9 @@
 # Dual-Mode Testing with Memory and Real Adapters
 
 !!! tip "Quick Start"
-    Already familiar with the concept? Add a `[memory]` section to your
-    `domain.toml` (see [Step 1](#step-1-add-the-memory-overlay-to-domaintoml))
-    and run `pytest --protean-env memory`. That's it.
+    Already familiar with the concept?
+    [Add a `[memory]` overlay](../guides/testing/fixtures-and-patterns.md#add-a-memory-overlay) to your `domain.toml`
+    and run `pytest --protean-env memory`.
 
 ## The Problem
 
@@ -94,11 +94,9 @@ names what it supports.
 ### 2. Environment Overlays in `domain.toml`
 
 The `domain.toml` configuration file supports environment-specific sections
-that are deep-merged on top of the base configuration when `PROTEAN_ENV` is set:
-
-```toml
---8<-- "patterns/dual-mode-testing/domain.toml"
-```
+that are deep-merged on top of the base configuration when `PROTEAN_ENV` is set.
+The fixtures guide has
+[a `domain.toml` with a `[test]` and a `[memory]` overlay](../guides/testing/fixtures-and-patterns.md#add-a-memory-overlay).
 
 When `PROTEAN_ENV=memory`, the `[memory]` section is deep-merged on top of
 the base configuration, replacing the adapter providers. Leftover keys like
@@ -129,69 +127,20 @@ describes.
 
 ## Applying the Pattern
 
-### Step 1: Add the `[memory]` Overlay to `domain.toml`
+The fixtures guide gives the steps:
 
-Append the `[memory]` section of the [overlay file](#2-environment-overlays-in-domaintoml)
-above to your existing `domain.toml`.
-
-If your application has multiple bounded contexts, add the section to each
-domain's `domain.toml`. It is identical across domains, because memory adapters
-need no domain-specific configuration.
-
-### Step 2: Run Tests in Memory Mode
-
-```shell
-# All tests, in-memory
-pytest --protean-env memory
-
-# Specific test directory
-pytest tests/application/ --protean-env memory
-
-# With verbose output
-pytest --protean-env memory -v
-```
-
-### Step 3: Add Convenience Targets
-
-Add Makefile targets (or equivalent) for developer ergonomics:
-
-```makefile
-test-memory: ## Run all tests with in-memory adapters (no Docker needed)
-	pytest --protean-env memory
-
-test-memory-fast: ## Run fast tests with in-memory adapters
-	pytest -m "not slow" --protean-env memory
-```
-
-### Step 4: Add a CI Fast Lane
-
-Add a parallel CI job that runs memory-mode tests without service containers.
-This job starts faster, uses fewer resources, and provides rapid feedback:
-
-```yaml
-# .github/workflows/ci.yml
-test-memory:
-  runs-on: ubuntu-latest
-  # No services section -- no Docker needed
-  steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-python@v5
-      with:
-        python-version: "3.12"
-    - uses: astral-sh/setup-uv@v5
-    - run: uv sync --group test
-    - run: uv run pytest --protean-env memory
-```
-
-The existing real-adapter CI job continues to run in parallel, catching
-any adapter-specific issues.
+- [Add a `[memory]` overlay](../guides/testing/fixtures-and-patterns.md#add-a-memory-overlay)
+- [Run the tests in memory](../guides/testing/fixtures-and-patterns.md#run-the-tests-in-memory)
+- [Add Makefile targets](../guides/testing/fixtures-and-patterns.md#add-makefile-targets)
+- [Add a CI fast lane](../guides/testing/fixtures-and-patterns.md#add-a-ci-fast-lane)
 
 ---
 
 ## Multi-Domain Applications
 
 For applications with multiple bounded contexts (each with its own `domain.toml`),
-the pattern scales naturally. Each domain gets the same `[memory]` overlay:
+the pattern scales naturally. Each domain gets a `[memory]` overlay for the
+adapters it uses:
 
 ```
 src/

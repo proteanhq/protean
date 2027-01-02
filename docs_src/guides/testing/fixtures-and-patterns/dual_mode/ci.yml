@@ -1,0 +1,17 @@
+# .github/workflows/ci.yml
+name: CI
+
+on: [push, pull_request]
+
+jobs:
+  test-memory:
+    runs-on: ubuntu-latest
+    # No services section, so the job needs no Docker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --group test
+      - run: uv run pytest --protean-env memory

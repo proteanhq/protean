@@ -11,13 +11,19 @@ database_uri = "postgresql://localhost:5433/message_store"
 provider = "redis"
 URI = "redis://localhost:6379/0"
 
-# Test overlay: separate database, sync processing
+# Test overlay: separate stores for tests, sync processing
 [test]
 event_processing = "sync"
 command_processing = "sync"
 
 [test.databases.default]
 database_uri = "postgresql://localhost/myapp_test"
+
+[test.event_store]
+database_uri = "postgresql://localhost:5433/message_store_test"
+
+[test.brokers.default]
+URI = "redis://localhost:6379/1"
 
 # Memory overlay: all in-memory adapters
 [memory]

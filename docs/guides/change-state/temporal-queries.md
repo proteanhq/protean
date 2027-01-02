@@ -41,7 +41,10 @@ Pass a `datetime` as `as_of`. Protean replays the events written on or before it
 ```
 
 `as_of` reads the **write timestamp**, the moment the event store stored the event. It
-does not read a business timestamp in the event's payload.
+does not read a business timestamp in the event's payload. Pass `as_of` in UTC. Protean
+compares a `datetime` without a timezone as a UTC time. With the Message DB event store,
+Protean ignores the offset of a `datetime` in another timezone and loads the wrong state.
+Convert that `datetime` first with `as_of.astimezone(UTC)`.
 
 Pass `at_version` or `as_of`, and never both.
 
@@ -57,9 +60,7 @@ loaded the aggregate, so you can compare the two there:
 A past state is read-only. Calling `raise_()` on it raises `IncorrectUsageError`:
 
 ```python
-# fragment
-order_v5 = repo.get("order-123", at_version=5)
-order_v5.raise_(SomeEvent(...))  # Raises IncorrectUsageError
+--8<-- "guides/change-state/temporal-queries/001/domain.py:read_only"
 ```
 
 Assigning a field raises `IncorrectUsageError` too, as it does outside an `@apply`
@@ -86,6 +87,34 @@ outcome. It returns `None` where `get()` raises `ObjectNotFoundError`:
 --8<-- "guides/change-state/repositories/005/domain.py:imports"
 --8<-- "guides/change-state/repositories/005/domain.py:event_sourced_get_or_none"
 ```
+
+## Write an application service for past states
+
+Put the temporal queries in an application service when support or audit tools need
+them. This service loads an order at a version or at a time, and `compare()` returns
+the fields that differ between two versions. Write the class above `domain.init()`, so
+that `domain.init()` registers it:
+
+```python
+# fragment
+--8<-- "guides/change-state/temporal-queries/002/domain.py:service"
+```
+
+## Serve past states from an API
+
+Add an endpoint for each query to the same file. `DomainContextMiddleware` opens the domain context that
+the service needs:
+
+```python
+# fragment
+--8<-- "guides/change-state/temporal-queries/002/domain.py:api"
+```
+
+Each endpoint returns status 404 when the order has no state at that version or time.
+The `AwareDatetime` type makes FastAPI return 422 for a `timestamp` without a timezone,
+and for one that it cannot parse. Send a `timestamp` such as `2026-03-31T23:59:59Z`. In a
+query string, write the `+` of an offset as `%2B`. The endpoint converts the `timestamp`
+to UTC.
 
 ## Find the cause of an error
 

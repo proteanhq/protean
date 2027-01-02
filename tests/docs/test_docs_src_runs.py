@@ -68,6 +68,7 @@ MARKERS: dict[str, str] = {
     "guides/change-state/database-models/002/domain.py": "elasticsearch",
     "guides/change-state/database-models/003/domain.py": "elasticsearch",
     "guides/change-state/database-models/004/domain.py": "elasticsearch",
+    "guides/change-state/temporal-queries/002/domain.py": "fastapi",
     "guides/fastapi/http-wide-events/001/domain.py": "fastapi",
     "guides/fastapi/http-wide-events/002/domain.py": "fastapi",
     "guides/fastapi/http-wide-events/003/domain.py": "fastapi",

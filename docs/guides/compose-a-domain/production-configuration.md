@@ -89,7 +89,7 @@ Then associate elements with specific databases in your domain:
 ## Dual-mode testing
 
 A `[memory]` overlay lets the same test suite run against both in-memory and
-real adapters. See [Dual-Mode Testing](../../patterns/dual-mode-testing.md) for
+real adapters. See [Dual-Mode Testing](../testing/fixtures-and-patterns.md#dual-mode-testing) for
 the overlay, the commands and the CI configuration.
 
 `--protean-env` replaces a `PROTEAN_ENV` already set in your shell. Without the

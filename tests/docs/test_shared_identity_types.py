@@ -44,7 +44,11 @@ pytestmark = pytest.mark.no_test_domain
 
 EXAMPLES_ROOT = REPO_ROOT / "examples"
 QUICKSTART = "reference_app/blog.py"
-SCOPE = ("guides/getting-started/", "patterns/")
+SCOPE = (
+    "guides/getting-started/",
+    "guides/domain-behavior/message-enrichment/003/",
+    "patterns/",
+)
 PAGE_SCOPE = ("tutorials/", "patterns/")
 TUTORIAL = "guides/getting-started/tutorial/"
 CHILD_TIMEOUT = 240
@@ -323,7 +327,7 @@ def test_each_identity_field_names_its_aggregate(tmp_path):
         "Transfer": {("transfer_id", "auto", "TransferId")},
     }
     # No other element holds an article's identity, so the check by name skips it.
-    (article_ir,) = irs["patterns/track-audit-fields/001/domain.py"]
+    (article_ir,) = irs["guides/domain-behavior/message-enrichment/003/domain.py"]
     assert identifier(article_ir, "Article") == ("article_id", "auto", "ArticleId")
 
 

@@ -214,5 +214,4 @@ database. To keep it away from production:
 
 Priority lanes help when a backfill sends commands through `domain.process()`,
 because those commands raise events that go through the outbox and the broker.
-See [Running Data Migrations with Priority
-Lanes](../../patterns/running-data-migrations-with-priority-lanes.md).
+See [Run a Data Migration](../server/using-priority-lanes.md#run-a-data-migration).
