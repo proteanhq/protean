@@ -115,6 +115,7 @@ from protean.fields.mixins import (
 )
 from protean.fields.naive_time import read_naive_time, validator_that_applies
 from protean.fields.shared_names import (
+    NameScope,
     QuotedName,
     quoted_names,
     quoted_texts,
@@ -3951,8 +3952,21 @@ def _check_quoted_names(cls: type, uses: Mapping[str, _SharedUse]) -> None:
     # registration, so a class with no quoted name has the attribute too.
     setattr(cls, _QUOTED_NAMES, quoted)
     for name, names in quoted.items():
-        scopes = [scope_of(held) for held in _declarers(cls, name)]
-        settle_names(cls.__name__, name, names, scopes)
+        if names:
+            scopes = [class_scope(held) for held in _declarers(cls, name)]
+            settle_names(cls.__name__, name, names, scopes)
+
+
+def class_scope(
+    cls: type, enclosing: Mapping[str, Any] | None = None, hidden: Iterable[str] = ()
+) -> NameScope:
+    """Return the scope of ``cls``, without the names in its body that it declares as fields or that ``hidden`` holds."""
+    fields = {
+        name
+        for name in inspect.get_annotations(cls)
+        if _declares_field(cls, name, enclosing)
+    }
+    return scope_of(cls, {*fields, *hidden}, enclosing)
 
 
 def _declarers(cls: type, name: str) -> list[type]:
@@ -3980,8 +3994,10 @@ def settle_shared_names(
     Raises:
         IncorrectUsageError: As ``settle_names`` raises. The function that defines
             the class counts too. So does ``registered``, for a name that the field
-            still quotes. For an inherited field, ``cls`` counts when the field
-            still quotes a name or took its class from ``cls``.
+            still quotes. For an inherited field, ``cls`` counts while the field
+            still quotes a name. So does ``cls``, or a class between it and the
+            class that declares the field, when the field holds a class that it
+            binds to the name.
     """
     source = _quoted_names_source(cls, name)
     if source is None:
@@ -4004,11 +4020,14 @@ def _settle_declared_names(
         return {}
     unresolved = bool(quoted_texts(annotation))
     classes = _declarers(source, name)
-    # Pydantic and ``Domain.init()`` look an unresolved name of an inherited field up
-    # for ``cls``, so ``cls`` can give the field its class.
-    if cls is not source and (unresolved or _gives_class(cls, quoted, annotation)):
-        classes.append(cls)
-    scopes = [scope_of(held, enclosing=enclosing_names(held)) for held in classes]
+    # Pydantic looks an unresolved name of an inherited field up for each subclass it
+    # creates, and ``Domain.init()`` looks it up for ``cls``.
+    classes.extend(
+        held
+        for held in cls.__mro__[: cls.__mro__.index(source)]
+        if (held is cls and unresolved) or _gives_class(held, quoted, annotation)
+    )
+    scopes = [class_scope(held, enclosing_names(held)) for held in classes]
     return settle_names(
         cls.__name__, name, quoted, scopes, registered if unresolved else None
     )
@@ -4017,7 +4036,7 @@ def _settle_declared_names(
 def _gives_class(cls: type, quoted: tuple[QuotedName, ...], annotation: Any) -> bool:
     """Return whether the resolved ``annotation`` holds a class that ``cls`` binds to one of the quoted names."""
     held = _classes_in(annotation)
-    scope = scope_of(cls, enclosing=enclosing_names(cls))
+    scope = class_scope(cls, enclosing_names(cls))
     return any(
         item.name in place and any(place[item.name] is found for found in held)
         for item in quoted

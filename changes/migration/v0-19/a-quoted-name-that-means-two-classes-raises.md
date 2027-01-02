@@ -10,5 +10,6 @@ The return annotation of a `@computed` method follows the same rule.
 ---fix---
 
 Rename one of the two classes.
+After a rename, import the class that the statement quotes into the module that uses `Places`, unless the domain registers that class.
 When one class comes from a package, write `from sdk import Address as SdkAddress` beside `from shared import Address`.
 [Quoted names in a shared type](../../reference/fields/defining-fields.md#quoted-names-in-a-shared-type) lists the places that Protean searches.

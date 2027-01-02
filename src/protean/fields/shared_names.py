@@ -1,12 +1,11 @@
 """Find the quoted names in ``type`` statements, and refuse a name that means two classes.
 
 ``type Places = list["Address"]`` quotes the name ``Address``. Each quoted name
-means the class that the module of its statement binds to it. An element that
-uses the statement cannot bind the name to another class.
+means the class that the module of its statement binds to it. An element in
+another module that uses the statement cannot bind the name to another class.
 """
 
 import ast
-import inspect
 import sys
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from typing import (
@@ -49,9 +48,8 @@ class NameScope(NamedTuple):
 def scope_of(
     cls: type, hidden: Collection[str] = (), enclosing: Mapping[str, Any] | None = None
 ) -> NameScope:
-    """Return the scope of ``cls``, without the names in its body that it annotates or that ``hidden`` holds."""
-    left_out = {*inspect.get_annotations(cls), *hidden}
-    body = {name: held for name, held in vars(cls).items() if name not in left_out}
+    """Return the scope of ``cls``, without the names in its body that ``hidden`` holds."""
+    body = {name: held for name, held in vars(cls).items() if name not in hidden}
     return NameScope(
         cls.__module__, (body, _names_of_module(cls.__module__)), enclosing or {}
     )
@@ -66,11 +64,16 @@ def quoted_names(aliases: Iterable[TypeAliasType]) -> tuple[QuotedName, ...]:
     """Return each name quoted in the value of one of ``aliases``.
 
     A statement inside that value counts only when ``aliases`` holds it. A quoted
-    text that Python cannot parse gives no name.
+    text that Python cannot parse gives no name, and neither does a statement that
+    its module does not bind under the statement's name, such as one in the body of
+    a class or a function.
     """
     return tuple(
         QuotedName(name, alias.__name__, alias.__module__ or "")
         for alias in aliases
+        # The value of a statement in a class or a function can quote a local name,
+        # and the statement does not say where it stands.
+        if _names_of_module(alias.__module__ or "").get(alias.__name__) is alias
         for text in quoted_texts(alias.__value__)
         for name in _names_in_text(text)
     )
@@ -87,7 +90,9 @@ def settle_names(
 
     ``registered`` holds the registered elements by name. One counts when no scope
     binds the name. A name that the statement's module binds to no class is left
-    out, and so is a name whose statement is in the module of every scope.
+    out, and so is a name whose statement is in the module of every scope. Two
+    classes with one qualified name count as one class. A module that is absent from
+    ``sys.modules`` binds no name.
 
     Raises:
         IncorrectUsageError: A scope or ``registered`` gives a name another class
@@ -136,7 +141,7 @@ def _bindings(item: QuotedName, scopes: Sequence[NameScope]) -> Iterator[Any]:
 
 
 def is_same_class(one: type, other: type) -> bool:
-    """Return whether the two are one class, or two versions of one class that Python defined twice."""
+    """Return whether the two are one class or have the same qualified name, as the two versions of a class in a reloaded module do."""
     return one is other or _fully_qualified_name(one) == _fully_qualified_name(other)
 
 
@@ -148,7 +153,9 @@ def _clash(
         f"`{item.statement}`, which quotes the name `{item.name}`. The name means "
         f"`{_fully_qualified_name(meant)}` in the module of the statement, and "
         f"`{_fully_qualified_name(other)}` for `{owner}`. Rename one of the two "
-        f"classes. When the module that uses `{item.statement}` imports "
+        f"classes. After a rename, the module that uses `{item.statement}` must "
+        f"import the class that the statement quotes, unless the domain registers "
+        f"that class. When the module that uses `{item.statement}` imports "
         f"`{_fully_qualified_name(other)}`, it can instead import that class under "
         f"another name, and import `{item.name}` from `{item.module}`."
     )

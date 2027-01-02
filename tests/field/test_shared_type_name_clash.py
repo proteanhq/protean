@@ -7,7 +7,7 @@ from types import ModuleType
 
 import pytest
 
-from protean import Aggregate, Domain, ValueObject
+from protean import Aggregate, Domain, Event, ValueObject
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.utils.reflection import declared_fields
 
@@ -111,9 +111,11 @@ def assert_clash(
     message = str(exc.value)
     assert f"`{field}` of `{element}`" in message
     assert "quotes the name `Address`" in message
-    for name in names:
-        assert f"`{name}`" in message
+    assert f"means `{names[0]}` in the module of the statement" in message
+    assert f"and `{names[1]}` for `{element}`" in message
     assert "Rename one of the two classes" in message
+    assert "must import the class that the statement quotes" in message
+    assert f"imports `{names[1]}`, it can instead import that class under" in message
     assert f"import `Address` from `{names[0].rpartition('.')[0]}`" in message
 
 
@@ -204,6 +206,45 @@ class TestTheClassStatementRaises:
         place = "mixins" if clashing == "mixin" else "trips"
         assert_clash(exc, names=("shop.Address", f"{place}.Address"))
 
+    def test_when_the_mixin_imports_the_class_of_the_statement(self, modules):
+        shared = modules("shop", PLACES, SHARED)
+        mixin = modules(
+            "mixins",
+            'class Stops:\n    stops: Places = field(description="x")',
+            Places=shared.Places,
+            Address=shared.Address,
+        )
+        with pytest.raises(IncorrectUsageError) as exc:
+            modules(
+                "trips",
+                OTHER,
+                "class Moved(Stops, Event, part_of=Voyage):\n    pass",
+                Stops=mixin.Stops,
+            )
+        assert_clash(exc)
+
+    def test_for_an_element_in_the_module_of_the_statement(self, modules):
+        shared = modules("shop", PLACES, SHARED)
+        mixin = modules(
+            "mixins",
+            OTHER,
+            'class Stops:\n    stops: Places = field(description="x")',
+            Places=shared.Places,
+        )
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Moved(mixin.Stops, Event, part_of=Voyage):
+                __module__ = "shop"
+
+        assert_clash(exc, names=("shop.Address", "mixins.Address"))
+
+    def test_for_another_class_of_the_module_of_the_statement(self, modules):
+        depot = "class Depot(ValueObject):\n    line: str"
+        shared = modules("shop", PLACES, SHARED, depot)
+        with pytest.raises(IncorrectUsageError) as exc:
+            modules("trips", MOVED, Places=shared.Places, Address=shared.Depot)
+        assert_clash(exc, names=("shop.Address", "shop.Depot"))
+
     def test_for_a_computed_method(self, modules):
         shared = modules("shop", PLACES, SHARED)
         method = """
@@ -230,6 +271,22 @@ class TestTheClassStatementRaises:
         with pytest.raises(IncorrectUsageError) as exc:
             modules("trips", body, Places=shared.Places)
         assert_clash(exc, names=("shop.Address", "trips.Moved.Address"))
+
+    @pytest.mark.parametrize("annotation", ["ClassVar[type]", "ClassVar"])
+    @pytest.mark.parametrize("lazy", [False, True])
+    def test_for_a_class_variable_of_the_class_body(self, modules, annotation, lazy):
+        shared = modules("shop", PLACES, SHARED)
+        third = modules("third", OTHER)
+        body = f"""
+        from typing import ClassVar
+
+        class Moved(Event, part_of=Voyage):
+            Address: {annotation} = Other
+            stops: Places
+        """
+        with pytest.raises(IncorrectUsageError) as exc:
+            modules("trips", body, lazy=lazy, Places=shared.Places, Other=third.Address)
+        assert_clash(exc, names=("shop.Address", "third.Address"))
 
     @pytest.mark.parametrize("outer_in", ["middle", "trips"])
     def test_a_nested_statement_names_the_class_of_its_own_module(
@@ -408,6 +465,78 @@ class TestInitRaises:
             initialize(trips.Moved)
         assert_clash(exc)
 
+    def test_for_a_class_bound_after_a_subclass(self, modules, initialize):
+        shared = modules("shop", PLACES, SHARED)
+        base = modules(
+            "base",
+            "class Base(Event, abstract=True):\n    stops: Places",
+            Places=shared.Places,
+        )
+        trips = modules(
+            "trips",
+            "class Moved(Base, part_of=Voyage):\n    pass",
+            OTHER,
+            Base=base.Base,
+        )
+        with pytest.raises(IncorrectUsageError) as exc:
+            initialize(shared.Address, trips.Moved)
+        assert_clash(exc)
+
+    def test_for_an_abstract_class_between_the_field_and_the_element(
+        self, modules, initialize
+    ):
+        shared = modules("shop", PLACES, SHARED)
+        base = modules(
+            "base",
+            "class Base(Event, abstract=True):\n    stops: Places",
+            Places=shared.Places,
+        )
+        middle = modules(
+            "middle",
+            OTHER,
+            "class Middle(Base, abstract=True):\n    pass",
+            Base=base.Base,
+        )
+        trips = modules(
+            "trips",
+            "class Moved(Middle, part_of=Voyage):\n    pass",
+            Middle=middle.Middle,
+        )
+        with pytest.raises(IncorrectUsageError) as exc:
+            initialize(shared.Address, trips.Moved)
+        assert_clash(exc, names=("shop.Address", "middle.Address"))
+
+    def test_for_a_computed_method_of_a_mixin(self, modules, initialize):
+        shared = modules("shop", PLACES, SHARED)
+        mixin = modules("mixins", COMPUTED_MIXIN, Places=shared.Places)
+        function = """
+        def declare():
+            class Address(ValueObject):
+                line: str
+
+            class Trip(Stops, Aggregate):
+                label: str
+
+            return Address, Trip
+        """
+        declared = modules("trips", function, Stops=mixin.Stops).declare()
+        with pytest.raises(IncorrectUsageError) as exc:
+            initialize(declared[1])
+        assert_clash(
+            exc,
+            element="Trip",
+            names=("shop.Address", "trips.declare.<locals>.Address"),
+        )
+
+    @pytest.mark.parametrize("base", ["Event", "Command"])
+    def test_for_a_registered_event_or_command(self, modules, initialize, base):
+        shared = modules("shop", PLACES, SHARED)
+        third = modules("third", f"class Address({with_part(base)}):\n    line: str")
+        trips = modules("trips", MOVED, Places=shared.Places)
+        with pytest.raises(IncorrectUsageError) as exc:
+            initialize(third.Address, trips.Moved)
+        assert_clash(exc, names=("shop.Address", "third.Address"))
+
     def test_again_on_a_second_init(self, modules):
         shared = modules("shop", PLACES, SHARED)
         trips = modules("trips", MOVED, OTHER, Places=shared.Places)
@@ -421,6 +550,12 @@ class TestInitRaises:
             domain.close()
 
 
+COMPUTED_MIXIN = """
+class Stops:
+    @computed
+    def stops(self) -> Places:
+        return []
+"""
 COMPUTED_TRIP = """
 class Trip(Aggregate):
     label: str
@@ -451,6 +586,7 @@ class TestTheFieldTakesTheClassOfTheStatement:
             'class Moved(ValueObject):\n    stops: Places = field(description="x")',
             MIXED,
             "class Moved(Event, part_of=Voyage):\n    stops: Rules",
+            'class Moved(Event, part_of=Voyage):\n    label: str = "a"\n    stops: Places',
         ],
     )
     def test_when_the_using_module_imports_it(
@@ -519,6 +655,55 @@ class TestTheFieldTakesTheClassOfTheStatement:
         )
         with pytest.raises(IncorrectUsageError, match="names the aggregate `Address`"):
             initialize(third.Address, trips.Moved)
+
+    def test_a_dataclass_is_refused(self, modules, initialize):
+        shared = modules("shop", PLACES, FORMS["dataclass"])
+        third = modules("third", OTHER)
+        trips = modules(
+            "trips", MOVED, "from shop import Address", Places=shared.Places
+        )
+        with pytest.raises(IncorrectUsageError, match="not a legal field type"):
+            initialize(third.Address, trips.Moved)
+
+    def test_when_the_statement_and_the_class_come_later(self, modules, initialize):
+        shared = modules("shop", PLACES, SHARED)
+        third = modules("third", OTHER)
+        trips = modules("trips", MOVED, "from shop import Address, Places", lazy=True)
+        initialize(third.Address, trips.Moved)
+
+        assert item_type(trips.Moved) is shared.Address
+
+    @pytest.mark.parametrize(
+        "statements",
+        [
+            PLACES,
+            'type Place = "Address"\ntype Places = list["Place"]',
+            'type Stop = "Address"\ntype Place = "Stop"\ntype Places = list["Place"]',
+            'type Place = "Address"\ntype Places = "list[Place]"',
+        ],
+    )
+    def test_for_a_computed_method_with_later_statements(
+        self, modules, initialize, statements
+    ):
+        shared = modules("shop", statements, SHARED)
+        trips = modules("trips", COMPUTED_TRIP, "from shop import *", lazy=True)
+        vars(trips)["ADDRESS"] = shared.Address
+        initialize(trips.Trip)
+
+        assert item_type(trips.Trip) is shared.Address
+        assert trips.Trip(label="a").stops == [shared.Address(street="Main")]
+
+    @pytest.mark.parametrize("value", ['"Places"', 'list["Places"]'])
+    def test_a_later_statement_built_from_itself_is_refused(
+        self, modules, initialize, value
+    ):
+        modules("shop", f"type Places = {value}")
+        trips = modules("trips", COMPUTED_TRIP, "from shop import Places", lazy=True)
+        with pytest.raises(
+            ConfigurationError,
+            match="`stops` uses a `type` statement that is built from itself",
+        ):
+            initialize(trips.Trip)
 
     def test_when_only_its_class_is_registered(self, modules, initialize):
         shared = modules("shop", PLACES, SHARED)
@@ -647,9 +832,39 @@ class TestNoClash:
 
     def test_for_text_that_does_not_parse(self, modules):
         shared = modules("shop", 'type Places = list["Address["]', SHARED)
-        with pytest.raises(Exception) as exc:
+        with pytest.raises(SyntaxError, match="Forward reference must be an expres"):
             modules("trips", OTHER, MOVED, Places=shared.Places)
-        assert "quotes the name" not in str(exc.value)
+
+    def test_for_a_statement_in_a_class_body(self, modules, initialize):
+        kit = """
+        class Kit:
+            class Address(ValueObject):
+                line: str
+
+            type Places = list["Address"]
+        """
+        shared = modules("shop", SHARED, kit)
+        trips = modules(
+            "trips", MOVED, Places=shared.Kit.Places, Address=shared.Kit.Address
+        )
+        initialize(trips.Moved)
+
+        assert item_type(trips.Moved) is shared.Kit.Address
+
+    def test_for_a_statement_in_a_function(self, modules, initialize):
+        function = """
+        def declare():
+            class Address(ValueObject):
+                line: str
+
+            type Places = list["Address"]
+            return Address, Places
+        """
+        address, places = modules("shop", SHARED, function).declare()
+        trips = modules("trips", MOVED, Places=places, Address=address)
+        initialize(trips.Moved)
+
+        assert item_type(trips.Moved) is address
 
 
 @pytest.mark.parametrize("imported", [False, True])
@@ -669,6 +884,17 @@ def test_two_registered_value_objects_stay_ambiguous(
         initialize(shared.Address, third.Address, trips.Moved)
 
 
+def test_an_aggregate_of_the_same_name_leaves_two_value_objects_ambiguous(
+    modules, initialize
+):
+    shared = modules("shop", PLACES, SHARED)
+    third = modules("third", OTHER)
+    fourth = modules("fourth", FORMS["aggregate"])
+    trips = modules("trips", MOVED, Places=shared.Places)
+    with pytest.raises(ConfigurationError, match="more than one|ambiguous"):
+        initialize(shared.Address, third.Address, fourth.Address, trips.Moved)
+
+
 def test_a_fact_event_and_a_copy_hold_the_class_of_the_statement(modules, initialize):
     shared = modules("shop", PLACES, SHARED)
     third = modules("third", OTHER)
@@ -686,10 +912,10 @@ def test_a_fact_event_and_a_copy_hold_the_class_of_the_statement(modules, initia
 
 def test_a_reloaded_module_gives_no_clash(modules, initialize):
     shared = importlib.import_module(f"{FILES}.shared")
-    places, first = shared.Places, shared.Address
+    first = shared.Address
     importlib.reload(shared)
     assert shared.Address is not first
-    trips = modules("trips", MOVED, Places=places, Address=first)
+    trips = modules("trips", MOVED, Places=shared.Places, Address=first)
     initialize(trips.Moved)
 
     assert item_type(trips.Moved) is first

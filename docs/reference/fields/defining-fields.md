@@ -401,17 +401,29 @@ Protean looks for the other class in these places:
   mixin does,
 - the registered elements, when none of the other places binds the name.
 
-An element that inherits the field counts too, when its own module or function
-gives the field its class. The rule also covers the return annotation of a
-`@computed` method.
+An element that inherits the field counts too, with its own body, function and
+module, while the field still quotes the name at `domain.init()`. An element or a
+base class between it and the class that declares the field also counts when it
+gave the field its class.
 
-The class statement raises the error when the module of the `type` statement and
-the body or module of the element or the mixin bind the name by then.
-`domain.init()` raises it in every other case.
+The rule also covers the return annotation of a `@computed` method. Protean
+searches the body and the module of the class that holds the method, the function
+that defines that class, then the registered elements. When a plain mixin holds
+the method, the function that defines the element counts instead.
 
-Rename one of the two classes. When the module that uses `Places` imports its
-own `Address` from a package, import that class under another name, and import
-the `Address` of the `type` statement beside it:
+The class statement raises the error when two conditions hold by then: the module
+of the `type` statement binds the name, and the body or module of the element or
+the mixin binds it to another class. `domain.init()` raises the error in every
+other case. It also raises the error for an inherited field, and for a `type`
+statement that the module imports after the class.
+
+Rename one of the two classes. After a rename, import the class that the `type`
+statement quotes into the module that uses `Places`, unless the domain registers
+that class. An `Enum` or a dataclass always needs the import.
+
+When the module that uses `Places` imports its own `Address` from a package, you
+can instead import that class under another name, and import the `Address` of the
+`type` statement beside it:
 
 ```python
 # fragment
@@ -425,7 +437,13 @@ domain registers.
 Protean reports no clash in these cases:
 
 - The `type` statement, the element and the mixin are in one module.
-- Either module binds the name to something other than a class.
+- The module of the `type` statement binds the name to something other than a
+  class.
+- None of the places in the list above binds the name to a class.
+- The `type` statement is in the body of a class or a function. Protean cannot
+  tell which class the quoted name means there.
+- The two classes have the same module and the same qualified name, as when one
+  function creates both.
 - The module of the `type` statement does not bind the name at run time, as when
   it imports the name under `if TYPE_CHECKING:`.
 

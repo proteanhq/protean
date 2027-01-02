@@ -44,7 +44,7 @@ from protean.fields.legal_types import (
     check_element_reference,
 )
 from protean.fields.resolved import ResolvedField
-from protean.fields.shared_names import _names_in, is_same_class
+from protean.fields.shared_names import _names_in, is_same_class, quoted_texts
 from protean.fields.spec import (
     _classes_in,
     add_late_value_checks,
@@ -242,18 +242,15 @@ class ElementResolver:
         """
         lookup = _NameLookup(self._domain)
         for cls, field in _unresolved_computed_fields(self._domain):
-            _resolve_known_names(cls, field, lookup)
-            # The first call expands a ``type`` statement declared after the class,
-            # and its value can quote names.
-            if field.unresolved:
-                _resolve_known_names(cls, field, lookup)
+            _resolve_return_annotation(cls, field, lookup)
 
     def check_computed_fields(self) -> None:
         """Raise when a ``@computed`` method returns a class that no name resolves to.
 
         Raises:
             ConfigurationError: The message names the element, the method and
-                each name.
+                each name. Or it says that a ``type`` statement is built from
+                itself.
         """
         lookup = _NameLookup(self._domain)
         for cls, field in _unresolved_computed_fields(self._domain):
@@ -267,6 +264,11 @@ class ElementResolver:
                     else ", which nothing defines"
                 )
                 for name in _unknown_names(field._python_type, known)
+            ] or [
+                (
+                    f"the return annotation of `{field.field_name}` uses a `type` "
+                    f"statement that is built from itself"
+                )
             ]
             raise ConfigurationError(
                 {
@@ -784,7 +786,12 @@ class _NameLookup:
 
     @property
     def registered(self) -> dict[str, type]:
-        """The registered elements by name, without a name that two value objects share."""
+        """The registered elements by name.
+
+        A name that two value objects share is left out. So is a name that two
+        aggregates or entities share, or two elements of the other kinds, unless an
+        element outside that group has the name.
+        """
         found = {**self.associated_by_name, **self.other, **self.unique}
         return {name: cls for name, cls in found.items() if name not in self.shared}
 
@@ -1110,6 +1117,22 @@ def _names_for(cls: type, field: ComputedField, lookup: _NameLookup) -> dict[str
     """Return the names that the return annotation of ``field`` can use, with each name quoted in a shared type as its statement means it."""
     settled = settle_computed_names(cls, field, lookup.registered)
     return {**lookup.computed_namespace(cls, field), **settled}
+
+
+def _resolve_return_annotation(
+    cls: type, field: ComputedField, lookup: _NameLookup
+) -> None:
+    """Resolve ``field``, and each name that the ``type`` statements it uses quote in turn."""
+    # A chain of ``type`` statements needs at most one pass for each text it quotes.
+    # A statement built from itself would need a pass without end.
+    texts: set[str] = set()
+    passes = 0
+    while field.unresolved:
+        texts.update(quoted_texts(field._python_type))
+        if passes == len(texts):
+            return
+        _resolve_known_names(cls, field, lookup)
+        passes += 1
 
 
 def _resolve_known_names(cls: type, field: ComputedField, lookup: _NameLookup) -> None:

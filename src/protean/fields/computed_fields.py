@@ -34,7 +34,6 @@ from protean.fields.resolved import COMPUTED_VALUE_MESSAGE, ResolvedField
 from protean.fields.shared_names import (
     NameScope,
     QuotedName,
-    scope_of,
     settle_names,
 )
 from protean.fields.spec import (
@@ -50,6 +49,7 @@ from protean.fields.spec import (
     _spec_from_annotation,
     _spec_from_shared_use,
     _split_optional,
+    class_scope,
     enclosing_names,
     evaluate_annotation,
     holds_forward_reference,
@@ -439,13 +439,14 @@ def settle_computed_names(
     Raises:
         IncorrectUsageError: The body or module of the class that holds the
             method, the function that defines that class, or ``registered`` gives
-            a name another class.
+            a name another class. When a plain mixin holds the method, the
+            function that defines ``cls`` counts instead.
     """
     # A plain mixin has no stored function names, so those of ``cls`` count.
     definer = field.owner if issubclass(field.owner, BaseModel) else cls
     enclosing = NameScope(definer.__module__, (), enclosing_names(definer))
     return settle_names(
-        field.owner.__name__,
+        cls.__name__,
         field.field_name,
         field.quoted,
         [_owner_scope(field), enclosing],
@@ -454,7 +455,7 @@ def settle_computed_names(
 
 
 def _owner_scope(field: ComputedField) -> NameScope:
-    return scope_of(field.owner, hidden=_computed_methods(field.owner))
+    return class_scope(field.owner, hidden=_computed_methods(field.owner))
 
 
 def resolve_computed_field(
@@ -484,7 +485,7 @@ def _bind_annotation(cls: type, field: ComputedField, annotation: Any) -> None:
     expanded, use = _expand_field_type(owner, name, annotation)
     if use is not None:
         field.quoted = _names_quoted_in(use)
-        settle_names(owner, name, field.quoted, [_owner_scope(field)])
+        settle_names(cls.__name__, name, field.quoted, [_owner_scope(field)])
     _refuse_entities(owner, name, expanded)
     options = use.option_names() if use is not None else set()
     item_options = use.item_option_names() if use is not None else set()
