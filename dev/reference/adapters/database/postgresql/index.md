@@ -133,6 +133,8 @@ PostgreSQL also holds these fields as `JSON`:
 
 - The claim returns the held instance, with `claim_fields` and the claimed `_version` written to it.
 - The claim leaves out the row of a held aggregate when the stored `_version` differs from the held one.
+- When an invariant refuses the claim, each held aggregate that the claim took goes back to its state from before the claim. So does each held aggregate of the same database that an invariant saved during the claim. Changes, saves and events from before the claim stay.
+- A refused claim does not count as a [database write beside an event-sourced append](https://docs.proteanhq.com/dev/concepts/foundations/changing-state/#no-other-database-write-beside-an-event-sourced-append).
 
 A claim through `repo._dao.outside_uow()` commits on its own and returns new instances.
 

@@ -237,6 +237,10 @@
          <lastmod>2027-01-02</lastmod>
     </url>
     <url>
+         <loc>https://docs.proteanhq.com/dev/adr/0056-keep-records-with-an-unset-field-in-a-negated-filter/</loc>
+         <lastmod>2027-01-02</lastmod>
+    </url>
+    <url>
          <loc>https://docs.proteanhq.com/dev/concepts/</loc>
          <lastmod>2027-01-02</lastmod>
     </url>

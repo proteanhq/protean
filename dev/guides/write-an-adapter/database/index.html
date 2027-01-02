@@ -4174,6 +4174,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="What does the adapter implement?">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#lookups-that-match-an-unset-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lookups that match an unset field
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4875,6 +4892,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="What does the adapter implement?">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#lookups-that-match-an-unset-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lookups that match an unset field
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5137,9 +5171,49 @@ the provider. Every provider registers the <a href="../../../reference/adapters/
 lookups</a>. The
 database registry raises <code>ConfigurationError</code> for a provider class that
 lacks one of them.</p>
+<p>A comparison with an unset field is false, so its negation is true. Your DAO
+class applies this rule to each negated node of the criteria, at every depth:</p>
+<ul>
+<li><code>~Q(country="US")</code> matches a record with no <code>country</code>.</li>
+<li><code>~Q(country=F("home"))</code> matches a record in which either field is unset.</li>
+<li><code>isnull</code> compares with the unset field itself, so its negation is the opposite
+  test.</li>
+</ul>
+<p>A store with three-valued logic, such as a SQL database, needs a null check on a
+comparison inside a negation. Three kinds of condition take no check, because they
+test the unset field itself: <code>isnull</code>, <code>exact</code> with <code>None</code>, and a lookup that matches
+an unset field. When such a lookup compares with an <code>F</code> field, that second field still
+needs the check. A null check on the field does not cover a <code>None</code> item:</p>
+<ul>
+<li><strong>In the filter value</strong>: leave <code>None</code> out of an <code>in</code> list inside a negation.</li>
+<li><strong>In a stored list</strong>: count an unknown result of a negated <code>any</code> as false.</li>
+</ul>
+<p><a href="../../../reference/api/queryset/#negated-conditions">Negated conditions</a> lists
+the cases, and <a href="../../../adr/0056-keep-records-with-an-unset-field-in-a-negated-filter/">ADR-0056</a>
+gives the reasons.</p>
 <p>The <a href="../../../reference/api/ports/database/"><code>DatabasePort</code> reference</a> lists each
 member's signature and what it returns or raises, for the four Ports and
 their sub-protocols.</p>
+<h3 id="lookups-that-match-an-unset-field">Lookups that match an unset field</h3>
+<p>On the SQL adapters, a lookup class that matches an unset field sets <code>null_safe = True</code>.
+The adapter then adds no null check on that field inside a negation:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="nd">@SADatabase</span><span class="o">.</span><span class="n">register_lookup</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Differs</span><span class="p">(</span><span class="n">DefaultLookup</span><span class="p">):</span>
+    <span class="n">lookup_name</span> <span class="o">=</span> <span class="s2">"differs"</span>
+    <span class="n">null_safe</span> <span class="o">=</span> <span class="kc">True</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">as_expression</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">process_source</span><span class="p">()</span><span class="o">.</span><span class="n">is_distinct_from</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">process_target</span><span class="p">())</span>
+</code></pre></div>
+<p>Without the attribute, <code>filter(country__differs="US")</code> and
+<code>exclude(country__differs="US")</code> both return a record with no <code>country</code>.</p>
+<p>The attribute covers only the field on the left. Inside a negation, the adapter still
+checks an <code>F</code> field, so <code>exclude(country__differs=F("home"))</code> returns a record with no
+<code>home</code>. A filter outside a negation gets no check, so
+<code>filter(country__differs=F("home"))</code> also returns that record when it has a
+<code>country</code>. To leave it out of the filter, add <code>IS NOT NULL</code> on the <code>F</code> field in
+<code>as_expression()</code>.</p>
 <h2 id="declare-capabilities">Declare capabilities</h2>
 <p>The <code>capabilities</code> property returns a <code>DatabaseCapabilities</code> flag. Each flag
 is a behaviour, such as <code>OPTIMISTIC_LOCKING</code>: a write with a stale version

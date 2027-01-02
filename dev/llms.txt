@@ -445,4 +445,5 @@ Protean is an opinionated Python framework for building event-driven application
 - [0053 · Sync handlers run under their event](https://docs.proteanhq.com/dev/adr/0053-run-each-sync-event-handler-under-its-event/index.md)
 - [0054 · Refuse field changes outside @apply on event-sourced aggregates](https://docs.proteanhq.com/dev/adr/0054-refuse-field-changes-outside-apply-on-event-sourced-aggregates/index.md)
 - [0055 · Filter an aggregate by its child's fields](https://docs.proteanhq.com/dev/adr/0055-filter-an-aggregate-by-its-childs-fields/index.md)
+- [0056 · Keep records with an unset field in a negated filter](https://docs.proteanhq.com/dev/adr/0056-keep-records-with-an-unset-field-in-a-negated-filter/index.md)
 

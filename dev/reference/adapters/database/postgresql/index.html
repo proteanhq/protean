@@ -5306,6 +5306,12 @@ the Unit of Work holds as follows:</p>
   <code>_version</code> written to it.</li>
 <li>The claim leaves out the row of a held aggregate when the stored <code>_version</code>
   differs from the held one.</li>
+<li>When an invariant refuses the claim, each held aggregate that the claim took
+  goes back to its state from before the claim. So does each held aggregate of
+  the same database that an invariant saved during the claim. Changes, saves and
+  events from before the claim stay.</li>
+<li>A refused claim does not count as a
+  <a href="../../../../concepts/foundations/changing-state/#no-other-database-write-beside-an-event-sourced-append">database write beside an event-sourced append</a>.</li>
 </ul>
 <p>A claim through <code>repo._dao.outside_uow()</code> commits on its own and returns new
 instances.</p>

@@ -3716,6 +3716,19 @@ becomes a direct child of the new node:</p>
 as a whole. So <code>~(Q(a=1) &amp; Q(b=2))</code> and <code>~Q(a=1, b=2)</code> mean "not both". <code>exclude(a=1, b=2)</code>
 builds one negated node that holds both conditions, so it drops a record that
 matches either one.</p>
+<p>A comparison with an unset field is false, so its negation is true. SQL counts
+the comparison as unknown instead, and the negation of unknown is unknown. The
+SQLAlchemy adapter therefore adds <code>IS NOT NULL</code> to a comparison with a value or
+an <code>F</code> field inside a negation, when the column can be null:</p>
+<div class="highlight"><pre><span></span><code><span class="k">NOT</span><span class="w"> </span><span class="p">(</span><span class="n">country</span><span class="w"> </span><span class="k">IS</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="n">country</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'US'</span><span class="p">)</span>
+</code></pre></div>
+<p>The comparison is then false for a row with no <code>country</code>, and the row matches.
+A comparison with <code>None</code> and a <code>null_safe</code> lookup such as <code>isnull</code> get no check,
+because they test the unset field itself. An <code>F</code> target gets its check even in a
+<code>null_safe</code> lookup. A comparison outside a negation gets no check. A partial index
+(<code>Index(where=...)</code>) gets none either, so its predicate keeps SQL's logic.
+<a href="../../../adr/0056-keep-records-with-an-unset-field-in-a-negated-filter/">ADR-0056</a>
+records the decision.</p>
 <h3 id="squashing">Squashing</h3>
 <p>The <code>Node.add()</code> method applies <strong>squashing</strong>, when combining two nodes with the same
 connector, it flattens the children into one level instead of nesting. This
@@ -3791,9 +3804,12 @@ memory adapter's <code>Exact</code> lookup checks Python equality, while SQLAlch
 <p>Some lookups must evaluate even when the source value is absent. The <code>isnull</code>
 lookup (<code>Q(field__isnull=True/False)</code>) is the canonical example: to match rows
 where a field <em>is</em> <code>None</code>, the predicate has to run against a <code>None</code> source.
-The memory adapter marks such lookups with a <code>null_safe = True</code> class
-attribute so <code>_evaluate_lookup</code> still applies them instead of
-short-circuiting when the source value is <code>None</code>. SQLAlchemy and Elasticsearch
+The memory and SQLAlchemy adapters mark such lookups with a <code>null_safe = True</code>
+class attribute. The memory adapter then evaluates the lookup when the source
+value is <code>None</code>, and the SQLAlchemy adapter adds no null check on the source field
+inside a negation. It still adds one on an <code>F</code> target whose column can be null.
+When an <code>F</code> target is unset, the memory adapter counts the comparison as
+false and does not evaluate the lookup, <code>null_safe</code> or not. SQLAlchemy and Elasticsearch
 translate <code>isnull</code> to <code>IS NULL</code> / <code>IS NOT NULL</code> and the <code>exists</code> query
 respectively. <code>isnull</code> is one of the required lookups every adapter must
 register, since core framework machinery such as the outbox poll path

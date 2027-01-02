@@ -178,6 +178,13 @@ Out[2]: ['John Doe', 'Jane Doe', 'Baby Doe', 'Boy Doe', 'Girl Doe']
 
 With several conditions, `exclude()` drops a record that matches any one of them. `exclude(country="US", age__gte=18)` drops every person in the US and every adult. To drop only the adults in the US, [negate a `Q` object](#not).
 
+On every database, `exclude(country="US")` keeps a person with no `country`. To get only people with a `country`, add a filter on `isnull`:
+
+```
+query = repository.query.exclude(country="US")
+people = query.filter(country__isnull=False).all().items
+```
+
 ### Chain calls
 
 Each call returns a new QuerySet and leaves the original as it was, so you can chain calls:
@@ -361,7 +368,7 @@ people = repository.query.filter(~Q(country="US")).all().items
 - `~(Q(country="US") | Q(country="CA"))` matches people in neither country.
 - `~(Q(country="US") & Q(age__gte=18))` matches everyone except adults in the US. `~Q(country="US", age__gte=18)` means the same.
 
-On the memory and SQL databases, `~Q(country="US")` leaves out a person with no `country`. Join `Q(country__isnull=True)` with `|` to include them. [Negated conditions](https://docs.proteanhq.com/dev/reference/api/queryset/#negated-conditions) states the rule for each database.
+On every database, `~Q(country="US")` also matches a person with no `country`. Join `Q(country__isnull=False)` with `&` to leave them out. [Negated conditions](https://docs.proteanhq.com/dev/reference/api/queryset/#negated-conditions) states the full rule.
 
 ## Reuse criteria
 

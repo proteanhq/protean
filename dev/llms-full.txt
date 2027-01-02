@@ -21821,6 +21821,13 @@ Out[2]: ['John Doe', 'Jane Doe', 'Baby Doe', 'Boy Doe', 'Girl Doe']
 
 With several conditions, `exclude()` drops a record that matches any one of them. `exclude(country="US", age__gte=18)` drops every person in the US and every adult. To drop only the adults in the US, [negate a `Q` object](#not).
 
+On every database, `exclude(country="US")` keeps a person with no `country`. To get only people with a `country`, add a filter on `isnull`:
+
+```
+query = repository.query.exclude(country="US")
+people = query.filter(country__isnull=False).all().items
+```
+
 ### Chain calls
 
 Each call returns a new QuerySet and leaves the original as it was, so you can chain calls:
@@ -22004,7 +22011,7 @@ people = repository.query.filter(~Q(country="US")).all().items
 - `~(Q(country="US") | Q(country="CA"))` matches people in neither country.
 - `~(Q(country="US") & Q(age__gte=18))` matches everyone except adults in the US. `~Q(country="US", age__gte=18)` means the same.
 
-On the memory and SQL databases, `~Q(country="US")` leaves out a person with no `country`. Join `Q(country__isnull=True)` with `|` to include them. [Negated conditions](https://docs.proteanhq.com/dev/reference/api/queryset/#negated-conditions) states the rule for each database.
+On every database, `~Q(country="US")` also matches a person with no `country`. Join `Q(country__isnull=False)` with `&` to leave them out. [Negated conditions](https://docs.proteanhq.com/dev/reference/api/queryset/#negated-conditions) states the full rule.
 
 ## Reuse criteria
 
@@ -39920,6 +39927,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **A string attribute on a SQLAlchemy model is refused**                                  | A model with a SQLAlchemy `database_type` that declares a class attribute such as `name = "full_name"` raises `IncorrectUsageError`. The message names the model and the `sa.Column("full_name")` form.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Remove the string attribute, or rename the column with `name = sa.Column("full_name")`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | **An unknown name on a database model of an entity raises at `domain.init()`**           | A database model of an entity that declares a name the entity does not have [can pass registration](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#unknown-names). The next `domain.init()` or `domain.check()` then raises `IncorrectUsageError`. In 0.18, a model whose `part_of` is a class raised it at registration.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Correct the name, or remove the attribute. In a test that expects the error from `domain.register()`, call `domain.init()` inside the `pytest.raises` block.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **A renamed SQL column takes NOT NULL and UNIQUE from its field**                        | On a SQLAlchemy model, `name = sa.Column("full_name", sa.String(50))` [takes NOT NULL and UNIQUE](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#renamed-columns) from the field `name`, unless the column states `nullable` or `unique`. In 0.18, the column accepted NULL and duplicates. An existing table keeps its constraints until you migrate it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | To keep the 0.18 column, declare `name = sa.Column("full_name", sa.String(50), nullable=True, unique=False)`. To take the constraints, first fill the NULL values and remove the duplicates in the column. Then, on a database under schema migrations, run `protean db migrate`, review the migration it generates, and run `protean db upgrade`. On any other database, add the constraints with your own SQL.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| **`exclude` and `~Q` keep records with an unset field**                                  | `exclude(...).delete()` and `exclude(...).update(...)` also change records whose field is unset on the memory adapter and the SQL databases. Queries with `exclude()` or `~Q` return those records too. `exclude(country__in=["US", None])` returned nothing on a SQL database, and now returns every record outside the US. On PostgreSQL, `exclude(tags__any="x")` also returns a row whose list holds `None` and no `"x"`, such as `["a", None]`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Add `.filter(country__isnull=False)` to the query to reach only records with a value. On a `dict` or list field, `isnull=False` also keeps a row that [stores `None` as JSON `null`](https://docs.proteanhq.com/dev/reference/fields/container-fields/#none-in-a-json-list), and it keeps a list that holds a `None` item. For such a field, read the records, choose the ones to change in Python, and pass their identifiers to `.filter(id__in=[...])` before `update()` or `delete()`. [Negated conditions](https://docs.proteanhq.com/dev/reference/api/queryset/#negated-conditions) states the rule.                                                                                                                                                                                                                                                                                                                                                                             |
 | **Two databases that generate one class name log a warning**                             | `domain.init()` logs a warning that names both databases when two managed databases, such as `my_db` and `MyDb`, give the same name to their generated outbox or `ProcessedMessage` classes. In 0.18, it logged a "Replacing Element" warning that named only the generated class.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Rename one of the databases in the configuration, and use the new name in each `database` option that refers to it. The [logging reference](https://docs.proteanhq.com/dev/reference/logging/#proteandomaininfrastructure) gives the cause of the warning.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ### IR and schemas
@@ -43036,10 +43044,6 @@ The adapters used to read these filters in different ways:
   field filtered by the same items in another order found no row either.
 - SQL Server ignored case for `in` on a list, set or `dict` field. It now
   compares case.
-- On SQLite, MySQL and MariaDB, a negated `exact` or `in`, such as
-  `exclude(settings={"k": 1})`, returned the rows that hold `None` in a `dict`
-  field or a required optional list field. It now leaves them out, as the memory
-  adapter does.
 
 On every adapter, `exact` and `in` on a list or set field now raise
 [`IncorrectUsageError` for a single item](https://docs.proteanhq.com/dev/reference/adapters/database/#lookups-on-list-set-and-dict-fields), such as `tags="a"` or
@@ -45542,6 +45546,8 @@ These changes affect a custom database provider, DAO, event store, broker or cac
 | **A custom database adapter receives a set as a sorted list** | A custom database adapter receives the value of a `set[T]` field as a sorted `list` on save, in `update_all()` and as a filter value. An item `-0.0` arrives as `0.0`. | Accept a `list` where the adapter accepted a `set`. Return stored items as a `list` or a `set`. Save again each record the adapter stored as an ordered list. |
 | **The broker conformance suite drops its capability markers** | The `basic_pubsub`, `simple_queuing`, `reliable_messaging`, `ordered_messaging` and `enterprise_streaming` pytest markers are gone. The suite lives in `tests/conformance/broker/`, and each test names the `BrokerCapabilities` flag it needs. | Remove these markers from a custom broker's own tests, and select tests by capability flag. |
 | **The database conformance suite drops its capability markers** | The suite no longer uses the `atomic_transactions`, `raw_queries`, `schema_management`, `native_json` and `native_array` markers. It lives in `tests/conformance/database/`, and a test that needs capability flags names them with `requires` or `requires_any`. | A custom suite that `protean test test-adapter --test-dir` runs keeps its markers, because that path selects tests by marker until its removal in 0.21.0. When you move the suite off `--test-dir`, replace the markers with `requires` or `requires_any` and the capability flags. |
+| **A custom database adapter keeps records with an unset field in a negated filter** | A custom database adapter that follows SQL's `NULL` logic leaves out a record with an unset field in `exclude()` and `~Q`, and in an `update()` or `delete()` on such a query. The conformance tests in `tests/conformance/database/test_negated_filters.py` fail for it. | Inside a negation, at every depth, make a comparison false when its field or its `F` field is unset. Add no check to `isnull` or to `exact` with `None`. Leave `None` out of an `in` list, and count an unknown result of `any` as false. [Write a database adapter](https://docs.proteanhq.com/dev/guides/write-an-adapter/database/#what-does-the-adapter-implement) states the rule, and its [conformance suite](https://docs.proteanhq.com/dev/guides/write-an-adapter/database/#run-the-conformance-suite) checks it. |
+| **A SQL lookup that matches `NULL` declares `null_safe`** | With a custom SQL lookup that matches a `NULL` column, such as one that renders `IS DISTINCT FROM`, `filter()` and `exclude()` both return the row that holds `NULL`. | Set `null_safe = True` on the lookup class. [Write a database adapter](https://docs.proteanhq.com/dev/guides/write-an-adapter/database/#lookups-that-match-an-unset-field) shows the attribute. |
 | **`NATIVE_CLAIM` with transactions needs a savepoint** | A custom provider that declares `NATIVE_CLAIM` with `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` raises `ConfigurationError` when its DAO class does not override `claim_savepoint()`. The error comes at table registration for a SQL provider, and at the first use of a repository otherwise. | Override `claim_savepoint(session)` on the DAO class to return a context manager that opens a savepoint and rolls it back when the block raises. When the database has no savepoints, stop declaring `NATIVE_CLAIM`, and the `DAO` service runs the portable claim. [Declare capabilities](https://docs.proteanhq.com/dev/guides/write-an-adapter/database/#declare-capabilities) describes the rule. |```
 ````
 
@@ -54078,7 +54084,39 @@ A criteria key can carry a lookup, such as `full_name__contains`. Split it with 
 
 Each lookup class subclasses `LookupPort`. Its constructor sets `source`, `target` and `database_model_cls`. Its `lookup_name` is the name a filter uses after `__`. The provider class subclasses `RegisterLookupMixin`, from `protean.utils.query`, before the Port. The mixin implements `get_lookup` and `get_lookups`. Its `register_lookup` class method registers a lookup class on the provider. Every provider registers the [required lookups](https://docs.proteanhq.com/dev/reference/adapters/database/#required-lookups). The database registry raises `ConfigurationError` for a provider class that lacks one of them.
 
+A comparison with an unset field is false, so its negation is true. Your DAO class applies this rule to each negated node of the criteria, at every depth:
+
+- `~Q(country="US")` matches a record with no `country`.
+- `~Q(country=F("home"))` matches a record in which either field is unset.
+- `isnull` compares with the unset field itself, so its negation is the opposite test.
+
+A store with three-valued logic, such as a SQL database, needs a null check on a comparison inside a negation. Three kinds of condition take no check, because they test the unset field itself: `isnull`, `exact` with `None`, and a lookup that matches an unset field. When such a lookup compares with an `F` field, that second field still needs the check. A null check on the field does not cover a `None` item:
+
+- **In the filter value**: leave `None` out of an `in` list inside a negation.
+- **In a stored list**: count an unknown result of a negated `any` as false.
+
+[Negated conditions](https://docs.proteanhq.com/dev/reference/api/queryset/#negated-conditions) lists the cases, and [ADR-0056](https://docs.proteanhq.com/dev/adr/0056-keep-records-with-an-unset-field-in-a-negated-filter/index.md) gives the reasons.
+
 The [`DatabasePort` reference](https://docs.proteanhq.com/dev/reference/api/ports/database/index.md) lists each member's signature and what it returns or raises, for the four Ports and their sub-protocols.
+
+### Lookups that match an unset field
+
+On the SQL adapters, a lookup class that matches an unset field sets `null_safe = True`. The adapter then adds no null check on that field inside a negation:
+
+```
+# fragment
+@SADatabase.register_lookup
+class Differs(DefaultLookup):
+    lookup_name = "differs"
+    null_safe = True
+
+    def as_expression(self):
+        return self.process_source().is_distinct_from(self.process_target())
+```
+
+Without the attribute, `filter(country__differs="US")` and `exclude(country__differs="US")` both return a record with no `country`.
+
+The attribute covers only the field on the left. Inside a negation, the adapter still checks an `F` field, so `exclude(country__differs=F("home"))` returns a record with no `home`. A filter outside a negation gets no check, so `filter(country__differs=F("home"))` also returns that record when it has a `country`. To leave it out of the filter, add `IS NOT NULL` on the `F` field in `as_expression()`.
 
 ## Declare capabilities
 
@@ -59965,6 +60003,14 @@ A node with several conditions stays whole as a nested child:
 
 A negated node negates each of its conditions, and it negates each nested node as a whole. So `~(Q(a=1) & Q(b=2))` and `~Q(a=1, b=2)` mean "not both". `exclude(a=1, b=2)` builds one negated node that holds both conditions, so it drops a record that matches either one.
 
+A comparison with an unset field is false, so its negation is true. SQL counts the comparison as unknown instead, and the negation of unknown is unknown. The SQLAlchemy adapter therefore adds `IS NOT NULL` to a comparison with a value or an `F` field inside a negation, when the column can be null:
+
+```
+NOT (country IS NOT NULL AND country = 'US')
+```
+
+The comparison is then false for a row with no `country`, and the row matches. A comparison with `None` and a `null_safe` lookup such as `isnull` get no check, because they test the unset field itself. An `F` target gets its check even in a `null_safe` lookup. A comparison outside a negation gets no check. A partial index (`Index(where=...)`) gets none either, so its predicate keeps SQL's logic. [ADR-0056](https://docs.proteanhq.com/dev/adr/0056-keep-records-with-an-unset-field-in-a-negated-filter/index.md) records the decision.
+
 ### Squashing
 
 The `Node.add()` method applies **squashing**, when combining two nodes with the same connector, it flattens the children into one level instead of nesting. This keeps the tree shallow for simple AND/AND or OR/OR combinations:
@@ -60040,7 +60086,7 @@ How a lookup becomes a query is private to the adapter that runs it, so each ada
 
 Each database adapter provides its own implementations. For example, the memory adapter's `Exact` lookup checks Python equality, while SQLAlchemy's `Exact` lookup produces a SQLAlchemy `column == value` expression.
 
-Some lookups must evaluate even when the source value is absent. The `isnull` lookup (`Q(field__isnull=True/False)`) is the canonical example: to match rows where a field *is* `None`, the predicate has to run against a `None` source. The memory adapter marks such lookups with a `null_safe = True` class attribute so `_evaluate_lookup` still applies them instead of short-circuiting when the source value is `None`. SQLAlchemy and Elasticsearch translate `isnull` to `IS NULL` / `IS NOT NULL` and the `exists` query respectively. `isnull` is one of the required lookups every adapter must register, since core framework machinery such as the outbox poll path depends on it.
+Some lookups must evaluate even when the source value is absent. The `isnull` lookup (`Q(field__isnull=True/False)`) is the canonical example: to match rows where a field *is* `None`, the predicate has to run against a `None` source. The memory and SQLAlchemy adapters mark such lookups with a `null_safe = True` class attribute. The memory adapter then evaluates the lookup when the source value is `None`, and the SQLAlchemy adapter adds no null check on the source field inside a negation. It still adds one on an `F` target whose column can be null. When an `F` target is unset, the memory adapter counts the comparison as false and does not evaluate the lookup, `null_safe` or not. SQLAlchemy and Elasticsearch translate `isnull` to `IS NULL` / `IS NOT NULL` and the `exists` query respectively. `isnull` is one of the required lookups every adapter must register, since core framework machinery such as the outbox poll path depends on it.
 
 By default a lookup's `target` is a literal value. An `F("other_field")` target instead names another column of the same row, turning the predicate into a column-to-column comparison (`retry_count < max_retries`). SQLAlchemy's `process_target` resolves `F` to the column object so the comparison renders as native SQL. The memory adapter resolves it per record to the referenced attribute before it builds the lookup. The Elasticsearch adapter's `process_target` raises `NotImplementedError`, since the equivalent needs a Painless script query. Because the memory and SQLAlchemy adapters each resolve `F` in one place, each comparison lookup on those adapters accepts an `F` target without per-lookup changes. The outbox poll and claim paths use `F` to push `retry_count < max_retries` into the database.
 
@@ -88358,6 +88404,8 @@ PostgreSQL also holds these fields as `JSON`:
 
 - The claim returns the held instance, with `claim_fields` and the claimed `_version` written to it.
 - The claim leaves out the row of a held aggregate when the stored `_version` differs from the held one.
+- When an invariant refuses the claim, each held aggregate that the claim took goes back to its state from before the claim. So does each held aggregate of the same database that an invariant saved during the claim. Changes, saves and events from before the claim stay.
+- A refused claim does not count as a [database write beside an event-sourced append](https://docs.proteanhq.com/dev/concepts/foundations/changing-state/#no-other-database-write-beside-an-event-sourced-append).
 
 A claim through `repo._dao.outside_uow()` commits on its own and returns new instances.
 
@@ -93245,7 +93293,7 @@ exclude(*args: Any, **kwargs: Any) -> Self
 
 Return a new QuerySet that drops every record matching any of the given conditions.
 
-Each keyword and each positional `Q` is negated on its own. The negated conditions join the existing ones by AND. `exclude(a=1, b=2)` keeps `NOT a=1 AND NOT b=2`. A positional `Q` with several conditions is negated as a whole. `exclude(Q(a=1, b=2))` drops only the records that match both. An empty `Q` drops nothing. A key follows the rule of :meth:`filter`.
+Each keyword and each positional `Q` is negated on its own. The negated conditions join the existing ones by AND. `exclude(a=1, b=2)` keeps `NOT a=1 AND NOT b=2`. A positional `Q` with several conditions is negated as a whole. `exclude(Q(a=1, b=2))` drops only the records that match both. An empty `Q` drops nothing. `exclude(a=1)` keeps a record whose `a` is unset. A key follows the rule of :meth:`filter`.
 
 Source code in `src/protean/core/queryset.py`
 
@@ -93257,8 +93305,8 @@ def exclude(self, *args: Any, **kwargs: Any) -> Self:
     conditions join the existing ones by AND. ``exclude(a=1, b=2)`` keeps
     ``NOT a=1 AND NOT b=2``. A positional ``Q`` with several conditions is
     negated as a whole. ``exclude(Q(a=1, b=2))`` drops only the records that
-    match both. An empty ``Q`` drops nothing. A key follows the rule of
-    :meth:`filter`.
+    match both. An empty ``Q`` drops nothing. ``exclude(a=1)`` keeps a record
+    whose ``a`` is unset. A key follows the rule of :meth:`filter`.
     """
     return self._filter_or_exclude(True, *args, **kwargs)
 ```
@@ -93983,14 +94031,27 @@ def deconstruct(self) -> tuple[str, tuple[Any, ...], dict[str, Any]]:
 
 ### Negated conditions
 
-`~Q(...)` and `exclude()` negate a condition. The database decides what a negated comparison does with an empty field:
+`~Q(...)` and `exclude()` negate a condition. A comparison with an unset field is false on every database, so its negation is true:
 
-- **Memory and SQL databases**: A negated comparison does not match an empty field. `~Q(country="US")` leaves out a record with no `country`. `~(Q(country="US") & Q(age__gte=18))` leaves out an adult with no `country`, because the database cannot tell that the adult is outside the US.
-- **Elasticsearch**: A negated condition matches a document with no value for the field.
+- **One condition**: `~Q(country="US")` matches a record with no `country`.
+- **Nested conditions**: `~(Q(country="US") & Q(age__gte=18))` matches an adult with no `country`. `~~Q(country="US")` matches the same records as `Q(country="US")`.
+- **`F` comparisons**: On the memory adapter and the SQL databases, `~Q(country=F("home"))` matches a record in which either field is unset. Elasticsearch raises `NotImplementedError` for an `F` comparison.
+- **Value objects**: `~Q(address__city="Paris")` matches a record with no `address`.
+- **`None` as the value**: On the memory adapter and the SQL databases, `exclude(country=None)` returns the records that have a `country`.
+- **`None` in an `in` list**: On the memory adapter and the SQL databases, `None` matches no record. `exclude(country__in=["US", None])` returns the same records as `exclude(country__in=["US"])`.
+- **`None` in a stored list**: On the memory adapter and PostgreSQL, a `None` item does not match a value such as `"x"`. `exclude(tags__any="x")` returns a record whose `tags` is `["a", None]`.
+- **`isnull`**: `exclude(country__isnull=True)` returns the records that have a `country`.
+
+`exclude(country="US").filter(country__isnull=False)` returns only records with a `country`.
+
+Two results differ on a `dict` or list field that [stores `None` as JSON `null`](https://docs.proteanhq.com/dev/reference/fields/container-fields/#none-in-a-json-list):
+
+- **Tests for `None`**: `filter(settings__isnull=False)` and `exclude(settings=None)` also return the records with no `settings`.
+- **`F` comparisons of two such fields**: On SQLite, MySQL and MariaDB, a record in which both fields hold `None` matches `filter(settings=F("defaults"))`, because the database finds the two JSON values equal. `exclude(settings=F("defaults"))` returns the record too.
 
 `exclude()` with two conditions drops a record that matches either one. `exclude(country="US", age=30)` drops every US record and every record with age 30. To drop only the records that match both, pass one `Q`: `exclude(Q(country="US") & Q(age=30))`.
 
-`exclude(country__in=[])` drops nothing on a SQL database, so it also returns records with no `country`. The memory adapter leaves those records out.
+`exclude(country__in=[])` drops nothing.
 
 ______________________________________________________________________
 
@@ -96956,6 +97017,11 @@ def __init__(self) -> None:
     )
     # The identity-map entries that were saved, by provider, class and id.
     self._saved: set[tuple[str, type, Any]] = set()
+    # Each aggregate that a save wrote, and each one already held that a native
+    # claim took, by provider, in the order of the writes. Of the ones listed
+    # since it started, a refused native claim restores those that the Unit of
+    # Work already held at the start.
+    self._written_aggregates: defaultdict[str, list[Aggregate]] = defaultdict(list)
     # The entity classes written through a DAO in this transaction, by
     # provider. A read opens the same session as a write, so the sessions
     # alone do not show whether the transaction changed a database.
@@ -102684,10 +102750,10 @@ Every implementation keeps these promises:
 | -------------- | ------------------------------------------------ |
 | `list[Entity]` | The claimed entities, with claim_fields applied. |
 
-| RAISES            | DESCRIPTION                                                                                                                                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `KeyError`        | A name in criteria, claim_fields, order_by or hold_back is no domain name of a stored attribute.                                                                                                                   |
-| `ValidationError` | A row's entity refuses claim_fields, such as a value object that misses a required attribute. That row is unchanged. With the native claim no row is claimed. The portable claim keeps the rows it claimed before. |
+| RAISES            | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KeyError`        | A name in criteria, claim_fields, order_by or hold_back is no domain name of a stored attribute.                                                                                                                                                                                                                                                                                                                                                                          |
+| `ValidationError` | A row's entity refuses claim_fields, such as a value object that misses a required attribute. That row is unchanged. With the native claim no row is claimed. The portable claim keeps the rows it claimed before. Inside a Unit of Work, a native claim with a savepoint also undoes each save that an invariant made on the same database during the claim. A saved aggregate that the Unit of Work held before the claim goes back to its state from before the claim. |
 
 Source code in `src/protean/infra/dao.py`
 
@@ -102765,7 +102831,11 @@ def claim(
         ValidationError: A row's entity refuses ``claim_fields``, such as
             a value object that misses a required attribute. That row is
             unchanged. With the native claim no row is claimed. The
-            portable claim keeps the rows it claimed before.
+            portable claim keeps the rows it claimed before. Inside a Unit
+            of Work, a native claim with a savepoint also undoes each save
+            that an invariant made on the same database during the claim. A
+            saved aggregate that the Unit of Work held before the claim goes
+            back to its state from before the claim.
     """
     names = self.query_names
     order = _order_keys(order_by)
@@ -102785,6 +102855,12 @@ def claim(
         # iterator gives its items once.
         fields = {name: _materialized(v) for name, v in claim_fields.items()}
         values = names.stored_values(self.query._stored_form_values(fields))
+        # ``_write_scope`` records the claim as a write of the Unit of Work.
+        written = (
+            frozenset()
+            if self.is_standalone
+            else current_uow._written_classes(self.provider.name)
+        )
         with self._write_scope() as session:
 
             def run_claim(rows: Q) -> list[Any]:
@@ -102797,9 +102873,12 @@ def claim(
             )
             if savepoint is None:
                 return run_claim(stored_criteria)
-            return _claim_in_savepoint(
-                self, savepoint, run_claim, stored_criteria, fields
-            )
+            with current_uow._undo_write_records_on_failure(
+                self.provider.name, written
+            ):
+                return _claim_in_savepoint(
+                    self, savepoint, run_claim, stored_criteria, fields
+                )
     # The portable claim queries through this DAO, which translates again, so
     # it takes the domain names. It converts ``claim_fields`` when it
     # writes them.
@@ -123405,6 +123484,7 @@ See `TEMPLATE.md` in the `adr/` directory for the ADR template.
 | [0053](https://docs.proteanhq.com/dev/adr/0053-run-each-sync-event-handler-under-its-event/index.md)                    | Run each synchronous handler with its event as the current message                   | Accepted                                                                                                                     |
 | [0054](https://docs.proteanhq.com/dev/adr/0054-refuse-field-changes-outside-apply-on-event-sourced-aggregates/index.md) | Refuse a field change outside `@apply` on an event-sourced aggregate                 | Accepted                                                                                                                     |
 | [0055](https://docs.proteanhq.com/dev/adr/0055-filter-an-aggregate-by-its-childs-fields/index.md)                       | Filter an aggregate by its child's fields                                            | Accepted                                                                                                                     |
+| [0056](https://docs.proteanhq.com/dev/adr/0056-keep-records-with-an-unset-field-in-a-negated-filter/index.md)           | Keep records with an unset field in a negated filter                                 | Accepted                                                                                                                     |
 
 # ADR-0000: Guiding Principles
 
@@ -125001,6 +125081,10 @@ Before this decision, the PostgreSQL claim returned a new instance of an aggrega
 - The statement claims the row of a held aggregate only when the stored `_version` equals the held instance's `_version`. The portable claim makes the same check. A row that another transaction has moved on stays unclaimed. With `hold_back`, that row also holds the later rows of its group while its stored values match `hold_back.holds`.
 - The claim writes `claim_fields` and the new `_version` onto the held instance. A value object that the claim writes in part keeps the unsaved changes to its other attributes.
 - The post-invariants run before the savepoint closes, once the Unit of Work holds every claimed instance. A refusal rolls back the savepoint, restores every held instance that the claim changed, and stops tracking each aggregate of the same database loaded during the claim. Writes that an invariant made to another database stay, and so do their events.
+- A refusal also restores each held aggregate of the same database that was saved during the claim. The aggregate goes back to its state from before the claim: fields, loaded children, change flags, versions and events. A child removed before the claim stays removed, and the next save deletes its row. The rule covers event-sourced aggregates too. Changes, saves and events from before the claim stay. The rule also covers a claim on a projection or a child entity, where an invariant of a value object can save an aggregate.
+- Any other object saved on the same database during the claim, such as a child that the caller created, takes back the change flags it had before that save. A later save then inserts a child whose row the refusal removed.
+- A held aggregate that the claim did not take, and that an invariant changed without a save, keeps the change and the events that the invariant raised on it. The commit stores those events when the caller saved the aggregate before the claim.
+- The Unit of Work forgets the writes that the savepoint undid. An event-sourced aggregate whose event store has its own connection refuses to commit beside other database writes. A refused claim does not count as one.
 - The claim builds an aggregate that the Unit of Work does not hold from its row. The Unit of Work then tracks it, so a later load returns the same instance.
 - A claim outside a Unit of Work stays one statement and tracks nothing.
 - A provider with transactions that declares `NATIVE_CLAIM` must supply a savepoint for the claim, through `claim_savepoint()` on its DAO class. A provider with transactions declares `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`, because a rollback undoes its writes. The `DAO` service raises `ConfigurationError` when it is built for a DAO class that does not override the method.
@@ -125011,6 +125095,9 @@ Before this decision, the PostgreSQL claim returned a new instance of an aggrega
 
 - **The portable claim inside a Unit of Work:** rejected. A refused native claim claims no row. The portable claim keeps the rows it claimed before the refusal. For a custom adapter with no savepoint, the author would also get no sign that the savepoint is missing.
 - **Recording only the version from before the claim, for an adapter with no savepoint:** rejected. A rollback would restore the version, but the claim would still return a second instance of a held aggregate. ADR-0046 forbids that.
+- **Resetting only the versions and flags of an aggregate that an invariant saved:** rejected. An aggregate saved before the claim would still commit the event of the refused claim without the change that the event records.
+- **Making a refusal roll back the whole Unit of Work:** rejected. A caller can catch the error and commit, and the commit then writes none of the claim.
+- **Refusing a save inside an invariant of a claim:** rejected. The save works when the claim succeeds.
 
 # ADR-0014: Aggregate metadata via decorator parameters, not a `Meta` class
 
@@ -128755,3 +128842,64 @@ An entity takes its aggregate's provider. A parent and its children are therefor
 - **Limit the depth of a path.** Rejected: code reaches an aggregate's children only through the aggregate, so no query could filter by the children below the limit.
 - **Have the shared layer refuse child paths on a database that needs the extra queries.** Rejected: every child filter would work on one database and fail on another. `repository_for()` could not refuse a child entity on a database that had no replacement for its reads.
 - **Warn for a period before `repository_for()` refuses a child entity.** Rejected: a write that skips the aggregate's invariants would stay possible for that period. A warning on reads alone would keep teaching the wrong entry point.
+
+# ADR-0056: Keep records with an unset field in a negated filter
+
+**Status:** Accepted
+
+**Date:** January 2027
+
+## Context
+
+`exclude()` and `~Q` negate a filter condition. Take three people. Ann has `country="US"`, Bob has `country="CA"`, and Cy has no country.
+
+Before this decision, `exclude(country="US")` returned Bob on the memory adapter and the SQL databases. On Elasticsearch it returned Bob and Cy.
+
+The SQL databases compare with three-valued logic. A comparison with `NULL` is unknown, and the negation of unknown is unknown, so the row matches neither the filter nor its negation. The memory adapter copied that logic. Elasticsearch has two values, and a document without the field does not match the condition, so it matches the negation.
+
+The author of a domain had to know which database ran a query to know what `exclude` returned.
+
+## Decision
+
+1. A comparison with an unset field is false, so its negation is true. Every database adapter follows this rule. `exclude(country="US")` then returns every record that `filter(country="US")` leaves out.
+
+1. The rule holds at every depth of a `Q`. `~(Q(country="US") & Q(age__gte=18))` keeps a person with no country, and `~~Q(country="US")` returns the same records as `Q(country="US")`. A rule that changed with depth would make the result depend on how the author grouped the conditions.
+
+1. The rule covers every form of an unset value.
+
+   - Either side of an `F` comparison can be unset. Elasticsearch has no `F` comparison, so there this case does not arise.
+   - A value object can be unset, which leaves each of its attributes unset.
+   - A `dict` or list field can hold `None`. The column can store it as SQL `NULL` or as JSON `null`.
+
+1. The rule leaves out a filter whose value is `None`, and `isnull`. Both ask about the unset field itself. `exclude(country=None)` and `exclude(country__isnull=True)` return the records that have a country. Elasticsearch has no comparison with `None`, so there only `isnull` applies.
+
+1. `None` inside an `in` list matches no record and has no effect on the negation. On the memory and SQL adapters, `exclude(country__in=["US", None])` returns Bob and Cy. When `any` looks for a value such as `"x"`, a `None` item in the stored list counts as no match.
+
+1. The SQL adapters add a null check to a comparison only inside a negation, and only on a column that can hold SQL `NULL` or JSON `null`. A negated `any` with a value counts an unknown result as false on every array column, because an item can be `NULL` in a column that cannot. A comparison outside a negation gets no null check, so the rule adds nothing to the SQL of a plain filter. A lookup class that answers for an unset field itself declares `null_safe = True` and gets no check on that field. The other field of an `F` comparison still gets one.
+
+1. An `Index(where=...)` predicate keeps SQL's own logic. The predicate is part of the schema, so the rule would change the schema of a deployed database.
+
+1. The change has no flag and no warning period. Section 6 of [ADR-0004](https://docs.proteanhq.com/dev/adr/0004-release-workflow-and-breaking-change-policy/index.md) lets a minor release before 1.0 change documented behavior, with an entry in the migration guide. A flag would keep two meanings of `exclude` in one framework.
+
+## Consequences
+
+**Positive:**
+
+- A negated comparison with a value keeps a record whose field is unset on every database, so a test on the memory adapter shows that result.
+- `exclude` on an aggregate's own field follows the rule that [ADR-0055](https://docs.proteanhq.com/dev/adr/0055-filter-an-aggregate-by-its-childs-fields/index.md) sets for a child field. In both, `exclude` with a value keeps an aggregate that has nothing to compare.
+
+**Negative:**
+
+- `exclude(...).delete()` and `exclude(...).update(...)` reach records that SQL's logic left alone. The migration guide opens its entry with these two calls.
+- An author who wants only the records with a value adds `.filter(country__isnull=False)`.
+- `isnull` and a filter by `None` do not find JSON `null`. On a field that stores `None` as JSON `null`, `.filter(settings__isnull=False)` and `exclude(settings=None)` return the records with no value too.
+- SQLite, MySQL and MariaDB find two JSON `null` values equal. On these databases, `filter(settings=F("defaults"))` returns a record in which both fields hold JSON `null`, and `exclude(settings=F("defaults"))` returns it too. Decision 6 adds no check to the filter.
+- The author of a SQL lookup that matches `NULL` has to declare `null_safe`. Without it, a filter and its negation return the same record.
+- A negated comparison on a nullable column has a longer SQL condition.
+- A negated partial index predicate and the same negated query can select different rows, because only the query follows the rule.
+
+## Alternatives Considered
+
+- **Follow SQL's three-valued logic on every database.** Rejected: Elasticsearch would leave out documents without the field, and `exclude` on an aggregate's own field would differ from `exclude` on a child list, which keeps an aggregate with no children.
+- **Keep the difference between databases and document it.** Rejected: moving an aggregate to another database would change what its queries return.
+- **Add a configuration flag that picks the rule.** Rejected: the meaning of a query would depend on configuration that the reader of the query cannot see.

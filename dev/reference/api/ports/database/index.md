@@ -2275,10 +2275,10 @@ Every implementation keeps these promises:
 | -------------- | ------------------------------------------------ |
 | `list[Entity]` | The claimed entities, with claim_fields applied. |
 
-| RAISES            | DESCRIPTION                                                                                                                                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `KeyError`        | A name in criteria, claim_fields, order_by or hold_back is no domain name of a stored attribute.                                                                                                                   |
-| `ValidationError` | A row's entity refuses claim_fields, such as a value object that misses a required attribute. That row is unchanged. With the native claim no row is claimed. The portable claim keeps the rows it claimed before. |
+| RAISES            | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KeyError`        | A name in criteria, claim_fields, order_by or hold_back is no domain name of a stored attribute.                                                                                                                                                                                                                                                                                                                                                                          |
+| `ValidationError` | A row's entity refuses claim_fields, such as a value object that misses a required attribute. That row is unchanged. With the native claim no row is claimed. The portable claim keeps the rows it claimed before. Inside a Unit of Work, a native claim with a savepoint also undoes each save that an invariant made on the same database during the claim. A saved aggregate that the Unit of Work held before the claim goes back to its state from before the claim. |
 
 Source code in `src/protean/infra/dao.py`
 
@@ -2356,7 +2356,11 @@ def claim(
         ValidationError: A row's entity refuses ``claim_fields``, such as
             a value object that misses a required attribute. That row is
             unchanged. With the native claim no row is claimed. The
-            portable claim keeps the rows it claimed before.
+            portable claim keeps the rows it claimed before. Inside a Unit
+            of Work, a native claim with a savepoint also undoes each save
+            that an invariant made on the same database during the claim. A
+            saved aggregate that the Unit of Work held before the claim goes
+            back to its state from before the claim.
     """
     names = self.query_names
     order = _order_keys(order_by)
@@ -2376,6 +2380,12 @@ def claim(
         # iterator gives its items once.
         fields = {name: _materialized(v) for name, v in claim_fields.items()}
         values = names.stored_values(self.query._stored_form_values(fields))
+        # ``_write_scope`` records the claim as a write of the Unit of Work.
+        written = (
+            frozenset()
+            if self.is_standalone
+            else current_uow._written_classes(self.provider.name)
+        )
         with self._write_scope() as session:
 
             def run_claim(rows: Q) -> list[Any]:
@@ -2388,9 +2398,12 @@ def claim(
             )
             if savepoint is None:
                 return run_claim(stored_criteria)
-            return _claim_in_savepoint(
-                self, savepoint, run_claim, stored_criteria, fields
-            )
+            with current_uow._undo_write_records_on_failure(
+                self.provider.name, written
+            ):
+                return _claim_in_savepoint(
+                    self, savepoint, run_claim, stored_criteria, fields
+                )
     # The portable claim queries through this DAO, which translates again, so
     # it takes the domain names. It converts ``claim_fields`` when it
     # writes them.

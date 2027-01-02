@@ -5682,6 +5682,11 @@ Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<spa
 <p>With several conditions, <code>exclude()</code> drops a record that matches any one of them.
 <code>exclude(country="US", age__gte=18)</code> drops every person in the US and every adult. To
 drop only the adults in the US, <a href="#not">negate a <code>Q</code> object</a>.</p>
+<p>On every database, <code>exclude(country="US")</code> keeps a person with no <code>country</code>. To get only
+people with a <code>country</code>, add a filter on <code>isnull</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="n">query</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">exclude</span><span class="p">(</span><span class="n">country</span><span class="o">=</span><span class="s2">"US"</span><span class="p">)</span>
+<span class="n">people</span> <span class="o">=</span> <span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">country__isnull</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">items</span>
+</code></pre></div>
 <h3 id="chaining-operations">Chain calls</h3>
 <p>Each call returns a new QuerySet and leaves the original as it was, so you can chain
 calls:</p>
@@ -5836,10 +5841,10 @@ them:</p>
 <li><code>~(Q(country="US") &amp; Q(age__gte=18))</code> matches everyone except adults in the US.
   <code>~Q(country="US", age__gte=18)</code> means the same.</li>
 </ul>
-<p>On the memory and SQL databases, <code>~Q(country="US")</code> leaves out a person with no
-<code>country</code>. Join <code>Q(country__isnull=True)</code> with <code>|</code> to include them.
-<a href="../../../reference/api/queryset/#negated-conditions">Negated conditions</a> states the rule
-for each database.</p>
+<p>On every database, <code>~Q(country="US")</code> also matches a person with no <code>country</code>. Join
+<code>Q(country__isnull=False)</code> with <code>&amp;</code> to leave them out.
+<a href="../../../reference/api/queryset/#negated-conditions">Negated conditions</a> states the full
+rule.</p>
 <h2 id="composable-query-functions">Reuse criteria</h2>
 <p>When several places need the same criteria, write a function that returns a <code>Q</code> object:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>

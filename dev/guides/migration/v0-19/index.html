@@ -9576,6 +9576,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>To keep the 0.18 column, declare <code>name = sa.Column("full_name", sa.String(50), nullable=True, unique=False)</code>. To take the constraints, first fill the NULL values and remove the duplicates in the column. Then, on a database under schema migrations, run <code>protean db migrate</code>, review the migration it generates, and run <code>protean db upgrade</code>. On any other database, add the constraints with your own SQL.</td>
 </tr>
 <tr>
+<td><strong id="exclude-and-q-keep-records-with-an-unset-field"><code>exclude</code> and <code>~Q</code> keep records with an unset field</strong></td>
+<td><code>exclude(...).delete()</code> and <code>exclude(...).update(...)</code> also change records whose field is unset on the memory adapter and the SQL databases. Queries with <code>exclude()</code> or <code>~Q</code> return those records too. <code>exclude(country__in=["US", None])</code> returned nothing on a SQL database, and now returns every record outside the US. On PostgreSQL, <code>exclude(tags__any="x")</code> also returns a row whose list holds <code>None</code> and no <code>"x"</code>, such as <code>["a", None]</code>.</td>
+<td>Add <code>.filter(country__isnull=False)</code> to the query to reach only records with a value. On a <code>dict</code> or list field, <code>isnull=False</code> also keeps a row that <a href="../../../reference/fields/container-fields/#none-in-a-json-list">stores <code>None</code> as JSON <code>null</code></a>, and it keeps a list that holds a <code>None</code> item. For such a field, read the records, choose the ones to change in Python, and pass their identifiers to <code>.filter(id__in=[...])</code> before <code>update()</code> or <code>delete()</code>. <a href="../../../reference/api/queryset/#negated-conditions">Negated conditions</a> states the rule.</td>
+</tr>
+<tr>
 <td><strong id="two-databases-that-generate-one-class-name-log-a-warning">Two databases that generate one class name log a warning</strong></td>
 <td><code>domain.init()</code> logs a warning that names both databases when two managed databases, such as <code>my_db</code> and <code>MyDb</code>, give the same name to their generated outbox or <code>ProcessedMessage</code> classes. In 0.18, it logged a "Replacing Element" warning that named only the generated class.</td>
 <td>Rename one of the databases in the configuration, and use the new name in each <code>database</code> option that refers to it. The <a href="../../../reference/logging/#proteandomaininfrastructure">logging reference</a> gives the cause of the warning.</td>
@@ -13781,10 +13786,6 @@ the <a href="../../../reference/adapters/database/#lookups-on-list-set-and-dict-
   field filtered by the same items in another order found no row either.</li>
 <li>SQL Server ignored case for <code>in</code> on a list, set or <code>dict</code> field. It now
   compares case.</li>
-<li>On SQLite, MySQL and MariaDB, a negated <code>exact</code> or <code>in</code>, such as
-  <code>exclude(settings={"k": 1})</code>, returned the rows that hold <code>None</code> in a <code>dict</code>
-  field or a required optional list field. It now leaves them out, as the memory
-  adapter does.</li>
 </ul>
 <p>On every adapter, <code>exact</code> and <code>in</code> on a list or set field now raise
 <a href="../../../reference/adapters/database/#lookups-on-list-set-and-dict-fields"><code>IncorrectUsageError</code> for a single item</a>, such as <code>tags="a"</code> or
@@ -16390,6 +16391,16 @@ each tool that reads <code>auto_now</code> or <code>auto_now_add</code> from the
 <td><strong id="the-database-conformance-suite-drops-its-capability-markers">The database conformance suite drops its capability markers</strong></td>
 <td>The suite no longer uses the <code>atomic_transactions</code>, <code>raw_queries</code>, <code>schema_management</code>, <code>native_json</code> and <code>native_array</code> markers. It lives in <code>tests/conformance/database/</code>, and a test that needs capability flags names them with <code>requires</code> or <code>requires_any</code>.</td>
 <td>A custom suite that <code>protean test test-adapter --test-dir</code> runs keeps its markers, because that path selects tests by marker until its removal in 0.21.0. When you move the suite off <code>--test-dir</code>, replace the markers with <code>requires</code> or <code>requires_any</code> and the capability flags.</td>
+</tr>
+<tr>
+<td><strong id="a-custom-database-adapter-keeps-records-with-an-unset-field-in-a-negated-filter">A custom database adapter keeps records with an unset field in a negated filter</strong></td>
+<td>A custom database adapter that follows SQL's <code>NULL</code> logic leaves out a record with an unset field in <code>exclude()</code> and <code>~Q</code>, and in an <code>update()</code> or <code>delete()</code> on such a query. The conformance tests in <code>tests/conformance/database/test_negated_filters.py</code> fail for it.</td>
+<td>Inside a negation, at every depth, make a comparison false when its field or its <code>F</code> field is unset. Add no check to <code>isnull</code> or to <code>exact</code> with <code>None</code>. Leave <code>None</code> out of an <code>in</code> list, and count an unknown result of <code>any</code> as false. <a href="../../write-an-adapter/database/#what-does-the-adapter-implement">Write a database adapter</a> states the rule, and its <a href="../../write-an-adapter/database/#run-the-conformance-suite">conformance suite</a> checks it.</td>
+</tr>
+<tr>
+<td><strong id="a-sql-lookup-that-matches-null-declares-null_safe">A SQL lookup that matches <code>NULL</code> declares <code>null_safe</code></strong></td>
+<td>With a custom SQL lookup that matches a <code>NULL</code> column, such as one that renders <code>IS DISTINCT FROM</code>, <code>filter()</code> and <code>exclude()</code> both return the row that holds <code>NULL</code>.</td>
+<td>Set <code>null_safe = True</code> on the lookup class. <a href="../../write-an-adapter/database/#lookups-that-match-an-unset-field">Write a database adapter</a> shows the attribute.</td>
 </tr>
 <tr>
 <td><strong id="native_claim-with-transactions-needs-a-savepoint"><code>NATIVE_CLAIM</code> with transactions needs a savepoint</strong></td>

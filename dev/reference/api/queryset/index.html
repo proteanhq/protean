@@ -6126,8 +6126,8 @@ attribute, such as a stored name or a whole value object.</p>
 conditions join the existing ones by AND. <code>exclude(a=1, b=2)</code> keeps
 <code>NOT a=1 AND NOT b=2</code>. A positional <code>Q</code> with several conditions is
 negated as a whole. <code>exclude(Q(a=1, b=2))</code> drops only the records that
-match both. An empty <code>Q</code> drops nothing. A key follows the rule of
-:meth:<code>filter</code>.</p>
+match both. An empty <code>Q</code> drops nothing. <code>exclude(a=1)</code> keeps a record
+whose <code>a</code> is unset. A key follows the rule of :meth:<code>filter</code>.</p>
 
 
             <details class="mkdocstrings-source">
@@ -6149,8 +6149,8 @@ match both. An empty <code>Q</code> drops nothing. A key follows the rule of
 <span class="sd">    conditions join the existing ones by AND. ``exclude(a=1, b=2)`` keeps</span>
 <span class="sd">    ``NOT a=1 AND NOT b=2``. A positional ``Q`` with several conditions is</span>
 <span class="sd">    negated as a whole. ``exclude(Q(a=1, b=2))`` drops only the records that</span>
-<span class="sd">    match both. An empty ``Q`` drops nothing. A key follows the rule of</span>
-<span class="sd">    :meth:`filter`.</span>
+<span class="sd">    match both. An empty ``Q`` drops nothing. ``exclude(a=1)`` keeps a record</span>
+<span class="sd">    whose ``a`` is unset. A key follows the rule of :meth:`filter`.</span>
 <span class="sd">    """</span>
     <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_filter_or_exclude</span><span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
@@ -8100,22 +8100,43 @@ the condition uses <code>AND</code>.</p>
     </div>
 
 </div><h3 id="negated-conditions">Negated conditions</h3>
-<p><code>~Q(...)</code> and <code>exclude()</code> negate a condition. The database decides what a negated
-comparison does with an empty field:</p>
+<p><code>~Q(...)</code> and <code>exclude()</code> negate a condition. A comparison with an unset field is false
+on every database, so its negation is true:</p>
 <ul>
-<li><strong>Memory and SQL databases</strong>: A negated comparison does not match an empty field.
-  <code>~Q(country="US")</code> leaves out a record with no <code>country</code>.
-  <code>~(Q(country="US") &amp; Q(age__gte=18))</code> leaves out an adult with no <code>country</code>, because
-  the database cannot tell that the adult is outside the US.</li>
-<li><strong>Elasticsearch</strong>: A negated condition matches a document with no value for the
-  field.</li>
+<li><strong>One condition</strong>: <code>~Q(country="US")</code> matches a record with no <code>country</code>.</li>
+<li><strong>Nested conditions</strong>: <code>~(Q(country="US") &amp; Q(age__gte=18))</code> matches an adult with no
+  <code>country</code>. <code>~~Q(country="US")</code> matches the same records as <code>Q(country="US")</code>.</li>
+<li><strong><code>F</code> comparisons</strong>: On the memory adapter and the SQL databases,
+  <code>~Q(country=F("home"))</code> matches a record in which either field is unset.
+  Elasticsearch raises <code>NotImplementedError</code> for an <code>F</code> comparison.</li>
+<li><strong>Value objects</strong>: <code>~Q(address__city="Paris")</code> matches a record with no <code>address</code>.</li>
+<li><strong><code>None</code> as the value</strong>: On the memory adapter and the SQL databases,
+  <code>exclude(country=None)</code> returns the records that have a <code>country</code>.</li>
+<li><strong><code>None</code> in an <code>in</code> list</strong>: On the memory adapter and the SQL databases, <code>None</code> matches
+  no record. <code>exclude(country__in=["US", None])</code> returns the same records as
+  <code>exclude(country__in=["US"])</code>.</li>
+<li><strong><code>None</code> in a stored list</strong>: On the memory adapter and PostgreSQL, a <code>None</code> item does not
+  match a value such as <code>"x"</code>. <code>exclude(tags__any="x")</code> returns a record whose
+  <code>tags</code> is <code>["a", None]</code>.</li>
+<li><strong><code>isnull</code></strong>: <code>exclude(country__isnull=True)</code> returns the records that have a <code>country</code>.</li>
+</ul>
+<p><code>exclude(country="US").filter(country__isnull=False)</code> returns only records with a
+<code>country</code>.</p>
+<p>Two results differ on a <code>dict</code> or list field that
+<a href="../../fields/container-fields/#none-in-a-json-list">stores <code>None</code> as JSON <code>null</code></a>:</p>
+<ul>
+<li><strong>Tests for <code>None</code></strong>: <code>filter(settings__isnull=False)</code> and <code>exclude(settings=None)</code> also
+  return the records with no <code>settings</code>.</li>
+<li><strong><code>F</code> comparisons of two such fields</strong>: On SQLite, MySQL and MariaDB, a record in which
+  both fields hold <code>None</code> matches <code>filter(settings=F("defaults"))</code>, because the database
+  finds the two JSON values equal. <code>exclude(settings=F("defaults"))</code> returns the record
+  too.</li>
 </ul>
 <p><code>exclude()</code> with two conditions drops a record that matches either one.
 <code>exclude(country="US", age=30)</code> drops every US record and every record with age 30. To
 drop only the records that match both, pass one <code>Q</code>:
 <code>exclude(Q(country="US") &amp; Q(age=30))</code>.</p>
-<p><code>exclude(country__in=[])</code> drops nothing on a SQL database, so it also returns records
-with no <code>country</code>. The memory adapter leaves those records out.</p>
+<p><code>exclude(country__in=[])</code> drops nothing.</p>
 <hr />
 <h2 id="cross-adapter-conformance">Cross-adapter conformance</h2>
 <p>The <a href="../../testing/conformance/">conformance test suite</a> holds every

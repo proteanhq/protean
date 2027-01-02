@@ -169,6 +169,14 @@ A node with several conditions stays whole as a nested child:
 
 A negated node negates each of its conditions, and it negates each nested node as a whole. So `~(Q(a=1) & Q(b=2))` and `~Q(a=1, b=2)` mean "not both". `exclude(a=1, b=2)` builds one negated node that holds both conditions, so it drops a record that matches either one.
 
+A comparison with an unset field is false, so its negation is true. SQL counts the comparison as unknown instead, and the negation of unknown is unknown. The SQLAlchemy adapter therefore adds `IS NOT NULL` to a comparison with a value or an `F` field inside a negation, when the column can be null:
+
+```
+NOT (country IS NOT NULL AND country = 'US')
+```
+
+The comparison is then false for a row with no `country`, and the row matches. A comparison with `None` and a `null_safe` lookup such as `isnull` get no check, because they test the unset field itself. An `F` target gets its check even in a `null_safe` lookup. A comparison outside a negation gets no check. A partial index (`Index(where=...)`) gets none either, so its predicate keeps SQL's logic. [ADR-0056](https://docs.proteanhq.com/dev/adr/0056-keep-records-with-an-unset-field-in-a-negated-filter/index.md) records the decision.
+
 ### Squashing
 
 The `Node.add()` method applies **squashing**, when combining two nodes with the same connector, it flattens the children into one level instead of nesting. This keeps the tree shallow for simple AND/AND or OR/OR combinations:
@@ -244,7 +252,7 @@ How a lookup becomes a query is private to the adapter that runs it, so each ada
 
 Each database adapter provides its own implementations. For example, the memory adapter's `Exact` lookup checks Python equality, while SQLAlchemy's `Exact` lookup produces a SQLAlchemy `column == value` expression.
 
-Some lookups must evaluate even when the source value is absent. The `isnull` lookup (`Q(field__isnull=True/False)`) is the canonical example: to match rows where a field *is* `None`, the predicate has to run against a `None` source. The memory adapter marks such lookups with a `null_safe = True` class attribute so `_evaluate_lookup` still applies them instead of short-circuiting when the source value is `None`. SQLAlchemy and Elasticsearch translate `isnull` to `IS NULL` / `IS NOT NULL` and the `exists` query respectively. `isnull` is one of the required lookups every adapter must register, since core framework machinery such as the outbox poll path depends on it.
+Some lookups must evaluate even when the source value is absent. The `isnull` lookup (`Q(field__isnull=True/False)`) is the canonical example: to match rows where a field *is* `None`, the predicate has to run against a `None` source. The memory and SQLAlchemy adapters mark such lookups with a `null_safe = True` class attribute. The memory adapter then evaluates the lookup when the source value is `None`, and the SQLAlchemy adapter adds no null check on the source field inside a negation. It still adds one on an `F` target whose column can be null. When an `F` target is unset, the memory adapter counts the comparison as false and does not evaluate the lookup, `null_safe` or not. SQLAlchemy and Elasticsearch translate `isnull` to `IS NULL` / `IS NOT NULL` and the `exists` query respectively. `isnull` is one of the required lookups every adapter must register, since core framework machinery such as the outbox poll path depends on it.
 
 By default a lookup's `target` is a literal value. An `F("other_field")` target instead names another column of the same row, turning the predicate into a column-to-column comparison (`retry_count < max_retries`). SQLAlchemy's `process_target` resolves `F` to the column object so the comparison renders as native SQL. The memory adapter resolves it per record to the referenced attribute before it builds the lookup. The Elasticsearch adapter's `process_target` raises `NotImplementedError`, since the equivalent needs a Painless script query. Because the memory and SQLAlchemy adapters each resolve `F` in one place, each comparison lookup on those adapters accepts an `F` target without per-lookup changes. The outbox poll and claim paths use `F` to push `retry_count < max_retries` into the database.
 
