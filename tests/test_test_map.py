@@ -170,7 +170,9 @@ def test_a_failing_test_leaves_no_maps(repo: Path, checkout: Path):
 def test_a_change_during_the_run_leaves_no_maps(checkout: Path):
     stages = checkout / STAGES
     text = stages.read_text(encoding="utf-8")
-    write = '(ROOT / "docs" / "page.md").write_text("# New")'
+    # No test reads the text of this page. Another worker could read a page that
+    # `write_text` has emptied and not yet filled.
+    write = '(ROOT / "docs" / "unread.md").write_text("# New")'
     stages.write_text(text.replace("    pass\n", f"    {write}\n"), encoding="utf-8")
     git(checkout, "commit", "-q", "-a", "-m", "Change a file in a test")
 
