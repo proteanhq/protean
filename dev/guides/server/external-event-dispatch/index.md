@@ -43,15 +43,24 @@ class OrderShipped(Event, part_of=Order, published=True):
     tracking_number: str | None = field(max_length=50, default=None)
 ```
 
-Events without `published=True` are dispatched only to the internal broker.
+Protean sends an event without `published=True` only to the internal broker. Keep an event internal when it is a detail of your own domain:
+
+```
+class OrderPacked(Event, part_of=Order):
+    order_id: OrderId
+```
 
 ______________________________________________________________________
 
-## 2. Register the external broker
+## 2. Configure the external broker
 
-Define the external broker alongside your internal broker in `domain.toml`:
+Define the external broker beside your internal broker in `domain.toml`, and name it in `external_brokers` under `[outbox]`:
 
 ```
+# domain.toml
+[server]
+default_subscription_type = "stream"     # Turns on the outbox
+
 [brokers.default]
 provider = "redis"
 URI = "redis://localhost:6379/0"
@@ -59,35 +68,23 @@ URI = "redis://localhost:6379/0"
 [brokers.partner_events]
 provider = "redis"
 URI = "redis://partner-redis:6379/0"
-```
 
-The external broker can be any supported broker adapter (Redis Streams, Redis PubSub, or a custom broker).
-
-______________________________________________________________________
-
-## 3. Configure external dispatch
-
-Add `external_brokers` to the `[outbox]` section:
-
-```
 [outbox]
-broker = "default"                       # Internal broker (existing)
-external_brokers = ["partner_events"]    # NEW: external broker(s)
+broker = "default"                       # Internal broker
+external_brokers = ["partner_events"]    # External broker(s) for published events
 messages_per_tick = 50
 tick_interval = 1
 ```
 
-You can list multiple external brokers:
+Use any supported broker adapter for the external broker: Redis Streams, Redis PubSub or a custom broker.
 
-```
-external_brokers = ["fulfillment_broker", "analytics_broker"]
-```
+When a Unit of Work commits a published event, Protean writes one outbox row for the internal broker and one for each external broker. An event without `published=True` gets only the internal row.
 
-Each published event will create one outbox row per external broker.
+For a state-based aggregate on a database with transactions, Protean writes the rows in the same transaction as the aggregate. The events of an event-sourced aggregate go to the event store first. Unless the event store shares the aggregate's database transaction, a crash or a failed save can leave a stored event without its outbox rows. [The event store is the durable anchor](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/#the-event-store-is-the-durable-anchor) explains when this happens, and [reconciliation](https://docs.proteanhq.com/dev/guides/server/outbox/#recover-from-a-crash-reconciliation) rebuilds the missing rows.
 
 ______________________________________________________________________
 
-## 4. Set up the outbox table
+## 3. Set up the outbox table
 
 If you haven't already, create the outbox table:
 
@@ -99,7 +96,7 @@ The outbox table includes a `target_broker` column that routes each row to the c
 
 ______________________________________________________________________
 
-## 5. Start the server
+## 4. Start the server
 
 ```
 protean --log-level DEBUG server --domain=my_domain
@@ -114,7 +111,7 @@ The Engine creates one `OutboxProcessor` per broker per managed database provide
 
 ______________________________________________________________________
 
-## 6. Verify
+## 5. Verify
 
 Raise a published event through your normal domain flow. Each processor publishes its own row and logs an `outbox.message_published` line, so the event appears twice:
 
@@ -133,34 +130,40 @@ Each line also starts with a timestamp, and `message_id` holds the first eight c
 
 Both rows advance through the outbox lifecycle independently. If the external broker is temporarily down, the internal row publishes successfully while the external row retries on its own schedule.
 
+[Priority lanes](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/index.md) apply only to the internal row. The external processor publishes every event to the stream category of the event's aggregate, such as `myapp::order`.
+
 ______________________________________________________________________
 
 ## What the external consumer receives
 
-The external envelope strips internal metadata. A published `OrderShipped` event arrives as:
+The external envelope strips internal metadata. A published `OrderShipped` event arrives in this form:
 
 ```
 {
   "data": {
-    "order_id": "ord-123",
-    "shipped_at": "2026-03-05T10:30:00Z",
+    "order_id": "060aa532-e604-4f68-92f0-836300772789",
+    "shipped_at": "2027-01-01T22:06:28.487038+00:00",
     "tracking_number": "1Z999AA10123456784"
   },
   "metadata": {
     "headers": {
-      "id": "evt-abc-123",
-      "type": "MyApp.Order.v1.OrderShipped.v1",
-      "time": "2026-03-05T10:30:00.123456Z",
-      "stream": "myapp::order-ord-123"
+      "id": "myapp::order-060aa532-e604-4f68-92f0-836300772789-0.1",
+      "time": "2027-01-01T22:06:28.487077+00:00",
+      "type": "MyApp.OrderShipped.v1",
+      "stream": "myapp::order-060aa532-e604-4f68-92f0-836300772789",
+      "traceparent": null,
+      "idempotency_key": null,
+      "deadline": null
     },
     "domain": {
       "fqn": "myapp.orders.OrderShipped",
       "kind": "EVENT",
+      "origin_stream": null,
+      "stream_category": "myapp::order",
       "version": 1,
-      "sequence_id": 3,
-      "correlation_id": "corr-xyz",
-      "causation_id": "cmd-456",
-      "stream_category": "myapp::order"
+      "sequence_id": "0.1",
+      "correlation_id": "02b39459cbb748469012e0b4e5bda7c0",
+      "causation_id": "2b8f2193-470d-4768-9349-70fa8c7a38fc"
     },
     "envelope": {
       "specversion": "1.0"
@@ -172,18 +175,90 @@ The external envelope strips internal metadata. A published `OrderShipped` event
 }
 ```
 
-Fields like `expected_version`, `asynchronous`, `priority`, and `event_store` positions are removed. Consumers should use `headers.id` as the deduplication key.
+Fields like `expected_version`, `asynchronous`, `priority`, and `event_store` positions are removed. The `extensions` key appears only when an [enricher](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md) adds a value. Consumers should use `headers.id` as the deduplication key.
+
+______________________________________________________________________
+
+## Read the event in the consuming domain
+
+In the `domain.toml` of the domain that receives the event, give the `default` broker the URI of the producer's external broker:
+
+```
+# domain.toml of the Fulfillment domain
+[brokers.default]
+provider = "redis"
+URI = "redis://partner-redis:6379/0"     # Same URI as the producer's external broker
+```
+
+Write a subscriber that names this broker and the producer's stream. It checks the event type, and it turns the event into a command of its own domain:
+
+```
+# In the Fulfillment domain
+fulfillment = Domain(name="Fulfillment")
+
+
+class Shipment(Aggregate):
+    shipment_id: str = auto(identifier=True)
+    order_id: str
+    tracking_number: str | None = field(max_length=50, default=None)
+
+
+class CreateShipment(Command, part_of=Shipment):
+    order_id: str
+    tracking_number: str | None = field(max_length=50, default=None)
+
+
+class OrderEventSubscriber(Subscriber, broker="default", stream="myapp::order"):
+    def __call__(self, payload: dict) -> None:
+        event_type = payload.get("metadata", {}).get("headers", {}).get("type", "")
+        if event_type == "MyApp.OrderShipped.v1":
+            data = payload.get("data", {})
+            fulfillment.process(
+                CreateShipment(
+                    order_id=data["order_id"],
+                    tracking_number=data["tracking_number"],
+                )
+            )
+```
+
+Start the consuming domain's server, which reads the stream and calls the subscriber:
+
+```
+protean server --domain=fulfillment
+```
+
+A broker can deliver the same message twice. This subscriber then creates a second shipment. Before you process the command, check whether you already handled `headers.id`. [Idempotent Event Handlers](https://docs.proteanhq.com/dev/patterns/idempotent-event-handlers/index.md) shows how to record the messages you handled.
+
+The subscriber reads the event as a `dict`, so the consuming domain does not import the producer's event classes. [Consuming Events from Other Domains](https://docs.proteanhq.com/dev/patterns/consuming-events-from-other-domains/index.md) gives the reasons for this translation.
 
 ______________________________________________________________________
 
 ## Multiple external brokers
 
-When you configure multiple external brokers, each published event creates one outbox row per external broker. Each row is processed and retried independently:
+List every external broker in `external_brokers`:
 
 ```
+[server]
+default_subscription_type = "stream"
+
+[brokers.default]
+provider = "redis"
+URI = "redis://localhost:6379/0"
+
+[brokers.fulfillment_broker]
+provider = "redis"
+URI = "redis://fulfillment-redis:6379/0"
+
+[brokers.analytics_broker]
+provider = "redis"
+URI = "redis://analytics-redis:6379/0"
+
 [outbox]
+broker = "default"
 external_brokers = ["fulfillment_broker", "analytics_broker"]
 ```
+
+Each published event gets one outbox row per broker. The Engine processes and retries each row independently:
 
 ```
 Published event: OrderShipped

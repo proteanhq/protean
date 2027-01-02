@@ -526,7 +526,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Mutating Aggregates](https://docs.proteanhq.com/dev/guides/domain-behavior/aggregate-mutation/index.md): Modify state through named methods reflecting actions and events.
 - [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md): Enforce lifecycle state machines with an Enum field and its `transitions`.
 - [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): Notify other parts of the system through domain events.
-- [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md): Register hooks that add custom metadata to every event and command.
+- [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md): Add custom metadata to every event and command, and stamp audit fields on aggregates before a save.
 - [Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md): Set the tenant per request, filter queries by it, and read it in async handlers.
 - [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): Track the causal chain of commands and events, traverse it programmatically, and follow the IDs across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.
 - [Explore Your Domain in the Observatory](https://docs.proteanhq.com/dev/guides/observability/exploring-your-domain/index.md): Use the Observatory's Domain Visualizer (topology, event flows, process managers) and Timeline (event browser, correlation chains, traces) to navigate a running domain.
@@ -542,7 +542,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Repositories](https://docs.proteanhq.com/dev/guides/change-state/repositories/index.md): Define custom repositories with query methods, and serve one kind of database.
 - [Persist Aggregates](https://docs.proteanhq.com/dev/guides/change-state/persist-aggregates/index.md): Save aggregates using a repository's `add` method.
 - [Retrieve Aggregates](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/index.md): QuerySets, filtering, Q objects, bulk operations, and result navigation.
-- [Temporal Queries](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/index.md): Reconstitute event-sourced aggregates at a specific version or point in time.
+- [Temporal Queries](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/index.md): Reconstitute event-sourced aggregates at a specific version or point in time, and serve past states from an API.
 - [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/index.md): Automatic transaction management for aggregate changes.
 - [Custom Database Models](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md): Override auto-generated storage schemas with adapter-specific tuning.
 - [Event Store Setup](https://docs.proteanhq.com/dev/guides/change-state/event-store-setup/index.md): Choose, configure, and operate an event store.
@@ -594,14 +594,14 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Production Deployment](https://docs.proteanhq.com/dev/guides/server/production-deployment/index.md): Process management, containers, scaling, and health checks for the server.
 - [Harden the Server](https://docs.proteanhq.com/dev/guides/server/hardening/index.md): Raise pool limits, enable K8s health probes, run DLQ maintenance, pick subscription profiles, emit OTEL metrics, and shut down gracefully.
 - [Tuning Subscriptions](https://docs.proteanhq.com/dev/guides/server/tuning-subscriptions/index.md): Pick a profile, override one setting, cap stream growth, use the circuit breaker, process events for one entity in order, and check consumer lag.
-- [Using Priority Lanes](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/index.md): Enable priority lanes and route workloads through the backfill lane.
+- [Using Priority Lanes](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/index.md): Enable priority lanes, route workloads through the backfill lane, and run a data migration.
 - [Server Hardening Reference](https://docs.proteanhq.com/dev/reference/server/hardening/index.md): Health endpoints, connection pools, circuit breaker, metrics, shutdown and optimistic locking settings, with links to the subscription and dead-letter queue options.
 - [Sequential Processing by Partition Key](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md): Process events that share a partition key one at a time, in publish order.
 - [Multi-Worker Mode](https://docs.proteanhq.com/dev/reference/server/supervisor/index.md): Run several Engine worker processes from one command with `--workers`.
 - [Error Handling](https://docs.proteanhq.com/dev/guides/server/error-handling/index.md): Retry logic, dead letter queues, and recovery mechanisms for message processing failures.
 - [Dead Letter Queues](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md): Discover, inspect, replay, and purge messages that failed after retries were exhausted.
 - [Using the Outbox](https://docs.proteanhq.com/dev/guides/server/outbox/index.md): Reliably publish domain events via the outbox pattern; configuration, retries, cleanup.
-- [Dispatching Published Events to External Brokers](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/index.md): Configure external brokers to deliver published events to other bounded contexts.
+- [Dispatching Published Events to External Brokers](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/index.md): Configure external brokers to deliver published events to other bounded contexts, and read the events there.
 
 **Scaling and Operations**
 
@@ -656,7 +656,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Event Sourcing Tests](https://docs.proteanhq.com/dev/guides/testing/event-sourcing-tests/index.md): Fluent test DSL for event-sourced aggregates using `protean.testing.given`.
 - [Integration Tests](https://docs.proteanhq.com/dev/guides/testing/integration-tests/index.md): Verify behavior with real infrastructure.
 - [Test Query Shape](https://docs.proteanhq.com/dev/guides/testing/query-shape-tests/index.md): Assert query count and shape to catch query-cost regressions.
-- [Fixtures and Patterns](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/index.md): Reusable pytest fixtures and conftest recipes.
+- [Fixtures and Patterns](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/index.md): Reusable pytest fixtures and conftest recipes, and the setup that runs one suite on memory and real adapters.
 - [Pytest Plugin Reference](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/index.md): `--protean-env`, `--update-snapshots`, and the registered markers.
 
 ### Write an Adapter
@@ -18250,7 +18250,7 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 | Convert a value object back into an entity instance                          | [Build an entity from a value object](https://docs.proteanhq.com/dev/guides/domain-definition/entities/#constructing-from-value-objects)             |
 | Choose between an entity and a value object                                  | [Choosing Element Types](https://docs.proteanhq.com/dev/concepts/building-blocks/choosing-element-types/index.md)                                    |
 | Model lookup or reference data (currencies, statuses, countries)             | [Model Reference Data as Domain Concepts](https://docs.proteanhq.com/dev/patterns/model-reference-data/index.md)                                     |
-| Track created/updated timestamps and audit users (`created_by`/`updated_by`) | [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md)                                              |
+| Track created/updated timestamps and audit users (`created_by`/`updated_by`) | [Stamp Fields on an Aggregate](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers)            |
 | Connect entities with relationships                                          | [Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md)                                                      |
 | Add typed attributes to domain objects                                       | [Fields](https://docs.proteanhq.com/dev/guides/domain-definition/fields/index.md)                                                                    |
 | Declare a field with an annotation and rules                                 | [Defining Fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/index.md)                                                          |
@@ -18297,7 +18297,7 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 | Save an aggregate to the database                           | [Persist Aggregates](https://docs.proteanhq.com/dev/guides/change-state/persist-aggregates/index.md)                                    | All      |
 | Load an aggregate by ID or query                            | [Retrieve Aggregates](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/index.md)                                  | All      |
 | Load an aggregate at a specific version or time             | [Temporal Queries](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/index.md)                                        | ES       |
-| Expose historical state for audit or compliance             | [Temporal Queries Pattern](https://docs.proteanhq.com/dev/patterns/temporal-queries/index.md)                                           | ES       |
+| Expose historical state for audit or compliance             | [Serve Past States from an API](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#serve-past-states-from-an-api)     | ES       |
 | Define a custom repository with domain queries              | [Repositories](https://docs.proteanhq.com/dev/guides/change-state/repositories/index.md)                                                | All      |
 | Query aggregates with complex filters                       | [Retrieve Aggregates](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/index.md)                                  | All      |
 | Paginate query results                                      | [Retrieve Aggregates](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/index.md)                                  | All      |
@@ -18426,7 +18426,7 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 | Run multiple workers with the supervisor                              | [Supervisor](https://docs.proteanhq.com/dev/reference/server/supervisor/index.md)                                                                               |
 | Use priority lanes for event processing                               | [Priority Lanes](https://docs.proteanhq.com/dev/concepts/async-processing/priority-lanes/index.md)                                                              |
 | Use priority lanes for background workloads                           | [Using Priority Lanes](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/index.md)                                                              |
-| Run a bulk migration with priority lanes                              | [Running Data Migrations with Priority Lanes](https://docs.proteanhq.com/dev/patterns/running-data-migrations-with-priority-lanes/index.md)                     |
+| Run a bulk migration with priority lanes                              | [Run a Data Migration](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/#run-a-data-migration)                                                 |
 | Move an application's events to another event store                   | [Move to Another Event Store](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/index.md)                                                     |
 | Classify and handle errors in async handlers                          | [Classify Async Processing Errors](https://docs.proteanhq.com/dev/patterns/classify-async-processing-errors/index.md)                                           |
 | Handle message processing failures                                    | [Error Handling](https://docs.proteanhq.com/dev/guides/server/error-handling/index.md)                                                                          |
@@ -18528,9 +18528,9 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 | Process a command and wait for effects (sync + async) | [`process_and_wait`](https://docs.proteanhq.com/dev/guides/testing/integration-tests/#driving-flows-with-process_and_wait) |
 | Catch query-cost regressions (count, over-fetch)      | [Test Query Shape](https://docs.proteanhq.com/dev/guides/testing/query-shape-tests/index.md)                               |
 | Set up test fixtures and patterns                     | [Fixtures and Patterns](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/index.md)                      |
-| Set up databases for integration tests                | [Database Setup/Teardown](https://docs.proteanhq.com/dev/patterns/setting-up-and-tearing-down-database-for-tests/index.md) |
+| Set up databases for integration tests                | [Fixtures and Patterns](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/index.md)                      |
 | Test a full event-driven flow end-to-end              | [Test Event-Driven Flows](https://docs.proteanhq.com/dev/patterns/testing-event-driven-flows/index.md)                     |
-| Switch test environments (memory vs real adapters)    | [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md)                                    |
+| Switch test environments (memory vs real adapters)    | [Dual-Mode Testing](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#dual-mode-testing)                |
 | Look up pytest plugin options and markers             | [Pytest Plugin Reference](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/index.md)                         |
 
 ## Use Specific Technologies
@@ -22709,7 +22709,7 @@ with domain.domain_context():
     order_then = repo.get("order-123", as_of=cutoff)
 ```
 
-`as_of` reads the **write timestamp**, the moment the event store stored the event. It does not read a business timestamp in the event's payload.
+`as_of` reads the **write timestamp**, the moment the event store stored the event. It does not read a business timestamp in the event's payload. Pass `as_of` in UTC. Protean compares a `datetime` without a timezone as a UTC time. With the Message DB event store, Protean ignores the offset of a `datetime` in another timezone and loads the wrong state. Convert that `datetime` first with `as_of.astimezone(UTC)`.
 
 Pass `at_version` or `as_of`, and never both.
 
@@ -22734,9 +22734,16 @@ with domain.domain_context():
 A past state is read-only. Calling `raise_()` on it raises `IncorrectUsageError`:
 
 ```
-# fragment
-order_v5 = repo.get("order-123", at_version=5)
-order_v5.raise_(SomeEvent(...))  # Raises IncorrectUsageError
+from protean.exceptions import IncorrectUsageError
+
+with domain.domain_context():
+    repo = cast(EventSourcedRepository, domain.repository_for(Order))
+    order_v5 = repo.get("order-123", at_version=5)
+
+    try:
+        order_v5.add_item("eraser", quantity=1)
+    except IncorrectUsageError as exc:
+        print(f"Not saved: {exc}")
 ```
 
 Assigning a field raises `IncorrectUsageError` too, as it does outside an `@apply` method on any event-sourced aggregate.
@@ -22787,6 +22794,98 @@ def items_as_of(order_id: str, as_of: datetime) -> int | None:
     order = repo.get_or_none(order_id, as_of=as_of)
     return None if order is None else order.item_count
 ```
+
+## Write an application service for past states
+
+Put the temporal queries in an application service when support or audit tools need them. This service loads an order at a version or at a time, and `compare()` returns the fields that differ between two versions. Write the class above `domain.init()`, so that `domain.init()` registers it:
+
+```
+# fragment
+from datetime import datetime
+from typing import cast
+
+from protean import (
+    ApplicationService,
+    EventSourcedRepository,
+    current_domain,
+    use_case,
+)
+from protean.utils.reflection import declared_fields
+
+
+class OrderHistoryService(ApplicationService, part_of=Order):
+    @use_case
+    def at_version(self, order_id: str, version: int) -> Order:
+        """Return the order as it was at ``version``."""
+        repo = cast(EventSourcedRepository, current_domain.repository_for(Order))
+        return repo.get(order_id, at_version=version)
+
+    @use_case
+    def as_of(self, order_id: str, timestamp: datetime) -> Order:
+        """Return the order as it was at ``timestamp``."""
+        repo = cast(EventSourcedRepository, current_domain.repository_for(Order))
+        return repo.get(order_id, as_of=timestamp)
+
+    @use_case
+    def compare(self, order_id: str, version_a: int, version_b: int) -> dict:
+        """Return the fields that differ between two versions of the order."""
+        repo = cast(EventSourcedRepository, current_domain.repository_for(Order))
+        before = repo.get(order_id, at_version=version_a)
+        after = repo.get(order_id, at_version=version_b)
+
+        return {
+            name: {"before": getattr(before, name), "after": getattr(after, name)}
+            for name in declared_fields(before)
+            if getattr(before, name) != getattr(after, name)
+        }
+```
+
+## Serve past states from an API
+
+Add an endpoint for each query to the same file. `DomainContextMiddleware` opens the domain context that the service needs:
+
+```
+# fragment
+from datetime import UTC
+
+from fastapi import FastAPI, HTTPException
+from pydantic import AwareDatetime
+
+from protean.exceptions import ObjectNotFoundError
+from protean.integrations.fastapi import DomainContextMiddleware
+
+app = FastAPI()
+app.add_middleware(DomainContextMiddleware, route_domain_map={"/": domain})
+
+
+def order_state(order: Order) -> dict:
+    return {
+        "order_id": order.order_id,
+        "customer": order.customer,
+        "item_count": order.item_count,
+        "version": order._version,
+    }
+
+
+@app.get("/orders/{order_id}/at-version/{version}")
+async def order_at_version(order_id: str, version: int):
+    try:
+        order = OrderHistoryService().at_version(order_id, version)
+    except ObjectNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return order_state(order)
+
+
+@app.get("/orders/{order_id}/as-of")
+async def order_as_of(order_id: str, timestamp: AwareDatetime):
+    try:
+        order = OrderHistoryService().as_of(order_id, timestamp.astimezone(UTC))
+    except ObjectNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return order_state(order)
+```
+
+Each endpoint returns status 404 when the order has no state at that version or time. The `AwareDatetime` type makes FastAPI return 422 for a `timestamp` without a timezone, and for one that it cannot parse. Send a `timestamp` such as `2026-03-31T23:59:59Z`. In a query string, write the `+` of an offset as `%2B`. The endpoint converts the `timestamp` to UTC.
 
 ## Find the cause of an error
 
@@ -23245,7 +23344,7 @@ The [Adapters Reference](https://docs.proteanhq.com/dev/reference/adapters/index
 
 1. Name the production adapters in `domain.toml` when you deploy.
 
-[Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) shows how to run the same tests on the memory adapters and on real infrastructure.
+[Dual-Mode Testing](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#dual-mode-testing) shows how to run the same tests on the memory adapters and on real infrastructure.
 
 ## Pick a database
 
@@ -23380,14 +23479,14 @@ The [cache reference](https://docs.proteanhq.com/dev/reference/adapters/cache/in
 - When your code calls a feature that the new adapter lacks, such as a raw SQL query, check for the capability first. For raw queries, the check is `DatabaseCapabilities.RAW_QUERIES in provider.capabilities`. You can also pick an adapter that [declares the capability](https://docs.proteanhq.com/dev/reference/adapters/database/#provider-capability-matrix).
 - When a test passes only on the memory adapter, run it against the real one. Name an overlay that configures the real adapter, as in `pytest --protean-env=<overlay>`. Without the option, pytest uses the `PROTEAN_ENV` set in your shell, or the `test` overlay.
 
-To find these differences before a deployment, run the test suite in both modes [in CI](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/#step-4-add-a-ci-fast-lane).
+To find these differences before a deployment, run the test suite in both modes [in CI](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#add-a-ci-fast-lane).
 
 ## See also
 
 - [Configure for Production](https://docs.proteanhq.com/dev/guides/compose-a-domain/production-configuration/index.md): TOML patterns, environment overlays, secrets.
 - [Adapters Reference](https://docs.proteanhq.com/dev/reference/adapters/index.md): Every built-in adapter, with its capabilities and options.
 - [Ports & Adapters](https://docs.proteanhq.com/dev/concepts/ports-and-adapters/index.md): Why Protean is structured this way.
-- [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md): Running the same suite against memory and real adapters.
+- [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md): Why to run the same suite against memory and real adapters.
 - [Using the Outbox](https://docs.proteanhq.com/dev/guides/server/outbox/index.md): Reliable event publishing over the broker port.
 - [Event Store Setup](https://docs.proteanhq.com/dev/guides/change-state/event-store-setup/index.md): Detailed event store configuration and operations.
 - [Write an Adapter](https://docs.proteanhq.com/dev/guides/write-an-adapter/index.md): Add an adapter to Protean for a port the built-in adapters don't cover.
@@ -23795,7 +23894,7 @@ ______________________________________________________________________
 
 ## Dual-mode testing
 
-A `[memory]` overlay lets the same test suite run against both in-memory and real adapters. See [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) for the overlay, the commands and the CI configuration.
+A `[memory]` overlay lets the same test suite run against both in-memory and real adapters. See [Dual-Mode Testing](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#dual-mode-testing) for the overlay, the commands and the CI configuration.
 
 `--protean-env` replaces a `PROTEAN_ENV` already set in your shell. Without the option, the shell's value applies, as the [plugin reference](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/#cli-options) describes.
 
@@ -24235,7 +24334,7 @@ ______________________________________________________________________
 
 ## Keep tests on `create_all` and check migrations in CI
 
-Tests do not run migrations. The test fixtures and `protean db setup` create the tables straight from the model with SQLAlchemy's `create_all`, which is fast and needs no migration history. See [Setting Up and Tearing Down Databases for Tests](https://docs.proteanhq.com/dev/patterns/setting-up-and-tearing-down-database-for-tests/index.md).
+Tests do not run migrations. The test fixtures and `protean db setup` create the tables straight from the model with SQLAlchemy's `create_all`, which is fast and needs no migration history. See [Fixtures and Patterns](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/index.md).
 
 CI checks that the committed migrations match the model. Point the domain at a database with no tables, then run:
 
@@ -27751,7 +27850,7 @@ The load a large rebuild adds falls on the event store and on the projection's d
 - **Use a new table:** Rebuild into a new `schema_name` with the steps in [Rebuild without downtime](#rebuild-without-downtime), so readers never see a half-built table.
 - **Set the batch size:** Use `batch_size` to set how many events each round trip to the event store reads: `domain.rebuild_projection(OrderSummaryV2, batch_size=200)`. It does not lower the total. The rebuild still reads every event in the projector's stream categories and holds them in memory before it replays them.
 
-Priority lanes help when a backfill sends commands through `domain.process()`, because those commands raise events that go through the outbox and the broker. See [Running Data Migrations with Priority Lanes](https://docs.proteanhq.com/dev/patterns/running-data-migrations-with-priority-lanes/index.md).
+Priority lanes help when a backfill sends commands through `domain.process()`, because those commands raise events that go through the outbox and the broker. See [Run a Data Migration](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/#run-a-data-migration).
 
 # Subscribers
 
@@ -29291,7 +29390,7 @@ def add_user_context(event, aggregate):
 domain.register_event_enricher(add_user_context)
 ```
 
-You can also register it with the `@domain.event_enricher` decorator:
+Use this method for an enricher that you define in a separate module or register conditionally. In the module that creates the domain, you can use the `@domain.event_enricher` decorator:
 
 ```
 def get_client_ip():
@@ -29374,43 +29473,263 @@ def round_trip(event):
     # {"user_id": "u-123", "tenant_id": "acme-corp", "ip_address": "10.0.0.1"}
 ```
 
-## Stamp fields on an aggregate before a save
+### Use the metadata in a handler
 
-To set a field such as `updated_by` on the aggregate itself, register an aggregate enricher. It changes the aggregate in place and returns nothing:
+A handler reads the values from `g.message_in_context`, the message it is handling. In this domain, two event enrichers add `tenant_id`, `user_id` and `request_id`:
 
 ```
+import datetime
+from typing import Any
+
+from protean import (
+    Aggregate,
+    Domain,
+    Event,
+    EventHandler,
+    Projection,
+    Projector,
+    handle,
+)
+from protean.fields import auto, field
+from protean.utils.globals import current_domain, g
+
+domain = Domain(name="SaasApp")
+
+
+@domain.event_enricher
+def enrich_event_with_tenant(event, aggregate):
+    return {"tenant_id": getattr(g, "tenant_id", None)}
+
+
+@domain.event_enricher
+def enrich_event_with_audit(event, aggregate):
+    return {
+        "user_id": getattr(g, "user_id", None),
+        "request_id": getattr(g, "request_id", None),
+    }
+
+
+type OrderId = str
+
+
 class Order(Aggregate):
-    description: str | None = field(max_length=100, default=None)
+    order_id: OrderId = auto(identifier=True)
+    items: list[dict[str, Any]] = field(default_factory=list)
+
+    def place(self) -> None:
+        self.raise_(OrderPlaced(order_id=self.order_id, items=self.items))
+
+
+class OrderPlaced(Event, part_of=Order):
+    order_id: OrderId
+    items: list[dict[str, Any]]
+```
+
+This handler belongs to `Inventory` and handles an `Order` event, so it sets `stream_category` to the order stream:
+
+```
+class Inventory(Aggregate):
+    product_id: str = auto(identifier=True)
+    reservations: list[dict[str, Any]] = field(default_factory=list)
+
+    def reserve(self, order_id: str, quantity: int, tenant_id: str) -> None:
+        self.reservations = [
+            *self.reservations,
+            {"order_id": order_id, "quantity": quantity, "tenant_id": tenant_id},
+        ]
+
+
+class InventoryEventHandler(
+    EventHandler,
+    part_of=Inventory,
+    stream_category="saasapp::order",
+):
+    @handle(OrderPlaced)
+    def reserve_stock(self, event: OrderPlaced):
+        # Access enriched metadata from the message in context
+        tenant_id = g.message_in_context.metadata.extensions.get("tenant_id")
+
+        repo = current_domain.repository_for(Inventory)
+        for item in event.items:
+            inventory = repo.get(item["product_id"])
+            inventory.reserve(
+                order_id=event.order_id,
+                quantity=item["quantity"],
+                tenant_id=tenant_id,  # Pass to domain logic if needed
+            )
+            repo.add(inventory)
+```
+
+This projector records who placed each order:
+
+```
+class OrderAuditProjection(Projection):
+    order_id: OrderId = auto(identifier=True)
+    action: str
+    performed_by: str | None = None
+    request_id: str | None = None
+    tenant_id: str | None = None
+    timestamp: datetime.datetime | None = None
+
+
+class OrderAuditProjector(
+    Projector,
+    projector_for=OrderAuditProjection,
+    aggregates=[Order],
+):
+    @handle(OrderPlaced)
+    def on_order_placed(self, event: OrderPlaced):
+        extensions = g.message_in_context.metadata.extensions
+
+        repo = current_domain.repository_for(OrderAuditProjection)
+        repo.add(
+            OrderAuditProjection(
+                order_id=event.order_id,
+                action="placed",
+                performed_by=extensions.get("user_id") or "unknown",
+                request_id=extensions.get("request_id"),
+                tenant_id=extensions.get("tenant_id"),
+                timestamp=g.message_in_context.metadata.headers.time,
+            )
+        )
+```
+
+Protean can deliver an event more than once. A repeated `OrderPlaced` makes this handler reserve the stock again, and makes this projector raise `ValidationError` because the record exists. [Idempotent Event Handlers](https://docs.proteanhq.com/dev/patterns/idempotent-event-handlers/index.md) shows how to make a handler safe to run again.
+
+## Test an enricher
+
+Set the values on the domain context, raise an event, and read its extensions:
+
+```
+type UserId = str
+
+
+class UserRegistered(Event, part_of="User"):
+    user_id: UserId
+    email: str
+
+
+class User(Aggregate):
+    user_id: UserId = auto(identifier=True)
+    email: str
+
+    def register(self):
+        self.raise_(UserRegistered(user_id=self.user_id, email=self.email))
+
+
+
+
+def test_events_carry_the_tenant():
+    with domain.domain_context(tenant_id="acme-corp"):
+        user = User(email="jane@example.com")
+        user.register()
+
+    extensions = user._events[0]._metadata.extensions
+    assert extensions["tenant_id"] == "acme-corp"
+```
+
+## Stamp fields on an aggregate before a save
+
+This example keeps four audit fields on an aggregate: when it was created and last saved, and which user did each. [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md) gives the reasons for this design.
+
+### Declare the audit fields on a base class
+
+Put the fields on an abstract aggregate, and inherit it in each aggregate that needs them:
+
+```
+from datetime import datetime
+
+from protean import Aggregate, Domain
+from protean.fields import auto, field, timestamp
+
+domain = Domain()
+
+
+class Audited(Aggregate, abstract=True, auto_add_id_field=False):
+    created_at: datetime = timestamp(on="create")  # set once, when built
+    updated_at: datetime = timestamp(on="save")  # when built and when a change is saved
     created_by: str | None = field(max_length=50, default=None)
     updated_by: str | None = field(max_length=50, default=None)
 
 
+type ArticleId = str
 
 
+class Article(Audited, Aggregate):
+    article_id: ArticleId = auto(identifier=True)
+    title: str | None = field(max_length=200, default=None)
+    body: str | None = field(max_length=5000, default=None)
+
+    def retitle(self, title: str) -> None:
+        self.title = title
+```
+
+Protean sets both timestamps from the domain clock when it builds the article. Each save that writes a change sets `updated_at` to the clock time again, and `created_at` keeps its first value. A repository load keeps the stored values.
+
+### Register an aggregate enricher
+
+An aggregate enricher sets the two user fields. It changes the aggregate in place and returns nothing:
+
+```
 from protean.utils.globals import g
 
 
 @domain.aggregate_enricher
-def stamp_audit(aggregate):
+def stamp_audit_user(aggregate):
     if not hasattr(aggregate, "updated_by"):  # an aggregate without audit fields
         return
     user = g.get("current_user")
     aggregate.updated_by = user
-    if aggregate.created_by is None:  # set once, on create
+    if aggregate.state_.is_new:  # set once, on create; preserved after
         aggregate.created_by = user
 ```
 
-The enricher runs for every aggregate in the domain that is not event-sourced. This one skips an aggregate without an `updated_by` field.
+The enricher sets `created_by` only when the aggregate is new. A later update never changes it, even when the create ran with no user. Each save that writes a change sets `updated_by`.
 
-Put the current user on the domain context before you save:
+The enricher runs for every aggregate in the domain that is not event-sourced. This one skips an aggregate without an `updated_by` field. It never runs for the records that Protean saves for itself, such as outbox rows.
+
+Set only audit and lifecycle fields here. Change business state and raise events in the aggregate's own methods. The register_aggregate_enricher reference lists the saves that run an enricher and the checks that follow it.
+
+### Put the current user on the context
+
+The enricher reads `current_user` from the domain context. Set it where a request enters your application, such as an HTTP middleware, a command-line entry point or a worker:
 
 ```
-def save_as_alice(order):
+def publish_hello():
     with domain.domain_context(current_user="alice"):
-        domain.repository_for(Order).add(order)
+        repo = domain.repository_for(Article)
+        repo.add(Article(title="Hello", body="..."))
 ```
 
-Set only audit and lifecycle fields here. Change business state and raise events in the aggregate's own methods. The register_aggregate_enricher reference lists the saves that run an enricher and the checks that follow it. [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md) gives a complete audit base class.
+### Check a create and an update
+
+Create the article as one user and update it as another. The comments give the values to expect:
+
+```
+def create_then_update():
+    # Create, as "alice"
+    with domain.domain_context(current_user="alice"):
+        repo = domain.repository_for(Article)
+        article = Article(title="Draft", body="...")
+        repo.add(article)
+        article_id = article.article_id
+
+    stored = domain.repository_for(Article).get(article_id)
+    # stored.created_at and stored.updated_at are set
+    # stored.created_by == stored.updated_by == "alice"
+
+    # Update, as "bob"
+    with domain.domain_context(current_user="bob"):
+        repo = domain.repository_for(Article)
+        article = repo.get(article_id)
+        article.retitle("Published")
+        repo.add(article)
+
+    final = domain.repository_for(Article).get(article_id)
+    # final.created_at unchanged; final.updated_at advanced
+    # final.created_by == "alice"; final.updated_by == "bob"
+    return stored, final
+```
 
 ______________________________________________________________________
 
@@ -47360,15 +47679,24 @@ class OrderShipped(Event, part_of=Order, published=True):
     tracking_number: str | None = field(max_length=50, default=None)
 ```
 
-Events without `published=True` are dispatched only to the internal broker.
+Protean sends an event without `published=True` only to the internal broker. Keep an event internal when it is a detail of your own domain:
+
+```
+class OrderPacked(Event, part_of=Order):
+    order_id: OrderId
+```
 
 ______________________________________________________________________
 
-## 2. Register the external broker
+## 2. Configure the external broker
 
-Define the external broker alongside your internal broker in `domain.toml`:
+Define the external broker beside your internal broker in `domain.toml`, and name it in `external_brokers` under `[outbox]`:
 
 ```
+# domain.toml
+[server]
+default_subscription_type = "stream"     # Turns on the outbox
+
 [brokers.default]
 provider = "redis"
 URI = "redis://localhost:6379/0"
@@ -47376,35 +47704,23 @@ URI = "redis://localhost:6379/0"
 [brokers.partner_events]
 provider = "redis"
 URI = "redis://partner-redis:6379/0"
-```
 
-The external broker can be any supported broker adapter (Redis Streams, Redis PubSub, or a custom broker).
-
-______________________________________________________________________
-
-## 3. Configure external dispatch
-
-Add `external_brokers` to the `[outbox]` section:
-
-```
 [outbox]
-broker = "default"                       # Internal broker (existing)
-external_brokers = ["partner_events"]    # NEW: external broker(s)
+broker = "default"                       # Internal broker
+external_brokers = ["partner_events"]    # External broker(s) for published events
 messages_per_tick = 50
 tick_interval = 1
 ```
 
-You can list multiple external brokers:
+Use any supported broker adapter for the external broker: Redis Streams, Redis PubSub or a custom broker.
 
-```
-external_brokers = ["fulfillment_broker", "analytics_broker"]
-```
+When a Unit of Work commits a published event, Protean writes one outbox row for the internal broker and one for each external broker. An event without `published=True` gets only the internal row.
 
-Each published event will create one outbox row per external broker.
+For a state-based aggregate on a database with transactions, Protean writes the rows in the same transaction as the aggregate. The events of an event-sourced aggregate go to the event store first. Unless the event store shares the aggregate's database transaction, a crash or a failed save can leave a stored event without its outbox rows. [The event store is the durable anchor](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/#the-event-store-is-the-durable-anchor) explains when this happens, and [reconciliation](https://docs.proteanhq.com/dev/guides/server/outbox/#recover-from-a-crash-reconciliation) rebuilds the missing rows.
 
 ______________________________________________________________________
 
-## 4. Set up the outbox table
+## 3. Set up the outbox table
 
 If you haven't already, create the outbox table:
 
@@ -47416,7 +47732,7 @@ The outbox table includes a `target_broker` column that routes each row to the c
 
 ______________________________________________________________________
 
-## 5. Start the server
+## 4. Start the server
 
 ```
 protean --log-level DEBUG server --domain=my_domain
@@ -47431,7 +47747,7 @@ The Engine creates one `OutboxProcessor` per broker per managed database provide
 
 ______________________________________________________________________
 
-## 6. Verify
+## 5. Verify
 
 Raise a published event through your normal domain flow. Each processor publishes its own row and logs an `outbox.message_published` line, so the event appears twice:
 
@@ -47450,34 +47766,40 @@ Each line also starts with a timestamp, and `message_id` holds the first eight c
 
 Both rows advance through the outbox lifecycle independently. If the external broker is temporarily down, the internal row publishes successfully while the external row retries on its own schedule.
 
+[Priority lanes](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/index.md) apply only to the internal row. The external processor publishes every event to the stream category of the event's aggregate, such as `myapp::order`.
+
 ______________________________________________________________________
 
 ## What the external consumer receives
 
-The external envelope strips internal metadata. A published `OrderShipped` event arrives as:
+The external envelope strips internal metadata. A published `OrderShipped` event arrives in this form:
 
 ```
 {
   "data": {
-    "order_id": "ord-123",
-    "shipped_at": "2026-03-05T10:30:00Z",
+    "order_id": "060aa532-e604-4f68-92f0-836300772789",
+    "shipped_at": "2027-01-01T22:06:28.487038+00:00",
     "tracking_number": "1Z999AA10123456784"
   },
   "metadata": {
     "headers": {
-      "id": "evt-abc-123",
-      "type": "MyApp.Order.v1.OrderShipped.v1",
-      "time": "2026-03-05T10:30:00.123456Z",
-      "stream": "myapp::order-ord-123"
+      "id": "myapp::order-060aa532-e604-4f68-92f0-836300772789-0.1",
+      "time": "2027-01-01T22:06:28.487077+00:00",
+      "type": "MyApp.OrderShipped.v1",
+      "stream": "myapp::order-060aa532-e604-4f68-92f0-836300772789",
+      "traceparent": null,
+      "idempotency_key": null,
+      "deadline": null
     },
     "domain": {
       "fqn": "myapp.orders.OrderShipped",
       "kind": "EVENT",
+      "origin_stream": null,
+      "stream_category": "myapp::order",
       "version": 1,
-      "sequence_id": 3,
-      "correlation_id": "corr-xyz",
-      "causation_id": "cmd-456",
-      "stream_category": "myapp::order"
+      "sequence_id": "0.1",
+      "correlation_id": "02b39459cbb748469012e0b4e5bda7c0",
+      "causation_id": "2b8f2193-470d-4768-9349-70fa8c7a38fc"
     },
     "envelope": {
       "specversion": "1.0"
@@ -47489,18 +47811,90 @@ The external envelope strips internal metadata. A published `OrderShipped` event
 }
 ```
 
-Fields like `expected_version`, `asynchronous`, `priority`, and `event_store` positions are removed. Consumers should use `headers.id` as the deduplication key.
+Fields like `expected_version`, `asynchronous`, `priority`, and `event_store` positions are removed. The `extensions` key appears only when an [enricher](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md) adds a value. Consumers should use `headers.id` as the deduplication key.
+
+______________________________________________________________________
+
+## Read the event in the consuming domain
+
+In the `domain.toml` of the domain that receives the event, give the `default` broker the URI of the producer's external broker:
+
+```
+# domain.toml of the Fulfillment domain
+[brokers.default]
+provider = "redis"
+URI = "redis://partner-redis:6379/0"     # Same URI as the producer's external broker
+```
+
+Write a subscriber that names this broker and the producer's stream. It checks the event type, and it turns the event into a command of its own domain:
+
+```
+# In the Fulfillment domain
+fulfillment = Domain(name="Fulfillment")
+
+
+class Shipment(Aggregate):
+    shipment_id: str = auto(identifier=True)
+    order_id: str
+    tracking_number: str | None = field(max_length=50, default=None)
+
+
+class CreateShipment(Command, part_of=Shipment):
+    order_id: str
+    tracking_number: str | None = field(max_length=50, default=None)
+
+
+class OrderEventSubscriber(Subscriber, broker="default", stream="myapp::order"):
+    def __call__(self, payload: dict) -> None:
+        event_type = payload.get("metadata", {}).get("headers", {}).get("type", "")
+        if event_type == "MyApp.OrderShipped.v1":
+            data = payload.get("data", {})
+            fulfillment.process(
+                CreateShipment(
+                    order_id=data["order_id"],
+                    tracking_number=data["tracking_number"],
+                )
+            )
+```
+
+Start the consuming domain's server, which reads the stream and calls the subscriber:
+
+```
+protean server --domain=fulfillment
+```
+
+A broker can deliver the same message twice. This subscriber then creates a second shipment. Before you process the command, check whether you already handled `headers.id`. [Idempotent Event Handlers](https://docs.proteanhq.com/dev/patterns/idempotent-event-handlers/index.md) shows how to record the messages you handled.
+
+The subscriber reads the event as a `dict`, so the consuming domain does not import the producer's event classes. [Consuming Events from Other Domains](https://docs.proteanhq.com/dev/patterns/consuming-events-from-other-domains/index.md) gives the reasons for this translation.
 
 ______________________________________________________________________
 
 ## Multiple external brokers
 
-When you configure multiple external brokers, each published event creates one outbox row per external broker. Each row is processed and retried independently:
+List every external broker in `external_brokers`:
 
 ```
+[server]
+default_subscription_type = "stream"
+
+[brokers.default]
+provider = "redis"
+URI = "redis://localhost:6379/0"
+
+[brokers.fulfillment_broker]
+provider = "redis"
+URI = "redis://fulfillment-redis:6379/0"
+
+[brokers.analytics_broker]
+provider = "redis"
+URI = "redis://analytics-redis:6379/0"
+
 [outbox]
+broker = "default"
 external_brokers = ["fulfillment_broker", "analytics_broker"]
 ```
+
+Each published event gets one outbox row per broker. The Engine processes and retries each row independently:
 
 ```
 Published event: OrderShipped
@@ -49447,6 +49841,195 @@ def process_urgently(cmd):
 
 ______________________________________________________________________
 
+## Run a Data Migration
+
+### Write the migration script
+
+This script backfills a `loyalty_tier` field on the existing customers. It works on this `Customer` aggregate, and the domain's configuration turns priority lanes on. Your domain also needs the [durable database](#enable-priority-lanes) for its outbox:
+
+```
+from protean import Aggregate, Command, CommandHandler, Domain, Event, handle
+from protean.fields import auto
+from protean.utils.globals import current_domain
+
+domain = Domain(
+    name="CRM",
+    config={
+        "command_processing": "sync",
+        "server": {
+            "default_subscription_type": "stream",
+            "priority_lanes": {"enabled": True, "threshold": 0},
+        },
+    },
+)
+
+
+type CustomerId = str
+
+
+class Customer(Aggregate):
+    customer_id: CustomerId = auto(identifier=True)
+    name: str
+    lifetime_spend: float = 0.0
+    loyalty_tier: str | None = None
+
+    def assign_tier(self, tier: str) -> None:
+        self.loyalty_tier = tier
+        self.raise_(
+            LoyaltyTierAssigned(customer_id=self.customer_id, loyalty_tier=tier)
+        )
+
+
+class LoyaltyTierAssigned(Event, part_of=Customer):
+    customer_id: CustomerId
+    loyalty_tier: str
+
+
+class UpdateCustomerTier(Command, part_of=Customer):
+    customer_id: CustomerId
+    loyalty_tier: str
+
+
+class CustomerCommandHandler(CommandHandler, part_of=Customer):
+    @handle(UpdateCustomerTier)
+    def update_tier(self, command: UpdateCustomerTier) -> None:
+        repo = current_domain.repository_for(Customer)
+        customer = repo.get(command.customer_id)
+        customer.assign_tier(command.loyalty_tier)
+        repo.add(customer)
+
+
+domain.init()
+```
+
+The script wraps every `domain.process()` call in `processing_priority(Priority.LOW)`. It reads the customers one page at a time, because a query returns at most 100 records unless you set a limit:
+
+```
+"""migrate_loyalty_tiers.py
+
+Backfill loyalty_tier on all existing customers based on their
+total lifetime spend. Uses Priority.LOW so that events produced
+by this script are routed to the backfill lane.
+"""
+
+import logging
+import sys
+import time
+
+from protean.utils.processing import Priority, processing_priority
+
+logger = logging.getLogger(__name__)
+
+TIER_THRESHOLDS = [
+    (10000, "platinum"),
+    (5000, "gold"),
+    (1000, "silver"),
+    (0, "bronze"),
+]
+
+
+def determine_tier(lifetime_spend: float) -> str:
+    for threshold, tier in TIER_THRESHOLDS:
+        if lifetime_spend >= threshold:
+            return tier
+    return "bronze"
+
+
+def customers_in_batches(batch_size: int):
+    # A query returns 100 records unless told otherwise, so page through
+    # the table instead of reading it with a single `all()`. Production
+    # keeps writing while the script runs, so each page starts after the
+    # last ID seen. With an offset, deleting a row from an earlier page
+    # would shift a later row back past the offset, and it would be skipped.
+    query = (
+        domain.repository_for(Customer).query.order_by("customer_id").limit(batch_size)
+    )
+    page = query.all()
+    while page.items:
+        yield page
+        if not page.has_next:
+            return
+        page = query.filter(customer_id__gt=page.items[-1].customer_id).all()
+
+
+def run_migration(batch_size: int = 100, dry_run: bool = False):
+    with domain.domain_context():
+        total = domain.repository_for(Customer).query.all().total
+        logger.info(f"Found {total} customers to migrate")
+
+        if dry_run:
+            logger.info("Dry run mode -- no changes will be made")
+            return
+
+        migrated = 0
+        errors = 0
+        start_time = time.time()
+
+        # Wrap the entire migration in a LOW priority context.
+        # Every command processed inside this block will produce
+        # events tagged with priority=-50, routed to backfill.
+        with processing_priority(Priority.LOW):
+            for page in customers_in_batches(batch_size):
+                for customer in page.items:
+                    try:
+                        tier = determine_tier(customer.lifetime_spend)
+                        domain.process(
+                            UpdateCustomerTier(
+                                customer_id=customer.customer_id,
+                                loyalty_tier=tier,
+                            )
+                        )
+                        migrated += 1
+                    except Exception as exc:
+                        logger.error(
+                            f"Failed to migrate customer {customer.customer_id}: {exc}"
+                        )
+                        errors += 1
+
+                elapsed = time.time() - start_time
+                rate = migrated / elapsed if elapsed > 0 else 0
+                logger.info(
+                    f"Progress: {migrated + errors}/{total} "
+                    f"({rate:.0f} records/sec, "
+                    f"{migrated} migrated, {errors} errors)"
+                )
+
+        elapsed = time.time() - start_time
+        logger.info(
+            f"Migration complete: {migrated}/{total} migrated, "
+            f"{errors} errors, {elapsed:.1f}s elapsed"
+        )
+
+
+if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(message)s",
+    )
+    dry_run = "--dry-run" in sys.argv
+    run_migration(dry_run=dry_run)
+```
+
+Save the script as `migrate_loyalty_tiers.py`. At the top, import `domain`, `Customer` and `UpdateCustomerTier` from the module that defines and initializes your domain. That domain's configuration must name the database that holds your customers and the broker your Engine reads. The example domain above names neither. It starts with an empty in-memory database, so a script that imports it finds no customers.
+
+### Run the script
+
+Do a dry run first. It logs the number of customers and changes nothing:
+
+```
+python migrate_loyalty_tiers.py --dry-run
+```
+
+Then run the migration while production is running:
+
+```
+python migrate_loyalty_tiers.py
+```
+
+The script logs the customers it migrated and the errors after each page. It exits with status 0 even when some customers failed, so check the error count in the last line of the log. A second run migrates every customer again and publishes every event again. Check the two streams as the next section shows.
+
+______________________________________________________________________
+
 ## Verify That Routing Works
 
 ### Check Consumer Group Lag
@@ -49479,6 +50062,10 @@ LIMIT 10;
 ```
 
 Batch events should have a negative priority value (e.g., `-50` for `Priority.LOW`).
+
+### Watch the Observatory
+
+The [Observatory](https://docs.proteanhq.com/dev/reference/server/observability/index.md) shows an `outbox.published` trace for each event as it is published. The `stream` field of the trace holds the stream category (`crm::customer`) for both lanes. Use `XINFO GROUPS` to find the lane an event went to.
 
 ______________________________________________________________________
 
@@ -49524,7 +50111,7 @@ ______________________________________________________________________
 ## Where to go next
 
 - [Priority Lanes](https://docs.proteanhq.com/dev/concepts/async-processing/priority-lanes/index.md): How priority lanes work, configuration options, and ordering guarantees.
-- [Running Data Migrations with Priority Lanes](https://docs.proteanhq.com/dev/patterns/running-data-migrations-with-priority-lanes/index.md): A complete worked example of migrating data without blocking production.
+- [Running Data Migrations with Priority Lanes](https://docs.proteanhq.com/dev/patterns/running-data-migrations-with-priority-lanes/index.md): Why a migration needs its own lane, and when it does not.
 - [Outbox Pattern](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/index.md): How the outbox ensures reliable message delivery.
 - [Observability](https://docs.proteanhq.com/dev/reference/server/observability/index.md): The Observatory dashboard for monitoring message flow.
 
@@ -49576,13 +50163,13 @@ Each memory adapter implements its port and the capabilities it declares. The me
 # Fast — no Docker, no databases
 pytest --protean-env memory
 
-# Real PostgreSQL, Redis, Message DB, when the [test] overlay names them
+# Real PostgreSQL, Redis, Message DB, when the base configuration names them
 pytest
 ```
 
 Switch modes with a single CLI flag, with no change to test code. Add a `[memory]` overlay to your `domain.toml` and every test, fixture, and BDD scenario runs in both modes.
 
-See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) guide for the full setup, CI configuration, and guidance on when modes may diverge.
+[Dual-Mode Testing](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#dual-mode-testing) gives the full setup and the CI configuration. The [pattern page](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/#when-modes-may-diverge) says when the modes may diverge.
 
 ## Guides in this section
 
@@ -51347,9 +51934,9 @@ def _ctx(app_fixture):
         yield
 ```
 
-The examples in this section use the `User` aggregate from that domain:
+The examples on this page use the `User` and `Order` aggregates from that domain:
 
-The `User` aggregate under test
+The `User` and `Order` aggregates under test
 
 ```
 # fragment
@@ -51369,13 +51956,55 @@ class User(Aggregate):
 
 
 domain.register(User)
+
+
+class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    customer_id: CustomerId
+    items: list[OrderItemVO] = field(default_factory=list)
+    total: float | None = None
+    status: str = field(max_length=20, default="PENDING")
+
+    @classmethod
+    def place(cls, customer_id, items, total=None):
+        order = cls(
+            customer_id=customer_id, items=items, total=total, status="CONFIRMED"
+        )
+        order.raise_(
+            OrderPlaced(order_id=order.order_id, customer_id=customer_id, items=items)
+        )
+        return order
 ```
 
 The session-scoped `app_fixture` initializes the domain **once** for the entire test run. The per-test `_ctx` fixture activates the domain context and automatically resets all data (providers, brokers, event store) after each test. `domain.init()` (called inside `setup()`) registers each element class in the domain's folder and wires them automatically.
 
+Two tests that each expect an empty store show the reset. Whichever test runs second fails if the first test's order is still there:
+
+```
+# fragment
+from myapp import domain
+from myapp.models import Order
+
+
+# Each test starts by checking the store is empty, so whichever runs second
+# fails if the first test's order leaked into it.
+def test_first_order_is_saved():
+    repo = domain.repository_for(Order)
+    assert repo.query.all().total == 0
+    repo.add(Order(customer_id="c1", total=100.0))
+    assert repo.query.all().total == 1
+
+
+def test_second_order_is_saved():
+    repo = domain.repository_for(Order)
+    assert repo.query.all().total == 0
+    repo.add(Order(customer_id="c2", total=250.0))
+    assert repo.query.all().total == 1
+```
+
 Use `domain.toml` for test configuration
 
-Instead of setting `event_processing` and `command_processing` in code, you can set both to `"sync"` in a `[test]` overlay. See [the overlays in `domain.toml`](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/#2-environment-overlays-in-domaintoml). The pytest plugin sets `PROTEAN_ENV=test` by default, so these overrides are applied when the domain is constructed. A `PROTEAN_ENV` already set in your shell wins over that default.
+Instead of setting `event_processing` and `command_processing` in code, you can set both to `"sync"` in a `[test]` overlay. See [Add a `[memory]` overlay](#add-a-memory-overlay) for a file with both overlays. The pytest plugin sets `PROTEAN_ENV=test` by default, so these overrides are applied when the domain is constructed. A `PROTEAN_ENV` already set in your shell wins over that default.
 
 ### Integration-Ready conftest.py
 
@@ -51588,22 +52217,23 @@ Override specific configuration for a subset of tests using a separate `DomainFi
 ```
 # fragment
 # tests/integration/conftest.py
+import os
+
 import pytest
+from myapp import domain
 
 from protean.integrations.pytest import DomainFixture
-
-from myapp import domain
 
 
 @pytest.fixture(scope="session")
 def app_fixture():
     domain.config["databases"]["default"] = {
         "provider": "postgresql",
-        "database_uri": "postgresql://postgres:postgres@localhost:5432/myapp_test",
+        "database_uri": os.environ["DATABASE_URL"],
     }
     domain.config["brokers"]["default"] = {
         "provider": "redis",
-        "URI": "redis://localhost:6379/0",
+        "URI": os.environ["REDIS_URL"],
     }
     domain.config["event_processing"] = "sync"
     domain.config["command_processing"] = "sync"
@@ -51620,7 +52250,31 @@ def _ctx(app_fixture):
         yield
 ```
 
-This overrides the root-level domain fixture for all tests under `tests/integration/`. `DomainFixture` creates the schema, drops it at teardown, and cleans up data after each test.
+This overrides the root-level domain fixture for all tests under `tests/integration/`. Set `DATABASE_URL` and `REDIS_URL` to servers used only for tests. `DomainFixture` creates the schema, drops it at teardown, and cleans up data after each test.
+
+A test in the folder can check the adapters it runs on:
+
+```
+# fragment
+# tests/integration/test_provider.py
+from myapp import domain
+from myapp.models import User
+
+from protean.adapters.broker.redis import RedisBroker
+
+
+def test_the_folder_uses_its_own_adapters():
+    assert domain.databases["default"].config["provider"] == "postgresql"
+    assert isinstance(domain.brokers["default"]._adapter, RedisBroker)
+
+
+def test_a_user_round_trips():
+    repo = domain.repository_for(User)
+    assert repo.query.all().total == 0
+    user = User(name="Alice")
+    repo.add(user)
+    assert repo.get(user.user_id).name == "Alice"
+```
 
 The override writes to the one `domain.config` that every test shares, and nothing restores it. In a single `pytest` run, tests outside `tests/integration/` that run after this fixture also use PostgreSQL and Redis. Run the integration folder in its own pytest run:
 
@@ -51705,21 +52359,123 @@ Feature files can be organized by domain concept or by test module. The key is c
 
 ## Dual-Mode Testing
 
-Protean's recommended approach for switching between in-memory and real infrastructure is `--protean-env`, which selects a `domain.toml` environment overlay. Test code and fixtures stay the same in both modes:
+The `--protean-env` option selects a `domain.toml` environment overlay. The base configuration names your real adapters. The default `[test]` overlay gives the database, the event store and the broker a URI used only for tests, because [`DomainFixture`](#domainfixture) clears all three after each test. A `[memory]` overlay names the in-memory adapters. The same tests and the same `conftest.py` then run in both modes:
 
 ```
-# Memory mode — fast, no Docker needed
+# Memory mode, with no Docker
 pytest --protean-env memory
 
-# Real mode — default (test), requires infrastructure
+# Real mode, on the adapters that the base configuration names
 pytest
 ```
 
-This works by activating different `domain.toml` environment overlays. Add a `[memory]` overlay that names the in-memory provider for each adapter. The [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/#2-environment-overlays-in-domaintoml) pattern has the TOML.
+The option applies before pytest loads `conftest.py`, so no folder needs its own `conftest.py` to switch adapters. The [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern explains which tests work in both modes and when the modes differ.
 
-Because `--protean-env` applies before pytest loads `conftest.py`, a single `conftest.py` works for both modes, with no per-directory overrides. The "Integration-Ready conftest" recipe above still works, but `--protean-env` is the cleaner approach for most projects.
+### Add a `[memory]` overlay
 
-See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern for the complete setup, CI configuration, and multi-domain guidance.
+Add a `[memory]` section to your `domain.toml` for each adapter that the base configuration names. This file has one database, one event store and one broker:
+
+```
+# Base configuration (development)
+[databases.default]
+provider = "postgresql"
+database_uri = "postgresql://localhost/myapp_local"
+
+[event_store]
+provider = "message_db"
+database_uri = "postgresql://localhost:5433/message_store"
+
+[brokers.default]
+provider = "redis"
+URI = "redis://localhost:6379/0"
+
+# Test overlay: separate stores for tests, sync processing
+[test]
+event_processing = "sync"
+command_processing = "sync"
+
+[test.databases.default]
+database_uri = "postgresql://localhost/myapp_test"
+
+[test.event_store]
+database_uri = "postgresql://localhost:5433/message_store_test"
+
+[test.brokers.default]
+URI = "redis://localhost:6379/1"
+
+# Memory overlay: all in-memory adapters
+[memory]
+event_processing = "sync"
+command_processing = "sync"
+
+[memory.databases.default]
+provider = "memory"
+
+[memory.event_store]
+provider = "memory"
+
+[memory.brokers.default]
+provider = "inline"
+```
+
+Before the first run on real adapters, create the databases `myapp_test` and `message_store_test`, and install Message DB in `message_store_test`.
+
+An adapter without a `[memory]` section keeps its real provider. For a second database named `reporting`, add `[memory.databases.reporting]` with `provider = "memory"`. For a cache named `default`, add `[memory.caches.default]` with `provider = "memory"`.
+
+If your application has several bounded contexts, add `[memory]` sections to each domain's `domain.toml`, one for each adapter that domain uses.
+
+### Run the tests in memory
+
+Pass `--protean-env memory` to any pytest command:
+
+```
+# All tests, in-memory
+pytest --protean-env memory
+
+# One test directory
+pytest tests/application/ --protean-env memory
+
+# With verbose output
+pytest --protean-env memory -v
+```
+
+### Add Makefile targets
+
+Add a target for each command you run often:
+
+```
+test-memory: ## Run all tests with in-memory adapters (no Docker needed)
+    pytest --protean-env memory
+
+test-memory-fast: ## Run fast tests with in-memory adapters
+    pytest -m "not slow" --protean-env memory
+```
+
+### Add a CI fast lane
+
+Add a CI job that runs the tests in memory. The job has no service containers, so it starts sooner than the job that runs on real adapters:
+
+```
+# .github/workflows/ci.yml
+name: CI
+
+on: [push, pull_request]
+
+jobs:
+  test-memory:
+    runs-on: ubuntu-latest
+    # No services section, so the job needs no Docker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --group test
+      - run: uv run pytest --protean-env memory
+```
+
+Keep the CI job that runs on real adapters. The two jobs run in parallel, and the real-adapter job finds the problems that only a real adapter has.
 
 ## Running Tests Selectively
 
@@ -51766,22 +52522,25 @@ pytest tests/unit/test_book.py::test_publish_changes_status
 
 ## Coverage Reporting
 
-Run your test suite with coverage to verify that your business logic meets the 100% coverage target:
-
-```
-# Run all tests with coverage
-pytest --cov=myapp --cov-report=html tests/
-
-# Run with a minimum coverage threshold
-pytest --cov=myapp --cov-fail-under=100 tests/
-```
-
-Exclude setup files from coverage in your `pyproject.toml`:
+Name your package as the coverage source in your `pyproject.toml`, and leave out its setup files:
 
 ```
 [tool.coverage.run]
 source = ["myapp"]
 omit = ["myapp/__init__.py", "myapp/config.py"]
+```
+
+Then run your tests with [coverage.py](https://coverage.readthedocs.io/), which `pytest-cov` also installs. The last command checks the 100% coverage target for your business logic:
+
+```
+# Run all tests with coverage
+coverage run -m pytest tests/
+
+# Write the HTML report to htmlcov/
+coverage html
+
+# Fail when coverage is below the threshold
+coverage report --fail-under=100
 ```
 
 ## Freezing Time
@@ -51848,13 +52607,18 @@ Prefer replacing `domain.clock` to patching `datetime` at module scope. A patch 
 ```
 # fragment
 # BAD: Mocking hides real behavior
-user = Mock(spec=User)
-user.status = "ACTIVE"
+def test_activation_with_a_mock():
+    user = Mock(spec=User)
+    user.status = "ACTIVE"
+    user.activate()
+    assert user.status == "ACTIVE"  # passes even if activate() is broken
+
 
 # GOOD: Use real objects
-user = User(name="John", email="john@example.com")
-user.activate()
-assert user.status == "ACTIVE"
+def test_activation():
+    user = User(name="John", email="john@example.com")
+    user.activate()
+    assert user.status == "ACTIVE"
 ```
 
 ### Don't Share State Between Tests
@@ -51862,14 +52626,17 @@ assert user.status == "ACTIVE"
 ```
 # fragment
 # BAD: Module-level state without cleanup
-users_created = []
+users_created: list[User] = []
+
 
 def test_one():
     users_created.append(User(name="Alice"))
 
+
 def test_two():
     # users_created still has Alice from test_one!
-    assert users_created == []  # fails after test_one
+    assert users_created == []  # fails without the fixture below
+
 
 # GOOD: Use fixtures for cleanup
 @pytest.fixture(autouse=True)
@@ -51887,13 +52654,16 @@ Protean guarantees that fields, value objects, and event dispatch work correctly
 # BAD: Testing that a required field is required
 def test_string_required():
     with pytest.raises(ValidationError):
-        User()  # name is required -- Protean already guarantees this
+        # name is required -- Protean already guarantees this
+        User()  # type: ignore[call-arg]  # pyright: ignore[reportCallIssue]
+
 
 # BAD: Testing value object immutability
 def test_money_is_immutable():
     m = Money(amount=10.0)
-    with pytest.raises(InvalidOperationError):
+    with pytest.raises(IncorrectUsageError):
         m.amount = 20.0  # Protean guarantees immutability
+
 
 # GOOD: Test YOUR business rules and custom logic
 def test_user_cannot_activate_without_email():
@@ -52456,7 +53226,7 @@ pytest --protean-env memory   # In-memory — fast, no Docker
 pytest                        # Real adapters — default (test) overlay
 ```
 
-No test code or fixture changes needed. The flag replaces a `PROTEAN_ENV` already set in your shell. See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern for the complete setup.
+No test code or fixture changes needed. The flag replaces a `PROTEAN_ENV` already set in your shell. See [Dual-Mode Testing](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#dual-mode-testing) for the complete setup.
 
 To switch one adapter at a time, pick it from an environment variable. See [Integration-Ready conftest.py](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#integration-ready-conftestpy). The feature files and step definitions run unchanged against each adapter.
 
@@ -52466,14 +53236,15 @@ Run your full test suite with coverage to verify you're hitting the 100% target 
 
 ```
 # Run all tests with coverage, the integration folder in its own run
-pytest --cov=myapp tests/ --ignore=tests/integration
-pytest --cov=myapp --cov-append --cov-report=html tests/integration/
+coverage run -m pytest tests/ --ignore=tests/integration
+coverage run --append -m pytest tests/integration/
 
-# Fail when the combined coverage is below a threshold
+# Write the HTML report, then fail when the combined coverage is below the threshold
+coverage html
 coverage report --fail-under=100
 ```
 
-[Coverage reporting](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#coverage-reporting) shows how to leave setup files out of the measurement.
+[Coverage reporting](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#coverage-reporting) gives the settings these commands read. They name the package to measure and leave out its setup files.
 
 # Test Query Shape
 
@@ -60399,9 +61170,9 @@ ______________________________________________________________________
 - **[Calling External Systems from Handlers](https://docs.proteanhq.com/dev/patterns/calling-external-systems-from-handlers/index.md)**: A handler method persists or calls out, never both, because the call would otherwise hold the transaction open across the network. Covers splitting a persisting method from a calling one, chaining the call to an event when it needs the write's value, the idempotency-key answer when the two cannot be split, and the multi-facet fan-out recipe.
 - **[Coordinating Long-Running Processes](https://docs.proteanhq.com/dev/patterns/coordinating-long-running-processes/index.md)**: Use a process manager to coordinate multi-step workflows that span multiple aggregates. Covers declarative correlation, lifecycle management, idempotent handlers via status guards, explicit compensation for every forward step, out-of-order event handling, external timeout strategies, and minimal state fields.
 - **[Message Tracing in Event-Driven Systems](https://docs.proteanhq.com/dev/patterns/message-tracing/index.md)**: Thread `correlation_id` and `causation_id` through every command and event in a causal chain. Enables end-to-end debugging, auditing, and cross-service traceability.
-- **[Enrich Messages with Cross-Cutting Metadata](https://docs.proteanhq.com/dev/patterns/message-enrichment/index.md)**: Inject tenant IDs, user context, request trace IDs, and feature flags into every event and command via enrichment hooks. Keeps the domain model clean while ensuring all messages carry operational context in `metadata.extensions`.
+- **[Enrich Messages with Cross-Cutting Metadata](https://docs.proteanhq.com/dev/patterns/message-enrichment/index.md)**: Inject tenant IDs, user context, request trace IDs, and feature flags into every event and command via enrichment hooks. Keeps the domain model clean while ensuring all messages carry operational context in `metadata.extensions`. [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md) gives the steps.
 - **[Multi-Tenancy in Event-Driven Systems](https://docs.proteanhq.com/dev/patterns/multi-tenancy/index.md)**: Carry tenant context in `metadata.extensions` and keep it out of event payloads. Compares row-level isolation with schema-per-tenant and database-per-tenant strategies. [Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md) gives the steps.
-- **[CloudEvents as a Boundary Contract](https://docs.proteanhq.com/dev/patterns/cloudevents-interoperability/index.md)**: Serialize Protean events to the CloudEvents v1.0 standard at system boundaries. Keep internal metadata DDD-native; use `to_cloudevent()` and `from_cloudevent()` as an anti-corruption layer for interoperability with external systems, Kafka topics, and webhooks.
+- **[CloudEvents as a Boundary Contract](https://docs.proteanhq.com/dev/patterns/cloudevents-interoperability/index.md)**: Serialize Protean events to the CloudEvents v1.0 standard at system boundaries. Keep internal metadata DDD-native; use `to_cloudevent()` and `from_cloudevent()` as an anti-corruption layer for interoperability with external systems, Kafka topics, and webhooks. [CloudEvents Interoperability](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/index.md) gives the steps.
 
 ## Architecture & Quality
 
@@ -60409,16 +61180,16 @@ ______________________________________________________________________
 - **[Index Aggregates for Query Paths](https://docs.proteanhq.com/dev/patterns/index-aggregates-for-query-paths/index.md)**: Declare indexes for the query paths an aggregate actually has. Match composite order to filter-then-sort, keep hot-set indexes small with partial indexes, and keep storage-specific tuning out of the domain.
 - **[Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md)**: Different kinds of validation belong at different layers: field constraints for types, value object invariants for concept rules, aggregate invariants for business rules, and handler guards for contextual checks.
 - **[Model Reference Data as Domain Concepts](https://docs.proteanhq.com/dev/patterns/model-reference-data/index.md)**: Avoid the One True Lookup Table. Model each kind of reference data as its own type. Use an enumeration value object when the data is closed and static. Use an aggregate keyed by its natural code when the data is editable. And treat any shared storage table as an adapter detail, never a domain model.
-- **[Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md)**: Keep `created_at`/`updated_at` and `created_by`/`updated_by` off your business methods. Put them on an abstract base with `timestamp(on="create")` and `timestamp(on="save")` fields, and stamp the audit users with a pre-persist enricher that reads the acting user from the domain context.
+- **[Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md)**: Keep `created_at`/`updated_at` and `created_by`/`updated_by` off your business methods. Put them on an abstract base with `timestamp(on="create")` and `timestamp(on="save")` fields, and stamp the audit users with a pre-persist enricher that reads the acting user from the domain context. [Stamp Fields on an Aggregate](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers) gives the steps.
 - **[Thin Handlers, Rich Domain](https://docs.proteanhq.com/dev/patterns/thin-handlers-rich-domain/index.md)**: Handlers orchestrate (load, call, save). Aggregates and domain services contain all business logic. Prevents the anemic domain model anti-pattern and makes domain logic directly testable.
 - **[Choose Between Application Services and Command Handlers](https://docs.proteanhq.com/dev/patterns/application-service-vs-command-handler/index.md)**: Application services for synchronous, API-facing operations that return results. Command handlers for async, event-driven processing via `domain.process()`. Never both for the same aggregate operation.
 - **[Design Projection Granularity Around Consumer Needs](https://docs.proteanhq.com/dev/patterns/projection-granularity/index.md)**: Shape each projection around a UI view or API resource, not around domain entities or API endpoints. Use cross-aggregate projectors, cache-backed projections for volatile data, and shared projections with optional fields to avoid both the mirror-the-aggregate and per-endpoint anti-patterns.
 - **[Treat Projection Rebuilds as a Deployment Strategy](https://docs.proteanhq.com/dev/patterns/projection-rebuilds-as-deployment/index.md)**: Rebuild projections from the event store instead of migrating database schemas, and test each rebuild in staging first. [Rebuild a Projection](https://docs.proteanhq.com/dev/guides/consume-state/rebuild-projections/index.md) gives the steps.
 - **[Bridge the Eventual Consistency Gap in User Interfaces](https://docs.proteanhq.com/dev/patterns/eventual-consistency-in-uis/index.md)**: Three strategies for handling the delay between CQRS writes and reads: optimistic UI for immediate local display, returning write-side results for post-write detail pages, and version polling for critical confirmations.
 - **[Testing Domain Logic in Isolation](https://docs.proteanhq.com/dev/patterns/testing-domain-logic-in-isolation/index.md)**: Test aggregates, value objects, and domain services directly, without handlers, repositories, or infrastructure. Domain model tests should be the majority of your test suite.
-- **[Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md)**: Run the same test suite against in-memory adapters for fast feedback and real infrastructure for final validation. Switch modes with a single configuration flag, zero code changes.
+- **[Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md)**: Run the same test suite against in-memory adapters for fast feedback and real infrastructure for final validation. Switch modes with a single configuration flag, zero code changes. [Dual-Mode Testing](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#dual-mode-testing) gives the steps.
 - **[Test Event-Driven Flows End-to-End](https://docs.proteanhq.com/dev/patterns/testing-event-driven-flows/index.md)**: Three testing levels for event chains: domain model tests for business logic, application tests with sync processing for the wiring, and integration tests with the async engine for subscriptions and priority lanes.
-- **[Setting Up and Tearing Down Databases](https://docs.proteanhq.com/dev/patterns/setting-up-and-tearing-down-database-for-tests/index.md)**: Separate the schema lifecycle (create once, drop once) from the data lifecycle (reset after every test). Applies to all infrastructure, not just databases.
+- **[Setting Up and Tearing Down Databases](https://docs.proteanhq.com/dev/patterns/setting-up-and-tearing-down-database-for-tests/index.md)**: Separate the schema lifecycle (create once, drop once) from the data lifecycle (reset after every test). Applies to all infrastructure, not just databases. [Fixtures and Patterns](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/index.md) gives the steps.
 
 ## Identity & Communication
 
@@ -60427,15 +61198,15 @@ ______________________________________________________________________
 - **[Consuming Events from Other Domains](https://docs.proteanhq.com/dev/patterns/consuming-events-from-other-domains/index.md)**: Using subscribers as anti-corruption layers to receive external events, translate them into your domain's language, and dispatch internal commands or events. Nothing downstream knows the stimulus came from outside.
 - **[Sharing Event Classes Across Domains](https://docs.proteanhq.com/dev/patterns/sharing-event-classes-across-domains/index.md)**: Share schemas (message contracts), not code (class definitions). Each domain defines its own event classes that conform to the agreed-upon schema. Use contract tests to verify compatibility without code dependencies.
 - **[Use Fact Events as Cross-Context Integration Contracts](https://docs.proteanhq.com/dev/patterns/fact-events-as-integration-contracts/index.md)**: Enable `fact_events=True` on aggregates consumed by other bounded contexts. External consumers receive complete state snapshots instead of reconstructing state from granular deltas. Reserve delta events for internal reactions where semantic meaning is essential.
-- **[Publishing Events to External Brokers](https://docs.proteanhq.com/dev/patterns/publishing-events-to-external-brokers/index.md)**: Deliver `published=True` events to external brokers via the outbox pattern. Each external broker gets its own outbox row with independent retry and a stripped metadata envelope. Internal processing is never blocked by external broker failures.
+- **[Publishing Events to External Brokers](https://docs.proteanhq.com/dev/patterns/publishing-events-to-external-brokers/index.md)**: Deliver `published=True` events to external brokers via the outbox pattern. Each external broker gets its own outbox row with independent retry and a stripped metadata envelope. Internal processing is never blocked by external broker failures. [Dispatching Published Events to External Brokers](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/index.md) gives the steps.
 
 ## Operations
 
-- **[Running Data Migrations with Priority Lanes](https://docs.proteanhq.com/dev/patterns/running-data-migrations-with-priority-lanes/index.md)**: Route migration events to a separate backfill lane so they do not block production event processing. Covers the migration script pattern, monitoring, and anti-patterns for data backfills.
+- **[Running Data Migrations with Priority Lanes](https://docs.proteanhq.com/dev/patterns/running-data-migrations-with-priority-lanes/index.md)**: Route migration events to a separate backfill lane so they do not block production event processing. Covers when a migration needs its own lane, and anti-patterns for data backfills. [Run a Data Migration](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/#run-a-data-migration) gives the steps.
 - **[Moving Between Event Stores](https://docs.proteanhq.com/dev/patterns/moving-between-event-stores/index.md)**: Copy an application's events and commands to a new event store at the same stream positions, then point every subscription at the end of the new store. [Move to Another Event Store](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/index.md) gives the steps.
 - **[Classify and Handle Async Processing Errors](https://docs.proteanhq.com/dev/patterns/classify-async-processing-errors/index.md)**: Override `handle_error()` in every production handler. Classify failures as transient (let outbox retry), data errors (route to DLQ), or logic errors (alert immediately). Prevent silent read-model drift.
 - **[Expiring Stale Commands](https://docs.proteanhq.com/dev/patterns/expiring-stale-commands/index.md)**: Attach a deadline to commands whose intent has a validity window. Covers why expiry is a delivery concern (not a domain rule), the sync-vs-async asymmetry, making async expiry observable, and why deadlines stay opt-in.
-- **[Temporal Queries for Audit, Debugging, and Compliance](https://docs.proteanhq.com/dev/patterns/temporal-queries/index.md)**: Use `at_version` and `as_of` on event-sourced repositories as ordinary operations for compliance audits, incident investigation, and customer support. Returned aggregates are read-only, safe to expose through API endpoints.
+- **[Temporal Queries for Audit, Debugging, and Compliance](https://docs.proteanhq.com/dev/patterns/temporal-queries/index.md)**: Use `at_version` and `as_of` on event-sourced repositories as ordinary operations for compliance audits, incident investigation, and customer support. Returned aggregates are read-only, safe to expose through API endpoints. [Temporal Queries](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/index.md) gives the steps.
 - **[Designing for Concurrent Event Processing](https://docs.proteanhq.com/dev/patterns/designing-for-concurrent-event-processing/index.md)**: Prevent race conditions when multiple event handlers process events for the same aggregate concurrently. Maps four concurrency problem classes to existing Protean solutions: combining handlers, Process Managers, OCC, and idempotent operations.
 
 ______________________________________________________________________
@@ -62965,54 +63736,18 @@ ______________________________________________________________________
 
 ## How Protean Supports It
 
-### Producing CloudEvents
+[CloudEvents Interoperability](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/index.md) gives the steps:
 
-Every `Message` has a `to_cloudevent()` method that derives all CloudEvents attributes from existing Protean metadata:
-
-```
-# fragment
-from protean.utils.eventing import Message
-
-message = Message.from_domain_object(event)
-cloud_event = message.to_cloudevent()
-
-# Publish to external topic
-kafka_producer.send("orders", json.dumps(cloud_event))
-```
-
-All required CloudEvents attributes (`specversion`, `id`, `type`, `source`) are derived automatically. Protean adds its own metadata (causal chains, checksums, sequence tracking) to the CloudEvent as `protean`-namespaced extension attributes.
-
-### Consuming CloudEvents
-
-Parse incoming CloudEvents into Protean messages:
-
-```
-# fragment
-message = Message.from_cloudevent(cloud_event_dict)
-
-# For external events: access data directly
-order_id = message.data["order_id"]
-
-# For Protean-originated events: reconstruct the domain object
-event = message.to_domain_object()
-```
-
-### Configuring source
-
-The CloudEvents `source` attribute identifies your bounded context. Configure it in `domain.toml`:
-
-```
-source_uri = "https://orders.example.com"
-```
-
-If not configured, Protean derives it from the domain name: `urn:protean:<normalized_domain_name>`.
+- **Produce:** Convert an event with `to_cloudevent()` in [Create a CloudEvent](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/#producing-cloudevents).
+- **Consume:** Parse a CloudEvent with `from_cloudevent()` in [Read a CloudEvent](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/#consuming-cloudevents).
+- **Source:** Name your bounded context with `source_uri` in [Set the source of your events](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/#configuring-source).
 
 ### Extension philosophy
 
 CloudEvents deliberately has a small core (4 required attributes) with an extension model for domain-specific concerns. Protean uses this exactly as intended:
 
 - **Core attributes** cover interoperability (who sent it, what type, when).
-- **`protean`-prefixed extensions** carry DDD-specific metadata that Protean consumers understand but generic consumers can ignore.
+- **Protean's extensions** carry DDD-specific metadata that Protean consumers understand but generic consumers can ignore. The guide's [example](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/#producing-cloudevents) shows their names.
 - **User extensions** from [message enrichers](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md) are merged directly into the CloudEvent.
 
 ______________________________________________________________________
@@ -64660,7 +65395,7 @@ The subscriber:
 
 Payload shape
 
-The examples on this page read flat JSON payloads, like the ones under [Handling External Schema Changes](#handling-external-schema-changes). That is the shape a producer outside Protean usually sends. When the producer is a Protean domain publishing through its outbox, the event fields are in `payload["data"]` and the event type is in `payload["metadata"]["headers"]["type"]`. [Publishing Events to External Brokers](https://docs.proteanhq.com/dev/patterns/publishing-events-to-external-brokers/#step-4-consume-on-the-other-side) shows a subscriber that reads that shape.
+The examples on this page read flat JSON payloads, like the ones under [Handling External Schema Changes](#handling-external-schema-changes). That is the shape a producer outside Protean usually sends. When the producer is a Protean domain publishing through its outbox, the event fields are in `payload["data"]` and the event type is in `payload["metadata"]["headers"]["type"]`. [Read the event in the consuming domain](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/#read-the-event-in-the-consuming-domain) shows a subscriber that reads that shape.
 
 Note
 
@@ -67712,7 +68447,7 @@ The primitives above do not cover one specific case: a single high-throughput ha
 
 Quick Start
 
-Already familiar with the concept? Add a `[memory]` section to your `domain.toml` (see [Step 1](#step-1-add-the-memory-overlay-to-domaintoml)) and run `pytest --protean-env memory`. That's it.
+Already familiar with the concept? [Add a `[memory]` overlay](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#add-a-memory-overlay) to your `domain.toml` and run `pytest --protean-env memory`.
 
 ## The Problem
 
@@ -67778,44 +68513,7 @@ Each memory adapter implements its port and the capabilities it declares: create
 
 ### 2. Environment Overlays in `domain.toml`
 
-The `domain.toml` configuration file supports environment-specific sections that are deep-merged on top of the base configuration when `PROTEAN_ENV` is set:
-
-```
-# Base configuration (development)
-[databases.default]
-provider = "postgresql"
-database_uri = "postgresql://localhost/myapp_local"
-
-[event_store]
-provider = "message_db"
-database_uri = "postgresql://localhost:5433/message_store"
-
-[brokers.default]
-provider = "redis"
-URI = "redis://localhost:6379/0"
-
-# Test overlay: separate database, sync processing
-[test]
-event_processing = "sync"
-command_processing = "sync"
-
-[test.databases.default]
-database_uri = "postgresql://localhost/myapp_test"
-
-# Memory overlay: all in-memory adapters
-[memory]
-event_processing = "sync"
-command_processing = "sync"
-
-[memory.databases.default]
-provider = "memory"
-
-[memory.event_store]
-provider = "memory"
-
-[memory.brokers.default]
-provider = "inline"
-```
+The `domain.toml` configuration file supports environment-specific sections that are deep-merged on top of the base configuration when `PROTEAN_ENV` is set. The fixtures guide has [a `domain.toml` with a `[test]` and a `[memory]` overlay](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#add-a-memory-overlay).
 
 When `PROTEAN_ENV=memory`, the `[memory]` section is deep-merged on top of the base configuration, replacing the adapter providers. Leftover keys like `database_uri` and `URI` remain but are harmlessly ignored by memory adapters.
 
@@ -67837,63 +68535,18 @@ ______________________________________________________________________
 
 ## Applying the Pattern
 
-### Step 1: Add the `[memory]` Overlay to `domain.toml`
+The fixtures guide gives the steps:
 
-Append the `[memory]` section of the [overlay file](#2-environment-overlays-in-domaintoml) above to your existing `domain.toml`.
-
-If your application has multiple bounded contexts, add the section to each domain's `domain.toml`. It is identical across domains, because memory adapters need no domain-specific configuration.
-
-### Step 2: Run Tests in Memory Mode
-
-```
-# All tests, in-memory
-pytest --protean-env memory
-
-# Specific test directory
-pytest tests/application/ --protean-env memory
-
-# With verbose output
-pytest --protean-env memory -v
-```
-
-### Step 3: Add Convenience Targets
-
-Add Makefile targets (or equivalent) for developer ergonomics:
-
-```
-test-memory: ## Run all tests with in-memory adapters (no Docker needed)
-    pytest --protean-env memory
-
-test-memory-fast: ## Run fast tests with in-memory adapters
-    pytest -m "not slow" --protean-env memory
-```
-
-### Step 4: Add a CI Fast Lane
-
-Add a parallel CI job that runs memory-mode tests without service containers. This job starts faster, uses fewer resources, and provides rapid feedback:
-
-```
-# .github/workflows/ci.yml
-test-memory:
-  runs-on: ubuntu-latest
-  # No services section -- no Docker needed
-  steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-python@v5
-      with:
-        python-version: "3.12"
-    - uses: astral-sh/setup-uv@v5
-    - run: uv sync --group test
-    - run: uv run pytest --protean-env memory
-```
-
-The existing real-adapter CI job continues to run in parallel, catching any adapter-specific issues.
+- [Add a `[memory]` overlay](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#add-a-memory-overlay)
+- [Run the tests in memory](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#run-the-tests-in-memory)
+- [Add Makefile targets](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#add-makefile-targets)
+- [Add a CI fast lane](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#add-a-ci-fast-lane)
 
 ______________________________________________________________________
 
 ## Multi-Domain Applications
 
-For applications with multiple bounded contexts (each with its own `domain.toml`), the pattern scales naturally. Each domain gets the same `[memory]` overlay:
+For applications with multiple bounded contexts (each with its own `domain.toml`), the pattern scales naturally. Each domain gets a `[memory]` overlay for the adapters it uses:
 
 ```
 src/
@@ -72305,6 +72958,8 @@ ______________________________________________________________________
 
 ## Applying the Pattern
 
+The guide gives the steps to [register the enrichers](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#registration), [read the metadata in a handler](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#use-the-metadata-in-a-handler), [set fields on the aggregate itself](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers) and [test an enricher](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#test-an-enricher).
+
 ### Setting Up Tenant Context
 
 In a multi-tenant SaaS application, every request arrives with a tenant identifier, typically extracted from an authentication token, a request header, or a subdomain. The application stores this in Protean's global context `g` early in the request lifecycle.
@@ -72347,13 +73002,9 @@ class TenantContextMiddleware:
         await self.app(scope, receive, send)
 ```
 
-### Registering Enrichers
-
-With tenant context in `g`, register enrichers that copy `tenant_id`, `user_id` and `request_id` into every event and command, as [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#registration) shows.
-
 ### Clean Domain Model
 
-With enrichers handling cross-cutting metadata, the domain model carries only business data:
+The enrichers copy `tenant_id`, `user_id` and `request_id` from `g` into every event and command, so the domain model carries only business data:
 
 ```
 from protean.exceptions import ValidationError
@@ -72411,81 +73062,6 @@ When `order.place()` calls `raise_()`, Protean runs all registered event enriche
 - **Payload:** `order_id`, `customer_id`, `items`, `total`
 - **Extensions:** `tenant_id`, `user_id`, `request_id`
 
-### Consuming Enriched Metadata
-
-Downstream handlers access extensions from the message metadata. In async processing, the server deserializes the stored message and enriched extensions are available on the message object.
-
-#### Tenant-Scoped Event Handler
-
-The handler belongs to `Inventory` but reacts to an `Order` event, so it sets `stream_category` to the order stream:
-
-```
-class Inventory(Aggregate):
-    product_id: str = auto(identifier=True)
-    reservations: list[dict[str, Any]] = field(default_factory=list)
-
-    def reserve(self, order_id: str, quantity: int, tenant_id: str) -> None:
-        self.reservations = [
-            *self.reservations,
-            {"order_id": order_id, "quantity": quantity, "tenant_id": tenant_id},
-        ]
-
-
-class InventoryEventHandler(
-    EventHandler,
-    part_of=Inventory,
-    stream_category="saasapp::order",
-):
-    @handle(OrderPlaced)
-    def reserve_stock(self, event: OrderPlaced):
-        # Access enriched metadata from the message in context
-        tenant_id = g.message_in_context.metadata.extensions.get("tenant_id")
-
-        repo = current_domain.repository_for(Inventory)
-        for item in event.items:
-            inventory = repo.get(item["product_id"])
-            inventory.reserve(
-                order_id=event.order_id,
-                quantity=item["quantity"],
-                tenant_id=tenant_id,  # Pass to domain logic if needed
-            )
-            repo.add(inventory)
-```
-
-#### Audit-Aware Projector
-
-```
-class OrderAuditProjection(Projection):
-    order_id: OrderId = auto(identifier=True)
-    action: str
-    performed_by: str | None = None
-    request_id: str | None = None
-    tenant_id: str | None = None
-    timestamp: datetime.datetime | None = None
-
-
-class OrderAuditProjector(
-    Projector,
-    projector_for=OrderAuditProjection,
-    aggregates=[Order],
-):
-    @handle(OrderPlaced)
-    def on_order_placed(self, event: OrderPlaced):
-        extensions = g.message_in_context.metadata.extensions
-
-        repo = current_domain.repository_for(OrderAuditProjection)
-        repo.add(
-            OrderAuditProjection(
-                order_id=event.order_id,
-                action="placed",
-                performed_by=extensions.get("user_id", "unknown"),
-                request_id=extensions.get("request_id"),
-                tenant_id=extensions.get("tenant_id"),
-                timestamp=g.message_in_context.metadata.headers.time,
-            )
-        )
-```
-
 ### Conditional Enrichment
 
 Enrichers can inspect the event or aggregate to decide what metadata to add. This is useful when different event types need different extensions:
@@ -72528,18 +73104,6 @@ def enrich_with_tracing(event, aggregate):
 ```
 
 This lets you correlate domain events with infrastructure spans in tools like Jaeger, Zipkin, or Datadog, while keeping the domain model free of tracing infrastructure.
-
-### Functional Registration
-
-For enrichers that you define in a separate module or register conditionally, call the [`register_*` methods](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#registration) in place of the decorators.
-
-### Stamping Fields on the Aggregate
-
-Command and event enrichers add to message metadata. To set fields on the aggregate itself, such as `updated_by`, register an aggregate enricher with `@domain.aggregate_enricher`. It receives the aggregate just before a repository saves it and sets fields on it in place. See [Stamp fields on an aggregate before a save](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers) and [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md).
-
-### Testing with Enrichers
-
-A test that checks enriched metadata sets the values on `g` first and then reads the event's [extensions](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#accessing-extensions).
 
 ### End-to-End: Multi-Tenant SaaS
 
@@ -72681,6 +73245,7 @@ Related reading
 
 **Patterns:**
 
+- [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md): Who created and last changed an aggregate.
 - [Message Tracing](https://docs.proteanhq.com/dev/patterns/message-tracing/index.md): Correlation and causation IDs for traceability.
 - [Consuming Events from Other Domains](https://docs.proteanhq.com/dev/patterns/consuming-events-from-other-domains/index.md): Enriching external events during translation.
 
@@ -76193,198 +76758,53 @@ The producing bounded context's responsibility ends at broker push. It does not 
 
 ### Core Principles
 
-1. **Transactional atomicity**: Internal and external outbox rows are written in the same database transaction as the aggregate mutation. No event is ever partially published.
+1. **Transactional atomicity**: On a database with transactions, internal and external outbox rows are written in one transaction, together with the change to a state-based aggregate. An event-sourced aggregate's events can be [stored before their outbox rows](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/#the-event-store-is-the-durable-anchor).
 1. **Independent failure isolation**: External broker downtime does not block internal event processing. Each outbox row advances through the lifecycle independently.
 1. **Clean external envelope**: External consumers receive only the fields they need: headers for deduplication, domain context for routing, and user-provided extensions. Internal routing fields (`expected_version`, `asynchronous`, `priority`) are stripped.
 1. **Zero-change backward compatibility**: The feature activates only when the outbox is on and `external_brokers` is explicitly configured. Existing deployments are unaffected.
 
 ______________________________________________________________________
 
-## How Protean Supports It
+## Applying the Pattern
 
-### Configuration
+[Dispatching Published Events to External Brokers](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/index.md) gives the steps:
 
-Turn on the outbox and add the external broker(s) to its configuration:
-
-```
-# domain.toml
-[server]
-default_subscription_type = "stream"     # Turns on the outbox
-
-[brokers.default]
-provider = "redis"
-URI = "redis://localhost:6379/0"
-
-[brokers.partner_events]
-provider = "redis"
-URI = "redis://partner-redis:6379/0"
-
-[outbox]
-broker = "default"                       # Internal broker
-external_brokers = ["partner_events"]    # External broker(s) for published events
-messages_per_tick = 50
-tick_interval = 1
-```
-
-If your domain already uses stream subscriptions, the outbox is already on and `external_brokers` is the only new setting. No code changes to aggregates, events, or handlers.
-
-### What Happens at Commit Time
-
-When a Unit of Work commits an aggregate that raised a `published=True` event:
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                   Database Transaction                       │
-│                                                             │
-│  ┌─────────────┐  ┌──────────────────────────────────────┐  │
-│  │ Aggregate   │  │ Outbox Table                         │  │
-│  │ mutation    │  │                                      │  │
-│  │ (orders)    │  │  Row 1: target_broker = "default"    │  │
-│  │             │  │  Row 2: target_broker = "partner"    │  │
-│  └─────────────┘  └──────────────────────────────────────┘  │
-│                                                             │
-│  Both written in the same transaction                       │
-└─────────────────────────────────────────────────────────────┘
-```
-
-For a non-published event, only the internal row (Row 1) is created.
-
-### Outbox Processing
-
-The Engine creates separate `OutboxProcessor` instances for each broker:
-
-```
-Internal Processor                    External Processor
-─────────────────                    ──────────────────
-Polls: target_broker = "default"     Polls: target_broker = "partner_events"
-Publishes to: default (Redis)        Publishes to: partner_events (Redis)
-Envelope: full internal metadata     Envelope: stripped external metadata
-Priority lanes: yes                  Priority lanes: no (external only)
-Trace event: outbox.published        Trace event: outbox.external_published
-```
-
-Each processor runs independently. If the external broker is down, the external row retries on its own schedule while internal processing continues uninterrupted.
-
-### External Message Envelope
-
-The external envelope strips internal-only fields while preserving everything an external consumer needs:
-
-| Field                     | Kept                    | Stripped | Why                             |
-| ------------------------- | ----------------------- | -------- | ------------------------------- |
-| `headers.id`              | Yes                     |          | Idempotency / deduplication key |
-| `headers.type`            | Yes                     |          | Event type for routing          |
-| `headers.time`            | Yes                     |          | Event timestamp                 |
-| `headers.stream`          | Yes                     |          | Origin stream                   |
-| `headers.traceparent`     | Yes                     |          | Distributed tracing             |
-| `domain.fqn`              | Yes                     |          | Fully qualified event name      |
-| `domain.kind`             | Yes                     |          | MESSAGE / EVENT / COMMAND       |
-| `domain.version`          | Yes                     |          | Schema version                  |
-| `domain.sequence_id`      | Yes                     |          | Event ordering                  |
-| `domain.correlation_id`   | Yes                     |          | Correlation tracking            |
-| `domain.causation_id`     | Yes                     |          | Causal chain                    |
-| `domain.origin_stream`    | Yes                     |          | Where the event originated      |
-| `domain.stream_category`  | Yes                     |          | Routing category                |
-| `domain.expected_version` |                         | Yes      | Internal concurrency control    |
-| `domain.asynchronous`     |                         | Yes      | Internal processing flag        |
-| `domain.priority`         |                         | Yes      | Internal priority routing       |
-| `event_store.*`           |                         | Yes      | Internal store positions        |
-| `envelope.checksum`       |                         | Yes      | Internal integrity check        |
-| `extensions.*`            | Yes                     |          | User-provided enrichments       |
-| `envelope.specversion`    | Yes (hardcoded `"1.0"`) |          | Protocol version                |
+- **Events:** Mark the events of your public contract in [Mark events as published](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/#1-mark-events-as-published).
+- **Configuration:** Name the brokers in [Configure the external broker](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/#2-configure-the-external-broker).
+- **Server:** Run the outbox processors in [Start the server](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/#4-start-the-server).
+- **Consumer:** Translate the event into a command in [Read the event in the consuming domain](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/#read-the-event-in-the-consuming-domain).
+- **Several partners:** Send one event to more than one broker in [Multiple external brokers](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/#multiple-external-brokers).
 
 ______________________________________________________________________
 
-## Applying the Pattern
+## External Message Envelope
 
-### Step 1: Mark events as published
+The guide shows [an external message](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/#what-the-external-consumer-receives). The table lists the metadata fields that Protean keeps in that message, the fields it strips, and the reason for each:
 
-```
-class OrderShipped(Event, part_of=Order, published=True):
-    order_id: OrderId
-    shipped_at: datetime.datetime
-    tracking_number: str | None = field(max_length=50, default=None)
-
-
-class OrderNoteAdded(Event, part_of=Order):
-    """Internal-only event — not published."""
-
-    order_id: OrderId
-    note: str | None = None
-```
-
-Only `OrderShipped` will be dispatched to external brokers. `OrderNoteAdded` flows only through the internal broker.
-
-### Step 2: Configure external brokers
-
-```
-[server]
-default_subscription_type = "stream"
-
-[brokers.default]
-provider = "redis"
-URI = "redis://localhost:6379/0"
-
-[brokers.fulfillment_broker]
-provider = "redis"
-URI = "redis://fulfillment-redis:6379/0"
-
-[brokers.analytics_broker]
-provider = "redis"
-URI = "redis://analytics-redis:6379/0"
-
-[outbox]
-broker = "default"
-external_brokers = ["fulfillment_broker", "analytics_broker"]
-```
-
-With this configuration, `OrderShipped` creates three outbox rows:
-
-1. `target_broker = "default"`: Internal event handlers, projectors
-1. `target_broker = "fulfillment_broker"`: Fulfillment bounded context
-1. `target_broker = "analytics_broker"`: Analytics pipeline
-
-### Step 3: Start the server
-
-```
-protean server --domain=my_domain
-```
-
-The Engine automatically creates outbox processors for each broker. No additional flags or commands needed.
-
-### Step 4: Consume on the other side
-
-In the consuming bounded context, use a subscriber to receive the event:
-
-```
-# In the Fulfillment domain
-fulfillment = Domain(name="Fulfillment")
-
-
-class Shipment(Aggregate):
-    shipment_id: str = auto(identifier=True)
-    order_id: str
-    tracking_number: str | None = field(max_length=50, default=None)
-
-
-class CreateShipment(Command, part_of=Shipment):
-    order_id: str
-    tracking_number: str | None = field(max_length=50, default=None)
-
-
-class OrderEventSubscriber(Subscriber, broker="default", stream="myapp::order"):
-    def __call__(self, payload: dict) -> None:
-        event_type = payload.get("metadata", {}).get("headers", {}).get("type", "")
-        if event_type == "MyApp.OrderShipped.v1":
-            data = payload.get("data", {})
-            fulfillment.process(
-                CreateShipment(
-                    order_id=data["order_id"],
-                    tracking_number=data["tracking_number"],
-                )
-            )
-```
-
-The subscriber acts as an anti-corruption layer, translating the external event into a domain command. The consuming domain never depends on the producing domain's internal event classes.
+| Field                     | Kept                    | Stripped | Why                                         |
+| ------------------------- | ----------------------- | -------- | ------------------------------------------- |
+| `headers.id`              | Yes                     |          | Idempotency / deduplication key             |
+| `headers.type`            | Yes                     |          | Event type for routing                      |
+| `headers.time`            | Yes                     |          | Event timestamp                             |
+| `headers.stream`          | Yes                     |          | Origin stream                               |
+| `headers.traceparent`     | Yes                     |          | Distributed tracing                         |
+| `headers.idempotency_key` | Yes                     |          | Command deduplication key, null on an event |
+| `headers.deadline`        | Yes                     |          | Command expiry time, null on an event       |
+| `domain.fqn`              | Yes                     |          | Fully qualified event name                  |
+| `domain.kind`             | Yes                     |          | MESSAGE / EVENT / COMMAND                   |
+| `domain.version`          | Yes                     |          | Schema version                              |
+| `domain.sequence_id`      | Yes                     |          | Event ordering                              |
+| `domain.correlation_id`   | Yes                     |          | Correlation tracking                        |
+| `domain.causation_id`     | Yes                     |          | Causal chain                                |
+| `domain.origin_stream`    | Yes                     |          | Where the event originated                  |
+| `domain.stream_category`  | Yes                     |          | Routing category                            |
+| `domain.expected_version` |                         | Yes      | Internal concurrency control                |
+| `domain.asynchronous`     |                         | Yes      | Internal processing flag                    |
+| `domain.priority`         |                         | Yes      | Internal priority routing                   |
+| `event_store.*`           |                         | Yes      | Internal store positions                    |
+| `envelope.checksum`       |                         | Yes      | Internal integrity check                    |
+| `extensions.*`            | Yes                     |          | User-provided enrichments                   |
+| `envelope.specversion`    | Yes (hardcoded `"1.0"`) |          | Protocol version                            |
 
 ______________________________________________________________________
 
@@ -77078,199 +77498,12 @@ ______________________________________________________________________
 
 ## Applying the Pattern
 
-### A Complete Migration Script
+[Using Priority Lanes](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/index.md) gives the steps:
 
-The script works on this `Customer` aggregate. Priority lanes are switched on in the domain's configuration:
-
-```
-from protean import Aggregate, Command, CommandHandler, Domain, Event, handle
-from protean.fields import auto
-from protean.utils.globals import current_domain
-
-domain = Domain(
-    name="Identity",
-    config={
-        "command_processing": "sync",
-        "server": {
-            "default_subscription_type": "stream",
-            "priority_lanes": {"enabled": True, "threshold": 0},
-        },
-    },
-)
-
-
-type CustomerId = str
-
-
-class Customer(Aggregate):
-    customer_id: CustomerId = auto(identifier=True)
-    name: str
-    lifetime_spend: float = 0.0
-    loyalty_tier: str | None = None
-
-    def assign_tier(self, tier: str) -> None:
-        self.loyalty_tier = tier
-        self.raise_(
-            LoyaltyTierAssigned(customer_id=self.customer_id, loyalty_tier=tier)
-        )
-
-
-class LoyaltyTierAssigned(Event, part_of=Customer):
-    customer_id: CustomerId
-    loyalty_tier: str
-
-
-class UpdateCustomerTier(Command, part_of=Customer):
-    customer_id: CustomerId
-    loyalty_tier: str
-
-
-class CustomerCommandHandler(CommandHandler, part_of=Customer):
-    @handle(UpdateCustomerTier)
-    def update_tier(self, command: UpdateCustomerTier) -> None:
-        repo = current_domain.repository_for(Customer)
-        customer = repo.get(command.customer_id)
-        customer.assign_tier(command.loyalty_tier)
-        repo.add(customer)
-
-
-domain.init()
-```
-
-Here is a migration script that backfills a `loyalty_tier` field on existing customer records. The script wraps all `domain.process()` calls inside a `processing_priority(Priority.LOW)` context manager. The script reads customers one page at a time, because a query returns at most 100 records unless you set a limit.
-
-```
-"""migrate_loyalty_tiers.py
-
-Backfill loyalty_tier on all existing customers based on their
-total lifetime spend. Uses Priority.LOW so that events produced
-by this script are routed to the backfill lane.
-"""
-
-import logging
-import sys
-import time
-
-from protean.utils.processing import Priority, processing_priority
-
-logger = logging.getLogger(__name__)
-
-TIER_THRESHOLDS = [
-    (10000, "platinum"),
-    (5000, "gold"),
-    (1000, "silver"),
-    (0, "bronze"),
-]
-
-
-def determine_tier(lifetime_spend: float) -> str:
-    for threshold, tier in TIER_THRESHOLDS:
-        if lifetime_spend >= threshold:
-            return tier
-    return "bronze"
-
-
-def customers_in_batches(batch_size: int):
-    # A query returns 100 records unless told otherwise, so page through
-    # the table instead of reading it with a single `all()`. Production
-    # keeps writing while the script runs, so each page starts after the
-    # last ID seen. With an offset, deleting a row from an earlier page
-    # would shift a later row back past the offset, and it would be skipped.
-    query = (
-        domain.repository_for(Customer).query.order_by("customer_id").limit(batch_size)
-    )
-    page = query.all()
-    while page.items:
-        yield page
-        if not page.has_next:
-            return
-        page = query.filter(customer_id__gt=page.items[-1].customer_id).all()
-
-
-def run_migration(batch_size: int = 100, dry_run: bool = False):
-    with domain.domain_context():
-        total = domain.repository_for(Customer).query.all().total
-        logger.info(f"Found {total} customers to migrate")
-
-        if dry_run:
-            logger.info("Dry run mode -- no changes will be made")
-            return
-
-        migrated = 0
-        errors = 0
-        start_time = time.time()
-
-        # Wrap the entire migration in a LOW priority context.
-        # Every command processed inside this block will produce
-        # events tagged with priority=-50, routed to backfill.
-        with processing_priority(Priority.LOW):
-            for page in customers_in_batches(batch_size):
-                for customer in page.items:
-                    try:
-                        tier = determine_tier(customer.lifetime_spend)
-                        domain.process(
-                            UpdateCustomerTier(
-                                customer_id=customer.customer_id,
-                                loyalty_tier=tier,
-                            )
-                        )
-                        migrated += 1
-                    except Exception as exc:
-                        logger.error(
-                            f"Failed to migrate customer {customer.customer_id}: {exc}"
-                        )
-                        errors += 1
-
-                elapsed = time.time() - start_time
-                rate = migrated / elapsed if elapsed > 0 else 0
-                logger.info(
-                    f"Progress: {migrated + errors}/{total} "
-                    f"({rate:.0f} records/sec, "
-                    f"{migrated} migrated, {errors} errors)"
-                )
-
-        elapsed = time.time() - start_time
-        logger.info(
-            f"Migration complete: {migrated}/{total} migrated, "
-            f"{errors} errors, {elapsed:.1f}s elapsed"
-        )
-
-
-if __name__ == "__main__":
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(message)s",
-    )
-    dry_run = "--dry-run" in sys.argv
-    run_migration(dry_run=dry_run)
-```
-
-### Running the Script
-
-Run a dry run first to verify the migration logic:
-
-```
-python migrate_loyalty_tiers.py --dry-run
-```
-
-Then run the migration while production is running:
-
-```
-python migrate_loyalty_tiers.py
-```
-
-### Key Points
-
-1. **`processing_priority(Priority.LOW)`** wraps all `domain.process()` calls. Every event produced inside the block is tagged with `priority=-50` in the outbox record.
-1. **The OutboxProcessor** reads these outbox records and checks `message.priority < threshold`. With the threshold at 0 in this domain, the events are published to `identity::customer:backfill` instead of `identity::customer`.
-1. **The StreamSubscription** first does a non-blocking read on `identity::customer` (primary). Only when the primary stream is empty does it read `identity::customer:backfill`, in one blocking read that waits on both streams. Production events are always processed first.
-1. **No handler changes needed**: A projector processes events identically regardless of which lane they arrived on.
-
-### Monitoring During the Migration
-
-Watch the consumer groups of `identity::customer` and `identity::customer:backfill` to track progress. [Verify That Routing Works](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/#verify-that-routing-works) has the commands, what `lag` and `pending` mean, and how to tell that every event succeeded.
-
-If you are running the [Observatory](https://docs.proteanhq.com/dev/reference/server/observability/index.md), `outbox.published` traces show each migration event as it is published. Their `stream` field is the stream category (`identity::customer`), not the backfill stream, so use `XINFO GROUPS` to confirm which lane the events went to.
+- **Configuration:** Turn the lanes on and give the outbox a durable database in [Enable Priority Lanes](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/#enable-priority-lanes).
+- **Script:** Backfill a field on every customer in [Write the migration script](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/#write-the-migration-script).
+- **Run:** Do a dry run, then the real run, in [Run the script](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/#run-the-script).
+- **Monitoring:** Follow the lag of both streams in [Verify That Routing Works](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/#verify-that-routing-works).
 
 ______________________________________________________________________
 
@@ -77404,77 +77637,15 @@ ______________________________________________________________________
 
 ## Applying the Pattern
 
-### In-Memory Only
-
-The simplest configuration. No schema management is needed because in-memory adapters have no persistent schema. In `tests/conftest.py`:
-
-```
-# fragment
-import pytest
-from orderdesk import domain
-
-from protean.integrations.pytest import DomainFixture
-
-
-@pytest.fixture(scope="session")
-def app_fixture():
-    domain.config["event_processing"] = "sync"
-    domain.config["command_processing"] = "sync"
-
-    fixture = DomainFixture(domain)
-    fixture.setup()  # domain.init() + create schema
-    yield fixture
-    fixture.teardown()  # drop schema
-
-
-@pytest.fixture(autouse=True)
-def _ctx(app_fixture):
-    with app_fixture.domain_context():  # resets all data on exit
-        yield
-```
-
-This is sufficient for most development workflows. The domain is initialized once, and `domain_context()` resets all data between tests automatically.
-
-Two tests that each expect an empty store show the reset. Whichever test runs second fails if the first test's order is still there:
-
-```
-# fragment
-from orderdesk import Order, domain
-
-
-# Each test starts by checking the store is empty, so whichever runs second
-# fails if the first test's order leaked into it.
-def test_first_order_is_saved():
-    repo = domain.repository_for(Order)
-    assert repo.query.all().total == 0
-    repo.add(Order(customer_id="c1", total=100.0))
-    assert repo.query.all().total == 1
-
-
-def test_second_order_is_saved():
-    repo = domain.repository_for(Order)
-    assert repo.query.all().total == 0
-    repo.add(Order(customer_id="c2", total=250.0))
-    assert repo.query.all().total == 1
-
-
-def test_the_domain_runs_events_and_commands_in_process():
-    assert domain.config["event_processing"] == "sync"
-    assert domain.config["command_processing"] == "sync"
-```
-
-______________________________________________________________________
-
-### Other Setups
-
 The fixtures guide has a `conftest.py` for each of these:
 
+- [Keep every test in memory](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#minimal-conftestpy): The in-memory adapters have no schema to manage.
 - [Pick the infrastructure per run](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#integration-ready-conftestpy): One environment variable selects the database, and can bring in a real broker and event store with it.
 - [Separate unit and integration folders](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#custom-domain-configuration): The unit tests stay in memory, and the integration folder overrides the adapters.
 
 Prefer `--protean-env` for whole-suite switching
 
-To switch every adapter between in-memory and real infrastructure at once, Protean's `--protean-env` flag is simpler than manual environment variables. Define a `[memory]` overlay in `domain.toml` and run `pytest --protean-env memory`. The flag replaces a `PROTEAN_ENV` already set in your shell. See [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) for the full setup.
+To switch every adapter between in-memory and real infrastructure at once, Protean's `--protean-env` flag is simpler than manual environment variables. Define a `[memory]` overlay in `domain.toml` and run `pytest --protean-env memory`. The flag replaces a `PROTEAN_ENV` already set in your shell. The guide's [Dual-Mode Testing](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#dual-mode-testing) section has the steps.
 
 ______________________________________________________________________
 
@@ -78122,9 +78293,17 @@ ______________________________________________________________________
 
 ## Applying the Pattern
 
+[Temporal Queries](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/index.md) gives the steps:
+
+- **Event position:** Use `at_version` in [Load an aggregate at a version](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#load-an-aggregate-at-a-version).
+- **Calendar time:** Use `as_of`, and compare a past state with the current one, in [Load an aggregate at a time](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#load-an-aggregate-at-a-time).
+- **Writes:** Load the latest version before a change in [Change the latest version instead of a past one](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#read-only-aggregates).
+- **Service:** Give audit and support teams one class to call in [Write an application service for past states](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#write-an-application-service-for-past-states).
+- **API:** Let those teams run the queries without an engineer in [Serve past states from an API](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#serve-past-states-from-an-api).
+
 ### The event-sourced aggregate
 
-A financial compliance domain with an `Account` aggregate that tracks identity verification and transaction limits:
+This `Account` aggregate of a financial compliance domain tracks identity verification and transaction limits. The last example in [Using temporal data for writes](#using-temporal-data-for-writes) changes it:
 
 ```
 from __future__ import annotations
@@ -78132,8 +78311,9 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from enum import Enum
 
-from protean import Aggregate, ApplicationService, Domain, Event, apply
+from protean import Aggregate, Domain, Event, apply
 from protean.fields import auto
+from protean.utils.globals import current_domain
 
 compliance = Domain(name="Compliance")
 
@@ -78257,190 +78437,6 @@ class Account(Aggregate, event_sourced=True):
         self.suspension_reason = event.reason
 ```
 
-### Basic temporal query with `at_version`
-
-Reconstruct the account after a specific number of events. Version 0 is the state after the first event. Version 1 adds the second event, etc.
-
-The examples on this page read an account with five events. The `record_account_history` function below writes the five events in three saves:
-
-```
-from protean.utils.globals import current_domain
-
-
-def record_account_history(account_id: str = "acct-1001") -> None:
-    repo = current_domain.repository_for(Account)
-
-    # v0: opened, v1: verified
-    account = Account.open(account_id, "Jane Doe", "jane@example.com")
-    account.verify_identity("full", verifier="kyc-team")
-    repo.add(account)
-
-    # v2 and v3: the limit is raised twice
-    account = repo.get(account_id)
-    account.change_transaction_limit(50_000.00, reason="Business account")
-    account.change_transaction_limit(100_000.00, reason="Annual review")
-    repo.add(account)
-
-    # v4: suspended
-    account = repo.get(account_id)
-    account.suspend(reason="Suspicious activity")
-    repo.add(account)
-```
-
-Read the account back at its current version and at version 1:
-
-```
-from typing import cast
-
-from protean import EventSourcedRepository
-
-
-def inspect_account_at_version_1() -> None:
-    # Account history: v0=Opened, v1=Verified, v2=LimitRaised(50k),
-    #                  v3=LimitRaised(100k), v4=Suspended
-    repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
-
-    # Current state
-    account_now = repo.get("acct-1001")
-    assert account_now.status == "suspended"
-    assert account_now._version == 4
-
-    # State at version 1: just verified, limit still at default
-    account_v1 = repo.get("acct-1001", at_version=1)
-    assert account_v1.verification_status is VerificationStatus.VERIFIED
-    assert account_v1.daily_transaction_limit == 1000.00
-    assert account_v1.status == "active"
-    assert account_v1._version == 1
-```
-
-### Point-in-time query with `as_of`
-
-Reconstruct the account as it existed at a specific timestamp. Only events written on or before that moment are applied.
-
-```
-def account_at_quarter_end(quarter_end: datetime) -> Account:
-    # For example: datetime(2025, 12, 31, 23, 59, 59, tzinfo=UTC)
-    repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
-    account_at_quarter = repo.get("acct-1001", as_of=quarter_end)
-
-    print(f"Verification: {account_at_quarter.verification_status.value}")
-    print(f"Limit: {account_at_quarter.daily_transaction_limit}")
-    print(f"Version at that time: {account_at_quarter._version}")
-    return account_at_quarter
-```
-
-`as_of` and timezone handling
-
-Protean normalizes timezone-naive and timezone-aware timestamps before comparison. Pass your `as_of` timestamp in UTC for consistent results.
-
-### Application service exposing temporal queries
-
-Wrap temporal queries in an application service that provides a clean API for compliance and support teams:
-
-```
-from protean import use_case
-from protean.utils.reflection import attributes
-
-
-class AccountAuditService(ApplicationService, part_of=Account):
-    @use_case
-    def get_account_at_version(self, account_id: str, version: int) -> Account:
-        """Reconstruct an account at a specific event version."""
-        repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
-        return repo.get(account_id, at_version=version)
-
-    @use_case
-    def get_account_as_of(self, account_id: str, timestamp: datetime) -> Account:
-        """Reconstruct an account as of a specific date and time."""
-        repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
-        return repo.get(account_id, as_of=timestamp)
-
-    @use_case
-    def compare_account_versions(
-        self, account_id: str, version_a: int, version_b: int
-    ) -> dict:
-        """Compare an account's state at two different versions."""
-        repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
-        account_a = repo.get(account_id, at_version=version_a)
-        account_b = repo.get(account_id, at_version=version_b)
-
-        changes = {}
-        for field_name in attributes(account_a):
-            val_a = getattr(account_a, field_name, None)
-            val_b = getattr(account_b, field_name, None)
-            if val_a != val_b:
-                changes[field_name] = {"version_a": val_a, "version_b": val_b}
-
-        return {
-            "account_id": account_id,
-            "version_a": version_a,
-            "version_b": version_b,
-            "changes": changes,
-        }
-```
-
-### API endpoint for audit trail
-
-Expose temporal queries through a REST API so compliance and support teams can run them without help from engineers:
-
-```
-from fastapi import FastAPI, HTTPException, Query
-
-from protean.exceptions import ObjectNotFoundError
-from protean.integrations.fastapi import DomainContextMiddleware
-
-app = FastAPI()
-app.add_middleware(DomainContextMiddleware, route_domain_map={"/": compliance})
-
-
-@app.get("/accounts/{account_id}/at-version/{version}")
-async def get_account_at_version(account_id: str, version: int):
-    try:
-        account = AccountAuditService().get_account_at_version(account_id, version)
-    except ObjectNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    return {
-        "account_id": account.account_id,
-        "verification_status": account.verification_status,
-        "daily_transaction_limit": account.daily_transaction_limit,
-        "version": account._version,
-        "is_temporal": account._is_temporal,
-    }
-
-
-@app.get("/accounts/{account_id}/as-of")
-async def get_account_as_of(
-    account_id: str,
-    timestamp: str = Query(..., description="ISO-8601 timestamp"),
-):
-    try:
-        as_of = datetime.fromisoformat(timestamp)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-    try:
-        account = AccountAuditService().get_account_as_of(account_id, as_of)
-    except ObjectNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    return {
-        "account_id": account.account_id,
-        "verification_status": account.verification_status,
-        "daily_transaction_limit": account.daily_transaction_limit,
-        "version": account._version,
-        "is_temporal": account._is_temporal,
-    }
-```
-
-### Read-only safety
-
-You can pass a temporal aggregate to serializers, API layers and reporting tools, because it is [read-only](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#read-only-aggregates).
-
-### Identity map bypass
-
-You can compare the current and a past version in one Unit of Work, because a temporal query [bypasses the identity map](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/#past-states).
-
 ______________________________________________________________________
 
 ## Anti-Patterns
@@ -78509,6 +78505,11 @@ def rollback_account(account_id: str, version: int) -> None:
 Temporal aggregates are read-only at the domain level, because `raise_()` rejects new events on them. If you need to "undo" a change, model the reversal as an explicit domain operation on the **current** aggregate:
 
 ```
+from typing import cast
+
+from protean import EventSourcedRepository
+
+
 # Correct: model the reversal as a new event
 def restore_transaction_limit(account_id: str, version: int) -> None:
     repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
@@ -80444,107 +80445,16 @@ Put the cross-cutting fields on an **abstract base aggregate** and inherit it. L
 
 The base aggregate and the enricher supply the audit fields, so the aggregate's own code contains only its business behavior.
 
-## How Protean Supports This
-
-### An abstract audit base
-
-```
-from datetime import datetime
-
-from protean import Aggregate, Domain
-from protean.fields import auto, field, timestamp
-
-domain = Domain()
-
-
-class Audited(Aggregate, abstract=True, auto_add_id_field=False):
-    created_at: datetime = timestamp(on="create")  # set once, when built
-    updated_at: datetime = timestamp(on="save")  # set when built and on every save
-    created_by: str | None = field(max_length=50, default=None)
-    updated_by: str | None = field(max_length=50, default=None)
-
-
-type ArticleId = str
-
-
-class Article(Audited, Aggregate):
-    article_id: ArticleId = auto(identifier=True)
-    title: str | None = field(max_length=200, default=None)
-    body: str | None = field(max_length=5000, default=None)
-
-    def retitle(self, title: str) -> None:
-        self.title = title
-```
-
-Protean sets both fields from the domain clock when it builds the article, so an unsaved article already holds the time it was built. Each save sets `updated_at` to the clock time again. `created_at` keeps its first value. A repository load keeps the stored values.
-
-### A pre-persist enricher for the acting user
-
-Register a callback that stamps the audit users just before an aggregate is saved. It **mutates the aggregate in place** (unlike event/command enrichers, which return metadata), and it runs on both create and update:
-
-```
-from protean.utils.globals import g
-
-
-@domain.aggregate_enricher
-def stamp_audit_user(aggregate):
-    if not hasattr(aggregate, "updated_by"):  # an aggregate without audit fields
-        return
-    user = g.get("current_user")
-    aggregate.updated_by = user
-    if aggregate.state_.is_new:  # set once, on create; preserved after
-        aggregate.created_by = user
-```
-
-Setting `created_by` only when the aggregate is new keeps it stable across later updates, even when the create ran with no user. `updated_by` refreshes every time. The enricher runs each time a repository saves an aggregate to a database. Event-sourced aggregates are stored as events, so the enricher never runs for them. It never runs for the records Protean saves for itself, such as outbox rows. The `hasattr` check skips any aggregate without audit fields.
-
-### Supplying the acting user
-
-The enricher reads `current_user` from the domain context, so set it where a request enters your application (an HTTP middleware, a CLI entry point, a worker):
-
-```
-def publish_hello():
-    with domain.domain_context(current_user="alice"):
-        repo = domain.repository_for(Article)
-        repo.add(Article(title="Hello", body="..."))
-```
-
 ## Applying the Pattern
 
-Create and update, end to end:
-
-```
-def create_then_update():
-    # Create, as "alice"
-    with domain.domain_context(current_user="alice"):
-        repo = domain.repository_for(Article)
-        article = Article(title="Draft", body="...")
-        repo.add(article)
-        article_id = article.article_id
-
-    stored = domain.repository_for(Article).get(article_id)
-    # stored.created_at and stored.updated_at are set
-    # stored.created_by == stored.updated_by == "alice"
-
-    # Update, as "bob"
-    with domain.domain_context(current_user="bob"):
-        repo = domain.repository_for(Article)
-        article = repo.get(article_id)
-        article.retitle("Published")
-        repo.add(article)
-
-    final = domain.repository_for(Article).get(article_id)
-    # final.created_at unchanged; final.updated_at advanced
-    # final.created_by == "alice"; final.updated_by == "bob"
-    return stored, final
-```
+[Stamp fields on an aggregate before a save](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers) gives the steps: the base class, the enricher, the acting user, and a create and an update.
 
 ## Where it applies
 
-Protean refreshes `timestamp(on="save")` fields and runs the enricher on the `repository.add()` → save path (the same place Protean manages aggregate versions). To change an aggregate, load it, call a behaviour method, and save it with `repository.add()`, as the round trip above does. Two notes:
+Protean refreshes `timestamp(on="save")` fields and runs the enricher on the `repository.add()` → save path (the same place Protean manages aggregate versions). To change an aggregate, load it, call a behaviour method, and save it with `repository.add()`. Two notes:
 
 - **Bulk / raw updates**: `DAO.update()` and `QuerySet.update()` are deprecated and emit `RemovedInProtean020Warning` (see the [deprecation warning](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/#update)). They save each matched aggregate through the same path, so they refresh and enrich like a save. When you need a raw write that must *not* touch audit fields (e.g. a data backfill), pass `apply_hooks=False` to the DAO's `save()`. It skips the refresh and the enrichers (optimistic-concurrency version management still applies). See [ADR-0022](https://docs.proteanhq.com/dev/adr/0022-pre-persist-aggregate-enricher/index.md).
-- **Event-sourced aggregates**: The `timestamp()` fields of an event-sourced aggregate and its entities take the applied event's `headers.time`, and the constructor raises `TypeError` for them. See [timestamp](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#timestamp) for the rules. Record who acted *in the events* themselves (see [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md) for event-level metadata). The enricher in this recipe runs on state-based (DDD/CQRS) aggregates.
+- **Event-sourced aggregates**: The `timestamp()` fields of an event-sourced aggregate and its entities take the applied event's `headers.time`, and the constructor raises `TypeError` for them. See [timestamp](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#timestamp) for the rules. Record who acted *in the events* themselves (see [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md) for event-level metadata). The enricher runs on state-based (DDD/CQRS) aggregates only.
 
 ## Anti-Patterns
 
@@ -80565,7 +80475,7 @@ ______________________________________________________________________
 See also
 
 - [Simple Fields, timestamp](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#timestamp): The `timestamp()` reference
-- [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers): The aggregate enricher alongside event/command enrichers
+- [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers): The steps for this pattern, and the event and command enrichers
 - [Multi-Tenancy](https://docs.proteanhq.com/dev/patterns/multi-tenancy/index.md): The same context-propagation approach applied to tenant isolation
 
 # Validation Layering
@@ -112561,7 +112471,7 @@ Protean has a default configuration that uses the memory and inline providers. C
 
 ### Testing Overlays
 
-A common use of environment overlays is **dual-mode testing**, running the same test suite against in-memory adapters for speed and real infrastructure for confidence. A `[test]` overlay and a `[memory]` overlay hold the two setups. [Environment overlays in `domain.toml`](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/#2-environment-overlays-in-domaintoml) has the complete file.
+A common use of environment overlays is **dual-mode testing**, running the same test suite against in-memory adapters for speed and real infrastructure for confidence. A `[test]` overlay and a `[memory]` overlay hold the two setups. [Add a `[memory]` overlay](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#add-a-memory-overlay) has the complete file.
 
 Protean's pytest plugin sets `PROTEAN_ENV` before pytest loads `conftest.py`, via the [`--protean-env` option](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/#cli-options). See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern for the full approach.
 
@@ -116771,7 +116681,7 @@ Outside event sourcing, the constructor fills both `timestamp()` fields, and the
 
 The refresh of `updated_at` does not run the aggregate's `@invariant.pre` checks. So you can still save an aggregate after `close()`, even when its pre-invariant rejects changes to a closed aggregate.
 
-See [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md) for the full recipe (abstract base + timestamps + `created_by`/`updated_by`).
+See [Stamp fields on an aggregate before a save](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers) for the full recipe (abstract base + timestamps + `created_by`/`updated_by`).
 
 ## `timestamp()`
 

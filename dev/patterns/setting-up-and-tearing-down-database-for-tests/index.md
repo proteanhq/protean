@@ -74,77 +74,15 @@ ______________________________________________________________________
 
 ## Applying the Pattern
 
-### In-Memory Only
-
-The simplest configuration. No schema management is needed because in-memory adapters have no persistent schema. In `tests/conftest.py`:
-
-```
-# fragment
-import pytest
-from orderdesk import domain
-
-from protean.integrations.pytest import DomainFixture
-
-
-@pytest.fixture(scope="session")
-def app_fixture():
-    domain.config["event_processing"] = "sync"
-    domain.config["command_processing"] = "sync"
-
-    fixture = DomainFixture(domain)
-    fixture.setup()  # domain.init() + create schema
-    yield fixture
-    fixture.teardown()  # drop schema
-
-
-@pytest.fixture(autouse=True)
-def _ctx(app_fixture):
-    with app_fixture.domain_context():  # resets all data on exit
-        yield
-```
-
-This is sufficient for most development workflows. The domain is initialized once, and `domain_context()` resets all data between tests automatically.
-
-Two tests that each expect an empty store show the reset. Whichever test runs second fails if the first test's order is still there:
-
-```
-# fragment
-from orderdesk import Order, domain
-
-
-# Each test starts by checking the store is empty, so whichever runs second
-# fails if the first test's order leaked into it.
-def test_first_order_is_saved():
-    repo = domain.repository_for(Order)
-    assert repo.query.all().total == 0
-    repo.add(Order(customer_id="c1", total=100.0))
-    assert repo.query.all().total == 1
-
-
-def test_second_order_is_saved():
-    repo = domain.repository_for(Order)
-    assert repo.query.all().total == 0
-    repo.add(Order(customer_id="c2", total=250.0))
-    assert repo.query.all().total == 1
-
-
-def test_the_domain_runs_events_and_commands_in_process():
-    assert domain.config["event_processing"] == "sync"
-    assert domain.config["command_processing"] == "sync"
-```
-
-______________________________________________________________________
-
-### Other Setups
-
 The fixtures guide has a `conftest.py` for each of these:
 
+- [Keep every test in memory](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#minimal-conftestpy): The in-memory adapters have no schema to manage.
 - [Pick the infrastructure per run](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#integration-ready-conftestpy): One environment variable selects the database, and can bring in a real broker and event store with it.
 - [Separate unit and integration folders](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#custom-domain-configuration): The unit tests stay in memory, and the integration folder overrides the adapters.
 
 Prefer `--protean-env` for whole-suite switching
 
-To switch every adapter between in-memory and real infrastructure at once, Protean's `--protean-env` flag is simpler than manual environment variables. Define a `[memory]` overlay in `domain.toml` and run `pytest --protean-env memory`. The flag replaces a `PROTEAN_ENV` already set in your shell. See [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) for the full setup.
+To switch every adapter between in-memory and real infrastructure at once, Protean's `--protean-env` flag is simpler than manual environment variables. Define a `[memory]` overlay in `domain.toml` and run `pytest --protean-env memory`. The flag replaces a `PROTEAN_ENV` already set in your shell. The guide's [Dual-Mode Testing](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#dual-mode-testing) section has the steps.
 
 ______________________________________________________________________
 

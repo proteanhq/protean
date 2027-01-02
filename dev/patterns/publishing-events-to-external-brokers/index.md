@@ -55,198 +55,53 @@ The producing bounded context's responsibility ends at broker push. It does not 
 
 ### Core Principles
 
-1. **Transactional atomicity**: Internal and external outbox rows are written in the same database transaction as the aggregate mutation. No event is ever partially published.
+1. **Transactional atomicity**: On a database with transactions, internal and external outbox rows are written in one transaction, together with the change to a state-based aggregate. An event-sourced aggregate's events can be [stored before their outbox rows](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/#the-event-store-is-the-durable-anchor).
 1. **Independent failure isolation**: External broker downtime does not block internal event processing. Each outbox row advances through the lifecycle independently.
 1. **Clean external envelope**: External consumers receive only the fields they need: headers for deduplication, domain context for routing, and user-provided extensions. Internal routing fields (`expected_version`, `asynchronous`, `priority`) are stripped.
 1. **Zero-change backward compatibility**: The feature activates only when the outbox is on and `external_brokers` is explicitly configured. Existing deployments are unaffected.
 
 ______________________________________________________________________
 
-## How Protean Supports It
+## Applying the Pattern
 
-### Configuration
+[Dispatching Published Events to External Brokers](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/index.md) gives the steps:
 
-Turn on the outbox and add the external broker(s) to its configuration:
-
-```
-# domain.toml
-[server]
-default_subscription_type = "stream"     # Turns on the outbox
-
-[brokers.default]
-provider = "redis"
-URI = "redis://localhost:6379/0"
-
-[brokers.partner_events]
-provider = "redis"
-URI = "redis://partner-redis:6379/0"
-
-[outbox]
-broker = "default"                       # Internal broker
-external_brokers = ["partner_events"]    # External broker(s) for published events
-messages_per_tick = 50
-tick_interval = 1
-```
-
-If your domain already uses stream subscriptions, the outbox is already on and `external_brokers` is the only new setting. No code changes to aggregates, events, or handlers.
-
-### What Happens at Commit Time
-
-When a Unit of Work commits an aggregate that raised a `published=True` event:
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                   Database Transaction                       │
-│                                                             │
-│  ┌─────────────┐  ┌──────────────────────────────────────┐  │
-│  │ Aggregate   │  │ Outbox Table                         │  │
-│  │ mutation    │  │                                      │  │
-│  │ (orders)    │  │  Row 1: target_broker = "default"    │  │
-│  │             │  │  Row 2: target_broker = "partner"    │  │
-│  └─────────────┘  └──────────────────────────────────────┘  │
-│                                                             │
-│  Both written in the same transaction                       │
-└─────────────────────────────────────────────────────────────┘
-```
-
-For a non-published event, only the internal row (Row 1) is created.
-
-### Outbox Processing
-
-The Engine creates separate `OutboxProcessor` instances for each broker:
-
-```
-Internal Processor                    External Processor
-─────────────────                    ──────────────────
-Polls: target_broker = "default"     Polls: target_broker = "partner_events"
-Publishes to: default (Redis)        Publishes to: partner_events (Redis)
-Envelope: full internal metadata     Envelope: stripped external metadata
-Priority lanes: yes                  Priority lanes: no (external only)
-Trace event: outbox.published        Trace event: outbox.external_published
-```
-
-Each processor runs independently. If the external broker is down, the external row retries on its own schedule while internal processing continues uninterrupted.
-
-### External Message Envelope
-
-The external envelope strips internal-only fields while preserving everything an external consumer needs:
-
-| Field                     | Kept                    | Stripped | Why                             |
-| ------------------------- | ----------------------- | -------- | ------------------------------- |
-| `headers.id`              | Yes                     |          | Idempotency / deduplication key |
-| `headers.type`            | Yes                     |          | Event type for routing          |
-| `headers.time`            | Yes                     |          | Event timestamp                 |
-| `headers.stream`          | Yes                     |          | Origin stream                   |
-| `headers.traceparent`     | Yes                     |          | Distributed tracing             |
-| `domain.fqn`              | Yes                     |          | Fully qualified event name      |
-| `domain.kind`             | Yes                     |          | MESSAGE / EVENT / COMMAND       |
-| `domain.version`          | Yes                     |          | Schema version                  |
-| `domain.sequence_id`      | Yes                     |          | Event ordering                  |
-| `domain.correlation_id`   | Yes                     |          | Correlation tracking            |
-| `domain.causation_id`     | Yes                     |          | Causal chain                    |
-| `domain.origin_stream`    | Yes                     |          | Where the event originated      |
-| `domain.stream_category`  | Yes                     |          | Routing category                |
-| `domain.expected_version` |                         | Yes      | Internal concurrency control    |
-| `domain.asynchronous`     |                         | Yes      | Internal processing flag        |
-| `domain.priority`         |                         | Yes      | Internal priority routing       |
-| `event_store.*`           |                         | Yes      | Internal store positions        |
-| `envelope.checksum`       |                         | Yes      | Internal integrity check        |
-| `extensions.*`            | Yes                     |          | User-provided enrichments       |
-| `envelope.specversion`    | Yes (hardcoded `"1.0"`) |          | Protocol version                |
+- **Events:** Mark the events of your public contract in [Mark events as published](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/#1-mark-events-as-published).
+- **Configuration:** Name the brokers in [Configure the external broker](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/#2-configure-the-external-broker).
+- **Server:** Run the outbox processors in [Start the server](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/#4-start-the-server).
+- **Consumer:** Translate the event into a command in [Read the event in the consuming domain](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/#read-the-event-in-the-consuming-domain).
+- **Several partners:** Send one event to more than one broker in [Multiple external brokers](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/#multiple-external-brokers).
 
 ______________________________________________________________________
 
-## Applying the Pattern
+## External Message Envelope
 
-### Step 1: Mark events as published
+The guide shows [an external message](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/#what-the-external-consumer-receives). The table lists the metadata fields that Protean keeps in that message, the fields it strips, and the reason for each:
 
-```
-class OrderShipped(Event, part_of=Order, published=True):
-    order_id: OrderId
-    shipped_at: datetime.datetime
-    tracking_number: str | None = field(max_length=50, default=None)
-
-
-class OrderNoteAdded(Event, part_of=Order):
-    """Internal-only event — not published."""
-
-    order_id: OrderId
-    note: str | None = None
-```
-
-Only `OrderShipped` will be dispatched to external brokers. `OrderNoteAdded` flows only through the internal broker.
-
-### Step 2: Configure external brokers
-
-```
-[server]
-default_subscription_type = "stream"
-
-[brokers.default]
-provider = "redis"
-URI = "redis://localhost:6379/0"
-
-[brokers.fulfillment_broker]
-provider = "redis"
-URI = "redis://fulfillment-redis:6379/0"
-
-[brokers.analytics_broker]
-provider = "redis"
-URI = "redis://analytics-redis:6379/0"
-
-[outbox]
-broker = "default"
-external_brokers = ["fulfillment_broker", "analytics_broker"]
-```
-
-With this configuration, `OrderShipped` creates three outbox rows:
-
-1. `target_broker = "default"`: Internal event handlers, projectors
-1. `target_broker = "fulfillment_broker"`: Fulfillment bounded context
-1. `target_broker = "analytics_broker"`: Analytics pipeline
-
-### Step 3: Start the server
-
-```
-protean server --domain=my_domain
-```
-
-The Engine automatically creates outbox processors for each broker. No additional flags or commands needed.
-
-### Step 4: Consume on the other side
-
-In the consuming bounded context, use a subscriber to receive the event:
-
-```
-# In the Fulfillment domain
-fulfillment = Domain(name="Fulfillment")
-
-
-class Shipment(Aggregate):
-    shipment_id: str = auto(identifier=True)
-    order_id: str
-    tracking_number: str | None = field(max_length=50, default=None)
-
-
-class CreateShipment(Command, part_of=Shipment):
-    order_id: str
-    tracking_number: str | None = field(max_length=50, default=None)
-
-
-class OrderEventSubscriber(Subscriber, broker="default", stream="myapp::order"):
-    def __call__(self, payload: dict) -> None:
-        event_type = payload.get("metadata", {}).get("headers", {}).get("type", "")
-        if event_type == "MyApp.OrderShipped.v1":
-            data = payload.get("data", {})
-            fulfillment.process(
-                CreateShipment(
-                    order_id=data["order_id"],
-                    tracking_number=data["tracking_number"],
-                )
-            )
-```
-
-The subscriber acts as an anti-corruption layer, translating the external event into a domain command. The consuming domain never depends on the producing domain's internal event classes.
+| Field                     | Kept                    | Stripped | Why                                         |
+| ------------------------- | ----------------------- | -------- | ------------------------------------------- |
+| `headers.id`              | Yes                     |          | Idempotency / deduplication key             |
+| `headers.type`            | Yes                     |          | Event type for routing                      |
+| `headers.time`            | Yes                     |          | Event timestamp                             |
+| `headers.stream`          | Yes                     |          | Origin stream                               |
+| `headers.traceparent`     | Yes                     |          | Distributed tracing                         |
+| `headers.idempotency_key` | Yes                     |          | Command deduplication key, null on an event |
+| `headers.deadline`        | Yes                     |          | Command expiry time, null on an event       |
+| `domain.fqn`              | Yes                     |          | Fully qualified event name                  |
+| `domain.kind`             | Yes                     |          | MESSAGE / EVENT / COMMAND                   |
+| `domain.version`          | Yes                     |          | Schema version                              |
+| `domain.sequence_id`      | Yes                     |          | Event ordering                              |
+| `domain.correlation_id`   | Yes                     |          | Correlation tracking                        |
+| `domain.causation_id`     | Yes                     |          | Causal chain                                |
+| `domain.origin_stream`    | Yes                     |          | Where the event originated                  |
+| `domain.stream_category`  | Yes                     |          | Routing category                            |
+| `domain.expected_version` |                         | Yes      | Internal concurrency control                |
+| `domain.asynchronous`     |                         | Yes      | Internal processing flag                    |
+| `domain.priority`         |                         | Yes      | Internal priority routing                   |
+| `event_store.*`           |                         | Yes      | Internal store positions                    |
+| `envelope.checksum`       |                         | Yes      | Internal integrity check                    |
+| `extensions.*`            | Yes                     |          | User-provided enrichments                   |
+| `envelope.specversion`    | Yes (hardcoded `"1.0"`) |          | Protocol version                            |
 
 ______________________________________________________________________
 

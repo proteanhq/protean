@@ -2325,7 +2325,7 @@ in detail.</p>
 <li><a href="../../guides/domain-behavior/aggregate-mutation/">Mutating Aggregates</a>: Modify state through named methods reflecting actions and events.</li>
 <li><a href="../../guides/domain-behavior/status-transitions/">Status Transitions</a>: Enforce lifecycle state machines with an Enum field and its <code>transitions</code>.</li>
 <li><a href="../../guides/domain-behavior/raising-events/">Raising Events</a>: Notify other parts of the system through domain events.</li>
-<li><a href="../../guides/domain-behavior/message-enrichment/">Message Enrichment</a>: Register hooks that add custom metadata to every event and command.</li>
+<li><a href="../../guides/domain-behavior/message-enrichment/">Message Enrichment</a>: Add custom metadata to every event and command, and stamp audit fields on aggregates before a save.</li>
 <li><a href="../../guides/domain-behavior/multi-tenancy/">Isolate Tenants by Row</a>: Set the tenant per request, filter queries by it, and read it in async handlers.</li>
 <li><a href="../../guides/observability/correlation-and-causation/">Correlation and Causation IDs</a>: Track the causal chain of commands and events, traverse it programmatically, and follow the IDs across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.</li>
 <li><a href="../../guides/observability/exploring-your-domain/">Explore Your Domain in the Observatory</a>: Use the Observatory's Domain Visualizer (topology, event flows, process managers) and Timeline (event browser, correlation chains, traces) to navigate a running domain.</li>
@@ -2341,7 +2341,7 @@ in detail.</p>
 <li><a href="../../guides/change-state/repositories/">Repositories</a>: Define custom repositories with query methods, and serve one kind of database.</li>
 <li><a href="../../guides/change-state/persist-aggregates/">Persist Aggregates</a>: Save aggregates using a repository's <code>add</code> method.</li>
 <li><a href="../../guides/change-state/retrieve-aggregates/">Retrieve Aggregates</a>: QuerySets, filtering, Q objects, bulk operations, and result navigation.</li>
-<li><a href="../../guides/change-state/temporal-queries/">Temporal Queries</a>: Reconstitute event-sourced aggregates at a specific version or point in time.</li>
+<li><a href="../../guides/change-state/temporal-queries/">Temporal Queries</a>: Reconstitute event-sourced aggregates at a specific version or point in time, and serve past states from an API.</li>
 <li><a href="../../guides/change-state/unit-of-work/">Unit of Work</a>: Automatic transaction management for aggregate changes.</li>
 <li><a href="../../guides/change-state/database-models/">Custom Database Models</a>: Override auto-generated storage schemas with adapter-specific tuning.</li>
 <li><a href="../../guides/change-state/event-store-setup/">Event Store Setup</a>: Choose, configure, and operate an event store.</li>
@@ -2393,14 +2393,14 @@ in detail.</p>
 <li><a href="../../guides/server/production-deployment/">Production Deployment</a>: Process management, containers, scaling, and health checks for the server.</li>
 <li><a href="../../guides/server/hardening/">Harden the Server</a>: Raise pool limits, enable K8s health probes, run DLQ maintenance, pick subscription profiles, emit OTEL metrics, and shut down gracefully.</li>
 <li><a href="../../guides/server/tuning-subscriptions/">Tuning Subscriptions</a>: Pick a profile, override one setting, cap stream growth, use the circuit breaker, process events for one entity in order, and check consumer lag.</li>
-<li><a href="../../guides/server/using-priority-lanes/">Using Priority Lanes</a>: Enable priority lanes and route workloads through the backfill lane.</li>
+<li><a href="../../guides/server/using-priority-lanes/">Using Priority Lanes</a>: Enable priority lanes, route workloads through the backfill lane, and run a data migration.</li>
 <li><a href="../../reference/server/hardening/">Server Hardening Reference</a>: Health endpoints, connection pools, circuit breaker, metrics, shutdown and optimistic locking settings, with links to the subscription and dead-letter queue options.</li>
 <li><a href="../../reference/server/sequential-by/">Sequential Processing by Partition Key</a>: Process events that share a partition key one at a time, in publish order.</li>
 <li><a href="../../reference/server/supervisor/">Multi-Worker Mode</a>: Run several Engine worker processes from one command with <code>--workers</code>.</li>
 <li><a href="../../guides/server/error-handling/">Error Handling</a>: Retry logic, dead letter queues, and recovery mechanisms for message processing failures.</li>
 <li><a href="../../guides/server/dead-letter-queues/">Dead Letter Queues</a>: Discover, inspect, replay, and purge messages that failed after retries were exhausted.</li>
 <li><a href="../../guides/server/outbox/">Using the Outbox</a>: Reliably publish domain events via the outbox pattern; configuration, retries, cleanup.</li>
-<li><a href="../../guides/server/external-event-dispatch/">Dispatching Published Events to External Brokers</a>: Configure external brokers to deliver published events to other bounded contexts.</li>
+<li><a href="../../guides/server/external-event-dispatch/">Dispatching Published Events to External Brokers</a>: Configure external brokers to deliver published events to other bounded contexts, and read the events there.</li>
 </ul>
 <p><strong>Scaling and Operations</strong></p>
 <ul>
@@ -2455,7 +2455,7 @@ in detail.</p>
 <li><a href="../../guides/testing/event-sourcing-tests/">Event Sourcing Tests</a>: Fluent test DSL for event-sourced aggregates using <code>protean.testing.given</code>.</li>
 <li><a href="../../guides/testing/integration-tests/">Integration Tests</a>: Verify behavior with real infrastructure.</li>
 <li><a href="../../guides/testing/query-shape-tests/">Test Query Shape</a>: Assert query count and shape to catch query-cost regressions.</li>
-<li><a href="../../guides/testing/fixtures-and-patterns/">Fixtures and Patterns</a>: Reusable pytest fixtures and conftest recipes.</li>
+<li><a href="../../guides/testing/fixtures-and-patterns/">Fixtures and Patterns</a>: Reusable pytest fixtures and conftest recipes, and the setup that runs one suite on memory and real adapters.</li>
 <li><a href="../../reference/testing/pytest-plugin/">Pytest Plugin Reference</a>: <code>--protean-env</code>, <code>--update-snapshots</code>, and the registered markers.</li>
 </ul>
 <h3 id="write-an-adapter">Write an Adapter</h3>

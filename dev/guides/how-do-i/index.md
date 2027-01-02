@@ -26,7 +26,7 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 | Convert a value object back into an entity instance                          | [Build an entity from a value object](https://docs.proteanhq.com/dev/guides/domain-definition/entities/#constructing-from-value-objects)             |
 | Choose between an entity and a value object                                  | [Choosing Element Types](https://docs.proteanhq.com/dev/concepts/building-blocks/choosing-element-types/index.md)                                    |
 | Model lookup or reference data (currencies, statuses, countries)             | [Model Reference Data as Domain Concepts](https://docs.proteanhq.com/dev/patterns/model-reference-data/index.md)                                     |
-| Track created/updated timestamps and audit users (`created_by`/`updated_by`) | [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md)                                              |
+| Track created/updated timestamps and audit users (`created_by`/`updated_by`) | [Stamp Fields on an Aggregate](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers)            |
 | Connect entities with relationships                                          | [Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md)                                                      |
 | Add typed attributes to domain objects                                       | [Fields](https://docs.proteanhq.com/dev/guides/domain-definition/fields/index.md)                                                                    |
 | Declare a field with an annotation and rules                                 | [Defining Fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/index.md)                                                          |
@@ -73,7 +73,7 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 | Save an aggregate to the database                           | [Persist Aggregates](https://docs.proteanhq.com/dev/guides/change-state/persist-aggregates/index.md)                                    | All      |
 | Load an aggregate by ID or query                            | [Retrieve Aggregates](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/index.md)                                  | All      |
 | Load an aggregate at a specific version or time             | [Temporal Queries](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/index.md)                                        | ES       |
-| Expose historical state for audit or compliance             | [Temporal Queries Pattern](https://docs.proteanhq.com/dev/patterns/temporal-queries/index.md)                                           | ES       |
+| Expose historical state for audit or compliance             | [Serve Past States from an API](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#serve-past-states-from-an-api)     | ES       |
 | Define a custom repository with domain queries              | [Repositories](https://docs.proteanhq.com/dev/guides/change-state/repositories/index.md)                                                | All      |
 | Query aggregates with complex filters                       | [Retrieve Aggregates](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/index.md)                                  | All      |
 | Paginate query results                                      | [Retrieve Aggregates](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/index.md)                                  | All      |
@@ -202,7 +202,7 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 | Run multiple workers with the supervisor                              | [Supervisor](https://docs.proteanhq.com/dev/reference/server/supervisor/index.md)                                                                               |
 | Use priority lanes for event processing                               | [Priority Lanes](https://docs.proteanhq.com/dev/concepts/async-processing/priority-lanes/index.md)                                                              |
 | Use priority lanes for background workloads                           | [Using Priority Lanes](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/index.md)                                                              |
-| Run a bulk migration with priority lanes                              | [Running Data Migrations with Priority Lanes](https://docs.proteanhq.com/dev/patterns/running-data-migrations-with-priority-lanes/index.md)                     |
+| Run a bulk migration with priority lanes                              | [Run a Data Migration](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/#run-a-data-migration)                                                 |
 | Move an application's events to another event store                   | [Move to Another Event Store](https://docs.proteanhq.com/dev/guides/change-state/move-event-store/index.md)                                                     |
 | Classify and handle errors in async handlers                          | [Classify Async Processing Errors](https://docs.proteanhq.com/dev/patterns/classify-async-processing-errors/index.md)                                           |
 | Handle message processing failures                                    | [Error Handling](https://docs.proteanhq.com/dev/guides/server/error-handling/index.md)                                                                          |
@@ -304,9 +304,9 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 | Process a command and wait for effects (sync + async) | [`process_and_wait`](https://docs.proteanhq.com/dev/guides/testing/integration-tests/#driving-flows-with-process_and_wait) |
 | Catch query-cost regressions (count, over-fetch)      | [Test Query Shape](https://docs.proteanhq.com/dev/guides/testing/query-shape-tests/index.md)                               |
 | Set up test fixtures and patterns                     | [Fixtures and Patterns](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/index.md)                      |
-| Set up databases for integration tests                | [Database Setup/Teardown](https://docs.proteanhq.com/dev/patterns/setting-up-and-tearing-down-database-for-tests/index.md) |
+| Set up databases for integration tests                | [Fixtures and Patterns](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/index.md)                      |
 | Test a full event-driven flow end-to-end              | [Test Event-Driven Flows](https://docs.proteanhq.com/dev/patterns/testing-event-driven-flows/index.md)                     |
-| Switch test environments (memory vs real adapters)    | [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md)                                    |
+| Switch test environments (memory vs real adapters)    | [Dual-Mode Testing](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#dual-mode-testing)                |
 | Look up pytest plugin options and markers             | [Pytest Plugin Reference](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/index.md)                         |
 
 ## Use Specific Technologies

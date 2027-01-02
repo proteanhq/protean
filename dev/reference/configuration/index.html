@@ -6346,7 +6346,7 @@ db configuration for <code>prod</code>.</p>
 <p>A common use of environment overlays is <strong>dual-mode testing</strong>, running the same
 test suite against in-memory adapters for speed and real infrastructure for
 confidence. A <code>[test]</code> overlay and a <code>[memory]</code> overlay hold the two setups.
-<a href="../../patterns/dual-mode-testing/#2-environment-overlays-in-domaintoml">Environment overlays in <code>domain.toml</code></a>
+<a href="../../guides/testing/fixtures-and-patterns/#add-a-memory-overlay">Add a <code>[memory]</code> overlay</a>
 has the complete file.</p>
 <p>Protean's pytest plugin sets <code>PROTEAN_ENV</code> before pytest loads <code>conftest.py</code>, via
 the <a href="../testing/pytest-plugin/#cli-options"><code>--protean-env</code> option</a>. See the

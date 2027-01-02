@@ -350,4 +350,4 @@ The load a large rebuild adds falls on the event store and on the projection's d
 - **Use a new table:** Rebuild into a new `schema_name` with the steps in [Rebuild without downtime](#rebuild-without-downtime), so readers never see a half-built table.
 - **Set the batch size:** Use `batch_size` to set how many events each round trip to the event store reads: `domain.rebuild_projection(OrderSummaryV2, batch_size=200)`. It does not lower the total. The rebuild still reads every event in the projector's stream categories and holds them in memory before it replays them.
 
-Priority lanes help when a backfill sends commands through `domain.process()`, because those commands raise events that go through the outbox and the broker. See [Running Data Migrations with Priority Lanes](https://docs.proteanhq.com/dev/patterns/running-data-migrations-with-priority-lanes/index.md).
+Priority lanes help when a backfill sends commands through `domain.process()`, because those commands raise events that go through the outbox and the broker. See [Run a Data Migration](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/#run-a-data-migration).

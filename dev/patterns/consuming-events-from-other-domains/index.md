@@ -96,7 +96,7 @@ The subscriber:
 
 Payload shape
 
-The examples on this page read flat JSON payloads, like the ones under [Handling External Schema Changes](#handling-external-schema-changes). That is the shape a producer outside Protean usually sends. When the producer is a Protean domain publishing through its outbox, the event fields are in `payload["data"]` and the event type is in `payload["metadata"]["headers"]["type"]`. [Publishing Events to External Brokers](https://docs.proteanhq.com/dev/patterns/publishing-events-to-external-brokers/#step-4-consume-on-the-other-side) shows a subscriber that reads that shape.
+The examples on this page read flat JSON payloads, like the ones under [Handling External Schema Changes](#handling-external-schema-changes). That is the shape a producer outside Protean usually sends. When the producer is a Protean domain publishing through its outbox, the event fields are in `payload["data"]` and the event type is in `payload["metadata"]["headers"]["type"]`. [Read the event in the consuming domain](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/#read-the-event-in-the-consuming-domain) shows a subscriber that reads that shape.
 
 Note
 

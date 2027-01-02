@@ -2306,6 +2306,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#write-an-application-service-for-past-states" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write an application service for past states
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#serve-past-states-from-an-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Serve past states from an API
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#find-the-cause-of-an-error" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4883,6 +4905,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#write-an-application-service-for-past-states" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write an application service for past states
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#serve-past-states-from-an-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Serve past states from an API
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#find-the-cause-of-an-error" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5072,7 +5116,10 @@ and compare the two.</p>
     <span class="n">order_then</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"order-123"</span><span class="p">,</span> <span class="n">as_of</span><span class="o">=</span><span class="n">cutoff</span><span class="p">)</span>
 </code></pre></div>
 <p><code>as_of</code> reads the <strong>write timestamp</strong>, the moment the event store stored the event. It
-does not read a business timestamp in the event's payload.</p>
+does not read a business timestamp in the event's payload. Pass <code>as_of</code> in UTC. Protean
+compares a <code>datetime</code> without a timezone as a UTC time. With the Message DB event store,
+Protean ignores the offset of a <code>datetime</code> in another timezone and loads the wrong state.
+Convert that <code>datetime</code> first with <code>as_of.astimezone(UTC)</code>.</p>
 <p>Pass <code>at_version</code> or <code>as_of</code>, and never both.</p>
 <p>A temporal query reads the event store even inside a Unit of Work that already
 loaded the aggregate, so you can compare the two there:</p>
@@ -5090,9 +5137,16 @@ loaded the aggregate, so you can compare the two there:</p>
 </code></pre></div>
 <h2 id="read-only-aggregates">Change the latest version instead of a past one</h2>
 <p>A past state is read-only. Calling <code>raise_()</code> on it raises <code>IncorrectUsageError</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="n">order_v5</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"order-123"</span><span class="p">,</span> <span class="n">at_version</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
-<span class="n">order_v5</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">SomeEvent</span><span class="p">(</span><span class="o">...</span><span class="p">))</span>  <span class="c1"># Raises IncorrectUsageError</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">IncorrectUsageError</span>
+
+<span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">))</span>
+    <span class="n">order_v5</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"order-123"</span><span class="p">,</span> <span class="n">at_version</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">order_v5</span><span class="o">.</span><span class="n">add_item</span><span class="p">(</span><span class="s2">"eraser"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">IncorrectUsageError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Not saved: </span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </code></pre></div>
 <p>Assigning a field raises <code>IncorrectUsageError</code> too, as it does outside an <code>@apply</code>
 method on any event-sourced aggregate.</p>
@@ -5139,6 +5193,97 @@ outcome. It returns <code>None</code> where <code>get()</code> raises <code>Obje
     <span class="n">order</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get_or_none</span><span class="p">(</span><span class="n">order_id</span><span class="p">,</span> <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">)</span>
     <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">order</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">order</span><span class="o">.</span><span class="n">item_count</span>
 </code></pre></div>
+<h2 id="write-an-application-service-for-past-states">Write an application service for past states</h2>
+<p>Put the temporal queries in an application service when support or audit tools need
+them. This service loads an order at a version or at a time, and <code>compare()</code> returns
+the fields that differ between two versions. Write the class above <code>domain.init()</code>, so
+that <code>domain.init()</code> registers it:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">cast</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">ApplicationService</span><span class="p">,</span>
+    <span class="n">EventSourcedRepository</span><span class="p">,</span>
+    <span class="n">current_domain</span><span class="p">,</span>
+    <span class="n">use_case</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.reflection</span><span class="w"> </span><span class="kn">import</span> <span class="n">declared_fields</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderHistoryService</span><span class="p">(</span><span class="n">ApplicationService</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="nd">@use_case</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">at_version</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">version</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Order</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return the order as it was at ``version``."""</span>
+        <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order_id</span><span class="p">,</span> <span class="n">at_version</span><span class="o">=</span><span class="n">version</span><span class="p">)</span>
+
+    <span class="nd">@use_case</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">as_of</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">timestamp</span><span class="p">:</span> <span class="n">datetime</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Order</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return the order as it was at ``timestamp``."""</span>
+        <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order_id</span><span class="p">,</span> <span class="n">as_of</span><span class="o">=</span><span class="n">timestamp</span><span class="p">)</span>
+
+    <span class="nd">@use_case</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">compare</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">version_a</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">version_b</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return the fields that differ between two versions of the order."""</span>
+        <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">))</span>
+        <span class="n">before</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order_id</span><span class="p">,</span> <span class="n">at_version</span><span class="o">=</span><span class="n">version_a</span><span class="p">)</span>
+        <span class="n">after</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order_id</span><span class="p">,</span> <span class="n">at_version</span><span class="o">=</span><span class="n">version_b</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="p">{</span>
+            <span class="n">name</span><span class="p">:</span> <span class="p">{</span><span class="s2">"before"</span><span class="p">:</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">before</span><span class="p">,</span> <span class="n">name</span><span class="p">),</span> <span class="s2">"after"</span><span class="p">:</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">after</span><span class="p">,</span> <span class="n">name</span><span class="p">)}</span>
+            <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">declared_fields</span><span class="p">(</span><span class="n">before</span><span class="p">)</span>
+            <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">before</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">after</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
+        <span class="p">}</span>
+</code></pre></div>
+<h2 id="serve-past-states-from-an-api">Serve past states from an API</h2>
+<p>Add an endpoint for each query to the same file. <code>DomainContextMiddleware</code> opens the domain context that
+the service needs:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">FastAPI</span><span class="p">,</span> <span class="n">HTTPException</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">AwareDatetime</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ObjectNotFoundError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">DomainContextMiddleware</span>
+
+<span class="n">app</span> <span class="o">=</span> <span class="n">FastAPI</span><span class="p">()</span>
+<span class="n">app</span><span class="o">.</span><span class="n">add_middleware</span><span class="p">(</span><span class="n">DomainContextMiddleware</span><span class="p">,</span> <span class="n">route_domain_map</span><span class="o">=</span><span class="p">{</span><span class="s2">"/"</span><span class="p">:</span> <span class="n">domain</span><span class="p">})</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">order_state</span><span class="p">(</span><span class="n">order</span><span class="p">:</span> <span class="n">Order</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="s2">"order_id"</span><span class="p">:</span> <span class="n">order</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
+        <span class="s2">"customer"</span><span class="p">:</span> <span class="n">order</span><span class="o">.</span><span class="n">customer</span><span class="p">,</span>
+        <span class="s2">"item_count"</span><span class="p">:</span> <span class="n">order</span><span class="o">.</span><span class="n">item_count</span><span class="p">,</span>
+        <span class="s2">"version"</span><span class="p">:</span> <span class="n">order</span><span class="o">.</span><span class="n">_version</span><span class="p">,</span>
+    <span class="p">}</span>
+
+
+<span class="nd">@app</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/orders/</span><span class="si">{order_id}</span><span class="s2">/at-version/</span><span class="si">{version}</span><span class="s2">"</span><span class="p">)</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">order_at_version</span><span class="p">(</span><span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">version</span><span class="p">:</span> <span class="nb">int</span><span class="p">):</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">OrderHistoryService</span><span class="p">()</span><span class="o">.</span><span class="n">at_version</span><span class="p">(</span><span class="n">order_id</span><span class="p">,</span> <span class="n">version</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">ObjectNotFoundError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="nn">exc</span>
+    <span class="k">return</span> <span class="n">order_state</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+
+
+<span class="nd">@app</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/orders/</span><span class="si">{order_id}</span><span class="s2">/as-of"</span><span class="p">)</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">order_as_of</span><span class="p">(</span><span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">timestamp</span><span class="p">:</span> <span class="n">AwareDatetime</span><span class="p">):</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">OrderHistoryService</span><span class="p">()</span><span class="o">.</span><span class="n">as_of</span><span class="p">(</span><span class="n">order_id</span><span class="p">,</span> <span class="n">timestamp</span><span class="o">.</span><span class="n">astimezone</span><span class="p">(</span><span class="n">UTC</span><span class="p">))</span>
+    <span class="k">except</span> <span class="n">ObjectNotFoundError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="nn">exc</span>
+    <span class="k">return</span> <span class="n">order_state</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+</code></pre></div>
+<p>Each endpoint returns status 404 when the order has no state at that version or time.
+The <code>AwareDatetime</code> type makes FastAPI return 422 for a <code>timestamp</code> without a timezone,
+and for one that it cannot parse. Send a <code>timestamp</code> such as <code>2026-03-31T23:59:59Z</code>. In a
+query string, write the <code>+</code> of an offset as <code>%2B</code>. The endpoint converts the <code>timestamp</code>
+to UTC.</p>
 <h2 id="find-the-cause-of-an-error">Find the cause of an error</h2>
 <ul>
 <li><strong><code>ObjectNotFoundError</code></strong>: Check the identifier, then the version or time you asked

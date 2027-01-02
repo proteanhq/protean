@@ -2075,56 +2075,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Applying the Pattern">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#step-1-add-the-memory-overlay-to-domaintoml" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Step 1: Add the [memory] Overlay to domain.toml
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#step-2-run-tests-in-memory-mode" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Step 2: Run Tests in Memory Mode
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#step-3-add-convenience-targets" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Step 3: Add Convenience Targets
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#step-4-add-a-ci-fast-lane" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Step 4: Add a CI Fast Lane
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -3016,56 +2966,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Applying the Pattern">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#step-1-add-the-memory-overlay-to-domaintoml" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Step 1: Add the [memory] Overlay to domain.toml
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#step-2-run-tests-in-memory-mode" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Step 2: Run Tests in Memory Mode
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#step-3-add-convenience-targets" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Step 3: Add Convenience Targets
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#step-4-add-a-ci-fast-lane" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Step 4: Add a CI Fast Lane
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -3184,9 +3084,9 @@
 <h1 id="dual-mode-testing-with-memory-and-real-adapters">Dual-Mode Testing with Memory and Real Adapters</h1>
 <div class="admonition tip">
 <p class="admonition-title">Quick Start</p>
-<p>Already familiar with the concept? Add a <code>[memory]</code> section to your
-<code>domain.toml</code> (see <a href="#step-1-add-the-memory-overlay-to-domaintoml">Step 1</a>)
-and run <code>pytest --protean-env memory</code>. That's it.</p>
+<p>Already familiar with the concept?
+<a href="../../guides/testing/fixtures-and-patterns/#add-a-memory-overlay">Add a <code>[memory]</code> overlay</a> to your <code>domain.toml</code>
+and run <code>pytest --protean-env memory</code>.</p>
 </div>
 <h2 id="the-problem">The Problem</h2>
 <p>Production Protean applications use real infrastructure, PostgreSQL for
@@ -3280,42 +3180,9 @@ column. Its
 names what it supports.</p>
 <h3 id="2-environment-overlays-in-domaintoml">2. Environment Overlays in <code>domain.toml</code></h3>
 <p>The <code>domain.toml</code> configuration file supports environment-specific sections
-that are deep-merged on top of the base configuration when <code>PROTEAN_ENV</code> is set:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Base configuration (development)</span>
-<span class="k">[databases.default]</span>
-<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql"</span>
-<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql://localhost/myapp_local"</span>
-
-<span class="k">[event_store]</span>
-<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"message_db"</span>
-<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql://localhost:5433/message_store"</span>
-
-<span class="k">[brokers.default]</span>
-<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis"</span>
-<span class="n">URI</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis://localhost:6379/0"</span>
-
-<span class="c1"># Test overlay: separate database, sync processing</span>
-<span class="k">[test]</span>
-<span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
-<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
-
-<span class="k">[test.databases.default]</span>
-<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql://localhost/myapp_test"</span>
-
-<span class="c1"># Memory overlay: all in-memory adapters</span>
-<span class="k">[memory]</span>
-<span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
-<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
-
-<span class="k">[memory.databases.default]</span>
-<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
-
-<span class="k">[memory.event_store]</span>
-<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
-
-<span class="k">[memory.brokers.default]</span>
-<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"inline"</span>
-</code></pre></div>
+that are deep-merged on top of the base configuration when <code>PROTEAN_ENV</code> is set.
+The fixtures guide has
+<a href="../../guides/testing/fixtures-and-patterns/#add-a-memory-overlay">a <code>domain.toml</code> with a <code>[test]</code> and a <code>[memory]</code> overlay</a>.</p>
 <p>When <code>PROTEAN_ENV=memory</code>, the <code>[memory]</code> section is deep-merged on top of
 the base configuration, replacing the adapter providers. Leftover keys like
 <code>database_uri</code> and <code>URI</code> remain but are harmlessly ignored by memory adapters.</p>
@@ -3337,52 +3204,18 @@ value, as the
 describes.</p>
 <hr />
 <h2 id="applying-the-pattern">Applying the Pattern</h2>
-<h3 id="step-1-add-the-memory-overlay-to-domaintoml">Step 1: Add the <code>[memory]</code> Overlay to <code>domain.toml</code></h3>
-<p>Append the <code>[memory]</code> section of the <a href="#2-environment-overlays-in-domaintoml">overlay file</a>
-above to your existing <code>domain.toml</code>.</p>
-<p>If your application has multiple bounded contexts, add the section to each
-domain's <code>domain.toml</code>. It is identical across domains, because memory adapters
-need no domain-specific configuration.</p>
-<h3 id="step-2-run-tests-in-memory-mode">Step 2: Run Tests in Memory Mode</h3>
-<div class="highlight"><pre><span></span><code><span class="c1"># All tests, in-memory</span>
-pytest<span class="w"> </span>--protean-env<span class="w"> </span>memory
-
-<span class="c1"># Specific test directory</span>
-pytest<span class="w"> </span>tests/application/<span class="w"> </span>--protean-env<span class="w"> </span>memory
-
-<span class="c1"># With verbose output</span>
-pytest<span class="w"> </span>--protean-env<span class="w"> </span>memory<span class="w"> </span>-v
-</code></pre></div>
-<h3 id="step-3-add-convenience-targets">Step 3: Add Convenience Targets</h3>
-<p>Add Makefile targets (or equivalent) for developer ergonomics:</p>
-<div class="highlight"><pre><span></span><code><span class="nf">test-memory</span><span class="o">:</span><span class="w"> </span><span class="c">## Run all tests with in-memory adapters (no Docker needed)</span>
-<span class="w">    </span>pytest<span class="w"> </span>--protean-env<span class="w"> </span>memory
-
-<span class="nf">test-memory-fast</span><span class="o">:</span><span class="w"> </span><span class="c">## Run fast tests with in-memory adapters</span>
-<span class="w">    </span>pytest<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not slow"</span><span class="w"> </span>--protean-env<span class="w"> </span>memory
-</code></pre></div>
-<h3 id="step-4-add-a-ci-fast-lane">Step 4: Add a CI Fast Lane</h3>
-<p>Add a parallel CI job that runs memory-mode tests without service containers.
-This job starts faster, uses fewer resources, and provides rapid feedback:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># .github/workflows/ci.yml</span>
-<span class="nt">test-memory</span><span class="p">:</span>
-<span class="w">  </span><span class="nt">runs-on</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ubuntu-latest</span>
-<span class="w">  </span><span class="c1"># No services section -- no Docker needed</span>
-<span class="w">  </span><span class="nt">steps</span><span class="p">:</span>
-<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">actions/checkout@v4</span>
-<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">actions/setup-python@v5</span>
-<span class="w">      </span><span class="nt">with</span><span class="p">:</span>
-<span class="w">        </span><span class="nt">python-version</span><span class="p">:</span><span class="w"> </span><span class="s">"3.12"</span>
-<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">astral-sh/setup-uv@v5</span>
-<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">uv sync --group test</span>
-<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">uv run pytest --protean-env memory</span>
-</code></pre></div>
-<p>The existing real-adapter CI job continues to run in parallel, catching
-any adapter-specific issues.</p>
+<p>The fixtures guide gives the steps:</p>
+<ul>
+<li><a href="../../guides/testing/fixtures-and-patterns/#add-a-memory-overlay">Add a <code>[memory]</code> overlay</a></li>
+<li><a href="../../guides/testing/fixtures-and-patterns/#run-the-tests-in-memory">Run the tests in memory</a></li>
+<li><a href="../../guides/testing/fixtures-and-patterns/#add-makefile-targets">Add Makefile targets</a></li>
+<li><a href="../../guides/testing/fixtures-and-patterns/#add-a-ci-fast-lane">Add a CI fast lane</a></li>
+</ul>
 <hr />
 <h2 id="multi-domain-applications">Multi-Domain Applications</h2>
 <p>For applications with multiple bounded contexts (each with its own <code>domain.toml</code>),
-the pattern scales naturally. Each domain gets the same <code>[memory]</code> overlay:</p>
+the pattern scales naturally. Each domain gets a <code>[memory]</code> overlay for the
+adapters it uses:</p>
 <div class="highlight"><pre><span></span><code>src/
 ├── identity/
 │   └── domain.toml    # [memory] overlay → memory adapters

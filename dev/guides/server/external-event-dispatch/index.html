@@ -3234,10 +3234,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#2-register-the-external-broker" class="md-nav__link">
+  <a href="#2-configure-the-external-broker" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Register the external broker
+        2. Configure the external broker
       
     </span>
   </a>
@@ -3245,10 +3245,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#3-configure-external-dispatch" class="md-nav__link">
+  <a href="#3-set-up-the-outbox-table" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Configure external dispatch
+        3. Set up the outbox table
       
     </span>
   </a>
@@ -3256,10 +3256,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#4-set-up-the-outbox-table" class="md-nav__link">
+  <a href="#4-start-the-server" class="md-nav__link">
     <span class="md-ellipsis">
       
-        4. Set up the outbox table
+        4. Start the server
       
     </span>
   </a>
@@ -3267,21 +3267,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#5-start-the-server" class="md-nav__link">
+  <a href="#5-verify" class="md-nav__link">
     <span class="md-ellipsis">
       
-        5. Start the server
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#6-verify" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        6. Verify
+        5. Verify
       
     </span>
   </a>
@@ -3293,6 +3282,17 @@
     <span class="md-ellipsis">
       
         What the external consumer receives
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#read-the-event-in-the-consuming-domain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read the event in the consuming domain
       
     </span>
   </a>
@@ -4938,10 +4938,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#2-register-the-external-broker" class="md-nav__link">
+  <a href="#2-configure-the-external-broker" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Register the external broker
+        2. Configure the external broker
       
     </span>
   </a>
@@ -4949,10 +4949,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#3-configure-external-dispatch" class="md-nav__link">
+  <a href="#3-set-up-the-outbox-table" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Configure external dispatch
+        3. Set up the outbox table
       
     </span>
   </a>
@@ -4960,10 +4960,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#4-set-up-the-outbox-table" class="md-nav__link">
+  <a href="#4-start-the-server" class="md-nav__link">
     <span class="md-ellipsis">
       
-        4. Set up the outbox table
+        4. Start the server
       
     </span>
   </a>
@@ -4971,21 +4971,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#5-start-the-server" class="md-nav__link">
+  <a href="#5-verify" class="md-nav__link">
     <span class="md-ellipsis">
       
-        5. Start the server
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#6-verify" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        6. Verify
+        5. Verify
       
     </span>
   </a>
@@ -4997,6 +4986,17 @@
     <span class="md-ellipsis">
       
         What the external consumer receives
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#read-the-event-in-the-consuming-domain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read the event in the consuming domain
       
     </span>
   </a>
@@ -5156,42 +5156,55 @@ public API:</p>
     <span class="n">shipped_at</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span>
     <span class="n">tracking_number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
-<p>Events without <code>published=True</code> are dispatched only to the internal broker.</p>
+<p>Protean sends an event without <code>published=True</code> only to the internal broker. Keep an
+event internal when it is a detail of your own domain:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderPacked</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
+</code></pre></div>
 <hr />
-<h2 id="2-register-the-external-broker">2. Register the external broker</h2>
-<p>Define the external broker alongside your internal broker in <code>domain.toml</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="k">[brokers.default]</span>
+<h2 id="2-configure-the-external-broker">2. Configure the external broker</h2>
+<p>Define the external broker beside your internal broker in <code>domain.toml</code>, and name it
+in <code>external_brokers</code> under <code>[outbox]</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># domain.toml</span>
+<span class="k">[server]</span>
+<span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span><span class="w">     </span><span class="c1"># Turns on the outbox</span>
+
+<span class="k">[brokers.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis"</span>
 <span class="n">URI</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis://localhost:6379/0"</span>
 
 <span class="k">[brokers.partner_events]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis"</span>
 <span class="n">URI</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis://partner-redis:6379/0"</span>
-</code></pre></div>
-<p>The external broker can be any supported broker adapter (Redis Streams, Redis
-PubSub, or a custom broker).</p>
-<hr />
-<h2 id="3-configure-external-dispatch">3. Configure external dispatch</h2>
-<p>Add <code>external_brokers</code> to the <code>[outbox]</code> section:</p>
-<div class="highlight"><pre><span></span><code><span class="k">[outbox]</span>
-<span class="n">broker</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"default"</span><span class="w">                       </span><span class="c1"># Internal broker (existing)</span>
-<span class="n">external_brokers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"partner_events"</span><span class="p">]</span><span class="w">    </span><span class="c1"># NEW: external broker(s)</span>
+
+<span class="k">[outbox]</span>
+<span class="n">broker</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"default"</span><span class="w">                       </span><span class="c1"># Internal broker</span>
+<span class="n">external_brokers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"partner_events"</span><span class="p">]</span><span class="w">    </span><span class="c1"># External broker(s) for published events</span>
 <span class="n">messages_per_tick</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">50</span>
 <span class="n">tick_interval</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
 </code></pre></div>
-<p>You can list multiple external brokers:</p>
-<div class="highlight"><pre><span></span><code><span class="n">external_brokers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"fulfillment_broker"</span><span class="p">,</span><span class="w"> </span><span class="s2">"analytics_broker"</span><span class="p">]</span>
-</code></pre></div>
-<p>Each published event will create one outbox row per external broker.</p>
+<p>Use any supported broker adapter for the external broker: Redis Streams, Redis PubSub
+or a custom broker.</p>
+<p>When a Unit of Work commits a published event, Protean writes one outbox row for the
+internal broker and one for each external broker. An event without <code>published=True</code>
+gets only the internal row.</p>
+<p>For a state-based aggregate on a database with transactions, Protean writes the rows in
+the same transaction as the aggregate. The events of an event-sourced aggregate go to the
+event store first. Unless the event store shares the aggregate's database transaction, a
+crash or a failed save can leave a stored event without its outbox rows.
+<a href="../../../concepts/async-processing/outbox/#the-event-store-is-the-durable-anchor">The event store is the durable anchor</a>
+explains when this happens, and
+<a href="../outbox/#recover-from-a-crash-reconciliation">reconciliation</a> rebuilds the missing
+rows.</p>
 <hr />
-<h2 id="4-set-up-the-outbox-table">4. Set up the outbox table</h2>
+<h2 id="3-set-up-the-outbox-table">3. Set up the outbox table</h2>
 <p>If you haven't already, create the outbox table:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>db<span class="w"> </span>setup<span class="w"> </span>--domain<span class="w"> </span>my_domain
 </code></pre></div>
 <p>The outbox table includes a <code>target_broker</code> column that routes each row to
 the correct processor.</p>
 <hr />
-<h2 id="5-start-the-server">5. Start the server</h2>
+<h2 id="4-start-the-server">4. Start the server</h2>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>--log-level<span class="w"> </span>DEBUG<span class="w"> </span>server<span class="w"> </span>--domain<span class="o">=</span>my_domain
 </code></pre></div>
 <p>The Engine creates one <code>OutboxProcessor</code> per broker per managed database
@@ -5202,7 +5215,7 @@ shows one line for each processor:</p>
 [debug    ] engine.creating_external_outbox_processor [protean.server.engine] processor=outbox-processor-default-to-partner_events-external
 </code></pre></div>
 <hr />
-<h2 id="6-verify">6. Verify</h2>
+<h2 id="5-verify">5. Verify</h2>
 <p>Raise a published event through your normal domain flow. Each processor
 publishes its own row and logs an <code>outbox.message_published</code> line, so the
 event appears twice:</p>
@@ -5222,31 +5235,38 @@ lists the events the processor logs.</p>
 <p>Both rows advance through the outbox lifecycle independently. If the external
 broker is temporarily down, the internal row publishes successfully while the
 external row retries on its own schedule.</p>
+<p><a href="../using-priority-lanes/">Priority lanes</a> apply only to the internal row. The external
+processor publishes every event to the stream category of the event's aggregate, such as
+<code>myapp::order</code>.</p>
 <hr />
 <h2 id="what-the-external-consumer-receives">What the external consumer receives</h2>
 <p>The external envelope strips internal metadata. A published <code>OrderShipped</code>
-event arrives as:</p>
+event arrives in this form:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
 <span class="w">  </span><span class="nt">"data"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="nt">"order_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ord-123"</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"shipped_at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-03-05T10:30:00Z"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"order_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"060aa532-e604-4f68-92f0-836300772789"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"shipped_at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2027-01-01T22:06:28.487038+00:00"</span><span class="p">,</span>
 <span class="w">    </span><span class="nt">"tracking_number"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1Z999AA10123456784"</span>
 <span class="w">  </span><span class="p">},</span>
 <span class="w">  </span><span class="nt">"metadata"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="nt">"headers"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">      </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"evt-abc-123"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"MyApp.Order.v1.OrderShipped.v1"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"time"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-03-05T10:30:00.123456Z"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"stream"</span><span class="p">:</span><span class="w"> </span><span class="s2">"myapp::order-ord-123"</span>
+<span class="w">      </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"myapp::order-060aa532-e604-4f68-92f0-836300772789-0.1"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"time"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2027-01-01T22:06:28.487077+00:00"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"MyApp.OrderShipped.v1"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"stream"</span><span class="p">:</span><span class="w"> </span><span class="s2">"myapp::order-060aa532-e604-4f68-92f0-836300772789"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"traceparent"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"idempotency_key"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"deadline"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span>
 <span class="w">    </span><span class="p">},</span>
 <span class="w">    </span><span class="nt">"domain"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">      </span><span class="nt">"fqn"</span><span class="p">:</span><span class="w"> </span><span class="s2">"myapp.orders.OrderShipped"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"EVENT"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"origin_stream"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"stream_category"</span><span class="p">:</span><span class="w"> </span><span class="s2">"myapp::order"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"sequence_id"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"correlation_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"corr-xyz"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"causation_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cmd-456"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"stream_category"</span><span class="p">:</span><span class="w"> </span><span class="s2">"myapp::order"</span>
+<span class="w">      </span><span class="nt">"sequence_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.1"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"correlation_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"02b39459cbb748469012e0b4e5bda7c0"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"causation_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2b8f2193-470d-4768-9349-70fa8c7a38fc"</span>
 <span class="w">    </span><span class="p">},</span>
 <span class="w">    </span><span class="nt">"envelope"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">      </span><span class="nt">"specversion"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1.0"</span>
@@ -5258,16 +5278,82 @@ event arrives as:</p>
 <span class="p">}</span>
 </code></pre></div>
 <p>Fields like <code>expected_version</code>, <code>asynchronous</code>, <code>priority</code>, and
-<code>event_store</code> positions are removed. Consumers should use <code>headers.id</code> as
-the deduplication key.</p>
+<code>event_store</code> positions are removed. The <code>extensions</code> key appears only when an
+<a href="../../domain-behavior/message-enrichment/">enricher</a> adds a value. Consumers should use
+<code>headers.id</code> as the deduplication key.</p>
+<hr />
+<h2 id="read-the-event-in-the-consuming-domain">Read the event in the consuming domain</h2>
+<p>In the <code>domain.toml</code> of the domain that receives the event, give the <code>default</code> broker
+the URI of the producer's external broker:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># domain.toml of the Fulfillment domain</span>
+<span class="k">[brokers.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis"</span>
+<span class="n">URI</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis://partner-redis:6379/0"</span><span class="w">     </span><span class="c1"># Same URI as the producer's external broker</span>
+</code></pre></div>
+<p>Write a subscriber that names this broker and the producer's stream.
+It checks the event type, and it turns the event into a command of its own domain:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># In the Fulfillment domain</span>
+<span class="n">fulfillment</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Fulfillment"</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Shipment</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">shipment_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">tracking_number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">CreateShipment</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Shipment</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">tracking_number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderEventSubscriber</span><span class="p">(</span><span class="n">Subscriber</span><span class="p">,</span> <span class="n">broker</span><span class="o">=</span><span class="s2">"default"</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="s2">"myapp::order"</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">payload</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">event_type</span> <span class="o">=</span> <span class="n">payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"metadata"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"headers"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"type"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">event_type</span> <span class="o">==</span> <span class="s2">"MyApp.OrderShipped.v1"</span><span class="p">:</span>
+            <span class="n">data</span> <span class="o">=</span> <span class="n">payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"data"</span><span class="p">,</span> <span class="p">{})</span>
+            <span class="n">fulfillment</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+                <span class="n">CreateShipment</span><span class="p">(</span>
+                    <span class="n">order_id</span><span class="o">=</span><span class="n">data</span><span class="p">[</span><span class="s2">"order_id"</span><span class="p">],</span>
+                    <span class="n">tracking_number</span><span class="o">=</span><span class="n">data</span><span class="p">[</span><span class="s2">"tracking_number"</span><span class="p">],</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+</code></pre></div>
+<p>Start the consuming domain's server, which reads the stream and calls the subscriber:</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="o">=</span>fulfillment
+</code></pre></div>
+<p>A broker can deliver the same message twice. This subscriber then creates a second
+shipment. Before you process the command, check whether you already handled <code>headers.id</code>.
+<a href="../../../patterns/idempotent-event-handlers/">Idempotent Event Handlers</a> shows how to
+record the messages you handled.</p>
+<p>The subscriber reads the event as a <code>dict</code>, so the consuming domain does not import
+the producer's event classes.
+<a href="../../../patterns/consuming-events-from-other-domains/">Consuming Events from Other Domains</a>
+gives the reasons for this translation.</p>
 <hr />
 <h2 id="multiple-external-brokers">Multiple external brokers</h2>
-<p>When you configure multiple external brokers, each published event creates
-one outbox row per external broker. Each row is processed and retried
-independently:</p>
-<div class="highlight"><pre><span></span><code><span class="k">[outbox]</span>
+<p>List every external broker in <code>external_brokers</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[server]</span>
+<span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span>
+
+<span class="k">[brokers.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis"</span>
+<span class="n">URI</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis://localhost:6379/0"</span>
+
+<span class="k">[brokers.fulfillment_broker]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis"</span>
+<span class="n">URI</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis://fulfillment-redis:6379/0"</span>
+
+<span class="k">[brokers.analytics_broker]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis"</span>
+<span class="n">URI</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis://analytics-redis:6379/0"</span>
+
+<span class="k">[outbox]</span>
+<span class="n">broker</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"default"</span>
 <span class="n">external_brokers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"fulfillment_broker"</span><span class="p">,</span><span class="w"> </span><span class="s2">"analytics_broker"</span><span class="p">]</span>
 </code></pre></div>
+<p>Each published event gets one outbox row per broker. The Engine processes and retries
+each row independently:</p>
 <div class="highlight"><pre><span></span><code>Published event: OrderShipped
 ├── Row 1: target_broker = "default"            → internal handlers
 ├── Row 2: target_broker = "fulfillment_broker" → fulfillment BC

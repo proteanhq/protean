@@ -1821,56 +1821,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#how-protean-supports-this" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        How Protean Supports This
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="How Protean Supports This">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#an-abstract-audit-base" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        An abstract audit base
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#a-pre-persist-enricher-for-the-acting-user" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        A pre-persist enricher for the acting user
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#supplying-the-acting-user" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Supplying the acting user
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#applying-the-pattern" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2925,56 +2875,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#how-protean-supports-this" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        How Protean Supports This
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="How Protean Supports This">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#an-abstract-audit-base" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        An abstract audit base
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#a-pre-persist-enricher-for-the-acting-user" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        A pre-persist enricher for the acting user
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#supplying-the-acting-user" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Supplying the acting user
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#applying-the-pattern" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3144,100 +3044,15 @@ Let the framework fill them in:</p>
 </ul>
 <p>The base aggregate and the enricher supply the audit fields, so the aggregate's
 own code contains only its business behavior.</p>
-<h2 id="how-protean-supports-this">How Protean Supports This</h2>
-<h3 id="an-abstract-audit-base">An abstract audit base</h3>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="n">timestamp</span>
-
-<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Audited</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">abstract</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">auto_add_id_field</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
-    <span class="n">created_at</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">=</span> <span class="n">timestamp</span><span class="p">(</span><span class="n">on</span><span class="o">=</span><span class="s2">"create"</span><span class="p">)</span>  <span class="c1"># set once, when built</span>
-    <span class="n">updated_at</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">=</span> <span class="n">timestamp</span><span class="p">(</span><span class="n">on</span><span class="o">=</span><span class="s2">"save"</span><span class="p">)</span>  <span class="c1"># set when built and on every save</span>
-    <span class="n">created_by</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-    <span class="n">updated_by</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-
-
-<span class="nb">type</span> <span class="n">ArticleId</span> <span class="o">=</span> <span class="nb">str</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Article</span><span class="p">(</span><span class="n">Audited</span><span class="p">,</span> <span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">article_id</span><span class="p">:</span> <span class="n">ArticleId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-    <span class="n">body</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">5000</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">retitle</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">title</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="n">title</span>
-</code></pre></div>
-<p>Protean sets both fields from the domain clock when it builds the article, so
-an unsaved article already holds the time it was built. Each save sets
-<code>updated_at</code> to the clock time again. <code>created_at</code> keeps its first value. A
-repository load keeps the stored values.</p>
-<h3 id="a-pre-persist-enricher-for-the-acting-user">A pre-persist enricher for the acting user</h3>
-<p>Register a callback that stamps the audit users just before an aggregate is
-saved. It <strong>mutates the aggregate in place</strong> (unlike event/command enrichers,
-which return metadata), and it runs on both create and update:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">g</span>
-
-
-<span class="nd">@domain</span><span class="o">.</span><span class="n">aggregate_enricher</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">stamp_audit_user</span><span class="p">(</span><span class="n">aggregate</span><span class="p">):</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">aggregate</span><span class="p">,</span> <span class="s2">"updated_by"</span><span class="p">):</span>  <span class="c1"># an aggregate without audit fields</span>
-        <span class="k">return</span>
-    <span class="n">user</span> <span class="o">=</span> <span class="n">g</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"current_user"</span><span class="p">)</span>
-    <span class="n">aggregate</span><span class="o">.</span><span class="n">updated_by</span> <span class="o">=</span> <span class="n">user</span>
-    <span class="k">if</span> <span class="n">aggregate</span><span class="o">.</span><span class="n">state_</span><span class="o">.</span><span class="n">is_new</span><span class="p">:</span>  <span class="c1"># set once, on create; preserved after</span>
-        <span class="n">aggregate</span><span class="o">.</span><span class="n">created_by</span> <span class="o">=</span> <span class="n">user</span>
-</code></pre></div>
-<p>Setting <code>created_by</code> only when the aggregate is new keeps it stable across
-later updates, even when the create ran with no user. <code>updated_by</code> refreshes
-every time. The enricher runs each time a repository saves an aggregate to a
-database. Event-sourced aggregates are stored as events, so the enricher never
-runs for them. It never runs for the records Protean saves for itself, such as
-outbox rows. The <code>hasattr</code> check skips any aggregate without audit fields.</p>
-<h3 id="supplying-the-acting-user">Supplying the acting user</h3>
-<p>The enricher reads <code>current_user</code> from the domain context, so set it where a
-request enters your application (an HTTP middleware, a CLI entry point,
-a worker):</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">publish_hello</span><span class="p">():</span>
-    <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">(</span><span class="n">current_user</span><span class="o">=</span><span class="s2">"alice"</span><span class="p">):</span>
-        <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Article</span><span class="p">)</span>
-        <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">Article</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Hello"</span><span class="p">,</span> <span class="n">body</span><span class="o">=</span><span class="s2">"..."</span><span class="p">))</span>
-</code></pre></div>
 <h2 id="applying-the-pattern">Applying the Pattern</h2>
-<p>Create and update, end to end:</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create_then_update</span><span class="p">():</span>
-    <span class="c1"># Create, as "alice"</span>
-    <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">(</span><span class="n">current_user</span><span class="o">=</span><span class="s2">"alice"</span><span class="p">):</span>
-        <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Article</span><span class="p">)</span>
-        <span class="n">article</span> <span class="o">=</span> <span class="n">Article</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Draft"</span><span class="p">,</span> <span class="n">body</span><span class="o">=</span><span class="s2">"..."</span><span class="p">)</span>
-        <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">article</span><span class="p">)</span>
-        <span class="n">article_id</span> <span class="o">=</span> <span class="n">article</span><span class="o">.</span><span class="n">article_id</span>
-
-    <span class="n">stored</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Article</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">article_id</span><span class="p">)</span>
-    <span class="c1"># stored.created_at and stored.updated_at are set</span>
-    <span class="c1"># stored.created_by == stored.updated_by == "alice"</span>
-
-    <span class="c1"># Update, as "bob"</span>
-    <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">(</span><span class="n">current_user</span><span class="o">=</span><span class="s2">"bob"</span><span class="p">):</span>
-        <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Article</span><span class="p">)</span>
-        <span class="n">article</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">article_id</span><span class="p">)</span>
-        <span class="n">article</span><span class="o">.</span><span class="n">retitle</span><span class="p">(</span><span class="s2">"Published"</span><span class="p">)</span>
-        <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">article</span><span class="p">)</span>
-
-    <span class="n">final</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Article</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">article_id</span><span class="p">)</span>
-    <span class="c1"># final.created_at unchanged; final.updated_at advanced</span>
-    <span class="c1"># final.created_by == "alice"; final.updated_by == "bob"</span>
-    <span class="k">return</span> <span class="n">stored</span><span class="p">,</span> <span class="n">final</span>
-</code></pre></div>
+<p><a href="../../guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers">Stamp fields on an aggregate before a save</a>
+gives the steps: the base class, the enricher, the acting user, and a create and an
+update.</p>
 <h2 id="where-it-applies">Where it applies</h2>
 <p>Protean refreshes <code>timestamp(on="save")</code> fields and runs the enricher on the
 <code>repository.add()</code> → save path (the same place Protean manages aggregate
 versions). To change an aggregate, load it, call a behaviour method, and save
-it with <code>repository.add()</code>, as the round trip above does. Two notes:</p>
+it with <code>repository.add()</code>. Two notes:</p>
 <ul>
 <li><strong>Bulk / raw updates</strong>: <code>DAO.update()</code> and <code>QuerySet.update()</code> are
   deprecated and emit <code>RemovedInProtean020Warning</code> (see the
@@ -3254,8 +3069,8 @@ it with <code>repository.add()</code>, as the round trip above does. Two notes:<
   <a href="../../reference/fields/simple-fields/#timestamp">timestamp</a> for the rules.
   Record who acted <em>in the events</em> themselves (see
   <a href="../../guides/domain-behavior/message-enrichment/">Message Enrichment</a> for
-  event-level metadata). The enricher in this recipe runs on state-based
-  (DDD/CQRS) aggregates.</li>
+  event-level metadata). The enricher runs on state-based (DDD/CQRS)
+  aggregates only.</li>
 </ul>
 <h2 id="anti-patterns">Anti-Patterns</h2>
 <h3 id="stamping-in-every-mutator">Stamping in every mutator</h3>
@@ -3278,7 +3093,7 @@ your application layer.</p>
 <ul>
 <li><a href="../../reference/fields/simple-fields/#timestamp">Simple Fields, timestamp</a>:
   The <code>timestamp()</code> reference</li>
-<li><a href="../../guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers">Message Enrichment</a>: The aggregate enricher alongside event/command enrichers</li>
+<li><a href="../../guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers">Message Enrichment</a>: The steps for this pattern, and the event and command enrichers</li>
 <li><a href="../multi-tenancy/">Multi-Tenancy</a>: The same context-propagation approach applied to tenant isolation</li>
 </ul>
 </div>

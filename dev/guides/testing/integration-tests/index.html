@@ -5665,8 +5665,8 @@ overlay in <code>domain.toml</code> and switch modes from the command line:</p>
 pytest<span class="w">                        </span><span class="c1"># Real adapters — default (test) overlay</span>
 </code></pre></div>
 <p>No test code or fixture changes needed. The flag replaces a <code>PROTEAN_ENV</code>
-already set in your shell. See the
-<a href="../../../patterns/dual-mode-testing/">Dual-Mode Testing</a> pattern for the
+already set in your shell. See
+<a href="../fixtures-and-patterns/#dual-mode-testing">Dual-Mode Testing</a> for the
 complete setup.</p>
 </div>
 <p>To switch one adapter at a time, pick it from an environment variable. See
@@ -5676,14 +5676,16 @@ The feature files and step definitions run unchanged against each adapter.</p>
 <p>Run your full test suite with coverage to verify you're hitting the 100%
 target on business logic:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Run all tests with coverage, the integration folder in its own run</span>
-pytest<span class="w"> </span>--cov<span class="o">=</span>myapp<span class="w"> </span>tests/<span class="w"> </span>--ignore<span class="o">=</span>tests/integration
-pytest<span class="w"> </span>--cov<span class="o">=</span>myapp<span class="w"> </span>--cov-append<span class="w"> </span>--cov-report<span class="o">=</span>html<span class="w"> </span>tests/integration/
+coverage<span class="w"> </span>run<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/<span class="w"> </span>--ignore<span class="o">=</span>tests/integration
+coverage<span class="w"> </span>run<span class="w"> </span>--append<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/integration/
 
-<span class="c1"># Fail when the combined coverage is below a threshold</span>
+<span class="c1"># Write the HTML report, then fail when the combined coverage is below the threshold</span>
+coverage<span class="w"> </span>html
 coverage<span class="w"> </span>report<span class="w"> </span>--fail-under<span class="o">=</span><span class="m">100</span>
 </code></pre></div>
-<p><a href="../fixtures-and-patterns/#coverage-reporting">Coverage reporting</a> shows how to
-leave setup files out of the measurement.</p>
+<p><a href="../fixtures-and-patterns/#coverage-reporting">Coverage reporting</a> gives the
+settings these commands read. They name the package to measure and leave out its setup
+files.</p>
 
 
 

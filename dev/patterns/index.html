@@ -2953,7 +2953,9 @@ them, while a system that only uses DDD terminology does not.</p>
   Inject tenant IDs, user context, request trace IDs, and feature flags into
   every event and command via enrichment hooks. Keeps the domain model clean
   while ensuring all messages carry operational context in
-  <code>metadata.extensions</code>.</p>
+  <code>metadata.extensions</code>.
+  <a href="../guides/domain-behavior/message-enrichment/">Message Enrichment</a>
+  gives the steps.</p>
 </li>
 <li>
 <p><strong><a href="multi-tenancy/">Multi-Tenancy in Event-Driven Systems</a></strong>:
@@ -2968,7 +2970,9 @@ them, while a system that only uses DDD terminology does not.</p>
   Serialize Protean events to the CloudEvents v1.0 standard at system
   boundaries. Keep internal metadata DDD-native; use <code>to_cloudevent()</code> and
   <code>from_cloudevent()</code> as an anti-corruption layer for interoperability with
-  external systems, Kafka topics, and webhooks.</p>
+  external systems, Kafka topics, and webhooks.
+  <a href="../guides/consume-state/cloudevents/">CloudEvents Interoperability</a>
+  gives the steps.</p>
 </li>
 </ul>
 <h2 id="architecture-quality">Architecture &amp; Quality</h2>
@@ -3004,7 +3008,9 @@ them, while a system that only uses DDD terminology does not.</p>
   <code>created_at</code>/<code>updated_at</code> and <code>created_by</code>/<code>updated_by</code> off your business
   methods. Put them on an abstract base with <code>timestamp(on="create")</code> and
   <code>timestamp(on="save")</code> fields, and stamp the audit users with a pre-persist
-  enricher that reads the acting user from the domain context.</p>
+  enricher that reads the acting user from the domain context.
+  <a href="../guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers">Stamp Fields on an Aggregate</a>
+  gives the steps.</p>
 </li>
 <li>
 <p><strong><a href="thin-handlers-rich-domain/">Thin Handlers, Rich Domain</a></strong>: Handlers
@@ -3048,7 +3054,9 @@ them, while a system that only uses DDD terminology does not.</p>
 <p><strong><a href="dual-mode-testing/">Dual-Mode Testing</a></strong>: Run the same test suite
   against in-memory adapters for fast feedback and real infrastructure for
   final validation. Switch modes with a single configuration flag, zero code
-  changes.</p>
+  changes.
+  <a href="../guides/testing/fixtures-and-patterns/#dual-mode-testing">Dual-Mode Testing</a>
+  gives the steps.</p>
 </li>
 <li>
 <p><strong><a href="testing-event-driven-flows/">Test Event-Driven Flows End-to-End</a></strong>:
@@ -3060,7 +3068,9 @@ them, while a system that only uses DDD terminology does not.</p>
 <p><strong><a href="setting-up-and-tearing-down-database-for-tests/">Setting Up and Tearing Down Databases</a></strong>:
   Separate the schema lifecycle (create once, drop once) from the data
   lifecycle (reset after every test). Applies to all infrastructure, not just
-  databases.</p>
+  databases.
+  <a href="../guides/testing/fixtures-and-patterns/">Fixtures and Patterns</a>
+  gives the steps.</p>
 </li>
 </ul>
 <h2 id="identity-communication">Identity &amp; Communication</h2>
@@ -3103,7 +3113,9 @@ them, while a system that only uses DDD terminology does not.</p>
   Deliver <code>published=True</code> events to external brokers via the outbox pattern.
   Each external broker gets its own outbox row with independent retry and a
   stripped metadata envelope. Internal processing is never blocked by external
-  broker failures.</p>
+  broker failures.
+  <a href="../guides/server/external-event-dispatch/">Dispatching Published Events to External Brokers</a>
+  gives the steps.</p>
 </li>
 </ul>
 <h2 id="operations">Operations</h2>
@@ -3111,8 +3123,10 @@ them, while a system that only uses DDD terminology does not.</p>
 <li>
 <p><strong><a href="running-data-migrations-with-priority-lanes/">Running Data Migrations with Priority Lanes</a></strong>:
   Route migration events to a separate backfill lane so they do not block
-  production event processing. Covers the migration script pattern, monitoring,
-  and anti-patterns for data backfills.</p>
+  production event processing. Covers when a migration needs its own lane, and
+  anti-patterns for data backfills.
+  <a href="../guides/server/using-priority-lanes/#run-a-data-migration">Run a Data Migration</a>
+  gives the steps.</p>
 </li>
 <li>
 <p><strong><a href="moving-between-event-stores/">Moving Between Event Stores</a></strong>: Copy an
@@ -3137,7 +3151,9 @@ them, while a system that only uses DDD terminology does not.</p>
 <p><strong><a href="temporal-queries/">Temporal Queries for Audit, Debugging, and Compliance</a></strong>:
   Use <code>at_version</code> and <code>as_of</code> on event-sourced repositories as ordinary
   operations for compliance audits, incident investigation, and customer support.
-  Returned aggregates are read-only, safe to expose through API endpoints.</p>
+  Returned aggregates are read-only, safe to expose through API endpoints.
+  <a href="../guides/change-state/temporal-queries/">Temporal Queries</a>
+  gives the steps.</p>
 </li>
 <li>
 <p><strong><a href="designing-for-concurrent-event-processing/">Designing for Concurrent Event Processing</a></strong>:

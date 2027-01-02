@@ -115,7 +115,7 @@ with domain.domain_context():
     order_then = repo.get("order-123", as_of=cutoff)
 ```
 
-`as_of` reads the **write timestamp**, the moment the event store stored the event. It does not read a business timestamp in the event's payload.
+`as_of` reads the **write timestamp**, the moment the event store stored the event. It does not read a business timestamp in the event's payload. Pass `as_of` in UTC. Protean compares a `datetime` without a timezone as a UTC time. With the Message DB event store, Protean ignores the offset of a `datetime` in another timezone and loads the wrong state. Convert that `datetime` first with `as_of.astimezone(UTC)`.
 
 Pass `at_version` or `as_of`, and never both.
 
@@ -140,9 +140,16 @@ with domain.domain_context():
 A past state is read-only. Calling `raise_()` on it raises `IncorrectUsageError`:
 
 ```
-# fragment
-order_v5 = repo.get("order-123", at_version=5)
-order_v5.raise_(SomeEvent(...))  # Raises IncorrectUsageError
+from protean.exceptions import IncorrectUsageError
+
+with domain.domain_context():
+    repo = cast(EventSourcedRepository, domain.repository_for(Order))
+    order_v5 = repo.get("order-123", at_version=5)
+
+    try:
+        order_v5.add_item("eraser", quantity=1)
+    except IncorrectUsageError as exc:
+        print(f"Not saved: {exc}")
 ```
 
 Assigning a field raises `IncorrectUsageError` too, as it does outside an `@apply` method on any event-sourced aggregate.
@@ -193,6 +200,98 @@ def items_as_of(order_id: str, as_of: datetime) -> int | None:
     order = repo.get_or_none(order_id, as_of=as_of)
     return None if order is None else order.item_count
 ```
+
+## Write an application service for past states
+
+Put the temporal queries in an application service when support or audit tools need them. This service loads an order at a version or at a time, and `compare()` returns the fields that differ between two versions. Write the class above `domain.init()`, so that `domain.init()` registers it:
+
+```
+# fragment
+from datetime import datetime
+from typing import cast
+
+from protean import (
+    ApplicationService,
+    EventSourcedRepository,
+    current_domain,
+    use_case,
+)
+from protean.utils.reflection import declared_fields
+
+
+class OrderHistoryService(ApplicationService, part_of=Order):
+    @use_case
+    def at_version(self, order_id: str, version: int) -> Order:
+        """Return the order as it was at ``version``."""
+        repo = cast(EventSourcedRepository, current_domain.repository_for(Order))
+        return repo.get(order_id, at_version=version)
+
+    @use_case
+    def as_of(self, order_id: str, timestamp: datetime) -> Order:
+        """Return the order as it was at ``timestamp``."""
+        repo = cast(EventSourcedRepository, current_domain.repository_for(Order))
+        return repo.get(order_id, as_of=timestamp)
+
+    @use_case
+    def compare(self, order_id: str, version_a: int, version_b: int) -> dict:
+        """Return the fields that differ between two versions of the order."""
+        repo = cast(EventSourcedRepository, current_domain.repository_for(Order))
+        before = repo.get(order_id, at_version=version_a)
+        after = repo.get(order_id, at_version=version_b)
+
+        return {
+            name: {"before": getattr(before, name), "after": getattr(after, name)}
+            for name in declared_fields(before)
+            if getattr(before, name) != getattr(after, name)
+        }
+```
+
+## Serve past states from an API
+
+Add an endpoint for each query to the same file. `DomainContextMiddleware` opens the domain context that the service needs:
+
+```
+# fragment
+from datetime import UTC
+
+from fastapi import FastAPI, HTTPException
+from pydantic import AwareDatetime
+
+from protean.exceptions import ObjectNotFoundError
+from protean.integrations.fastapi import DomainContextMiddleware
+
+app = FastAPI()
+app.add_middleware(DomainContextMiddleware, route_domain_map={"/": domain})
+
+
+def order_state(order: Order) -> dict:
+    return {
+        "order_id": order.order_id,
+        "customer": order.customer,
+        "item_count": order.item_count,
+        "version": order._version,
+    }
+
+
+@app.get("/orders/{order_id}/at-version/{version}")
+async def order_at_version(order_id: str, version: int):
+    try:
+        order = OrderHistoryService().at_version(order_id, version)
+    except ObjectNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return order_state(order)
+
+
+@app.get("/orders/{order_id}/as-of")
+async def order_as_of(order_id: str, timestamp: AwareDatetime):
+    try:
+        order = OrderHistoryService().as_of(order_id, timestamp.astimezone(UTC))
+    except ObjectNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return order_state(order)
+```
+
+Each endpoint returns status 404 when the order has no state at that version or time. The `AwareDatetime` type makes FastAPI return 422 for a `timestamp` without a timezone, and for one that it cannot parse. Send a `timestamp` such as `2026-03-31T23:59:59Z`. In a query string, write the `+` of an offset as `%2B`. The endpoint converts the `timestamp` to UTC.
 
 ## Find the cause of an error
 

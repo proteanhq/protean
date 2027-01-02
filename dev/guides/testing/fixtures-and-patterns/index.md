@@ -84,9 +84,9 @@ def _ctx(app_fixture):
         yield
 ```
 
-The examples in this section use the `User` aggregate from that domain:
+The examples on this page use the `User` and `Order` aggregates from that domain:
 
-The `User` aggregate under test
+The `User` and `Order` aggregates under test
 
 ```
 # fragment
@@ -106,13 +106,55 @@ class User(Aggregate):
 
 
 domain.register(User)
+
+
+class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    customer_id: CustomerId
+    items: list[OrderItemVO] = field(default_factory=list)
+    total: float | None = None
+    status: str = field(max_length=20, default="PENDING")
+
+    @classmethod
+    def place(cls, customer_id, items, total=None):
+        order = cls(
+            customer_id=customer_id, items=items, total=total, status="CONFIRMED"
+        )
+        order.raise_(
+            OrderPlaced(order_id=order.order_id, customer_id=customer_id, items=items)
+        )
+        return order
 ```
 
 The session-scoped `app_fixture` initializes the domain **once** for the entire test run. The per-test `_ctx` fixture activates the domain context and automatically resets all data (providers, brokers, event store) after each test. `domain.init()` (called inside `setup()`) registers each element class in the domain's folder and wires them automatically.
 
+Two tests that each expect an empty store show the reset. Whichever test runs second fails if the first test's order is still there:
+
+```
+# fragment
+from myapp import domain
+from myapp.models import Order
+
+
+# Each test starts by checking the store is empty, so whichever runs second
+# fails if the first test's order leaked into it.
+def test_first_order_is_saved():
+    repo = domain.repository_for(Order)
+    assert repo.query.all().total == 0
+    repo.add(Order(customer_id="c1", total=100.0))
+    assert repo.query.all().total == 1
+
+
+def test_second_order_is_saved():
+    repo = domain.repository_for(Order)
+    assert repo.query.all().total == 0
+    repo.add(Order(customer_id="c2", total=250.0))
+    assert repo.query.all().total == 1
+```
+
 Use `domain.toml` for test configuration
 
-Instead of setting `event_processing` and `command_processing` in code, you can set both to `"sync"` in a `[test]` overlay. See [the overlays in `domain.toml`](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/#2-environment-overlays-in-domaintoml). The pytest plugin sets `PROTEAN_ENV=test` by default, so these overrides are applied when the domain is constructed. A `PROTEAN_ENV` already set in your shell wins over that default.
+Instead of setting `event_processing` and `command_processing` in code, you can set both to `"sync"` in a `[test]` overlay. See [Add a `[memory]` overlay](#add-a-memory-overlay) for a file with both overlays. The pytest plugin sets `PROTEAN_ENV=test` by default, so these overrides are applied when the domain is constructed. A `PROTEAN_ENV` already set in your shell wins over that default.
 
 ### Integration-Ready conftest.py
 
@@ -325,22 +367,23 @@ Override specific configuration for a subset of tests using a separate `DomainFi
 ```
 # fragment
 # tests/integration/conftest.py
+import os
+
 import pytest
+from myapp import domain
 
 from protean.integrations.pytest import DomainFixture
-
-from myapp import domain
 
 
 @pytest.fixture(scope="session")
 def app_fixture():
     domain.config["databases"]["default"] = {
         "provider": "postgresql",
-        "database_uri": "postgresql://postgres:postgres@localhost:5432/myapp_test",
+        "database_uri": os.environ["DATABASE_URL"],
     }
     domain.config["brokers"]["default"] = {
         "provider": "redis",
-        "URI": "redis://localhost:6379/0",
+        "URI": os.environ["REDIS_URL"],
     }
     domain.config["event_processing"] = "sync"
     domain.config["command_processing"] = "sync"
@@ -357,7 +400,31 @@ def _ctx(app_fixture):
         yield
 ```
 
-This overrides the root-level domain fixture for all tests under `tests/integration/`. `DomainFixture` creates the schema, drops it at teardown, and cleans up data after each test.
+This overrides the root-level domain fixture for all tests under `tests/integration/`. Set `DATABASE_URL` and `REDIS_URL` to servers used only for tests. `DomainFixture` creates the schema, drops it at teardown, and cleans up data after each test.
+
+A test in the folder can check the adapters it runs on:
+
+```
+# fragment
+# tests/integration/test_provider.py
+from myapp import domain
+from myapp.models import User
+
+from protean.adapters.broker.redis import RedisBroker
+
+
+def test_the_folder_uses_its_own_adapters():
+    assert domain.databases["default"].config["provider"] == "postgresql"
+    assert isinstance(domain.brokers["default"]._adapter, RedisBroker)
+
+
+def test_a_user_round_trips():
+    repo = domain.repository_for(User)
+    assert repo.query.all().total == 0
+    user = User(name="Alice")
+    repo.add(user)
+    assert repo.get(user.user_id).name == "Alice"
+```
 
 The override writes to the one `domain.config` that every test shares, and nothing restores it. In a single `pytest` run, tests outside `tests/integration/` that run after this fixture also use PostgreSQL and Redis. Run the integration folder in its own pytest run:
 
@@ -442,21 +509,123 @@ Feature files can be organized by domain concept or by test module. The key is c
 
 ## Dual-Mode Testing
 
-Protean's recommended approach for switching between in-memory and real infrastructure is `--protean-env`, which selects a `domain.toml` environment overlay. Test code and fixtures stay the same in both modes:
+The `--protean-env` option selects a `domain.toml` environment overlay. The base configuration names your real adapters. The default `[test]` overlay gives the database, the event store and the broker a URI used only for tests, because [`DomainFixture`](#domainfixture) clears all three after each test. A `[memory]` overlay names the in-memory adapters. The same tests and the same `conftest.py` then run in both modes:
 
 ```
-# Memory mode — fast, no Docker needed
+# Memory mode, with no Docker
 pytest --protean-env memory
 
-# Real mode — default (test), requires infrastructure
+# Real mode, on the adapters that the base configuration names
 pytest
 ```
 
-This works by activating different `domain.toml` environment overlays. Add a `[memory]` overlay that names the in-memory provider for each adapter. The [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/#2-environment-overlays-in-domaintoml) pattern has the TOML.
+The option applies before pytest loads `conftest.py`, so no folder needs its own `conftest.py` to switch adapters. The [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern explains which tests work in both modes and when the modes differ.
 
-Because `--protean-env` applies before pytest loads `conftest.py`, a single `conftest.py` works for both modes, with no per-directory overrides. The "Integration-Ready conftest" recipe above still works, but `--protean-env` is the cleaner approach for most projects.
+### Add a `[memory]` overlay
 
-See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern for the complete setup, CI configuration, and multi-domain guidance.
+Add a `[memory]` section to your `domain.toml` for each adapter that the base configuration names. This file has one database, one event store and one broker:
+
+```
+# Base configuration (development)
+[databases.default]
+provider = "postgresql"
+database_uri = "postgresql://localhost/myapp_local"
+
+[event_store]
+provider = "message_db"
+database_uri = "postgresql://localhost:5433/message_store"
+
+[brokers.default]
+provider = "redis"
+URI = "redis://localhost:6379/0"
+
+# Test overlay: separate stores for tests, sync processing
+[test]
+event_processing = "sync"
+command_processing = "sync"
+
+[test.databases.default]
+database_uri = "postgresql://localhost/myapp_test"
+
+[test.event_store]
+database_uri = "postgresql://localhost:5433/message_store_test"
+
+[test.brokers.default]
+URI = "redis://localhost:6379/1"
+
+# Memory overlay: all in-memory adapters
+[memory]
+event_processing = "sync"
+command_processing = "sync"
+
+[memory.databases.default]
+provider = "memory"
+
+[memory.event_store]
+provider = "memory"
+
+[memory.brokers.default]
+provider = "inline"
+```
+
+Before the first run on real adapters, create the databases `myapp_test` and `message_store_test`, and install Message DB in `message_store_test`.
+
+An adapter without a `[memory]` section keeps its real provider. For a second database named `reporting`, add `[memory.databases.reporting]` with `provider = "memory"`. For a cache named `default`, add `[memory.caches.default]` with `provider = "memory"`.
+
+If your application has several bounded contexts, add `[memory]` sections to each domain's `domain.toml`, one for each adapter that domain uses.
+
+### Run the tests in memory
+
+Pass `--protean-env memory` to any pytest command:
+
+```
+# All tests, in-memory
+pytest --protean-env memory
+
+# One test directory
+pytest tests/application/ --protean-env memory
+
+# With verbose output
+pytest --protean-env memory -v
+```
+
+### Add Makefile targets
+
+Add a target for each command you run often:
+
+```
+test-memory: ## Run all tests with in-memory adapters (no Docker needed)
+    pytest --protean-env memory
+
+test-memory-fast: ## Run fast tests with in-memory adapters
+    pytest -m "not slow" --protean-env memory
+```
+
+### Add a CI fast lane
+
+Add a CI job that runs the tests in memory. The job has no service containers, so it starts sooner than the job that runs on real adapters:
+
+```
+# .github/workflows/ci.yml
+name: CI
+
+on: [push, pull_request]
+
+jobs:
+  test-memory:
+    runs-on: ubuntu-latest
+    # No services section, so the job needs no Docker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --group test
+      - run: uv run pytest --protean-env memory
+```
+
+Keep the CI job that runs on real adapters. The two jobs run in parallel, and the real-adapter job finds the problems that only a real adapter has.
 
 ## Running Tests Selectively
 
@@ -503,22 +672,25 @@ pytest tests/unit/test_book.py::test_publish_changes_status
 
 ## Coverage Reporting
 
-Run your test suite with coverage to verify that your business logic meets the 100% coverage target:
-
-```
-# Run all tests with coverage
-pytest --cov=myapp --cov-report=html tests/
-
-# Run with a minimum coverage threshold
-pytest --cov=myapp --cov-fail-under=100 tests/
-```
-
-Exclude setup files from coverage in your `pyproject.toml`:
+Name your package as the coverage source in your `pyproject.toml`, and leave out its setup files:
 
 ```
 [tool.coverage.run]
 source = ["myapp"]
 omit = ["myapp/__init__.py", "myapp/config.py"]
+```
+
+Then run your tests with [coverage.py](https://coverage.readthedocs.io/), which `pytest-cov` also installs. The last command checks the 100% coverage target for your business logic:
+
+```
+# Run all tests with coverage
+coverage run -m pytest tests/
+
+# Write the HTML report to htmlcov/
+coverage html
+
+# Fail when coverage is below the threshold
+coverage report --fail-under=100
 ```
 
 ## Freezing Time
@@ -585,13 +757,18 @@ Prefer replacing `domain.clock` to patching `datetime` at module scope. A patch 
 ```
 # fragment
 # BAD: Mocking hides real behavior
-user = Mock(spec=User)
-user.status = "ACTIVE"
+def test_activation_with_a_mock():
+    user = Mock(spec=User)
+    user.status = "ACTIVE"
+    user.activate()
+    assert user.status == "ACTIVE"  # passes even if activate() is broken
+
 
 # GOOD: Use real objects
-user = User(name="John", email="john@example.com")
-user.activate()
-assert user.status == "ACTIVE"
+def test_activation():
+    user = User(name="John", email="john@example.com")
+    user.activate()
+    assert user.status == "ACTIVE"
 ```
 
 ### Don't Share State Between Tests
@@ -599,14 +776,17 @@ assert user.status == "ACTIVE"
 ```
 # fragment
 # BAD: Module-level state without cleanup
-users_created = []
+users_created: list[User] = []
+
 
 def test_one():
     users_created.append(User(name="Alice"))
 
+
 def test_two():
     # users_created still has Alice from test_one!
-    assert users_created == []  # fails after test_one
+    assert users_created == []  # fails without the fixture below
+
 
 # GOOD: Use fixtures for cleanup
 @pytest.fixture(autouse=True)
@@ -624,13 +804,16 @@ Protean guarantees that fields, value objects, and event dispatch work correctly
 # BAD: Testing that a required field is required
 def test_string_required():
     with pytest.raises(ValidationError):
-        User()  # name is required -- Protean already guarantees this
+        # name is required -- Protean already guarantees this
+        User()  # type: ignore[call-arg]  # pyright: ignore[reportCallIssue]
+
 
 # BAD: Testing value object immutability
 def test_money_is_immutable():
     m = Money(amount=10.0)
-    with pytest.raises(InvalidOperationError):
+    with pytest.raises(IncorrectUsageError):
         m.amount = 20.0  # Protean guarantees immutability
+
 
 # GOOD: Test YOUR business rules and custom logic
 def test_user_cannot_activate_without_email():

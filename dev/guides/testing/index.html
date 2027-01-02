@@ -4957,15 +4957,16 @@ validation.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Fast — no Docker, no databases</span>
 pytest<span class="w"> </span>--protean-env<span class="w"> </span>memory
 
-<span class="c1"># Real PostgreSQL, Redis, Message DB, when the [test] overlay names them</span>
+<span class="c1"># Real PostgreSQL, Redis, Message DB, when the base configuration names them</span>
 pytest
 </code></pre></div>
 <p>Switch modes with a single CLI flag, with no change to test code. Add a
 <code>[memory]</code> overlay to your <code>domain.toml</code> and every test, fixture, and BDD
 scenario runs in both modes.</p>
-<p>See the <a href="../../patterns/dual-mode-testing/">Dual-Mode Testing</a>
-guide for the full setup, CI configuration, and guidance on when modes
-may diverge.</p>
+<p><a href="fixtures-and-patterns/#dual-mode-testing">Dual-Mode Testing</a> gives the full
+setup and the CI configuration. The
+<a href="../../patterns/dual-mode-testing/#when-modes-may-diverge">pattern page</a> says
+when the modes may diverge.</p>
 <h2 id="guides-in-this-section">Guides in this section</h2>
 <ul>
 <li><strong><a href="domain-model-tests/">Domain Model Tests</a></strong>: Unit testing aggregates,

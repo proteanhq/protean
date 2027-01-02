@@ -57,6 +57,8 @@ ______________________________________________________________________
 
 ## Applying the Pattern
 
+The guide gives the steps to [register the enrichers](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#registration), [read the metadata in a handler](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#use-the-metadata-in-a-handler), [set fields on the aggregate itself](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers) and [test an enricher](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#test-an-enricher).
+
 ### Setting Up Tenant Context
 
 In a multi-tenant SaaS application, every request arrives with a tenant identifier, typically extracted from an authentication token, a request header, or a subdomain. The application stores this in Protean's global context `g` early in the request lifecycle.
@@ -99,13 +101,9 @@ class TenantContextMiddleware:
         await self.app(scope, receive, send)
 ```
 
-### Registering Enrichers
-
-With tenant context in `g`, register enrichers that copy `tenant_id`, `user_id` and `request_id` into every event and command, as [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#registration) shows.
-
 ### Clean Domain Model
 
-With enrichers handling cross-cutting metadata, the domain model carries only business data:
+The enrichers copy `tenant_id`, `user_id` and `request_id` from `g` into every event and command, so the domain model carries only business data:
 
 ```
 from protean.exceptions import ValidationError
@@ -163,81 +161,6 @@ When `order.place()` calls `raise_()`, Protean runs all registered event enriche
 - **Payload:** `order_id`, `customer_id`, `items`, `total`
 - **Extensions:** `tenant_id`, `user_id`, `request_id`
 
-### Consuming Enriched Metadata
-
-Downstream handlers access extensions from the message metadata. In async processing, the server deserializes the stored message and enriched extensions are available on the message object.
-
-#### Tenant-Scoped Event Handler
-
-The handler belongs to `Inventory` but reacts to an `Order` event, so it sets `stream_category` to the order stream:
-
-```
-class Inventory(Aggregate):
-    product_id: str = auto(identifier=True)
-    reservations: list[dict[str, Any]] = field(default_factory=list)
-
-    def reserve(self, order_id: str, quantity: int, tenant_id: str) -> None:
-        self.reservations = [
-            *self.reservations,
-            {"order_id": order_id, "quantity": quantity, "tenant_id": tenant_id},
-        ]
-
-
-class InventoryEventHandler(
-    EventHandler,
-    part_of=Inventory,
-    stream_category="saasapp::order",
-):
-    @handle(OrderPlaced)
-    def reserve_stock(self, event: OrderPlaced):
-        # Access enriched metadata from the message in context
-        tenant_id = g.message_in_context.metadata.extensions.get("tenant_id")
-
-        repo = current_domain.repository_for(Inventory)
-        for item in event.items:
-            inventory = repo.get(item["product_id"])
-            inventory.reserve(
-                order_id=event.order_id,
-                quantity=item["quantity"],
-                tenant_id=tenant_id,  # Pass to domain logic if needed
-            )
-            repo.add(inventory)
-```
-
-#### Audit-Aware Projector
-
-```
-class OrderAuditProjection(Projection):
-    order_id: OrderId = auto(identifier=True)
-    action: str
-    performed_by: str | None = None
-    request_id: str | None = None
-    tenant_id: str | None = None
-    timestamp: datetime.datetime | None = None
-
-
-class OrderAuditProjector(
-    Projector,
-    projector_for=OrderAuditProjection,
-    aggregates=[Order],
-):
-    @handle(OrderPlaced)
-    def on_order_placed(self, event: OrderPlaced):
-        extensions = g.message_in_context.metadata.extensions
-
-        repo = current_domain.repository_for(OrderAuditProjection)
-        repo.add(
-            OrderAuditProjection(
-                order_id=event.order_id,
-                action="placed",
-                performed_by=extensions.get("user_id", "unknown"),
-                request_id=extensions.get("request_id"),
-                tenant_id=extensions.get("tenant_id"),
-                timestamp=g.message_in_context.metadata.headers.time,
-            )
-        )
-```
-
 ### Conditional Enrichment
 
 Enrichers can inspect the event or aggregate to decide what metadata to add. This is useful when different event types need different extensions:
@@ -280,18 +203,6 @@ def enrich_with_tracing(event, aggregate):
 ```
 
 This lets you correlate domain events with infrastructure spans in tools like Jaeger, Zipkin, or Datadog, while keeping the domain model free of tracing infrastructure.
-
-### Functional Registration
-
-For enrichers that you define in a separate module or register conditionally, call the [`register_*` methods](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#registration) in place of the decorators.
-
-### Stamping Fields on the Aggregate
-
-Command and event enrichers add to message metadata. To set fields on the aggregate itself, such as `updated_by`, register an aggregate enricher with `@domain.aggregate_enricher`. It receives the aggregate just before a repository saves it and sets fields on it in place. See [Stamp fields on an aggregate before a save](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers) and [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md).
-
-### Testing with Enrichers
-
-A test that checks enriched metadata sets the values on `g` first and then reads the event's [extensions](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#accessing-extensions).
 
 ### End-to-End: Multi-Tenant SaaS
 
@@ -433,6 +344,7 @@ Related reading
 
 **Patterns:**
 
+- [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md): Who created and last changed an aggregate.
 - [Message Tracing](https://docs.proteanhq.com/dev/patterns/message-tracing/index.md): Correlation and causation IDs for traceability.
 - [Consuming Events from Other Domains](https://docs.proteanhq.com/dev/patterns/consuming-events-from-other-domains/index.md): Enriching external events during translation.
 

@@ -5356,7 +5356,7 @@ values are equal until the first save.</p>
 <p>The refresh of <code>updated_at</code> does not run the aggregate's <code>@invariant.pre</code> checks.
 So you can still save an aggregate after <code>close()</code>, even when its pre-invariant
 rejects changes to a closed aggregate.</p>
-<p>See <a href="../../../patterns/track-audit-fields/">Track Audit and Lifecycle Fields</a> for
+<p>See <a href="../../../guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers">Stamp fields on an aggregate before a save</a> for
 the full recipe (abstract base + timestamps + <code>created_by</code>/<code>updated_by</code>).</p>
 <h2 id="timestamp"><code>timestamp()</code></h2>
 <p><code>timestamp(on=...)</code> declares a <code>datetime.datetime</code> field whose value Protean

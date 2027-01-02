@@ -2589,72 +2589,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#basic-temporal-query-with-at_version" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Basic temporal query with at_version
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#point-in-time-query-with-as_of" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Point-in-time query with as_of
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#application-service-exposing-temporal-queries" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Application service exposing temporal queries
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#api-endpoint-for-audit-trail" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        API endpoint for audit trail
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#read-only-safety" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Read-only safety
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#identity-map-bypass" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Identity map bypass
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2980,72 +2914,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#basic-temporal-query-with-at_version" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Basic temporal query with at_version
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#point-in-time-query-with-as_of" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Point-in-time query with as_of
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#application-service-exposing-temporal-queries" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Application service exposing temporal queries
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#api-endpoint-for-audit-trail" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        API endpoint for audit trail
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#read-only-safety" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Read-only safety
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#identity-map-bypass" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Identity map bypass
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -3284,16 +3152,31 @@ without risk of accidental mutation.</p>
 </ul>
 <hr />
 <h2 id="applying-the-pattern">Applying the Pattern</h2>
+<p><a href="../../guides/change-state/temporal-queries/">Temporal Queries</a> gives the steps:</p>
+<ul>
+<li><strong>Event position:</strong> Use <code>at_version</code> in
+  <a href="../../guides/change-state/temporal-queries/#load-an-aggregate-at-a-version">Load an aggregate at a version</a>.</li>
+<li><strong>Calendar time:</strong> Use <code>as_of</code>, and compare a past state with the current one, in
+  <a href="../../guides/change-state/temporal-queries/#load-an-aggregate-at-a-time">Load an aggregate at a time</a>.</li>
+<li><strong>Writes:</strong> Load the latest version before a change in
+  <a href="../../guides/change-state/temporal-queries/#read-only-aggregates">Change the latest version instead of a past one</a>.</li>
+<li><strong>Service:</strong> Give audit and support teams one class to call in
+  <a href="../../guides/change-state/temporal-queries/#write-an-application-service-for-past-states">Write an application service for past states</a>.</li>
+<li><strong>API:</strong> Let those teams run the queries without an engineer in
+  <a href="../../guides/change-state/temporal-queries/#serve-past-states-from-an-api">Serve past states from an API</a>.</li>
+</ul>
 <h3 id="the-event-sourced-aggregate">The event-sourced aggregate</h3>
-<p>A financial compliance domain with an <code>Account</code> aggregate that tracks
-identity verification and transaction limits:</p>
+<p>This <code>Account</code> aggregate of a financial compliance domain tracks identity verification
+and transaction limits. The last example in
+<a href="#using-temporal-data-for-writes">Using temporal data for writes</a> changes it:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">ApplicationService</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">apply</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">apply</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
 
 <span class="n">compliance</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Compliance"</span><span class="p">)</span>
 
@@ -3416,176 +3299,6 @@ identity verification and transaction limits:</p>
         <span class="bp">self</span><span class="o">.</span><span class="n">suspended_at</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">suspended_at</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">suspension_reason</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">reason</span>
 </code></pre></div>
-<h3 id="basic-temporal-query-with-at_version">Basic temporal query with <code>at_version</code></h3>
-<p>Reconstruct the account after a specific number of events. Version 0 is
-the state after the first event. Version 1 adds the second event, etc.</p>
-<p>The examples on this page read an account with five events. The
-<code>record_account_history</code> function below writes the five events in three saves:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">record_account_history</span><span class="p">(</span><span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"acct-1001"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
-
-    <span class="c1"># v0: opened, v1: verified</span>
-    <span class="n">account</span> <span class="o">=</span> <span class="n">Account</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">account_id</span><span class="p">,</span> <span class="s2">"Jane Doe"</span><span class="p">,</span> <span class="s2">"jane@example.com"</span><span class="p">)</span>
-    <span class="n">account</span><span class="o">.</span><span class="n">verify_identity</span><span class="p">(</span><span class="s2">"full"</span><span class="p">,</span> <span class="n">verifier</span><span class="o">=</span><span class="s2">"kyc-team"</span><span class="p">)</span>
-    <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
-
-    <span class="c1"># v2 and v3: the limit is raised twice</span>
-    <span class="n">account</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account_id</span><span class="p">)</span>
-    <span class="n">account</span><span class="o">.</span><span class="n">change_transaction_limit</span><span class="p">(</span><span class="mf">50_000.00</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="s2">"Business account"</span><span class="p">)</span>
-    <span class="n">account</span><span class="o">.</span><span class="n">change_transaction_limit</span><span class="p">(</span><span class="mf">100_000.00</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="s2">"Annual review"</span><span class="p">)</span>
-    <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
-
-    <span class="c1"># v4: suspended</span>
-    <span class="n">account</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account_id</span><span class="p">)</span>
-    <span class="n">account</span><span class="o">.</span><span class="n">suspend</span><span class="p">(</span><span class="n">reason</span><span class="o">=</span><span class="s2">"Suspicious activity"</span><span class="p">)</span>
-    <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
-</code></pre></div>
-<p>Read the account back at its current version and at version 1:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">cast</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">EventSourcedRepository</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">inspect_account_at_version_1</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="c1"># Account history: v0=Opened, v1=Verified, v2=LimitRaised(50k),</span>
-    <span class="c1">#                  v3=LimitRaised(100k), v4=Suspended</span>
-    <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">))</span>
-
-    <span class="c1"># Current state</span>
-    <span class="n">account_now</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"acct-1001"</span><span class="p">)</span>
-    <span class="k">assert</span> <span class="n">account_now</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"suspended"</span>
-    <span class="k">assert</span> <span class="n">account_now</span><span class="o">.</span><span class="n">_version</span> <span class="o">==</span> <span class="mi">4</span>
-
-    <span class="c1"># State at version 1: just verified, limit still at default</span>
-    <span class="n">account_v1</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"acct-1001"</span><span class="p">,</span> <span class="n">at_version</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-    <span class="k">assert</span> <span class="n">account_v1</span><span class="o">.</span><span class="n">verification_status</span> <span class="ow">is</span> <span class="n">VerificationStatus</span><span class="o">.</span><span class="n">VERIFIED</span>
-    <span class="k">assert</span> <span class="n">account_v1</span><span class="o">.</span><span class="n">daily_transaction_limit</span> <span class="o">==</span> <span class="mf">1000.00</span>
-    <span class="k">assert</span> <span class="n">account_v1</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"active"</span>
-    <span class="k">assert</span> <span class="n">account_v1</span><span class="o">.</span><span class="n">_version</span> <span class="o">==</span> <span class="mi">1</span>
-</code></pre></div>
-<h3 id="point-in-time-query-with-as_of">Point-in-time query with <code>as_of</code></h3>
-<p>Reconstruct the account as it existed at a specific timestamp. Only events
-written on or before that moment are applied.</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">account_at_quarter_end</span><span class="p">(</span><span class="n">quarter_end</span><span class="p">:</span> <span class="n">datetime</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Account</span><span class="p">:</span>
-    <span class="c1"># For example: datetime(2025, 12, 31, 23, 59, 59, tzinfo=UTC)</span>
-    <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">))</span>
-    <span class="n">account_at_quarter</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"acct-1001"</span><span class="p">,</span> <span class="n">as_of</span><span class="o">=</span><span class="n">quarter_end</span><span class="p">)</span>
-
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Verification: </span><span class="si">{</span><span class="n">account_at_quarter</span><span class="o">.</span><span class="n">verification_status</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Limit: </span><span class="si">{</span><span class="n">account_at_quarter</span><span class="o">.</span><span class="n">daily_transaction_limit</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Version at that time: </span><span class="si">{</span><span class="n">account_at_quarter</span><span class="o">.</span><span class="n">_version</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">account_at_quarter</span>
-</code></pre></div>
-<div class="admonition note">
-<p class="admonition-title"><code>as_of</code> and timezone handling</p>
-<p>Protean normalizes timezone-naive and timezone-aware timestamps before
-comparison. Pass your <code>as_of</code> timestamp in UTC for consistent results.</p>
-</div>
-<h3 id="application-service-exposing-temporal-queries">Application service exposing temporal queries</h3>
-<p>Wrap temporal queries in an application service that provides a clean API
-for compliance and support teams:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">use_case</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.reflection</span><span class="w"> </span><span class="kn">import</span> <span class="n">attributes</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">AccountAuditService</span><span class="p">(</span><span class="n">ApplicationService</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
-    <span class="nd">@use_case</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">get_account_at_version</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">version</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Account</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Reconstruct an account at a specific event version."""</span>
-        <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">))</span>
-        <span class="k">return</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account_id</span><span class="p">,</span> <span class="n">at_version</span><span class="o">=</span><span class="n">version</span><span class="p">)</span>
-
-    <span class="nd">@use_case</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">get_account_as_of</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">timestamp</span><span class="p">:</span> <span class="n">datetime</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Account</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Reconstruct an account as of a specific date and time."""</span>
-        <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">))</span>
-        <span class="k">return</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account_id</span><span class="p">,</span> <span class="n">as_of</span><span class="o">=</span><span class="n">timestamp</span><span class="p">)</span>
-
-    <span class="nd">@use_case</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">compare_account_versions</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">version_a</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">version_b</span><span class="p">:</span> <span class="nb">int</span>
-    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Compare an account's state at two different versions."""</span>
-        <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">))</span>
-        <span class="n">account_a</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account_id</span><span class="p">,</span> <span class="n">at_version</span><span class="o">=</span><span class="n">version_a</span><span class="p">)</span>
-        <span class="n">account_b</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account_id</span><span class="p">,</span> <span class="n">at_version</span><span class="o">=</span><span class="n">version_b</span><span class="p">)</span>
-
-        <span class="n">changes</span> <span class="o">=</span> <span class="p">{}</span>
-        <span class="k">for</span> <span class="n">field_name</span> <span class="ow">in</span> <span class="n">attributes</span><span class="p">(</span><span class="n">account_a</span><span class="p">):</span>
-            <span class="n">val_a</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">account_a</span><span class="p">,</span> <span class="n">field_name</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-            <span class="n">val_b</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">account_b</span><span class="p">,</span> <span class="n">field_name</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">val_a</span> <span class="o">!=</span> <span class="n">val_b</span><span class="p">:</span>
-                <span class="n">changes</span><span class="p">[</span><span class="n">field_name</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"version_a"</span><span class="p">:</span> <span class="n">val_a</span><span class="p">,</span> <span class="s2">"version_b"</span><span class="p">:</span> <span class="n">val_b</span><span class="p">}</span>
-
-        <span class="k">return</span> <span class="p">{</span>
-            <span class="s2">"account_id"</span><span class="p">:</span> <span class="n">account_id</span><span class="p">,</span>
-            <span class="s2">"version_a"</span><span class="p">:</span> <span class="n">version_a</span><span class="p">,</span>
-            <span class="s2">"version_b"</span><span class="p">:</span> <span class="n">version_b</span><span class="p">,</span>
-            <span class="s2">"changes"</span><span class="p">:</span> <span class="n">changes</span><span class="p">,</span>
-        <span class="p">}</span>
-</code></pre></div>
-<h3 id="api-endpoint-for-audit-trail">API endpoint for audit trail</h3>
-<p>Expose temporal queries through a REST API so compliance and support teams can
-run them without help from engineers:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">FastAPI</span><span class="p">,</span> <span class="n">HTTPException</span><span class="p">,</span> <span class="n">Query</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ObjectNotFoundError</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">DomainContextMiddleware</span>
-
-<span class="n">app</span> <span class="o">=</span> <span class="n">FastAPI</span><span class="p">()</span>
-<span class="n">app</span><span class="o">.</span><span class="n">add_middleware</span><span class="p">(</span><span class="n">DomainContextMiddleware</span><span class="p">,</span> <span class="n">route_domain_map</span><span class="o">=</span><span class="p">{</span><span class="s2">"/"</span><span class="p">:</span> <span class="n">compliance</span><span class="p">})</span>
-
-
-<span class="nd">@app</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/accounts/</span><span class="si">{account_id}</span><span class="s2">/at-version/</span><span class="si">{version}</span><span class="s2">"</span><span class="p">)</span>
-<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">get_account_at_version</span><span class="p">(</span><span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">version</span><span class="p">:</span> <span class="nb">int</span><span class="p">):</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">account</span> <span class="o">=</span> <span class="n">AccountAuditService</span><span class="p">()</span><span class="o">.</span><span class="n">get_account_at_version</span><span class="p">(</span><span class="n">account_id</span><span class="p">,</span> <span class="n">version</span><span class="p">)</span>
-    <span class="k">except</span> <span class="n">ObjectNotFoundError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="nn">exc</span>
-
-    <span class="k">return</span> <span class="p">{</span>
-        <span class="s2">"account_id"</span><span class="p">:</span> <span class="n">account</span><span class="o">.</span><span class="n">account_id</span><span class="p">,</span>
-        <span class="s2">"verification_status"</span><span class="p">:</span> <span class="n">account</span><span class="o">.</span><span class="n">verification_status</span><span class="p">,</span>
-        <span class="s2">"daily_transaction_limit"</span><span class="p">:</span> <span class="n">account</span><span class="o">.</span><span class="n">daily_transaction_limit</span><span class="p">,</span>
-        <span class="s2">"version"</span><span class="p">:</span> <span class="n">account</span><span class="o">.</span><span class="n">_version</span><span class="p">,</span>
-        <span class="s2">"is_temporal"</span><span class="p">:</span> <span class="n">account</span><span class="o">.</span><span class="n">_is_temporal</span><span class="p">,</span>
-    <span class="p">}</span>
-
-
-<span class="nd">@app</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/accounts/</span><span class="si">{account_id}</span><span class="s2">/as-of"</span><span class="p">)</span>
-<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">get_account_as_of</span><span class="p">(</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
-    <span class="n">timestamp</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">Query</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="s2">"ISO-8601 timestamp"</span><span class="p">),</span>
-<span class="p">):</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">as_of</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">fromisoformat</span><span class="p">(</span><span class="n">timestamp</span><span class="p">)</span>
-    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">422</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="nn">exc</span>
-
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">account</span> <span class="o">=</span> <span class="n">AccountAuditService</span><span class="p">()</span><span class="o">.</span><span class="n">get_account_as_of</span><span class="p">(</span><span class="n">account_id</span><span class="p">,</span> <span class="n">as_of</span><span class="p">)</span>
-    <span class="k">except</span> <span class="n">ObjectNotFoundError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="nn">exc</span>
-
-    <span class="k">return</span> <span class="p">{</span>
-        <span class="s2">"account_id"</span><span class="p">:</span> <span class="n">account</span><span class="o">.</span><span class="n">account_id</span><span class="p">,</span>
-        <span class="s2">"verification_status"</span><span class="p">:</span> <span class="n">account</span><span class="o">.</span><span class="n">verification_status</span><span class="p">,</span>
-        <span class="s2">"daily_transaction_limit"</span><span class="p">:</span> <span class="n">account</span><span class="o">.</span><span class="n">daily_transaction_limit</span><span class="p">,</span>
-        <span class="s2">"version"</span><span class="p">:</span> <span class="n">account</span><span class="o">.</span><span class="n">_version</span><span class="p">,</span>
-        <span class="s2">"is_temporal"</span><span class="p">:</span> <span class="n">account</span><span class="o">.</span><span class="n">_is_temporal</span><span class="p">,</span>
-    <span class="p">}</span>
-</code></pre></div>
-<h3 id="read-only-safety">Read-only safety</h3>
-<p>You can pass a temporal aggregate to serializers, API layers and reporting
-tools, because it is
-<a href="../../guides/change-state/temporal-queries/#read-only-aggregates">read-only</a>.</p>
-<h3 id="identity-map-bypass">Identity map bypass</h3>
-<p>You can compare the current and a past version in one Unit of Work, because a
-temporal query
-<a href="../../concepts/architecture/event-sourcing/#past-states">bypasses the identity map</a>.</p>
 <hr />
 <h2 id="anti-patterns">Anti-Patterns</h2>
 <h3 id="building-custom-replay-logic">Building custom replay logic</h3>
@@ -3640,7 +3353,12 @@ event store performs internally. Use the repository instead:</p>
 <p>Temporal aggregates are read-only at the domain level, because <code>raise_()</code>
 rejects new events on them. If you need to "undo" a change, model the reversal
 as an explicit domain operation on the <strong>current</strong> aggregate:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Correct: model the reversal as a new event</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">cast</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">EventSourcedRepository</span>
+
+
+<span class="c1"># Correct: model the reversal as a new event</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">restore_transaction_limit</span><span class="p">(</span><span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">version</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
     <span class="n">repo</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">EventSourcedRepository</span><span class="p">,</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">))</span>
 

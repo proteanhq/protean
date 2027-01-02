@@ -896,6 +896,6 @@ Protean has a default configuration that uses the memory and inline providers. C
 
 ### Testing Overlays
 
-A common use of environment overlays is **dual-mode testing**, running the same test suite against in-memory adapters for speed and real infrastructure for confidence. A `[test]` overlay and a `[memory]` overlay hold the two setups. [Environment overlays in `domain.toml`](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/#2-environment-overlays-in-domaintoml) has the complete file.
+A common use of environment overlays is **dual-mode testing**, running the same test suite against in-memory adapters for speed and real infrastructure for confidence. A `[test]` overlay and a `[memory]` overlay hold the two setups. [Add a `[memory]` overlay](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#add-a-memory-overlay) has the complete file.
 
 Protean's pytest plugin sets `PROTEAN_ENV` before pytest loads `conftest.py`, via the [`--protean-env` option](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/#cli-options). See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern for the full approach.

@@ -64,9 +64,17 @@ ______________________________________________________________________
 
 ## Applying the Pattern
 
+[Temporal Queries](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/index.md) gives the steps:
+
+- **Event position:** Use `at_version` in [Load an aggregate at a version](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#load-an-aggregate-at-a-version).
+- **Calendar time:** Use `as_of`, and compare a past state with the current one, in [Load an aggregate at a time](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#load-an-aggregate-at-a-time).
+- **Writes:** Load the latest version before a change in [Change the latest version instead of a past one](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#read-only-aggregates).
+- **Service:** Give audit and support teams one class to call in [Write an application service for past states](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#write-an-application-service-for-past-states).
+- **API:** Let those teams run the queries without an engineer in [Serve past states from an API](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#serve-past-states-from-an-api).
+
 ### The event-sourced aggregate
 
-A financial compliance domain with an `Account` aggregate that tracks identity verification and transaction limits:
+This `Account` aggregate of a financial compliance domain tracks identity verification and transaction limits. The last example in [Using temporal data for writes](#using-temporal-data-for-writes) changes it:
 
 ```
 from __future__ import annotations
@@ -74,8 +82,9 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from enum import Enum
 
-from protean import Aggregate, ApplicationService, Domain, Event, apply
+from protean import Aggregate, Domain, Event, apply
 from protean.fields import auto
+from protean.utils.globals import current_domain
 
 compliance = Domain(name="Compliance")
 
@@ -199,190 +208,6 @@ class Account(Aggregate, event_sourced=True):
         self.suspension_reason = event.reason
 ```
 
-### Basic temporal query with `at_version`
-
-Reconstruct the account after a specific number of events. Version 0 is the state after the first event. Version 1 adds the second event, etc.
-
-The examples on this page read an account with five events. The `record_account_history` function below writes the five events in three saves:
-
-```
-from protean.utils.globals import current_domain
-
-
-def record_account_history(account_id: str = "acct-1001") -> None:
-    repo = current_domain.repository_for(Account)
-
-    # v0: opened, v1: verified
-    account = Account.open(account_id, "Jane Doe", "jane@example.com")
-    account.verify_identity("full", verifier="kyc-team")
-    repo.add(account)
-
-    # v2 and v3: the limit is raised twice
-    account = repo.get(account_id)
-    account.change_transaction_limit(50_000.00, reason="Business account")
-    account.change_transaction_limit(100_000.00, reason="Annual review")
-    repo.add(account)
-
-    # v4: suspended
-    account = repo.get(account_id)
-    account.suspend(reason="Suspicious activity")
-    repo.add(account)
-```
-
-Read the account back at its current version and at version 1:
-
-```
-from typing import cast
-
-from protean import EventSourcedRepository
-
-
-def inspect_account_at_version_1() -> None:
-    # Account history: v0=Opened, v1=Verified, v2=LimitRaised(50k),
-    #                  v3=LimitRaised(100k), v4=Suspended
-    repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
-
-    # Current state
-    account_now = repo.get("acct-1001")
-    assert account_now.status == "suspended"
-    assert account_now._version == 4
-
-    # State at version 1: just verified, limit still at default
-    account_v1 = repo.get("acct-1001", at_version=1)
-    assert account_v1.verification_status is VerificationStatus.VERIFIED
-    assert account_v1.daily_transaction_limit == 1000.00
-    assert account_v1.status == "active"
-    assert account_v1._version == 1
-```
-
-### Point-in-time query with `as_of`
-
-Reconstruct the account as it existed at a specific timestamp. Only events written on or before that moment are applied.
-
-```
-def account_at_quarter_end(quarter_end: datetime) -> Account:
-    # For example: datetime(2025, 12, 31, 23, 59, 59, tzinfo=UTC)
-    repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
-    account_at_quarter = repo.get("acct-1001", as_of=quarter_end)
-
-    print(f"Verification: {account_at_quarter.verification_status.value}")
-    print(f"Limit: {account_at_quarter.daily_transaction_limit}")
-    print(f"Version at that time: {account_at_quarter._version}")
-    return account_at_quarter
-```
-
-`as_of` and timezone handling
-
-Protean normalizes timezone-naive and timezone-aware timestamps before comparison. Pass your `as_of` timestamp in UTC for consistent results.
-
-### Application service exposing temporal queries
-
-Wrap temporal queries in an application service that provides a clean API for compliance and support teams:
-
-```
-from protean import use_case
-from protean.utils.reflection import attributes
-
-
-class AccountAuditService(ApplicationService, part_of=Account):
-    @use_case
-    def get_account_at_version(self, account_id: str, version: int) -> Account:
-        """Reconstruct an account at a specific event version."""
-        repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
-        return repo.get(account_id, at_version=version)
-
-    @use_case
-    def get_account_as_of(self, account_id: str, timestamp: datetime) -> Account:
-        """Reconstruct an account as of a specific date and time."""
-        repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
-        return repo.get(account_id, as_of=timestamp)
-
-    @use_case
-    def compare_account_versions(
-        self, account_id: str, version_a: int, version_b: int
-    ) -> dict:
-        """Compare an account's state at two different versions."""
-        repo = cast(EventSourcedRepository, current_domain.repository_for(Account))
-        account_a = repo.get(account_id, at_version=version_a)
-        account_b = repo.get(account_id, at_version=version_b)
-
-        changes = {}
-        for field_name in attributes(account_a):
-            val_a = getattr(account_a, field_name, None)
-            val_b = getattr(account_b, field_name, None)
-            if val_a != val_b:
-                changes[field_name] = {"version_a": val_a, "version_b": val_b}
-
-        return {
-            "account_id": account_id,
-            "version_a": version_a,
-            "version_b": version_b,
-            "changes": changes,
-        }
-```
-
-### API endpoint for audit trail
-
-Expose temporal queries through a REST API so compliance and support teams can run them without help from engineers:
-
-```
-from fastapi import FastAPI, HTTPException, Query
-
-from protean.exceptions import ObjectNotFoundError
-from protean.integrations.fastapi import DomainContextMiddleware
-
-app = FastAPI()
-app.add_middleware(DomainContextMiddleware, route_domain_map={"/": compliance})
-
-
-@app.get("/accounts/{account_id}/at-version/{version}")
-async def get_account_at_version(account_id: str, version: int):
-    try:
-        account = AccountAuditService().get_account_at_version(account_id, version)
-    except ObjectNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    return {
-        "account_id": account.account_id,
-        "verification_status": account.verification_status,
-        "daily_transaction_limit": account.daily_transaction_limit,
-        "version": account._version,
-        "is_temporal": account._is_temporal,
-    }
-
-
-@app.get("/accounts/{account_id}/as-of")
-async def get_account_as_of(
-    account_id: str,
-    timestamp: str = Query(..., description="ISO-8601 timestamp"),
-):
-    try:
-        as_of = datetime.fromisoformat(timestamp)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-    try:
-        account = AccountAuditService().get_account_as_of(account_id, as_of)
-    except ObjectNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    return {
-        "account_id": account.account_id,
-        "verification_status": account.verification_status,
-        "daily_transaction_limit": account.daily_transaction_limit,
-        "version": account._version,
-        "is_temporal": account._is_temporal,
-    }
-```
-
-### Read-only safety
-
-You can pass a temporal aggregate to serializers, API layers and reporting tools, because it is [read-only](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#read-only-aggregates).
-
-### Identity map bypass
-
-You can compare the current and a past version in one Unit of Work, because a temporal query [bypasses the identity map](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/#past-states).
-
 ______________________________________________________________________
 
 ## Anti-Patterns
@@ -451,6 +276,11 @@ def rollback_account(account_id: str, version: int) -> None:
 Temporal aggregates are read-only at the domain level, because `raise_()` rejects new events on them. If you need to "undo" a change, model the reversal as an explicit domain operation on the **current** aggregate:
 
 ```
+from typing import cast
+
+from protean import EventSourcedRepository
+
+
 # Correct: model the reversal as a new event
 def restore_transaction_limit(account_id: str, version: int) -> None:
     repo = cast(EventSourcedRepository, current_domain.repository_for(Account))

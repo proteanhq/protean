@@ -149,7 +149,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Mutating Aggregates](https://docs.proteanhq.com/dev/guides/domain-behavior/aggregate-mutation/index.md): Modify state through named methods reflecting actions and events.
 - [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md): Enforce lifecycle state machines with an Enum field and its `transitions`.
 - [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): Notify other parts of the system through domain events.
-- [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md): Register hooks that add custom metadata to every event and command.
+- [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md): Add custom metadata to every event and command, and stamp audit fields on aggregates before a save.
 - [Isolate Tenants by Row](https://docs.proteanhq.com/dev/guides/domain-behavior/multi-tenancy/index.md): Set the tenant per request, filter queries by it, and read it in async handlers.
 - [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): Track the causal chain of commands and events, traverse it programmatically, and follow the IDs across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.
 - [Explore Your Domain in the Observatory](https://docs.proteanhq.com/dev/guides/observability/exploring-your-domain/index.md): Use the Observatory's Domain Visualizer (topology, event flows, process managers) and Timeline (event browser, correlation chains, traces) to navigate a running domain.
@@ -165,7 +165,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Repositories](https://docs.proteanhq.com/dev/guides/change-state/repositories/index.md): Define custom repositories with query methods, and serve one kind of database.
 - [Persist Aggregates](https://docs.proteanhq.com/dev/guides/change-state/persist-aggregates/index.md): Save aggregates using a repository's `add` method.
 - [Retrieve Aggregates](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/index.md): QuerySets, filtering, Q objects, bulk operations, and result navigation.
-- [Temporal Queries](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/index.md): Reconstitute event-sourced aggregates at a specific version or point in time.
+- [Temporal Queries](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/index.md): Reconstitute event-sourced aggregates at a specific version or point in time, and serve past states from an API.
 - [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/index.md): Automatic transaction management for aggregate changes.
 - [Custom Database Models](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md): Override auto-generated storage schemas with adapter-specific tuning.
 - [Event Store Setup](https://docs.proteanhq.com/dev/guides/change-state/event-store-setup/index.md): Choose, configure, and operate an event store.
@@ -217,14 +217,14 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Production Deployment](https://docs.proteanhq.com/dev/guides/server/production-deployment/index.md): Process management, containers, scaling, and health checks for the server.
 - [Harden the Server](https://docs.proteanhq.com/dev/guides/server/hardening/index.md): Raise pool limits, enable K8s health probes, run DLQ maintenance, pick subscription profiles, emit OTEL metrics, and shut down gracefully.
 - [Tuning Subscriptions](https://docs.proteanhq.com/dev/guides/server/tuning-subscriptions/index.md): Pick a profile, override one setting, cap stream growth, use the circuit breaker, process events for one entity in order, and check consumer lag.
-- [Using Priority Lanes](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/index.md): Enable priority lanes and route workloads through the backfill lane.
+- [Using Priority Lanes](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/index.md): Enable priority lanes, route workloads through the backfill lane, and run a data migration.
 - [Server Hardening Reference](https://docs.proteanhq.com/dev/reference/server/hardening/index.md): Health endpoints, connection pools, circuit breaker, metrics, shutdown and optimistic locking settings, with links to the subscription and dead-letter queue options.
 - [Sequential Processing by Partition Key](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md): Process events that share a partition key one at a time, in publish order.
 - [Multi-Worker Mode](https://docs.proteanhq.com/dev/reference/server/supervisor/index.md): Run several Engine worker processes from one command with `--workers`.
 - [Error Handling](https://docs.proteanhq.com/dev/guides/server/error-handling/index.md): Retry logic, dead letter queues, and recovery mechanisms for message processing failures.
 - [Dead Letter Queues](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md): Discover, inspect, replay, and purge messages that failed after retries were exhausted.
 - [Using the Outbox](https://docs.proteanhq.com/dev/guides/server/outbox/index.md): Reliably publish domain events via the outbox pattern; configuration, retries, cleanup.
-- [Dispatching Published Events to External Brokers](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/index.md): Configure external brokers to deliver published events to other bounded contexts.
+- [Dispatching Published Events to External Brokers](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/index.md): Configure external brokers to deliver published events to other bounded contexts, and read the events there.
 
 **Scaling and Operations**
 
@@ -279,7 +279,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Event Sourcing Tests](https://docs.proteanhq.com/dev/guides/testing/event-sourcing-tests/index.md): Fluent test DSL for event-sourced aggregates using `protean.testing.given`.
 - [Integration Tests](https://docs.proteanhq.com/dev/guides/testing/integration-tests/index.md): Verify behavior with real infrastructure.
 - [Test Query Shape](https://docs.proteanhq.com/dev/guides/testing/query-shape-tests/index.md): Assert query count and shape to catch query-cost regressions.
-- [Fixtures and Patterns](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/index.md): Reusable pytest fixtures and conftest recipes.
+- [Fixtures and Patterns](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/index.md): Reusable pytest fixtures and conftest recipes, and the setup that runs one suite on memory and real adapters.
 - [Pytest Plugin Reference](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/index.md): `--protean-env`, `--update-snapshots`, and the registered markers.
 
 ### Write an Adapter

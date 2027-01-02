@@ -249,7 +249,7 @@ Outside event sourcing, the constructor fills both `timestamp()` fields, and the
 
 The refresh of `updated_at` does not run the aggregate's `@invariant.pre` checks. So you can still save an aggregate after `close()`, even when its pre-invariant rejects changes to a closed aggregate.
 
-See [Track Audit and Lifecycle Fields](https://docs.proteanhq.com/dev/patterns/track-audit-fields/index.md) for the full recipe (abstract base + timestamps + `created_by`/`updated_by`).
+See [Stamp fields on an aggregate before a save](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers) for the full recipe (abstract base + timestamps + `created_by`/`updated_by`).
 
 ## `timestamp()`
 

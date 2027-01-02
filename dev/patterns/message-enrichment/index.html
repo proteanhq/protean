@@ -1553,17 +1553,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#registering-enrichers" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Registering Enrichers
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#clean-domain-model" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1571,45 +1560,6 @@
       
     </span>
   </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#consuming-enriched-metadata" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Consuming Enriched Metadata
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Consuming Enriched Metadata">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#tenant-scoped-event-handler" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Tenant-Scoped Event Handler
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#audit-aware-projector" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Audit-Aware Projector
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
         
@@ -1629,39 +1579,6 @@
     <span class="md-ellipsis">
       
         Combining Enrichers with Correlation IDs
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#functional-registration" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Functional Registration
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#stamping-fields-on-the-aggregate" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Stamping Fields on the Aggregate
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#testing-with-enrichers" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Testing with Enrichers
       
     </span>
   </a>
@@ -3053,17 +2970,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#registering-enrichers" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Registering Enrichers
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#clean-domain-model" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3071,45 +2977,6 @@
       
     </span>
   </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#consuming-enriched-metadata" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Consuming Enriched Metadata
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Consuming Enriched Metadata">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#tenant-scoped-event-handler" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Tenant-Scoped Event Handler
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#audit-aware-projector" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Audit-Aware Projector
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
         
@@ -3129,39 +2996,6 @@
     <span class="md-ellipsis">
       
         Combining Enrichers with Correlation IDs
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#functional-registration" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Functional Registration
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#stamping-fields-on-the-aggregate" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Stamping Fields on the Aggregate
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#testing-with-enrichers" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Testing with Enrichers
       
     </span>
   </a>
@@ -3411,6 +3245,10 @@ cross-cutting concern means registering one enricher, not updating every event
 class.</p>
 <hr />
 <h2 id="applying-the-pattern">Applying the Pattern</h2>
+<p>The guide gives the steps to <a href="../../guides/domain-behavior/message-enrichment/#registration">register the enrichers</a>,
+<a href="../../guides/domain-behavior/message-enrichment/#use-the-metadata-in-a-handler">read the metadata in a handler</a>,
+<a href="../../guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers">set fields on the aggregate itself</a>
+and <a href="../../guides/domain-behavior/message-enrichment/#test-an-enricher">test an enricher</a>.</p>
 <h3 id="setting-up-tenant-context">Setting Up Tenant Context</h3>
 <p>In a multi-tenant SaaS application, every request arrives with a tenant
 identifier, typically extracted from an authentication token, a request header,
@@ -3452,14 +3290,9 @@ early in the request lifecycle.</p>
 
         <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">app</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">,</span> <span class="n">send</span><span class="p">)</span>
 </code></pre></div>
-<h3 id="registering-enrichers">Registering Enrichers</h3>
-<p>With tenant context in <code>g</code>, register enrichers that copy <code>tenant_id</code>, <code>user_id</code>
-and <code>request_id</code> into every event and command, as
-<a href="../../guides/domain-behavior/message-enrichment/#registration">Message Enrichment</a>
-shows.</p>
 <h3 id="clean-domain-model">Clean Domain Model</h3>
-<p>With enrichers handling cross-cutting metadata, the domain model carries only
-business data:</p>
+<p>The enrichers copy <code>tenant_id</code>, <code>user_id</code> and <code>request_id</code> from <code>g</code> into every event
+and command, so the domain model carries only business data:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
@@ -3515,75 +3348,6 @@ enrichers. The resulting event has:</p>
 <li><strong>Payload:</strong> <code>order_id</code>, <code>customer_id</code>, <code>items</code>, <code>total</code></li>
 <li><strong>Extensions:</strong> <code>tenant_id</code>, <code>user_id</code>, <code>request_id</code></li>
 </ul>
-<h3 id="consuming-enriched-metadata">Consuming Enriched Metadata</h3>
-<p>Downstream handlers access extensions from the message metadata. In async
-processing, the server deserializes the stored message and enriched extensions
-are available on the message object.</p>
-<h4 id="tenant-scoped-event-handler">Tenant-Scoped Event Handler</h4>
-<p>The handler belongs to <code>Inventory</code> but reacts to an <code>Order</code> event, so it sets
-<code>stream_category</code> to the order stream:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Inventory</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">reservations</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">reserve</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">tenant_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">reservations</span> <span class="o">=</span> <span class="p">[</span>
-            <span class="o">*</span><span class="bp">self</span><span class="o">.</span><span class="n">reservations</span><span class="p">,</span>
-            <span class="p">{</span><span class="s2">"order_id"</span><span class="p">:</span> <span class="n">order_id</span><span class="p">,</span> <span class="s2">"quantity"</span><span class="p">:</span> <span class="n">quantity</span><span class="p">,</span> <span class="s2">"tenant_id"</span><span class="p">:</span> <span class="n">tenant_id</span><span class="p">},</span>
-        <span class="p">]</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">InventoryEventHandler</span><span class="p">(</span>
-    <span class="n">EventHandler</span><span class="p">,</span>
-    <span class="n">part_of</span><span class="o">=</span><span class="n">Inventory</span><span class="p">,</span>
-    <span class="n">stream_category</span><span class="o">=</span><span class="s2">"saasapp::order"</span><span class="p">,</span>
-<span class="p">):</span>
-    <span class="nd">@handle</span><span class="p">(</span><span class="n">OrderPlaced</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">reserve_stock</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">OrderPlaced</span><span class="p">):</span>
-        <span class="c1"># Access enriched metadata from the message in context</span>
-        <span class="n">tenant_id</span> <span class="o">=</span> <span class="n">g</span><span class="o">.</span><span class="n">message_in_context</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">extensions</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"tenant_id"</span><span class="p">)</span>
-
-        <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Inventory</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">event</span><span class="o">.</span><span class="n">items</span><span class="p">:</span>
-            <span class="n">inventory</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">item</span><span class="p">[</span><span class="s2">"product_id"</span><span class="p">])</span>
-            <span class="n">inventory</span><span class="o">.</span><span class="n">reserve</span><span class="p">(</span>
-                <span class="n">order_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
-                <span class="n">quantity</span><span class="o">=</span><span class="n">item</span><span class="p">[</span><span class="s2">"quantity"</span><span class="p">],</span>
-                <span class="n">tenant_id</span><span class="o">=</span><span class="n">tenant_id</span><span class="p">,</span>  <span class="c1"># Pass to domain logic if needed</span>
-            <span class="p">)</span>
-            <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">inventory</span><span class="p">)</span>
-</code></pre></div>
-<h4 id="audit-aware-projector">Audit-Aware Projector</h4>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderAuditProjection</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">action</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="n">performed_by</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">request_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">tenant_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">timestamp</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">OrderAuditProjector</span><span class="p">(</span>
-    <span class="n">Projector</span><span class="p">,</span>
-    <span class="n">projector_for</span><span class="o">=</span><span class="n">OrderAuditProjection</span><span class="p">,</span>
-    <span class="n">aggregates</span><span class="o">=</span><span class="p">[</span><span class="n">Order</span><span class="p">],</span>
-<span class="p">):</span>
-    <span class="nd">@handle</span><span class="p">(</span><span class="n">OrderPlaced</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">on_order_placed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">OrderPlaced</span><span class="p">):</span>
-        <span class="n">extensions</span> <span class="o">=</span> <span class="n">g</span><span class="o">.</span><span class="n">message_in_context</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">extensions</span>
-
-        <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">OrderAuditProjection</span><span class="p">)</span>
-        <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span>
-            <span class="n">OrderAuditProjection</span><span class="p">(</span>
-                <span class="n">order_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
-                <span class="n">action</span><span class="o">=</span><span class="s2">"placed"</span><span class="p">,</span>
-                <span class="n">performed_by</span><span class="o">=</span><span class="n">extensions</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"user_id"</span><span class="p">,</span> <span class="s2">"unknown"</span><span class="p">),</span>
-                <span class="n">request_id</span><span class="o">=</span><span class="n">extensions</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"request_id"</span><span class="p">),</span>
-                <span class="n">tenant_id</span><span class="o">=</span><span class="n">extensions</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"tenant_id"</span><span class="p">),</span>
-                <span class="n">timestamp</span><span class="o">=</span><span class="n">g</span><span class="o">.</span><span class="n">message_in_context</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">time</span><span class="p">,</span>
-            <span class="p">)</span>
-        <span class="p">)</span>
-</code></pre></div>
 <h3 id="conditional-enrichment">Conditional Enrichment</h3>
 <p>Enrichers can inspect the event or aggregate to decide what metadata to add.
 This is useful when different event types need different extensions:</p>
@@ -3624,22 +3388,6 @@ IDs in <code>metadata.domain</code> and sets them automatically. Extensions hold
 <p>This lets you correlate domain events with infrastructure spans in tools like
 Jaeger, Zipkin, or Datadog, while keeping the domain model free of tracing
 infrastructure.</p>
-<h3 id="functional-registration">Functional Registration</h3>
-<p>For enrichers that you define in a separate module or register conditionally,
-call the
-<a href="../../guides/domain-behavior/message-enrichment/#registration"><code>register_*</code> methods</a>
-in place of the decorators.</p>
-<h3 id="stamping-fields-on-the-aggregate">Stamping Fields on the Aggregate</h3>
-<p>Command and event enrichers add to message metadata. To set fields on the
-aggregate itself, such as <code>updated_by</code>, register an aggregate enricher with
-<code>@domain.aggregate_enricher</code>. It receives the aggregate just before a
-repository saves it and sets fields on it in place. See
-<a href="../../guides/domain-behavior/message-enrichment/#aggregate-pre-persist-enrichers">Stamp fields on an aggregate before a save</a>
-and <a href="../track-audit-fields/">Track Audit and Lifecycle Fields</a>.</p>
-<h3 id="testing-with-enrichers">Testing with Enrichers</h3>
-<p>A test that checks enriched metadata sets the values on <code>g</code> first and then
-reads the event's
-<a href="../../guides/domain-behavior/message-enrichment/#accessing-extensions">extensions</a>.</p>
 <h3 id="end-to-end-multi-tenant-saas">End-to-End: Multi-Tenant SaaS</h3>
 <p>Putting it all together, here is the flow for a multi-tenant order placement:</p>
 <div class="highlight"><pre><span></span><code>1. HTTP Request arrives
@@ -3809,6 +3557,7 @@ never knows, and never needs to know, about the infrastructure.</p>
 <p class="admonition-title">Related reading</p>
 <p><strong>Patterns:</strong></p>
 <ul>
+<li><a href="../track-audit-fields/">Track Audit and Lifecycle Fields</a>: Who created and last changed an aggregate.</li>
 <li><a href="../message-tracing/">Message Tracing</a>: Correlation and causation IDs for traceability.</li>
 <li><a href="../consuming-events-from-other-domains/">Consuming Events from Other Domains</a>: Enriching external events during translation.</li>
 </ul>

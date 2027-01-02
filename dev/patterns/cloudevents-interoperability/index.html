@@ -1598,39 +1598,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#producing-cloudevents" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Producing CloudEvents
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#consuming-cloudevents" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Consuming CloudEvents
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#configuring-source" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Configuring source
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#extension-philosophy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2998,39 +2965,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#producing-cloudevents" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Producing CloudEvents
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#consuming-cloudevents" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Consuming CloudEvents
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#configuring-source" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Configuring source
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#extension-philosophy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3291,48 +3225,24 @@ consuming external events. That pattern translates external events <em>inward</e
 this one translates internal events <em>outward</em>.</p>
 <hr />
 <h2 id="how-protean-supports-it">How Protean Supports It</h2>
-<h3 id="producing-cloudevents">Producing CloudEvents</h3>
-<p>Every <code>Message</code> has a <code>to_cloudevent()</code> method that derives all CloudEvents
-attributes from existing Protean metadata:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.eventing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Message</span>
-
-<span class="n">message</span> <span class="o">=</span> <span class="n">Message</span><span class="o">.</span><span class="n">from_domain_object</span><span class="p">(</span><span class="n">event</span><span class="p">)</span>
-<span class="n">cloud_event</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">to_cloudevent</span><span class="p">()</span>
-
-<span class="c1"># Publish to external topic</span>
-<span class="n">kafka_producer</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="s2">"orders"</span><span class="p">,</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">cloud_event</span><span class="p">))</span>
-</code></pre></div>
-<p>All required CloudEvents attributes (<code>specversion</code>, <code>id</code>, <code>type</code>, <code>source</code>)
-are derived automatically. Protean adds its own metadata (causal chains,
-checksums, sequence tracking) to the CloudEvent as <code>protean</code>-namespaced
-extension attributes.</p>
-<h3 id="consuming-cloudevents">Consuming CloudEvents</h3>
-<p>Parse incoming CloudEvents into Protean messages:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="n">message</span> <span class="o">=</span> <span class="n">Message</span><span class="o">.</span><span class="n">from_cloudevent</span><span class="p">(</span><span class="n">cloud_event_dict</span><span class="p">)</span>
-
-<span class="c1"># For external events: access data directly</span>
-<span class="n">order_id</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="s2">"order_id"</span><span class="p">]</span>
-
-<span class="c1"># For Protean-originated events: reconstruct the domain object</span>
-<span class="n">event</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">to_domain_object</span><span class="p">()</span>
-</code></pre></div>
-<h3 id="configuring-source">Configuring source</h3>
-<p>The CloudEvents <code>source</code> attribute identifies your bounded context. Configure
-it in <code>domain.toml</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="n">source_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"https://orders.example.com"</span>
-</code></pre></div>
-<p>If not configured, Protean derives it from the domain name:
-<code>urn:protean:&lt;normalized_domain_name&gt;</code>.</p>
+<p><a href="../../guides/consume-state/cloudevents/">CloudEvents Interoperability</a> gives the steps:</p>
+<ul>
+<li><strong>Produce:</strong> Convert an event with <code>to_cloudevent()</code> in
+  <a href="../../guides/consume-state/cloudevents/#producing-cloudevents">Create a CloudEvent</a>.</li>
+<li><strong>Consume:</strong> Parse a CloudEvent with <code>from_cloudevent()</code> in
+  <a href="../../guides/consume-state/cloudevents/#consuming-cloudevents">Read a CloudEvent</a>.</li>
+<li><strong>Source:</strong> Name your bounded context with <code>source_uri</code> in
+  <a href="../../guides/consume-state/cloudevents/#configuring-source">Set the source of your events</a>.</li>
+</ul>
 <h3 id="extension-philosophy">Extension philosophy</h3>
 <p>CloudEvents deliberately has a small core (4 required attributes) with an
 extension model for domain-specific concerns. Protean uses this exactly as
 intended:</p>
 <ul>
 <li><strong>Core attributes</strong> cover interoperability (who sent it, what type, when).</li>
-<li><strong><code>protean</code>-prefixed extensions</strong> carry DDD-specific metadata that Protean
-  consumers understand but generic consumers can ignore.</li>
+<li><strong>Protean's extensions</strong> carry DDD-specific metadata that Protean
+  consumers understand but generic consumers can ignore. The guide's
+  <a href="../../guides/consume-state/cloudevents/#producing-cloudevents">example</a> shows their names.</li>
 <li><strong>User extensions</strong> from <a href="../../guides/domain-behavior/message-enrichment/">message enrichers</a>
   are merged directly into the CloudEvent.</li>
 </ul>

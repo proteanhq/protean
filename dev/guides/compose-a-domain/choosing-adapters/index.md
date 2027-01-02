@@ -24,7 +24,7 @@ The [Adapters Reference](https://docs.proteanhq.com/dev/reference/adapters/index
 
 1. Name the production adapters in `domain.toml` when you deploy.
 
-[Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) shows how to run the same tests on the memory adapters and on real infrastructure.
+[Dual-Mode Testing](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#dual-mode-testing) shows how to run the same tests on the memory adapters and on real infrastructure.
 
 ## Pick a database
 
@@ -159,14 +159,14 @@ The [cache reference](https://docs.proteanhq.com/dev/reference/adapters/cache/in
 - When your code calls a feature that the new adapter lacks, such as a raw SQL query, check for the capability first. For raw queries, the check is `DatabaseCapabilities.RAW_QUERIES in provider.capabilities`. You can also pick an adapter that [declares the capability](https://docs.proteanhq.com/dev/reference/adapters/database/#provider-capability-matrix).
 - When a test passes only on the memory adapter, run it against the real one. Name an overlay that configures the real adapter, as in `pytest --protean-env=<overlay>`. Without the option, pytest uses the `PROTEAN_ENV` set in your shell, or the `test` overlay.
 
-To find these differences before a deployment, run the test suite in both modes [in CI](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/#step-4-add-a-ci-fast-lane).
+To find these differences before a deployment, run the test suite in both modes [in CI](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#add-a-ci-fast-lane).
 
 ## See also
 
 - [Configure for Production](https://docs.proteanhq.com/dev/guides/compose-a-domain/production-configuration/index.md): TOML patterns, environment overlays, secrets.
 - [Adapters Reference](https://docs.proteanhq.com/dev/reference/adapters/index.md): Every built-in adapter, with its capabilities and options.
 - [Ports & Adapters](https://docs.proteanhq.com/dev/concepts/ports-and-adapters/index.md): Why Protean is structured this way.
-- [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md): Running the same suite against memory and real adapters.
+- [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md): Why to run the same suite against memory and real adapters.
 - [Using the Outbox](https://docs.proteanhq.com/dev/guides/server/outbox/index.md): Reliable event publishing over the broker port.
 - [Event Store Setup](https://docs.proteanhq.com/dev/guides/change-state/event-store-setup/index.md): Detailed event store configuration and operations.
 - [Write an Adapter](https://docs.proteanhq.com/dev/guides/write-an-adapter/index.md): Add an adapter to Protean for a port the built-in adapters don't cover.

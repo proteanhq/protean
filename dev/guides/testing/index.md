@@ -46,13 +46,13 @@ Each memory adapter implements its port and the capabilities it declares. The me
 # Fast — no Docker, no databases
 pytest --protean-env memory
 
-# Real PostgreSQL, Redis, Message DB, when the [test] overlay names them
+# Real PostgreSQL, Redis, Message DB, when the base configuration names them
 pytest
 ```
 
 Switch modes with a single CLI flag, with no change to test code. Add a `[memory]` overlay to your `domain.toml` and every test, fixture, and BDD scenario runs in both modes.
 
-See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) guide for the full setup, CI configuration, and guidance on when modes may diverge.
+[Dual-Mode Testing](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#dual-mode-testing) gives the full setup and the CI configuration. The [pattern page](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/#when-modes-may-diverge) says when the modes may diverge.
 
 ## Guides in this section
 

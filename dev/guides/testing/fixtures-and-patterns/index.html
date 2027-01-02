@@ -4191,6 +4191,56 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Dual-Mode Testing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#add-a-memory-overlay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Add a [memory] overlay
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#run-the-tests-in-memory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run the tests in memory
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#add-makefile-targets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Add Makefile targets
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#add-a-ci-fast-lane" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Add a CI fast lane
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5370,6 +5420,56 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Dual-Mode Testing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#add-a-memory-overlay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Add a [memory] overlay
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#run-the-tests-in-memory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run the tests in memory
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#add-makefile-targets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Add Makefile targets
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#add-a-ci-fast-lane" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Add a CI fast lane
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5665,9 +5765,9 @@ looks like this. Here <code>domain</code> is your application's domain
     <span class="k">with</span> <span class="n">app_fixture</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
         <span class="k">yield</span>
 </code></pre></div>
-<p>The examples in this section use the <code>User</code> aggregate from that domain:</p>
+<p>The examples on this page use the <code>User</code> and <code>Order</code> aggregates from that domain:</p>
 <details class="example">
-<summary>The <code>User</code> aggregate under test</summary>
+<summary>The <code>User</code> and <code>Order</code> aggregates under test</summary>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="nb">type</span> <span class="n">UserId</span> <span class="o">=</span> <span class="nb">str</span>
 
@@ -5685,6 +5785,24 @@ looks like this. Here <code>domain</code> is your application's domain
 
 
 <span class="n">domain</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">User</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderItemVO</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"PENDING"</span><span class="p">)</span>
+
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">customer_id</span><span class="p">,</span> <span class="n">items</span><span class="p">,</span> <span class="n">total</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="bp">cls</span><span class="p">(</span>
+            <span class="n">customer_id</span><span class="o">=</span><span class="n">customer_id</span><span class="p">,</span> <span class="n">items</span><span class="o">=</span><span class="n">items</span><span class="p">,</span> <span class="n">total</span><span class="o">=</span><span class="n">total</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"CONFIRMED"</span>
+        <span class="p">)</span>
+        <span class="n">order</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
+            <span class="n">OrderPlaced</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">order</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span> <span class="n">customer_id</span><span class="o">=</span><span class="n">customer_id</span><span class="p">,</span> <span class="n">items</span><span class="o">=</span><span class="n">items</span><span class="p">)</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">order</span>
 </code></pre></div>
 </details>
 <p>The session-scoped <code>app_fixture</code> initializes the domain <strong>once</strong> for the
@@ -5692,11 +5810,33 @@ entire test run. The per-test <code>_ctx</code> fixture activates the domain con
 and automatically resets all data (providers, brokers, event store) after
 each test. <code>domain.init()</code> (called inside <code>setup()</code>) registers each element
 class in the domain's folder and wires them automatically.</p>
+<p>Two tests that each expect an empty store show the reset. Whichever test runs
+second fails if the first test's order is still there:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">myapp</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">myapp.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">Order</span>
+
+
+<span class="c1"># Each test starts by checking the store is empty, so whichever runs second</span>
+<span class="c1"># fails if the first test's order leaked into it.</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_first_order_is_saved</span><span class="p">():</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="n">repo</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">total</span> <span class="o">==</span> <span class="mi">0</span>
+    <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="s2">"c1"</span><span class="p">,</span> <span class="n">total</span><span class="o">=</span><span class="mf">100.0</span><span class="p">))</span>
+    <span class="k">assert</span> <span class="n">repo</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">total</span> <span class="o">==</span> <span class="mi">1</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">test_second_order_is_saved</span><span class="p">():</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="n">repo</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">total</span> <span class="o">==</span> <span class="mi">0</span>
+    <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="s2">"c2"</span><span class="p">,</span> <span class="n">total</span><span class="o">=</span><span class="mf">250.0</span><span class="p">))</span>
+    <span class="k">assert</span> <span class="n">repo</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">total</span> <span class="o">==</span> <span class="mi">1</span>
+</code></pre></div>
 <div class="admonition tip">
 <p class="admonition-title">Use <code>domain.toml</code> for test configuration</p>
 <p>Instead of setting <code>event_processing</code> and <code>command_processing</code> in code,
 you can set both to <code>"sync"</code> in a <code>[test]</code> overlay. See
-<a href="../../../patterns/dual-mode-testing/#2-environment-overlays-in-domaintoml">the overlays in <code>domain.toml</code></a>.
+<a href="#add-a-memory-overlay">Add a <code>[memory]</code> overlay</a> for a file with both overlays.
 The pytest plugin sets <code>PROTEAN_ENV=test</code> by default, so these overrides
 are applied when the domain is constructed. A <code>PROTEAN_ENV</code> already set in
 your shell wins over that default.</p>
@@ -5893,22 +6033,23 @@ runs second fails if data leaks between tests:</p>
 <code>DomainFixture</code> in that directory's <code>conftest.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># tests/integration/conftest.py</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+
 <span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">myapp</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.pytest</span><span class="w"> </span><span class="kn">import</span> <span class="n">DomainFixture</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">myapp</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
 
 
 <span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="s2">"session"</span><span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">app_fixture</span><span class="p">():</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"databases"</span><span class="p">][</span><span class="s2">"default"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"provider"</span><span class="p">:</span> <span class="s2">"postgresql"</span><span class="p">,</span>
-        <span class="s2">"database_uri"</span><span class="p">:</span> <span class="s2">"postgresql://postgres:postgres@localhost:5432/myapp_test"</span><span class="p">,</span>
+        <span class="s2">"database_uri"</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">"DATABASE_URL"</span><span class="p">],</span>
     <span class="p">}</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"brokers"</span><span class="p">][</span><span class="s2">"default"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"provider"</span><span class="p">:</span> <span class="s2">"redis"</span><span class="p">,</span>
-        <span class="s2">"URI"</span><span class="p">:</span> <span class="s2">"redis://localhost:6379/0"</span><span class="p">,</span>
+        <span class="s2">"URI"</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">"REDIS_URL"</span><span class="p">],</span>
     <span class="p">}</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
@@ -5925,8 +6066,30 @@ runs second fails if data leaks between tests:</p>
         <span class="k">yield</span>
 </code></pre></div>
 <p>This overrides the root-level domain fixture for all tests under
-<code>tests/integration/</code>. <code>DomainFixture</code> creates the schema, drops it at
+<code>tests/integration/</code>. Set <code>DATABASE_URL</code> and <code>REDIS_URL</code> to servers used only for
+tests. <code>DomainFixture</code> creates the schema, drops it at
 teardown, and cleans up data after each test.</p>
+<p>A test in the folder can check the adapters it runs on:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># tests/integration/test_provider.py</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">myapp</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">myapp.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">User</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.adapters.broker.redis</span><span class="w"> </span><span class="kn">import</span> <span class="n">RedisBroker</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">test_the_folder_uses_its_own_adapters</span><span class="p">():</span>
+    <span class="k">assert</span> <span class="n">domain</span><span class="o">.</span><span class="n">databases</span><span class="p">[</span><span class="s2">"default"</span><span class="p">]</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"provider"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"postgresql"</span>
+    <span class="k">assert</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">domain</span><span class="o">.</span><span class="n">brokers</span><span class="p">[</span><span class="s2">"default"</span><span class="p">]</span><span class="o">.</span><span class="n">_adapter</span><span class="p">,</span> <span class="n">RedisBroker</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">test_a_user_round_trips</span><span class="p">():</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">User</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="n">repo</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">total</span> <span class="o">==</span> <span class="mi">0</span>
+    <span class="n">user</span> <span class="o">=</span> <span class="n">User</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Alice"</span><span class="p">)</span>
+    <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">user</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">user</span><span class="o">.</span><span class="n">user_id</span><span class="p">)</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"Alice"</span>
+</code></pre></div>
 <p>The override writes to the one <code>domain.config</code> that every test shares, and
 nothing restores it. In a single <code>pytest</code> run, tests outside
 <code>tests/integration/</code> that run after this fixture also use PostgreSQL and
@@ -6014,25 +6177,114 @@ consistency:</p>
 </tbody>
 </table>
 <h2 id="dual-mode-testing">Dual-Mode Testing</h2>
-<p>Protean's recommended approach for switching between in-memory and real
-infrastructure is <code>--protean-env</code>, which selects a <code>domain.toml</code> environment
-overlay. Test code and fixtures stay the same in both modes:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Memory mode — fast, no Docker needed</span>
+<p>The <code>--protean-env</code> option selects a <code>domain.toml</code> environment overlay. The base
+configuration names your real adapters. The default <code>[test]</code> overlay gives the database,
+the event store and the broker a URI used only for tests, because
+<a href="#domainfixture"><code>DomainFixture</code></a> clears all three after each test. A <code>[memory]</code> overlay
+names the in-memory adapters. The same tests and the same <code>conftest.py</code> then run in both
+modes:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Memory mode, with no Docker</span>
 pytest<span class="w"> </span>--protean-env<span class="w"> </span>memory
 
-<span class="c1"># Real mode — default (test), requires infrastructure</span>
+<span class="c1"># Real mode, on the adapters that the base configuration names</span>
 pytest
 </code></pre></div>
-<p>This works by activating different <code>domain.toml</code> environment overlays. Add a
-<code>[memory]</code> overlay that names the in-memory provider for each adapter. The
-<a href="../../../patterns/dual-mode-testing/#2-environment-overlays-in-domaintoml">Dual-Mode Testing</a>
-pattern has the TOML.</p>
-<p>Because <code>--protean-env</code> applies before pytest loads <code>conftest.py</code>, a single
-<code>conftest.py</code> works for both modes, with no per-directory overrides. The
-"Integration-Ready conftest" recipe above still works, but <code>--protean-env</code> is
-the cleaner approach for most projects.</p>
-<p>See the <a href="../../../patterns/dual-mode-testing/">Dual-Mode Testing</a> pattern for
-the complete setup, CI configuration, and multi-domain guidance.</p>
+<p>The option applies before pytest loads <code>conftest.py</code>, so no folder needs its own
+<code>conftest.py</code> to switch adapters. The <a href="../../../patterns/dual-mode-testing/">Dual-Mode Testing</a>
+pattern explains which tests work in both modes and when the modes differ.</p>
+<h3 id="add-a-memory-overlay">Add a <code>[memory]</code> overlay</h3>
+<p>Add a <code>[memory]</code> section to your <code>domain.toml</code> for each adapter that the base
+configuration names. This file has one database, one event store and one broker:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Base configuration (development)</span>
+<span class="k">[databases.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql"</span>
+<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql://localhost/myapp_local"</span>
+
+<span class="k">[event_store]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"message_db"</span>
+<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql://localhost:5433/message_store"</span>
+
+<span class="k">[brokers.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis"</span>
+<span class="n">URI</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis://localhost:6379/0"</span>
+
+<span class="c1"># Test overlay: separate stores for tests, sync processing</span>
+<span class="k">[test]</span>
+<span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+
+<span class="k">[test.databases.default]</span>
+<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql://localhost/myapp_test"</span>
+
+<span class="k">[test.event_store]</span>
+<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql://localhost:5433/message_store_test"</span>
+
+<span class="k">[test.brokers.default]</span>
+<span class="n">URI</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis://localhost:6379/1"</span>
+
+<span class="c1"># Memory overlay: all in-memory adapters</span>
+<span class="k">[memory]</span>
+<span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+
+<span class="k">[memory.databases.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
+
+<span class="k">[memory.event_store]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
+
+<span class="k">[memory.brokers.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"inline"</span>
+</code></pre></div>
+<p>Before the first run on real adapters, create the databases <code>myapp_test</code> and
+<code>message_store_test</code>, and install Message DB in <code>message_store_test</code>.</p>
+<p>An adapter without a <code>[memory]</code> section keeps its real provider. For a second database
+named <code>reporting</code>, add <code>[memory.databases.reporting]</code> with <code>provider = "memory"</code>. For a
+cache named <code>default</code>, add <code>[memory.caches.default]</code> with <code>provider = "memory"</code>.</p>
+<p>If your application has several bounded contexts, add <code>[memory]</code> sections to each
+domain's <code>domain.toml</code>, one for each adapter that domain uses.</p>
+<h3 id="run-the-tests-in-memory">Run the tests in memory</h3>
+<p>Pass <code>--protean-env memory</code> to any pytest command:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># All tests, in-memory</span>
+pytest<span class="w"> </span>--protean-env<span class="w"> </span>memory
+
+<span class="c1"># One test directory</span>
+pytest<span class="w"> </span>tests/application/<span class="w"> </span>--protean-env<span class="w"> </span>memory
+
+<span class="c1"># With verbose output</span>
+pytest<span class="w"> </span>--protean-env<span class="w"> </span>memory<span class="w"> </span>-v
+</code></pre></div>
+<h3 id="add-makefile-targets">Add Makefile targets</h3>
+<p>Add a target for each command you run often:</p>
+<div class="highlight"><pre><span></span><code><span class="nf">test-memory</span><span class="o">:</span><span class="w"> </span><span class="c">## Run all tests with in-memory adapters (no Docker needed)</span>
+<span class="w">    </span>pytest<span class="w"> </span>--protean-env<span class="w"> </span>memory
+
+<span class="nf">test-memory-fast</span><span class="o">:</span><span class="w"> </span><span class="c">## Run fast tests with in-memory adapters</span>
+<span class="w">    </span>pytest<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not slow"</span><span class="w"> </span>--protean-env<span class="w"> </span>memory
+</code></pre></div>
+<h3 id="add-a-ci-fast-lane">Add a CI fast lane</h3>
+<p>Add a CI job that runs the tests in memory. The job has no service containers,
+so it starts sooner than the job that runs on real adapters:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># .github/workflows/ci.yml</span>
+<span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">CI</span>
+
+<span class="nt">on</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">push</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">pull_request</span><span class="p p-Indicator">]</span>
+
+<span class="nt">jobs</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">test-memory</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">runs-on</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ubuntu-latest</span>
+<span class="w">    </span><span class="c1"># No services section, so the job needs no Docker</span>
+<span class="w">    </span><span class="nt">steps</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">actions/checkout@v4</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">actions/setup-python@v5</span>
+<span class="w">        </span><span class="nt">with</span><span class="p">:</span>
+<span class="w">          </span><span class="nt">python-version</span><span class="p">:</span><span class="w"> </span><span class="s">"3.12"</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">astral-sh/setup-uv@v5</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">uv sync --group test</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">uv run pytest --protean-env memory</span>
+</code></pre></div>
+<p>Keep the CI job that runs on real adapters. The two jobs run in parallel, and
+the real-adapter job finds the problems that only a real adapter has.</p>
 <h2 id="running-tests-selectively">Running Tests Selectively</h2>
 <h3 id="by-directory">By Directory</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># Unit tests only (fast)</span>
@@ -6093,18 +6345,23 @@ pytest<span class="w"> </span>tests/unit/test_book.py::test_publish_changes_stat
 </tbody>
 </table>
 <h2 id="coverage-reporting">Coverage Reporting</h2>
-<p>Run your test suite with coverage to verify that your business logic meets the
-100% coverage target:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Run all tests with coverage</span>
-pytest<span class="w"> </span>--cov<span class="o">=</span>myapp<span class="w"> </span>--cov-report<span class="o">=</span>html<span class="w"> </span>tests/
-
-<span class="c1"># Run with a minimum coverage threshold</span>
-pytest<span class="w"> </span>--cov<span class="o">=</span>myapp<span class="w"> </span>--cov-fail-under<span class="o">=</span><span class="m">100</span><span class="w"> </span>tests/
-</code></pre></div>
-<p>Exclude setup files from coverage in your <code>pyproject.toml</code>:</p>
+<p>Name your package as the coverage source in your <code>pyproject.toml</code>, and leave out its setup
+files:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[tool.coverage.run]</span>
 <span class="n">source</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"myapp"</span><span class="p">]</span>
 <span class="n">omit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"myapp/__init__.py"</span><span class="p">,</span><span class="w"> </span><span class="s2">"myapp/config.py"</span><span class="p">]</span>
+</code></pre></div>
+<p>Then run your tests with <a href="https://coverage.readthedocs.io/">coverage.py</a>, which
+<code>pytest-cov</code> also installs. The last command checks the 100% coverage target for your
+business logic:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Run all tests with coverage</span>
+coverage<span class="w"> </span>run<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/
+
+<span class="c1"># Write the HTML report to htmlcov/</span>
+coverage<span class="w"> </span>html
+
+<span class="c1"># Fail when coverage is below the threshold</span>
+coverage<span class="w"> </span>report<span class="w"> </span>--fail-under<span class="o">=</span><span class="m">100</span>
 </code></pre></div>
 <h2 id="freezing-time">Freezing Time</h2>
 <p>Anything with a deadline, a lock expiry, or a retry backoff is awkward to test
@@ -6169,25 +6426,33 @@ supported place where a test can replace the time.</p>
 <h3 id="dont-mock-domain-objects">Don't Mock Domain Objects</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># BAD: Mocking hides real behavior</span>
-<span class="n">user</span> <span class="o">=</span> <span class="n">Mock</span><span class="p">(</span><span class="n">spec</span><span class="o">=</span><span class="n">User</span><span class="p">)</span>
-<span class="n">user</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"ACTIVE"</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_activation_with_a_mock</span><span class="p">():</span>
+    <span class="n">user</span> <span class="o">=</span> <span class="n">Mock</span><span class="p">(</span><span class="n">spec</span><span class="o">=</span><span class="n">User</span><span class="p">)</span>
+    <span class="n">user</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"ACTIVE"</span>
+    <span class="n">user</span><span class="o">.</span><span class="n">activate</span><span class="p">()</span>
+    <span class="k">assert</span> <span class="n">user</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"ACTIVE"</span>  <span class="c1"># passes even if activate() is broken</span>
+
 
 <span class="c1"># GOOD: Use real objects</span>
-<span class="n">user</span> <span class="o">=</span> <span class="n">User</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"John"</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="s2">"john@example.com"</span><span class="p">)</span>
-<span class="n">user</span><span class="o">.</span><span class="n">activate</span><span class="p">()</span>
-<span class="k">assert</span> <span class="n">user</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"ACTIVE"</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_activation</span><span class="p">():</span>
+    <span class="n">user</span> <span class="o">=</span> <span class="n">User</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"John"</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="s2">"john@example.com"</span><span class="p">)</span>
+    <span class="n">user</span><span class="o">.</span><span class="n">activate</span><span class="p">()</span>
+    <span class="k">assert</span> <span class="n">user</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"ACTIVE"</span>
 </code></pre></div>
 <h3 id="dont-share-state-between-tests">Don't Share State Between Tests</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># BAD: Module-level state without cleanup</span>
-<span class="n">users_created</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="n">users_created</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">User</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+
 
 <span class="k">def</span><span class="w"> </span><span class="nf">test_one</span><span class="p">():</span>
     <span class="n">users_created</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">User</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Alice"</span><span class="p">))</span>
 
+
 <span class="k">def</span><span class="w"> </span><span class="nf">test_two</span><span class="p">():</span>
     <span class="c1"># users_created still has Alice from test_one!</span>
-    <span class="k">assert</span> <span class="n">users_created</span> <span class="o">==</span> <span class="p">[]</span>  <span class="c1"># fails after test_one</span>
+    <span class="k">assert</span> <span class="n">users_created</span> <span class="o">==</span> <span class="p">[]</span>  <span class="c1"># fails without the fixture below</span>
+
 
 <span class="c1"># GOOD: Use fixtures for cleanup</span>
 <span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">autouse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -6202,13 +6467,16 @@ correctly. Don't waste tests on behavior the framework already ensures:</p>
 <span class="c1"># BAD: Testing that a required field is required</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">test_string_required</span><span class="p">():</span>
     <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">ValidationError</span><span class="p">):</span>
-        <span class="n">User</span><span class="p">()</span>  <span class="c1"># name is required -- Protean already guarantees this</span>
+        <span class="c1"># name is required -- Protean already guarantees this</span>
+        <span class="n">User</span><span class="p">()</span>  <span class="c1"># type: ignore[call-arg]  # pyright: ignore[reportCallIssue]</span>
+
 
 <span class="c1"># BAD: Testing value object immutability</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">test_money_is_immutable</span><span class="p">():</span>
     <span class="n">m</span> <span class="o">=</span> <span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="mf">10.0</span><span class="p">)</span>
-    <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">InvalidOperationError</span><span class="p">):</span>
+    <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">IncorrectUsageError</span><span class="p">):</span>
         <span class="n">m</span><span class="o">.</span><span class="n">amount</span> <span class="o">=</span> <span class="mf">20.0</span>  <span class="c1"># Protean guarantees immutability</span>
+
 
 <span class="c1"># GOOD: Test YOUR business rules and custom logic</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">test_user_cannot_activate_without_email</span><span class="p">():</span>

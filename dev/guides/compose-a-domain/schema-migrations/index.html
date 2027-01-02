@@ -5272,7 +5272,7 @@ create an empty migration with Alembic and fill in <code>upgrade()</code> and
 <p>Tests do not run migrations. The test fixtures and <code>protean db setup</code> create
 the tables straight from the model with SQLAlchemy's <code>create_all</code>, which is
 fast and needs no migration history. See
-<a href="../../../patterns/setting-up-and-tearing-down-database-for-tests/">Setting Up and Tearing Down Databases for Tests</a>.</p>
+<a href="../../testing/fixtures-and-patterns/">Fixtures and Patterns</a>.</p>
 <p>CI checks that the committed migrations match the model. Point the domain at a
 database with no tables, then run:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>db<span class="w"> </span>upgrade

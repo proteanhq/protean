@@ -117,7 +117,7 @@ ______________________________________________________________________
 
 ## Dual-mode testing
 
-A `[memory]` overlay lets the same test suite run against both in-memory and real adapters. See [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) for the overlay, the commands and the CI configuration.
+A `[memory]` overlay lets the same test suite run against both in-memory and real adapters. See [Dual-Mode Testing](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#dual-mode-testing) for the overlay, the commands and the CI configuration.
 
 `--protean-env` replaces a `PROTEAN_ENV` already set in your shell. Without the option, the shell's value applies, as the [plugin reference](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/#cli-options) describes.
 

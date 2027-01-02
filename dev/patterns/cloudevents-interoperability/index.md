@@ -39,54 +39,18 @@ ______________________________________________________________________
 
 ## How Protean Supports It
 
-### Producing CloudEvents
+[CloudEvents Interoperability](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/index.md) gives the steps:
 
-Every `Message` has a `to_cloudevent()` method that derives all CloudEvents attributes from existing Protean metadata:
-
-```
-# fragment
-from protean.utils.eventing import Message
-
-message = Message.from_domain_object(event)
-cloud_event = message.to_cloudevent()
-
-# Publish to external topic
-kafka_producer.send("orders", json.dumps(cloud_event))
-```
-
-All required CloudEvents attributes (`specversion`, `id`, `type`, `source`) are derived automatically. Protean adds its own metadata (causal chains, checksums, sequence tracking) to the CloudEvent as `protean`-namespaced extension attributes.
-
-### Consuming CloudEvents
-
-Parse incoming CloudEvents into Protean messages:
-
-```
-# fragment
-message = Message.from_cloudevent(cloud_event_dict)
-
-# For external events: access data directly
-order_id = message.data["order_id"]
-
-# For Protean-originated events: reconstruct the domain object
-event = message.to_domain_object()
-```
-
-### Configuring source
-
-The CloudEvents `source` attribute identifies your bounded context. Configure it in `domain.toml`:
-
-```
-source_uri = "https://orders.example.com"
-```
-
-If not configured, Protean derives it from the domain name: `urn:protean:<normalized_domain_name>`.
+- **Produce:** Convert an event with `to_cloudevent()` in [Create a CloudEvent](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/#producing-cloudevents).
+- **Consume:** Parse a CloudEvent with `from_cloudevent()` in [Read a CloudEvent](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/#consuming-cloudevents).
+- **Source:** Name your bounded context with `source_uri` in [Set the source of your events](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/#configuring-source).
 
 ### Extension philosophy
 
 CloudEvents deliberately has a small core (4 required attributes) with an extension model for domain-specific concerns. Protean uses this exactly as intended:
 
 - **Core attributes** cover interoperability (who sent it, what type, when).
-- **`protean`-prefixed extensions** carry DDD-specific metadata that Protean consumers understand but generic consumers can ignore.
+- **Protean's extensions** carry DDD-specific metadata that Protean consumers understand but generic consumers can ignore. The guide's [example](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/#producing-cloudevents) shows their names.
 - **User extensions** from [message enrichers](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md) are merged directly into the CloudEvent.
 
 ______________________________________________________________________

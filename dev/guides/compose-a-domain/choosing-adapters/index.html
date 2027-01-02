@@ -5055,7 +5055,7 @@ separate server process cannot read the memory adapters of your application.</p>
 </li>
 <li>Name the production adapters in <code>domain.toml</code> when you deploy.</li>
 </ol>
-<p><a href="../../../patterns/dual-mode-testing/">Dual-Mode Testing</a> shows how to run the
+<p><a href="../../testing/fixtures-and-patterns/#dual-mode-testing">Dual-Mode Testing</a> shows how to run the
 same tests on the memory adapters and on real infrastructure.</p>
 <h2 id="pick-a-database">Pick a database</h2>
 <ul>
@@ -5218,13 +5218,13 @@ what each cache supports.</p>
   <code>PROTEAN_ENV</code> set in your shell, or the <code>test</code> overlay.</li>
 </ul>
 <p>To find these differences before a deployment, run the test suite in both modes
-<a href="../../../patterns/dual-mode-testing/#step-4-add-a-ci-fast-lane">in CI</a>.</p>
+<a href="../../testing/fixtures-and-patterns/#add-a-ci-fast-lane">in CI</a>.</p>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="../production-configuration/">Configure for Production</a>: TOML patterns, environment overlays, secrets.</li>
 <li><a href="../../../reference/adapters/">Adapters Reference</a>: Every built-in adapter, with its capabilities and options.</li>
 <li><a href="../../../concepts/ports-and-adapters/">Ports &amp; Adapters</a>: Why Protean is structured this way.</li>
-<li><a href="../../../patterns/dual-mode-testing/">Dual-Mode Testing</a>: Running the same suite against memory and real adapters.</li>
+<li><a href="../../../patterns/dual-mode-testing/">Dual-Mode Testing</a>: Why to run the same suite against memory and real adapters.</li>
 <li><a href="../../server/outbox/">Using the Outbox</a>: Reliable event publishing over the broker port.</li>
 <li><a href="../../change-state/event-store-setup/">Event Store Setup</a>: Detailed event store configuration and operations.</li>
 <li><a href="../../write-an-adapter/">Write an Adapter</a>: Add an adapter to Protean for a port the built-in adapters don't cover.</li>
