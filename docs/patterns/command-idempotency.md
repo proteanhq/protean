@@ -205,7 +205,7 @@ An entry has one of three statuses, named in `protean.utils.idempotency`:
 | Status | Written by | Layer 1 on a repeat submission | Layer 2 on delivery |
 |---|---|---|---|
 | `accepted` | `domain.process()`, when it stores an async command for a worker. With `command_processing = "sync"`, a command that has a local handler is a sync command, even with `asynchronous=True` | Duplicate: returns the stored result | Runs the handler |
-| `success` | `domain.process()` after a sync handler succeeds, or the subscription after an async handler succeeds or after it skips an expired async command | Duplicate: returns the stored result | Skips the handler |
+| `success` | `domain.process()` after a sync handler succeeds, or the subscription after an async handler succeeds or after it skips an expired async command, or `protean eventstore dlq replay` after the replay of a command handler succeeds | Duplicate: returns the stored result | Skips the command handler |
 | `error` | `domain.process()` after a sync handler fails, or after a command that waits for the caller's Unit of Work to commit expires | Processes the command again | Does not apply. The subscription skips a sync command |
 
 1. **Cache hit (status `accepted` or `success`)**: Return the cached result
@@ -286,8 +286,8 @@ before it saves the position or acknowledges the message, the command is
 delivered again.
 
 To stop a redelivered command from running twice, Layer 2 checks the same Redis
-idempotency cache that Layer 1 writes to. When the subscription picks up a
-command for processing:
+idempotency cache that Layer 1 writes to. When the command handler's
+subscription picks up a command for processing:
 
 1. If the command carries an idempotency key, check Redis.
 2. If found with status `success`, skip the handler, then advance the position
@@ -308,6 +308,10 @@ submission still counts as a duplicate.
 A stream subscription acknowledges the message after step 4. If the server stops
 between the two, the broker delivers the message again and step 2 skips the
 handler.
+
+An event handler that reads `$all` also receives commands. Its event store
+subscription does not check or record the key, so the event handler and the
+command handler each receive the command.
 
 For commands **without** idempotency keys, Layer 2 relies on the stored
 position or the acknowledgement alone.
@@ -566,6 +570,10 @@ are exhausted. Until the entry's TTL ends:
 - The command runs again only when a subscription retries or redelivers it, or
   when an operator replays it from the dead-letter queue. To submit it again sooner, the
   caller needs a new idempotency key.
+
+When an operator replays the command handler from the event store's dead-letter
+queue and the replay succeeds, replay records the key as `success`. A replay that
+fails does not change the key's entry.
 
 ---
 

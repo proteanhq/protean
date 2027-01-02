@@ -943,9 +943,9 @@ class EventStoreSubscription(BaseSubscription):
         """Process a batch of messages in order, advancing the read position past each.
 
         Each message goes to the engine's ``handle_message``. A message that is not
-        asynchronous was already handled inline and is skipped. A message whose
-        idempotency key is already recorded as ``success`` is skipped and counted as
-        successful.
+        asynchronous was already handled inline and is skipped. When this subscription
+        runs command handlers, a command whose idempotency key is already recorded as
+        ``success`` is skipped and counted as successful.
 
         When the handler fails and recovery is enabled, a ``Failed`` record is written
         before the read position moves past the message (see ``specs/Recovery.tla``).
@@ -960,9 +960,6 @@ class EventStoreSubscription(BaseSubscription):
             The number of messages handled successfully, idempotent skips included.
         """
         successful_count = 0
-
-        # The idempotency store is inactive when Redis is not configured.
-        idempotency_store = self.engine.domain.idempotency_store
 
         for message in messages:
             # Messages read from the event store are always deserialized with
@@ -982,13 +979,13 @@ class EventStoreSubscription(BaseSubscription):
             received = _received_message(
                 message, message.metadata, message.metadata.event_store.global_position
             )
-            skip = await _skip_handled_message(self, received, idempotency_store)
+            skip = await _skip_handled_message(self, received)
             if skip is _HandledSkip.IDEMPOTENT:
                 successful_count += 1
             if skip is not _HandledSkip.NOT_SKIPPED:
                 continue
 
-            if await _handle_and_advance(self, received, idempotency_store):
+            if await _handle_and_advance(self, received):
                 successful_count += 1
 
         return successful_count
@@ -1240,7 +1237,10 @@ class EventStoreSubscription(BaseSubscription):
         position reopens and is tracked again on the next rebuild. A server that is
         already running picks it up when it next starts.
 
-        The read cursor does not move. The handler's side effects run again.
+        The read cursor does not move. The handler's side effects run again. A
+        command's idempotency key is not checked before the run. When this
+        subscription runs command handlers and the outcome is ``RESOLVED``, the key is
+        recorded as ``success``.
 
         A command whose deadline has passed is not dispatched and nothing is written,
         so the position stays ``Exhausted`` for the operator to purge. The deadline is
@@ -1269,6 +1269,7 @@ class EventStoreSubscription(BaseSubscription):
         )
 
         if is_successful:
+            _record_command_handled(self, event)
             await self._write_recovery_status(
                 position,
                 FailedPositionStatus.RESOLVED,
@@ -1398,13 +1399,11 @@ def _received_message(
 async def _skip_handled_message(
     subscription: EventStoreSubscription,
     received: _ReceivedMessage,
-    idempotency_store: Any,
 ) -> _HandledSkip:
     """Log the message, and advance past it when it needs no handling.
 
-    A message that is not asynchronous, or whose idempotency key is already
-    recorded as ``success``, gets a ``handle_ok`` trace record and a cursor
-    write, in that order.
+    A message that is not asynchronous, or a command that its handler already
+    handled, gets a ``handle_ok`` trace record and a cursor write, in that order.
     """
     metadata, position = received.metadata, received.position
 
@@ -1427,7 +1426,7 @@ async def _skip_handled_message(
         await subscription.update_read_position(position)
         return _HandledSkip.INLINE
 
-    if is_handled(idempotency_store, received.message):
+    if _is_command_handled(subscription, received.message):
         logger.info(
             f"[{subscription.subscriber_class_name}] "
             f"{received.message_type} (ID: {received.short_id}...): "
@@ -1443,10 +1442,30 @@ async def _skip_handled_message(
     return _HandledSkip.NOT_SKIPPED
 
 
+def _runs_command_handlers(handler: type[EventHandler | CommandHandler]) -> bool:
+    # The engine passes a ``CommandDispatcher`` instance in place of a handler class.
+    return hasattr(handler, "resolve_handler") or issubclass(handler, CommandHandler)
+
+
+# An event handler on ``$all`` also receives commands. The idempotency key covers the
+# command handler's run only. If an event handler read or recorded the key, one of the
+# two handlers would skip a command that only the other had handled.
+def _is_command_handled(subscription: EventStoreSubscription, message: Message) -> bool:
+    return _runs_command_handlers(subscription.handler) and is_handled(
+        subscription.engine.domain.idempotency_store, message
+    )
+
+
+def _record_command_handled(
+    subscription: EventStoreSubscription, message: Message
+) -> None:
+    if _runs_command_handlers(subscription.handler):
+        record_handled(subscription.engine.domain.idempotency_store, message)
+
+
 async def _handle_and_advance(
     subscription: EventStoreSubscription,
     received: _ReceivedMessage,
-    idempotency_store: Any,
 ) -> bool:
     """Hand the message to the engine, then advance the cursor past it.
 
@@ -1481,7 +1500,7 @@ async def _handle_and_advance(
             f"[{subscription.subscriber_class_name}] "
             f"Completed {received.message_type} (ID: {received.short_id}..., pos: {position})"
         )
-        record_handled(idempotency_store, received.message)
+        _record_command_handled(subscription, received.message)
 
     return is_successful
 
@@ -1657,7 +1676,7 @@ async def _retry_recovered_message(
         logger.info(
             f"[{subscription.subscriber_class_name}] Recovered position {position}"
         )
-        record_handled(subscription.engine.domain.idempotency_store, message)
+        _record_command_handled(subscription, message)
         await subscription._write_recovery_status(
             position,
             FailedPositionStatus.RESOLVED,
