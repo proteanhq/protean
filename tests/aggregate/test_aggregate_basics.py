@@ -6,6 +6,7 @@ from protean import Aggregate, Entity
 from protean.core.entity import invariant
 from protean.exceptions import NotSupportedError, ValidationError
 from protean.fields import field
+from protean.utils.globals import current_domain
 
 
 class Person(Aggregate):
@@ -206,9 +207,9 @@ class TestAggregateState:
         assert person.state_.is_changed is False
         assert person.state_.is_persisted is False
 
-    def test_mark_saved(self):
+    def test_a_saved_aggregate_is_persisted(self):
         person = Person(first_name="John", last_name="Doe")
-        person.state_.mark_saved()
+        current_domain.repository_for(type(person)).add(person)
         assert person.state_.is_new is False
         assert person.state_.is_persisted is True
 
@@ -221,15 +222,19 @@ class TestAggregateState:
 
     def test_persisted_aggregate_marked_changed_on_mutation(self):
         person = Person(first_name="John", last_name="Doe")
-        person.state_.mark_saved()
+        current_domain.repository_for(type(person)).add(person)
         assert person.state_.is_changed is False
 
         person.first_name = "Jane"
         assert person.state_.is_changed is True
 
-    def test_mark_destroyed(self):
+    def test_a_deleted_aggregate_is_destroyed(self):
         person = Person(first_name="John", last_name="Doe")
-        person.state_.mark_destroyed()
+        repository = current_domain.repository_for(Person)
+        repository.add(person)
+
+        repository._dao.delete(person)
+
         assert person.state_.is_destroyed is True
 
 

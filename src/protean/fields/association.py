@@ -492,7 +492,7 @@ class _Reference(FieldCacheMixin, _Field):
             self.set_cached_value(instance, value)
 
         if hasattr(instance, "state_"):
-            instance.state_.mark_changed()
+            instance.state_._mark_changed()
 
     def _set_relation_value(self, instance: Any, value: Any) -> None:
         if self.attribute_name in self._declared_links:
@@ -655,7 +655,7 @@ class Association(_FieldBase, FieldDescriptorMixin, FieldCacheMixin):
         self.set_cached_value(instance, value)
 
         if hasattr(instance, "state_"):
-            instance.state_.mark_changed()
+            instance.state_._mark_changed()
 
     @abstractmethod
     def _fetch_objects(self, instance: Any, key: str, value: Any) -> Any:
@@ -801,7 +801,7 @@ class _HasOne(Association):
                 obj = repo._dao.find_by(**{repo._dao.query_names.key_of(key): value})
 
             # Writing to ``__dict__`` skips ``__setattr__``, which would call
-            # ``mark_changed()`` and make a child just loaded with this value look changed.
+            # ``_mark_changed()`` and make a child just loaded with this value look changed.
             obj.__dict__[key] = value
             _link_loaded_child(self, instance, obj, key)
 
@@ -1066,7 +1066,7 @@ class _HasMany(Association):
             data = dao.query.filter(**{dao.query_names.key_of(key): value}).all().items
 
         # Writing to ``__dict__`` skips ``__setattr__``, which would call
-        # ``mark_changed()`` and make a child just loaded with this value look changed.
+        # ``_mark_changed()`` and make a child just loaded with this value look changed.
         for item in data:
             item.__dict__[key] = value
             _link_loaded_child(self, instance, item, key)
@@ -1297,7 +1297,7 @@ def _cancels_removal(cache: HasManyChanges, child: Any) -> bool:
     cache.updated[child_key(child)] = child
     if child is not removed:
         # The row can hold other values than the copy.
-        child.state_.mark_changed()
+        child.state_._mark_changed()
     return True
 
 
@@ -1722,7 +1722,7 @@ def _link_loaded_child(field: Association, instance: Any, child: Any, key: str) 
 
 
 def _cache_link(reference: _Reference, child: Any, parent: Any) -> None:
-    # Unlike ``_Reference._set_own_value``, this skips ``mark_changed()``. The child
+    # Unlike ``_Reference._set_own_value``, this skips ``_mark_changed()``. The child
     # already holds the parent's identifier, so the link changes nothing a save writes.
     assert reference.field_name is not None
     child.__dict__[reference.field_name] = parent

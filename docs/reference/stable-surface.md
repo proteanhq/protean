@@ -111,6 +111,11 @@ disappears.
   database adapter registers. It is a module constant, so `__all__` and the
   export index leave it out.
 - **`ResolvedField`**, the field-reflection API adapter authors read.
+- **The state flags** `is_new`, `is_persisted`, `is_changed` and
+  `is_destroyed` on the `state_` of an entity or a projection. Application
+  code reads them.
+- **`mark_retrieved()`** on `state_`. A database adapter calls the method for
+  the rows it loads itself.
 - **Observatory HTTP and JSON endpoints**: Useful for tooling, but the
   dashboard's payloads are shaped for the dashboard.
 - **`protean.server` internals reached by operations tooling**, such as the

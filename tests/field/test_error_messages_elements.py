@@ -15,6 +15,7 @@ from protean import (
 )
 from protean.exceptions import ValidationError
 from protean.fields import auto, field
+from protean.utils.globals import current_domain
 
 LIMIT = {"min_value": "Order at least {min_value}"}
 
@@ -168,7 +169,7 @@ class TestFrozen:
 
     def test_in_place_change_to_a_list_reports_the_text(self):
         order = Order(tags=["a"])
-        order.state_.mark_saved()
+        current_domain.repository_for(type(order)).add(order)
 
         with pytest.raises(ValidationError) as exc:
             order.tags.append("b")

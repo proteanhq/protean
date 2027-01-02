@@ -4,6 +4,7 @@ from protean import Aggregate, Entity
 from protean.exceptions import ValidationError
 from protean.fields import field
 from protean.fields.association import _Reference
+from protean.utils.globals import current_domain
 from protean.utils.reflection import fields
 
 
@@ -189,9 +190,9 @@ class TestWrongClassAssignedToReference:
         assert exc.value.messages == UNIVERSITY_TYPE_ERROR
 
     def test_failed_assignment_keeps_the_current_university(self):
-        university = University(name="MIT")
-        department = Department(name="Computer Science", university=university)
-        department.state_.mark_saved()
+        department = Department(name="Computer Science")
+        university = University(name="MIT", departments=[department])
+        current_domain.repository_for(University).add(university)
 
         with pytest.raises(ValidationError):
             department.university = Library(name="Central")
@@ -220,9 +221,9 @@ class TestWrongClassAssignedToReference:
         assert getattr(department, "university_id", None) is None
 
     def test_failed_set_writes_nothing(self):
-        university = University(name="MIT")
-        department = Department(name="Computer Science", university=university)
-        department.state_.mark_saved()
+        department = Department(name="Computer Science")
+        university = University(name="MIT", departments=[department])
+        current_domain.repository_for(University).add(university)
 
         # The descriptor call skips the entity's undo-on-failure wrapper.
         with pytest.raises(ValidationError):

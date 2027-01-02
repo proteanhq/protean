@@ -20,6 +20,7 @@ from protean.core.aggregate import apply, atomic_change
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import FieldSpec, auto, field
+from protean.utils.globals import current_domain
 
 
 class Person(Aggregate):
@@ -238,9 +239,9 @@ class _Labels(set):
 
 
 def _loaded(cls, **values):
-    """Build ``cls`` and return it in the state of an entity loaded from a store."""
+    """Build ``cls`` and return it after saving it through its repository."""
     entity = cls(**values)
-    entity.state_.mark_saved()
+    current_domain.repository_for(type(entity)).add(entity)
     return entity
 
 
@@ -503,7 +504,7 @@ class TestNestedSets:
         event = RowsSent(rows=[{"a"}])
         person = _loaded(Person)
         person.rows = event.rows
-        person.state_.mark_saved()
+        current_domain.repository_for(type(person)).add(person)
 
         person.rows[0].add("b")
 
@@ -548,7 +549,7 @@ class TestNestedSets:
         person = _loaded(Person, rows=[{"a"}])
 
         taken = person.rows.pop()
-        person.state_.mark_saved()
+        current_domain.repository_for(type(person)).add(person)
         taken.add("b")
 
         assert taken == {"a", "b"}
@@ -669,8 +670,8 @@ class TestFailedChange:
 
     def test_a_refused_change_on_a_child_changes_nothing(self):
         shelf = Shelf(books=[Book(marks={"a"})])
+        current_domain.repository_for(Shelf).add(shelf)
         book = shelf.books[0]
-        book.state_.mark_saved()
 
         with pytest.raises(ValidationError):
             book.marks.add("x")
@@ -795,7 +796,7 @@ class TestDetachedSets:
         old = person.marks
 
         person.marks = {"a"}
-        person.state_.mark_saved()
+        current_domain.repository_for(type(person)).add(person)
         old |= {"b"}
 
         assert person.marks == {"a"}
@@ -806,7 +807,7 @@ class TestDetachedSets:
         event = PersonMarked(marks={"a"})
         person = _loaded(Person)
         person.marks = event.marks
-        person.state_.mark_saved()
+        current_domain.repository_for(type(person)).add(person)
 
         person.marks.add("b")
 
@@ -834,7 +835,7 @@ class TestDetachedSets:
         assert second.state_.is_changed is True
 
     def test_a_change_to_a_copied_child_leaves_the_source(self):
-        drawer = _loaded(Drawer, marks={"a"})
+        drawer = _loaded(Desk, drawers=[Drawer(marks={"a"})]).drawers[0]
         copied = copy.copy(drawer)
 
         copied.marks.add("b")

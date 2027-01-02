@@ -6,6 +6,7 @@ from protean import Aggregate, Entity
 from protean.core.entity import invariant
 from protean.exceptions import NotSupportedError, ValidationError
 from protean.fields import field
+from protean.utils.globals import current_domain
 
 
 class Warehouse(Aggregate):
@@ -205,9 +206,10 @@ class TestEntityState:
         assert product._initialized is True
         assert product.quantity == 0
 
-    def test_mark_saved(self):
+    def test_an_entity_saved_with_its_aggregate_is_persisted(self):
         product = Product(name="Widget", price=10.0)
-        product.state_.mark_saved()
+        warehouse = Warehouse(name="North", products=[product])
+        current_domain.repository_for(Warehouse).add(warehouse)
         assert product.state_.is_new is False
         assert product.state_.is_persisted is True
 
@@ -219,16 +221,72 @@ class TestEntityState:
 
     def test_persisted_entity_marked_changed_on_mutation(self):
         product = Product(name="Widget", price=10.0)
-        product.state_.mark_saved()
+        warehouse = Warehouse(name="North", products=[product])
+        current_domain.repository_for(Warehouse).add(warehouse)
         assert product.state_.is_changed is False
 
         product.quantity = 5
         assert product.state_.is_changed is True
 
-    def test_mark_destroyed(self):
+    def test_an_entity_removed_and_saved_is_destroyed(self):
         product = Product(name="Widget", price=10.0)
-        product.state_.mark_destroyed()
+        warehouse = Warehouse(name="North", products=[product])
+        repository = current_domain.repository_for(Warehouse)
+        repository.add(warehouse)
+
+        warehouse.products.remove(product)
+        repository.add(warehouse)
+
         assert product.state_.is_destroyed is True
+
+    def test_a_loaded_entity_is_persisted_and_unchanged(self):
+        warehouse = Warehouse(
+            name="North", products=[Product(name="Widget", price=10.0)]
+        )
+        repository = current_domain.repository_for(Warehouse)
+        repository.add(warehouse)
+
+        product = repository.get(warehouse.id).products[0]
+
+        assert product.state_.is_new is False
+        assert product.state_.is_persisted is True
+        assert product.state_.is_changed is False
+        assert product.state_.is_destroyed is False
+
+    def test_mark_retrieved_makes_a_new_entity_persisted(self):
+        product = Product(name="Widget", price=10.0)
+
+        product.state_.mark_retrieved()
+
+        assert product.state_.is_new is False
+        assert product.state_.is_persisted is True
+        assert product.state_.is_changed is False
+        assert product.state_.is_destroyed is False
+
+    def test_mark_retrieved_makes_an_edited_entity_unchanged(self):
+        product = Product(name="Widget", price=10.0)
+        warehouse = Warehouse(name="North", products=[product])
+        current_domain.repository_for(Warehouse).add(warehouse)
+        product.quantity = 5
+        assert product.state_.is_changed is True
+
+        product.state_.mark_retrieved()
+
+        assert product.state_.is_persisted is True
+        assert product.state_.is_changed is False
+
+    @pytest.mark.parametrize(
+        "name", ["mark_new", "mark_saved", "mark_changed", "mark_destroyed"]
+    )
+    def test_application_code_cannot_set_a_flag(self, name):
+        product = Product(name="Widget", price=10.0)
+
+        with pytest.raises(AttributeError, match=name):
+            getattr(product.state_, name)
+
+        assert product.state_.is_new is True
+        assert product.state_.is_changed is False
+        assert product.state_.is_destroyed is False
 
 
 class TestEntityEquality:

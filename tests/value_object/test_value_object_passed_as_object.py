@@ -12,6 +12,7 @@ from protean import Aggregate, Entity, Index, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import FieldSpec, field
 from protean.fields.embedded import embedded_value_object_cls, stored_columns
+from protean.utils.globals import current_domain
 from protean.utils.outbox import Outbox
 from protean.utils.reflection import attributes, declared_fields
 
@@ -191,7 +192,7 @@ class TestAttributeAccess:
 
     def test_assigning_a_flattened_name_raises(self):
         order = Order(shipping_address=Address(city="Pune"))
-        order._state.mark_saved()
+        current_domain.repository_for(type(order)).add(order)
 
         with pytest.raises(ValidationError) as exc:
             order.shipping_address_city = "Mumbai"

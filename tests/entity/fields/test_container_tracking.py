@@ -13,6 +13,7 @@ from protean.core.aggregate import atomic_change
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
 from protean.fields import field
+from protean.utils.globals import current_domain
 
 
 class Post(Aggregate):
@@ -79,9 +80,9 @@ def register(test_domain):
 
 
 def _loaded(cls, **values):
-    """Build ``cls`` and return it in the state of an entity loaded from a store."""
+    """Build ``cls`` and return it after saving it through its repository."""
     entity = cls(**values)
-    entity.state_.mark_saved()
+    current_domain.repository_for(type(entity)).add(entity)
     return entity
 
 
@@ -200,7 +201,7 @@ class TestNestedContainers:
         item = post.meta["tags"][0]
 
         post.meta["tags"].insert(0, {"k": 0})
-        post.state_.mark_saved()
+        current_domain.repository_for(type(post)).add(post)
         item["k"] = 2
 
         assert post.state_.is_changed is True
@@ -242,7 +243,7 @@ class TestNestedContainers:
         held = post.meta["l"][0]
 
         popped = post.meta["l"].pop(0)
-        post.state_.mark_saved()
+        current_domain.repository_for(type(post)).add(post)
         popped["k"] = 2
 
         assert popped is held
@@ -254,7 +255,7 @@ class TestNestedContainers:
         old = post.meta["email"]
 
         post.meta["email"] = {"weekly": True}
-        post.state_.mark_saved()
+        current_domain.repository_for(type(post)).add(post)
         old["daily"] = True
 
         assert post.meta == {"email": {"weekly": True}}
@@ -319,8 +320,8 @@ class TestFailedChange:
 
     def test_a_refused_change_on_a_child_changes_nothing(self):
         shelf = Shelf(books=[Book(tags=["a"])])
+        current_domain.repository_for(Shelf).add(shelf)
         book = shelf.books[0]
-        book.state_.mark_saved()
 
         with pytest.raises(ValidationError) as exc:
             book.tags.append("x")
@@ -546,7 +547,7 @@ class TestDetachedContainers:
         first = _loaded(Post, tags=["a"], meta={"e": 1})
 
         second = first.model_copy(update={"tags": ["b"]})
-        second.state_.mark_saved()
+        current_domain.repository_for(type(second)).add(second)
         second.tags.append("x")
         second.meta["f"] = 2
 

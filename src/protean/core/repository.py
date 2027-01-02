@@ -693,9 +693,9 @@ def _write_links(dao: DAO, item: Any) -> None:
     state.changed_links = links
     for name in (*links, *update_timestamp_fields(item)):
         row.__dict__[name] = getattr(item, name)
-    row.state_.mark_changed()
+    row.state_._mark_changed()
     dao.save(row, apply_hooks=False)
-    state.mark_saved()
+    state._mark_saved()
     state.number_save()
 
 
@@ -717,7 +717,7 @@ def _write_added(
     key = (child_cls, _identity_of(item))
     if key in held.moved or key in held.stored:
         if not item.state_.is_changed:
-            item.state_.mark_changed()
+            item.state_._mark_changed()
     else:
         _mark_for_insert(repo, item)
         if key in rows.deleted:
@@ -751,9 +751,9 @@ def _mark_for_insert(repo: Repository, item: Any) -> None:
         for field_name in association_fields(item):
             for child in stored_children(item, field_name).values():
                 undo.record_flags(repo._provider.name, child)
-                child.state_.mark_destroyed()
+                child.state_._mark_destroyed()
     undo.record_flags(repo._provider.name, item)
-    item.state_.mark_new()
+    item.state_._mark_new()
 
 
 def _drop_removals(repo: Repository, item: Any) -> None:
@@ -1012,7 +1012,7 @@ def _sync_has_one_change(
             # A prior save can clear the entity's ``is_changed`` flag after
             # ``_HasOne.__set__`` recorded the change in ``_temp_cache``.
             if not item.state_.is_changed:
-                item.state_.mark_changed()
+                item.state_._mark_changed()
             repo._persist_child(child_cls, item)
     elif replaced is not None:  # "DELETED"
         _remove_with_descendants(repo, child_cls, replaced, rows)
@@ -1242,7 +1242,7 @@ def _mark_deleted_children(repo: Repository, item: Any, rows: _SavedRows) -> Non
                 _mark_deleted_children(repo, child, rows)
             elif has_row(child) and (child_cls, _identity_of(child)) in rows.deleted:
                 current_uow._state_undo.record_flags(repo._provider.name, child)
-                child.state_.mark_destroyed()
+                child.state_._mark_destroyed()
 
 
 def _remove_with_descendants(

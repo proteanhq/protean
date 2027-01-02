@@ -99,16 +99,16 @@ class TestClaimInCommitOrder:
         rows = outbox_repo._dao.query.all().items
         assert len(rows) == 10
 
-        # Re-insert the same rows newest first, so insertion order is the
+        # Insert a new row for each old one, newest first, so insertion order is the
         # reverse of commit order. Each row gets a ``created_at`` a second
         # apart in commit order: SQL Server's ``DATETIME`` rounds to about
         # 3 ms, so two fast commits could otherwise share a timestamp and
         # leave the tie to the random ids.
         outbox_repo._dao.delete_all()
         for row in sorted(rows, key=lambda r: r.data["count"], reverse=True):
-            row.created_at = BASE_TIME + timedelta(seconds=row.data["count"])
-            row.state_.mark_new()
-            outbox_repo.add(row)
+            values = {name: getattr(row, name) for name in Outbox.model_fields}
+            values["created_at"] = BASE_TIME + timedelta(seconds=row.data["count"])
+            outbox_repo.add(Outbox(**values))
 
         claimed = outbox_repo.claim_batch("worker-1", limit=10)
 

@@ -121,8 +121,10 @@ def test_value_object_column_keyword_raises():
 def test_reference_link_is_read_and_written_directly():
     example = load_example("concepts/internals/shadow-fields/001/domain.py")
     with _context(example):
-        line_item = example.LineItem(description="Pens", order_id="ord-1")
-        line_item.state_.mark_saved()
+        line_item = example.LineItem(description="Pens")
+        order = example.Order(id="ord-1", items=[line_item])
+        example.domain.repository_for(example.Order).add(order)
+        assert line_item.order_id == "ord-1"
 
         line_item.order_id = "ord-2"
 

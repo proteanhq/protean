@@ -69,7 +69,7 @@ def test_from_events_applies_the_change(board):
 
 def test_rebuilt_aggregate_tracks_a_later_change(board):
     rebuilt = Board.from_events(board._events)
-    rebuilt.state_.mark_saved()
+    rebuilt.state_.mark_retrieved()
 
     rebuilt.pin("c")
 
