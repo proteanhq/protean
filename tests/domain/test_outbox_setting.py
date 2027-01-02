@@ -414,6 +414,13 @@ class TestStreamHandler:
 
         assert message.startswith("Unknown subscription profile 'nope'")
 
+    def test_a_custom_profile_with_an_unknown_field_is_refused(self):
+        profiles = {"mine": {"inherits": "production", "bogus": 1}}
+
+        message = refusal({"server": {"profiles": profiles}}, event_handler())
+
+        assert "'mine' has unknown field(s): bogus" in message
+
     def test_init_logs_no_event_store_warning_in_production(self, monkeypatch, caplog):
         monkeypatch.setenv("PROTEAN_ENV", "production")
         domain = build({}, event_handler())
